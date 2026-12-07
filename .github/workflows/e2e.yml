@@ -44,9 +44,10 @@ jobs:
           workspaces: './src-tauri -> target'
 
       # Tauri v2 build deps + Xvfb + WebKitWebDriver (the native
-      # W3C driver tauri-driver spawns on Linux). webkit2gtk-driver
-      # is a transitional dummy that pulls in webkitgtk-webdriver
-      # which provides the `WebKitWebDriver` binary on PATH.
+      # W3C driver tauri-driver spawns on Linux). The package name
+      # differs per Ubuntu release: 24.04 ships `webkit2gtk-driver`,
+      # 26.04+ (current ubuntu-latest) only `webkitgtk-webdriver`.
+      # Install whichever the runner image offers.
       - name: Install Linux Tauri v2 + E2E runtime dependencies
         run: |
           sudo apt-get update
@@ -63,8 +64,10 @@ jobs:
             libsoup-3.0-dev \
             librsvg2-dev \
             libxdo-dev \
-            xvfb \
-            webkit2gtk-driver
+            xvfb
+          sudo apt-get install -y webkitgtk-webdriver \
+            || sudo apt-get install -y webkit2gtk-driver
+          command -v WebKitWebDriver
 
       # Beads is the runtime backing the Tauri app. Pull a pinned
       # prebuilt so the CI doesn't depend on the container image
