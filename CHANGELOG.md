@@ -88,7 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Toolchain refresh.** Rust 1.96.0 → 1.100.1, bd in CI/E2E
   v1.0.4 → v1.3.4, all semver-compatible JS and Rust dependencies
   updated (`bun update`, `cargo update`), `bun.lock` regenerated for
-  current bun.
+  current bun. `tauri-plugin-mcp-bridge` 0.11 → 0.13 so the Windows
+  build links against a single `windows-core` with Tauri 2.13.
 - **Coverage gate actually enforced.** `check:all` now runs
   `test:coverage`; floors raised from 60 % to 97 % (statements, lines,
   functions) and 95 % (branches).
