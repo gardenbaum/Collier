@@ -20,7 +20,7 @@ env:
   RUST_BACKTRACE: 1
   # Beads (`bd`) is fetched from upstream releases; pin the tag
   # so a future upstream rename doesn't silently break the E2E job.
-  BEADS_VERSION: v1.0.4
+  BEADS_VERSION: v1.3.4
 
 jobs:
   e2e:
@@ -34,7 +34,7 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.96.0
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt, clippy
 

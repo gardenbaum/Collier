@@ -70,8 +70,7 @@ const issueB = {
 
 type IssueFixture = typeof issueA
 type FetchResult =
-  | { status: 'ok'; data: IssueFixture[] }
-  | { status: 'error'; error: unknown }
+  { status: 'ok'; data: IssueFixture[] } | { status: 'error'; error: unknown }
 
 beforeEach(() => {
   vi.clearAllMocks()

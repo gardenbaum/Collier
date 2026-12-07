@@ -702,11 +702,7 @@ describe('EpicView', () => {
           id: `epic-${i}`,
           title: `Epic ${i}`,
           priority: `P${(i % 5).toString()}` as
-            | 'P0'
-            | 'P1'
-            | 'P2'
-            | 'P3'
-            | 'P4',
+            'P0' | 'P1' | 'P2' | 'P3' | 'P4',
           status: 'open',
         })
       )
@@ -755,11 +751,7 @@ describe('EpicView', () => {
           id: `epic-${i}`,
           title: `Epic ${i}`,
           priority: `P${(i % 5).toString()}` as
-            | 'P0'
-            | 'P1'
-            | 'P2'
-            | 'P3'
-            | 'P4',
+            'P0' | 'P1' | 'P2' | 'P3' | 'P4',
           status: 'open',
         })
       )

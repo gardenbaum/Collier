@@ -1,15 +1,21 @@
 //! Beads directory filesystem watcher.
 //!
-//! Watches `<repo>/.beads/` for changes to `*.jsonl` files and emits
+//! Watches `<repo>/.beads/` for bd's change marker (`last-touched`,
+//! plus any `*.jsonl` export), re-reads the issues via
+//! `bd list --all --json`, diffs them against a baseline and emits
 //! targeted Tauri events so the React layer can patch its TanStack
 //! Query cache in-place (no broad `['beads']` invalidation, no
 //! full-list re-render). See `docs/specs/m4-realtime-sync.md` (R10).
+//!
+//! Workspaces backed by a Dolt SQL server (bd server mode) are also
+//! polled every few seconds, because writes from other clients never
+//! touch the local `.beads/` directory.
 //!
 //! Event surface:
 //!
 //! | Event                  | Payload                                | When                                |
 //! | ---------------------- | -------------------------------------- | ----------------------------------- |
-//! | `beads-data-changed`   | `{ repo_path, timestamp }`             | Every JSONL touch (legacy + toast). |
+//! | `beads-data-changed`   | `{ repo_path, timestamp }`             | Every change tick (legacy + toast). |
 //! | `beads-data-reset`     | `{ repo_path, count }`                 | First time we see this repo.        |
 //! | `beads-issue-created`  | `{ repo_path, issue }`                 | New ID in JSONL.                    |
 //! | `beads-issue-updated`  | `{ repo_path, issue }`                 | Existing ID with a changed payload. |
@@ -24,6 +30,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -245,6 +252,8 @@ pub struct WatcherHandle {
     _debouncer: Debouncer<RecommendedWatcher>,
     snapshot: WatcherSnapshot,
     repo_path: PathBuf,
+    /// Set on drop so the server-mode poll task (if any) exits.
+    stopped: Arc<AtomicBool>,
 }
 
 impl WatcherHandle {
@@ -273,6 +282,7 @@ impl WatcherHandle {
 
 impl Drop for WatcherHandle {
     fn drop(&mut self) {
+        self.stopped.store(true, Ordering::SeqCst);
         log::info!("Stopping beads watcher for {}", self.repo_path.display());
     }
 }
@@ -349,6 +359,7 @@ pub fn spawn_watcher(
             _debouncer: build_noop_debouncer(),
             snapshot: WatcherSnapshot::new(),
             repo_path,
+            stopped: Arc::new(AtomicBool::new(false)),
         });
     }
 
@@ -415,7 +426,11 @@ pub fn spawn_watcher(
     let repo_path_for_seed = repo_path.clone();
     let app_for_seed = app.clone();
     tauri::async_runtime::spawn(async move {
-        let issues: Vec<Issue> = read_issues_via_bd(&repo_path_for_seed).await;
+        let Some(issues) = read_issues_via_bd(&repo_path_for_seed).await else {
+            // Leave the baseline unseeded; the first change tick
+            // (or poll) seeds it and emits `beads-data-reset`.
+            return;
+        };
         let count = issues.len();
         let _ = diff_snapshot(&snapshot_for_seed, &issues);
         log::info!(
@@ -428,11 +443,129 @@ pub fn spawn_watcher(
         drop(app_for_seed);
     });
 
+    let stopped = Arc::new(AtomicBool::new(false));
+    if is_remote_dolt_workspace(&repo_path) {
+        spawn_remote_poll(
+            app,
+            repo_path.clone(),
+            snapshot.clone(),
+            Arc::clone(&stopped),
+        );
+    }
+
     Ok(WatcherHandle {
         _debouncer: debouncer,
         snapshot,
         repo_path,
+        stopped,
     })
+}
+
+/// How often a server-mode workspace is re-read. Remote writes (other
+/// people, other machines) never touch the local `.beads/` directory,
+/// so the filesystem watcher alone cannot see them.
+const REMOTE_POLL_INTERVAL: Duration = Duration::from_secs(5);
+
+/// True when the workspace's issues live on a Dolt SQL server rather
+/// than in the local embedded store. Mirrors bd's own resolution
+/// (`configfile.IsDoltServerMode`, bd 1.3.x): env overrides, an
+/// explicit non-embedded `dolt_mode` or a configured server host in
+/// `metadata.json`, or `dolt.mode: server` in `config.yaml`.
+fn is_remote_dolt_workspace(repo_path: &Path) -> bool {
+    let env_on = |name: &str| {
+        std::env::var(name)
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false)
+    };
+    if env_on("BEADS_DOLT_SERVER_MODE") || env_on("BEADS_DOLT_SHARED_SERVER") {
+        return true;
+    }
+
+    let beads_dir = repo_path.join(".beads");
+    let metadata = std::fs::read_to_string(beads_dir.join("metadata.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
+    if let Some(meta) = metadata {
+        let field = |key: &str| meta.get(key).and_then(|v| v.as_str()).unwrap_or("");
+        let backend = field("backend");
+        if !backend.is_empty() && backend != "dolt" {
+            return false;
+        }
+        let mode = field("dolt_mode").to_ascii_lowercase();
+        if !mode.is_empty() {
+            return mode != "embedded";
+        }
+        let host = field("dolt_server_host");
+        if !host.is_empty() && host != "127.0.0.1" && host != "localhost" && host != "::1" {
+            return true;
+        }
+    }
+
+    std::fs::read_to_string(beads_dir.join("config.yaml"))
+        .map(|cfg| {
+            cfg.lines().any(|line| {
+                let compact: String = line
+                    .split('#')
+                    .next()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .collect();
+                compact.eq_ignore_ascii_case("dolt.mode:server")
+                    || compact.eq_ignore_ascii_case("dolt.mode:\"server\"")
+            })
+        })
+        .unwrap_or(false)
+}
+
+/// Periodically re-read a server-mode workspace and emit the same
+/// targeted events as a local change. Silent when nothing changed (no
+/// toast spam every tick). Exits once the owning `WatcherHandle` is
+/// dropped (repo switch or app exit).
+fn spawn_remote_poll(
+    app: AppHandle,
+    repo_path: PathBuf,
+    snapshot: WatcherSnapshot,
+    stopped: Arc<AtomicBool>,
+) {
+    log::info!(
+        "Dolt server workspace detected, polling every {}s: {}",
+        REMOTE_POLL_INTERVAL.as_secs(),
+        repo_path.display()
+    );
+    let repo_path_str = repo_path.to_string_lossy().to_string();
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(REMOTE_POLL_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        interval.tick().await; // first tick is immediate; the seed task covers it
+        loop {
+            interval.tick().await;
+            if stopped.load(Ordering::SeqCst) {
+                return;
+            }
+            let Some(issues) = read_issues_via_bd(&repo_path).await else {
+                continue;
+            };
+            if stopped.load(Ordering::SeqCst) {
+                return;
+            }
+            if !snapshot.is_seeded() {
+                let _ = diff_snapshot(&snapshot, &issues);
+                continue;
+            }
+            let changes = diff_snapshot(&snapshot, &issues);
+            if changes.is_empty() {
+                continue;
+            }
+            let legacy = BeadsDataChangedPayload {
+                repo_path: repo_path_str.clone(),
+                timestamp: now_millis(),
+            };
+            if let Err(e) = app.emit("beads-data-changed", legacy) {
+                log::warn!("Failed to emit beads-data-changed: {e}");
+            }
+            emit_issue_changes(&app, &repo_path_str, changes);
+        }
+    });
 }
 
 /// Async task spawned by the debouncer callback: re-read the
@@ -470,7 +603,11 @@ fn handle_change(
         // the diff comes up empty. The subprocess call is the same
         // one the React list query already runs, so the OS page
         // cache is warm by the time we get here.
-        let issues: Vec<Issue> = read_issues_via_bd(&repo_path).await;
+        let Some(issues) = read_issues_via_bd(&repo_path).await else {
+            // A failed read must not be diffed as "every issue was
+            // deleted" — keep the baseline and wait for the next tick.
+            return;
+        };
         let was_seeded = snapshot.is_seeded();
         let changes = diff_snapshot(&snapshot, &issues);
         if !was_seeded {
@@ -490,38 +627,40 @@ fn handle_change(
             }
             return;
         }
-        for change in changes {
-            match change {
-                IssueChange::Created(issue) => {
-                    let payload = BeadsIssuePayload {
-                        repo_path: repo_path_str.clone(),
-                        issue,
-                    };
-                    if let Err(e) = app_for_task.emit("beads-issue-created", payload) {
-                        log::warn!("Failed to emit beads-issue-created: {e}");
-                    }
-                }
-                IssueChange::Updated(issue) => {
-                    let payload = BeadsIssuePayload {
-                        repo_path: repo_path_str.clone(),
-                        issue,
-                    };
-                    if let Err(e) = app_for_task.emit("beads-issue-updated", payload) {
-                        log::warn!("Failed to emit beads-issue-updated: {e}");
-                    }
-                }
-                IssueChange::Deleted(issue) => {
-                    let payload = BeadsIssueDeletedPayload {
-                        repo_path: repo_path_str.clone(),
-                        issue_id: issue.id,
-                    };
-                    if let Err(e) = app_for_task.emit("beads-issue-deleted", payload) {
-                        log::warn!("Failed to emit beads-issue-deleted: {e}");
-                    }
-                }
-            }
-        }
+        emit_issue_changes(&app_for_task, &repo_path_str, changes);
     });
+}
+
+/// Emit one targeted Tauri event per issue change.
+fn emit_issue_changes(app: &AppHandle, repo_path_str: &str, changes: Vec<IssueChange>) {
+    for change in changes {
+        let result = match change {
+            IssueChange::Created(issue) => app.emit(
+                "beads-issue-created",
+                BeadsIssuePayload {
+                    repo_path: repo_path_str.to_string(),
+                    issue,
+                },
+            ),
+            IssueChange::Updated(issue) => app.emit(
+                "beads-issue-updated",
+                BeadsIssuePayload {
+                    repo_path: repo_path_str.to_string(),
+                    issue,
+                },
+            ),
+            IssueChange::Deleted(issue) => app.emit(
+                "beads-issue-deleted",
+                BeadsIssueDeletedPayload {
+                    repo_path: repo_path_str.to_string(),
+                    issue_id: issue.id,
+                },
+            ),
+        };
+        if let Err(e) = result {
+            log::warn!("Failed to emit beads issue event: {e}");
+        }
+    }
 }
 
 /// Read the canonical issue list for `repo_path` via `bd list --all
@@ -546,20 +685,24 @@ fn handle_change(
 /// the 1 s end-to-end budget, and the React list query already
 /// runs the same `bd list --all --json` command when the cache is
 /// stale, so the OS page cache + Dolt connection pool are warm by
-/// the time the watcher fires its diff. Returns an empty `Vec` on
-/// any error so the watcher still emits `beads-data-changed`
-/// (legacy toast) — better a missed diff than a wedged watcher.
-async fn read_issues_via_bd(repo_path: &Path) -> Vec<Issue> {
+/// the time the watcher fires its diff. Returns `None` on any error:
+/// callers skip the diff for that tick, because diffing an empty read
+/// against the baseline would report every issue as deleted (a real
+/// risk with a flaky network link to a Dolt server).
+async fn read_issues_via_bd(repo_path: &Path) -> Option<Vec<Issue>> {
     let argv: [&str; 3] = ["list", "--all", "--json"];
     match crate::beads::runner::run_bd(&argv, repo_path).await {
         Ok(crate::beads::runner::BdOutput::Json { value }) => {
-            crate::beads::envelope::extract_issues(value).unwrap_or_else(|e| {
-                log::warn!(
-                    "read_issues_via_bd: parse failed for {}: {e:?}",
-                    repo_path.display()
-                );
-                Vec::new()
-            })
+            match crate::beads::envelope::extract_issues(value) {
+                Ok(issues) => Some(issues),
+                Err(e) => {
+                    log::warn!(
+                        "read_issues_via_bd: parse failed for {}: {e:?}",
+                        repo_path.display()
+                    );
+                    None
+                }
+            }
         }
         Ok(crate::beads::runner::BdOutput::Text { value }) => {
             log::warn!(
@@ -567,14 +710,14 @@ async fn read_issues_via_bd(repo_path: &Path) -> Vec<Issue> {
                 repo_path.display(),
                 value.chars().take(200).collect::<String>()
             );
-            Vec::new()
+            None
         }
         Err(e) => {
             log::warn!(
                 "read_issues_via_bd: bd list failed for {}: {e:?}",
                 repo_path.display()
             );
-            Vec::new()
+            None
         }
     }
 }
@@ -745,6 +888,63 @@ mod tests {
     use std::sync::mpsc;
     use std::time::Instant;
     use tempfile::TempDir;
+
+    fn workspace_with(metadata: Option<&str>, config: Option<&str>) -> TempDir {
+        let tmp = TempDir::new().expect("tempdir");
+        let beads = tmp.path().join(".beads");
+        fs::create_dir_all(&beads).expect("mkdir");
+        if let Some(m) = metadata {
+            fs::write(beads.join("metadata.json"), m).expect("write metadata");
+        }
+        if let Some(c) = config {
+            fs::write(beads.join("config.yaml"), c).expect("write config");
+        }
+        tmp
+    }
+
+    #[test]
+    fn remote_detection_embedded_is_local() {
+        let ws = workspace_with(
+            Some(r#"{"backend":"dolt","dolt_mode":"embedded"}"#),
+            Some("dolt.mode: server\n"),
+        );
+        // An explicit metadata mode wins over config.yaml, as in bd.
+        assert!(!is_remote_dolt_workspace(ws.path()));
+    }
+
+    #[test]
+    fn remote_detection_server_modes() {
+        for mode in ["server", "proxied-server", "SERVER"] {
+            let meta = format!(r#"{{"backend":"dolt","dolt_mode":"{mode}"}}"#);
+            let ws = workspace_with(Some(&meta), None);
+            assert!(is_remote_dolt_workspace(ws.path()), "mode {mode}");
+        }
+    }
+
+    #[test]
+    fn remote_detection_remote_host_implies_server() {
+        let ws = workspace_with(
+            Some(r#"{"backend":"dolt","dolt_server_host":"dolt.example.com"}"#),
+            None,
+        );
+        assert!(is_remote_dolt_workspace(ws.path()));
+        let local = workspace_with(
+            Some(r#"{"backend":"dolt","dolt_server_host":"127.0.0.1"}"#),
+            None,
+        );
+        assert!(!is_remote_dolt_workspace(local.path()));
+    }
+
+    #[test]
+    fn remote_detection_config_yaml_fallback() {
+        let ws = workspace_with(
+            Some(r#"{"backend":"dolt"}"#),
+            Some("# comment\ndolt.mode: \"server\"  # shared\n"),
+        );
+        assert!(is_remote_dolt_workspace(ws.path()));
+        let none = workspace_with(None, Some("export.auto: false\n"));
+        assert!(!is_remote_dolt_workspace(none.path()));
+    }
 
     fn make_issue(id: &str, title: &str, status: IssueStatus) -> Issue {
         // Thin wrapper over `Issue::test_default` so the

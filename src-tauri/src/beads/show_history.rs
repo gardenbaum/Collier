@@ -83,23 +83,29 @@ async fn run_bd_json_value(args: &[&str], cwd: &str) -> BdResult<serde_json::Val
 /// `dependencies` / `dependents` arrays, excluding `parent-child` edges
 /// to match the count semantics `bd list --json` emits.
 ///
-/// `bd show` does not emit the summary count fields, so the detail
-/// drawer's `DependencyBadge` would render 0/0 for every issue. The
-/// frontend's R8 E2E spec
+/// bd 1.0.x's `bd show` does not emit the summary count fields, so the
+/// detail drawer's `DependencyBadge` would render 0/0 for every issue.
+/// bd 1.3.x does the opposite: it emits the summary counts but drops
+/// the `dependents` array. Taking the max of the wire value and the
+/// array-derived value covers both shapes (they agree when both are
+/// present), so the count is never overwritten with a smaller number.
+/// The frontend's R8 E2E spec
 /// (`renders a header dep badge in the detail drawer for a blocked
 /// issue`) requires this backfill; both the production `bd_show` and
-/// the regression test below apply it.
+/// the regression tests below apply it.
 fn backfill_dependency_counts(issue: &mut Issue) {
-    issue.dependency_count = issue
+    let from_dependencies = issue
         .dependencies
         .iter()
         .filter(|d| d.dependency_type != DependencyType::ParentChild)
         .count() as u32;
-    issue.dependent_count = issue
+    let from_dependents = issue
         .dependents
         .iter()
         .filter(|d| d.dependency_type != DependencyType::ParentChild)
         .count() as u32;
+    issue.dependency_count = issue.dependency_count.max(from_dependencies);
+    issue.dependent_count = issue.dependent_count.max(from_dependents);
 }
 
 /// Run `bd show <id> --json` in `cwd` and return the matching `Issue`.
@@ -479,6 +485,41 @@ mod tests {
             "1 blocks edge; parent-child excluded -> 1"
         );
         assert_eq!(issue.dependent_count, 1, "1 outgoing blocks edge -> 1");
+    }
+
+    /// bd 1.3.x shape: `bd show` now emits the summary counts on the
+    /// wire but drops the `dependents` array. The backfill must keep
+    /// the wire counts instead of overwriting them with the (empty)
+    /// array-derived 0 — otherwise TASK_REFAC loses its "blocks 1"
+    /// chip in the detail drawer (r8-dep-badges E2E regression).
+    #[test]
+    fn test_bd_show_keeps_wire_counts_when_arrays_absent() {
+        let envelope = serde_json::json!({
+            "schema_version": 1,
+            "data": [{
+                "id": "beads-refac",
+                "title": "Refactor auth",
+                "status": "open",
+                "priority": 2,
+                "issue_type": "task",
+                "created_at": "2026-04-20T12:00:00Z",
+                "labels": [],
+                "dependency_count": 0,
+                "dependent_count": 1,
+                "comment_count": 0,
+                "revision": "5748853806865677876"
+            }]
+        });
+
+        let mut issues: Vec<Issue> = extract_data_vec(envelope, "issue").expect("parses");
+        let mut issue = issues.pop().expect("at least one issue");
+        backfill_dependency_counts(&mut issue);
+
+        assert_eq!(issue.dependency_count, 0, "wire dependency_count kept");
+        assert_eq!(
+            issue.dependent_count, 1,
+            "wire dependent_count kept although `dependents` is absent"
+        );
     }
 
     #[test]

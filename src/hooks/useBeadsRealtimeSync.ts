@@ -149,8 +149,7 @@ export function useBeadsRealtimeSync(): void {
     const bump = (key: string): void => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const d = (globalThis as any).__collierDiag__ as
-        | Record<string, number>
-        | undefined
+        Record<string, number> | undefined
       if (d !== undefined) {
         d[key] = (d[key] ?? 0) + 1
       }

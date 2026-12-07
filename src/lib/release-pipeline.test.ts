@@ -225,7 +225,7 @@ describe('release pipeline — workflows', () => {
       expect(releaseYml).toMatch(/secrets\.TAURI_PRIVATE_KEY/)
       expect(releaseYml).toMatch(/secrets\.TAURI_SIGNING_PRIVATE_KEY_PASSWORD/)
       expect(releaseYml).toMatch(
-        /TAURI_SIGNING_PRIVATE_KEY:\s*\$\{\{\s*secrets\.TAURI_PRIVATE_KEY\s*\}\}/
+        /TAURI_SIGNING_PRIVATE_KEY:\s*\$\{\{\s*secrets\.TAURI_SIGNING_PRIVATE_KEY\s*\|\|\s*secrets\.TAURI_PRIVATE_KEY\s*\}\}/
       )
       expect(releaseYml).toMatch(
         /TAURI_SIGNING_PRIVATE_KEY_PASSWORD:\s*\$\{\{\s*secrets\.TAURI_SIGNING_PRIVATE_KEY_PASSWORD\s*\}\}/

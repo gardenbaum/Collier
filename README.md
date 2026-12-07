@@ -97,7 +97,7 @@ This template is designed to work well with AI coding agents like Claude Code:
   CI quality gate (`bun install`, `bun run ...`). This project does not
   use `npm`.
 - **Rust** stable (≥ 1.82) — install via [rustup](https://rustup.rs/).
-  `rust-toolchain.toml` pins the channel to `stable`.
+  `rust-toolchain.toml` pins the exact toolchain (kept current by Renovate).
 - **Platform Tauri v2 build dependencies** — see
   <https://tauri.app/start/prerequisites/> for the current list. The CI
   workflow installs the Linux set on every run; locally you need them
