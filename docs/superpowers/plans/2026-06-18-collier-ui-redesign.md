@@ -1,5 +1,7 @@
 # Collier UI Redesign Implementation Plan
 
+> **Status (2026-12-03): implemented.** The redesign shipped with v0.1.0 (atoms in `src/components/atoms/`, consolidated `src/components/layout/Sidebar.tsx`, 2-panel layout, regenerated icons). The checkboxes below were never ticked during execution and are kept only as the historical plan.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Apply a coherent Dark Dev-Power / Linear-Raycast design system across the entire Collier UI, fix the brand identity (icon + title), and collapse the 3-panel layout into a single consolidated sidebar.

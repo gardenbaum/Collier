@@ -73,6 +73,23 @@ The diff engine is a pure function over `(old_snapshot, new_issues)`
 so the bulk of the logic is unit-testable without spinning up a
 `notify` watcher.
 
+### Addendum (2026-12): Dolt server workspaces and bd 1.3
+
+- **Signal.** The watcher reacts to `.beads/last-touched` (written by
+  every local `bd` command) and to any `*.jsonl` export, then re-reads
+  the issues via `bd list --all --json`. It never parses the JSONL;
+  bd ≥ 1.3 no longer auto-exports it.
+- **Server mode.** When the workspace's issues live on a Dolt SQL
+  server (`metadata.json` `dolt_mode` `server` / `proxied-server`, a
+  non-local `dolt_server_host`, `dolt.mode: server` in `config.yaml`,
+  or `BEADS_DOLT_SERVER_MODE` / `BEADS_DOLT_SHARED_SERVER`), writes
+  from other clients never touch the local `.beads/` directory. The
+  watcher therefore also polls every 5 s and emits the same targeted
+  events, silently when nothing changed.
+- **Failed reads are skipped.** A failed `bd list` (e.g. the server is
+  unreachable) leaves the baseline untouched instead of being diffed as
+  "every issue was deleted".
+
 ### Out of scope (for this card)
 
 - **Comments / history / dep-graph reactivity.** The targeted
@@ -88,7 +105,7 @@ update` from a sibling shell, the GUI catches up via R10 — but
 
 ## Acceptance (this card)
 
-- `bun run check:all` green; coverage thresholds (≥60% branches)
+- `bun run check:all` green; coverage thresholds (now ≥95% branches)
   hold or improve.
 - E2E spec `tests/e2e/r10-realtime-sync.spec.ts` passes under the
   existing Xvfb job:

@@ -4,19 +4,19 @@ All static analysis tools configured in this app and how to use them.
 
 ## Quick Reference
 
-| Tool           | Purpose                  | Command                  | In check:all |
-| -------------- | ------------------------ | ------------------------ | ------------ |
-| TypeScript     | Type checking            | `bun run typecheck`      | Yes          |
-| ESLint         | Syntax, style, TS rules  | `bun run lint`           | Yes          |
-| Prettier       | Code formatting          | `bun run format:check`   | Yes          |
-| ast-grep       | Architecture patterns    | `bun run ast:lint`       | Yes          |
-| React Compiler | Automatic memoization    | Build-time               | Yes          |
-| cargo fmt      | Rust formatting          | `bun run rust:fmt:check` | Yes          |
-| clippy         | Rust linting             | `bun run rust:clippy`    | Yes          |
-| Vitest         | Frontend tests           | `bun run test:run`       | Yes          |
-| cargo test     | Rust tests               | `bun run rust:test`      | Yes          |
-| knip           | Unused code detection    | `bun run knip`           | No           |
-| jscpd          | Duplicate code detection | `bun run jscpd`          | No           |
+| Tool           | Purpose                          | Command                  | In check:all |
+| -------------- | -------------------------------- | ------------------------ | ------------ |
+| TypeScript     | Type checking                    | `bun run typecheck`      | Yes          |
+| ESLint         | Syntax, style, TS rules          | `bun run lint`           | Yes          |
+| Prettier       | Code formatting                  | `bun run format:check`   | Yes          |
+| ast-grep       | Architecture patterns            | `bun run ast:lint`       | Yes          |
+| React Compiler | Automatic memoization            | Build-time               | Yes          |
+| cargo fmt      | Rust formatting                  | `bun run rust:fmt:check` | Yes          |
+| clippy         | Rust linting                     | `bun run rust:clippy`    | Yes          |
+| Vitest         | Frontend tests + coverage floors | `bun run test:coverage`  | Yes          |
+| cargo test     | Rust tests                       | `bun run rust:test`      | Yes          |
+| knip           | Unused code detection            | `bun run knip`           | No           |
+| jscpd          | Duplicate code detection         | `bun run jscpd`          | No           |
 
 ## Running All Checks
 

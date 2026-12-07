@@ -346,9 +346,7 @@ export async function getCachedIssue(
         Array.isArray(key) && key[0] === 'beads' && key[1] === 'show'
       if (!isBeadsList && !isBeadsShow) continue
       const data = q.state.data as
-        | CachedIssueLike[]
-        | CachedIssueLike
-        | undefined
+        CachedIssueLike[] | CachedIssueLike | undefined
       if (Array.isArray(data)) {
         const match = data.find(i => i.id === id)
         if (match) return match

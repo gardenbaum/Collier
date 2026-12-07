@@ -98,8 +98,7 @@ interface CapturedComponents {
 
 const getCapturedComponents = (): CapturedComponents => {
   const components = getCapturedProps().components as
-    | CapturedComponents
-    | undefined
+    CapturedComponents | undefined
   if (!components) {
     throw new Error('Calendar did not forward a components map to DayPicker')
   }
@@ -168,8 +167,7 @@ describe('Calendar classNames spread', () => {
     render(<Calendar data-testid="day-picker-mock" />)
 
     const classNames = getCapturedProps().classNames as
-      | Record<string, string>
-      | undefined
+      Record<string, string> | undefined
     expect(classNames).toBeDefined()
     const expectedSlots = [
       'root',

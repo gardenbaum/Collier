@@ -19,7 +19,7 @@ Object.defineProperty(window, 'matchMedia', {
 // ponytail: jsdom does not lay out elements, so `offsetWidth`,
 // `offsetHeight`, and `getBoundingClientRect` all return 0 by default.
 // `@tanstack/react-virtual` measures the scroll container via
-// `offsetWidth`/`offsetHeight` (see @tanstack/virtual-core's `getRect`),
+// `clientWidth`/`clientHeight` (see @tanstack/virtual-core's `getRect`),
 // and other consumers in this codebase reach for `getBoundingClientRect`
 // directly — both must report the inline size the test set.
 //
@@ -102,6 +102,25 @@ Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
   configurable: true,
   get(this: HTMLElement): number {
     return parseInlinePx(this.style.width) ?? 0
+  },
+})
+// @tanstack/virtual-core >= 3.14.2x measures the scroll element via
+// `clientWidth` / `clientHeight` (its `getRect`), so mirror the same
+// inline-style contract for those getters too.
+Object.defineProperty(Element.prototype, 'clientHeight', {
+  configurable: true,
+  get(this: Element): number {
+    return this instanceof HTMLElement
+      ? (parseInlinePx(this.style.height) ?? 0)
+      : 0
+  },
+})
+Object.defineProperty(Element.prototype, 'clientWidth', {
+  configurable: true,
+  get(this: Element): number {
+    return this instanceof HTMLElement
+      ? (parseInlinePx(this.style.width) ?? 0)
+      : 0
   },
 })
 

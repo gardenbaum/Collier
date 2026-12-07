@@ -56,8 +56,12 @@ maps them as follows:
 These are mapped to the env-var names `tauri-action`
 consumes (`TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) inside the `Build and
-release` step. **Never commit the value of `TAURI_PRIVATE_KEY`
-to the repo or paste it into a chat / issue tracker.**
+release` step. `release.yml` and the manual `build.yml` both accept
+the key under either secret name (`TAURI_SIGNING_PRIVATE_KEY` wins
+when both exist). The per-push bundles in `ci.yml` are unsigned and
+skip updater artefacts, so they need no secret at all. **Never commit
+the value of `TAURI_PRIVATE_KEY` to the repo or paste it into a chat /
+issue tracker.**
 
 `GITHUB_TOKEN` is provisioned automatically by GitHub Actions
 for every workflow run; no setup is required for it.

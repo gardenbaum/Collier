@@ -25,10 +25,14 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
+      // Actual coverage sits at ~98-100%; these floors leave a little
+      // headroom while still catching real regressions. Enforced by
+      // `check:all` (which runs `test:coverage`).
       thresholds: {
-        lines: 60,
-        functions: 60,
-        branches: 60,
+        statements: 97,
+        lines: 97,
+        functions: 97,
+        branches: 95,
       },
     },
   },

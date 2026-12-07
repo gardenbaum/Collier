@@ -10,7 +10,7 @@ env:
   RUST_BACKTRACE: 1
   # Beads (`bd`) is fetched from upstream releases; pin the tag
   # so a future upstream rename doesn't silently break the E2E job.
-  BEADS_VERSION: v1.0.4
+  BEADS_VERSION: v1.3.4
 
 jobs:
   check:
@@ -24,7 +24,7 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.96.0
+        uses: dtolnay/rust-toolchain@1.100
         with:
           components: rustfmt, clippy
 
@@ -96,7 +96,7 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.96.0
+        uses: dtolnay/rust-toolchain@1.100
         with:
           components: rustfmt, clippy
 
@@ -122,7 +122,7 @@ jobs:
   # as workflow artifacts (90-day retention) so maintainers can
   # grab an internal build without cutting a tag. To publish a
   # real release, push a `v*` tag and let `release.yml` run with
-  # the proper TAURI_PRIVATE_KEY secrets.
+  # the signing secrets (TAURI_SIGNING_PRIVATE_KEY or TAURI_PRIVATE_KEY).
   build-bundles:
     name: bundle (${{ matrix.os }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -148,7 +148,7 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@1.96.0
+        uses: dtolnay/rust-toolchain@1.100
         with:
           components: rustfmt, clippy
 
@@ -178,16 +178,16 @@ jobs:
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build bundles
-        uses: tauri-apps/tauri-action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: __ci-main-${{ github.sha }}
-          releaseName: 'Collier CI main ${{ github.sha }}'
-          releaseDraft: true
-          prerelease: true
-          args: ${{ matrix.args }}
+      # Internal smoke bundles only: no draft release, no fake tag, and
+      # no updater artefacts. tauri.conf.json ships an updater pubkey, so
+      # `createUpdaterArtifacts: true` makes `tauri build` demand
+      # TAURI_SIGNING_PRIVATE_KEY -- which this job intentionally never
+      # receives. Signed, updater-ready bundles come from release.yml.
+      - name: Build bundles (artifact-only, unsigned)
+        shell: bash
+        run: >-
+          bun run tauri build ${{ matrix.args }}
+          --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - name: Upload bundles as workflow artifacts
         if: always()

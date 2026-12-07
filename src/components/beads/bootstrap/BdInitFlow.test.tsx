@@ -429,6 +429,38 @@ describe('BdInitFlow', () => {
       expect(onInitialized).not.toHaveBeenCalled()
     })
 
+    it('proceeds for a Dolt workspace without a JSONL export (bd >= 1.3)', async () => {
+      mockRunBdCommand.mockResolvedValue({
+        status: 'ok',
+        data: { type: 'text', value: 'Initialized empty Beads workspace' },
+      })
+      mockDetectBd.mockResolvedValue({
+        status: 'ok',
+        data: { ...okBdInfo, jsonl_path: null, backend: 'dolt' },
+      })
+
+      const onInitialized = vi.fn()
+      const { BdInitFlow } = await importSut()
+      const user = userEvent.setup()
+
+      render(
+        <BdInitFlow
+          repoPath={REPO_PATH}
+          onInitialized={onInitialized}
+          onCancel={vi.fn()}
+        />
+      )
+
+      await user.click(
+        screen.getByRole('button', { name: /initialize beads/i })
+      )
+
+      await waitFor(() => {
+        expect(onInitialized).toHaveBeenCalledTimes(1)
+      })
+      expect(mockToastError).not.toHaveBeenCalled()
+    })
+
     it('toasts and bails when detectBd returns an error', async () => {
       mockRunBdCommand.mockResolvedValue({
         status: 'ok',

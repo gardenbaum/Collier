@@ -8,8 +8,13 @@ Testing patterns for Rust and TypeScript, with focus on Tauri-specific mocking.
 bun run check:all      # All tests and checks
 bun run test           # TypeScript tests (watch mode)
 bun run test:run       # TypeScript tests (single run)
+bun run test:coverage  # TypeScript tests + coverage floors (used by check:all)
 bun run rust:test      # Rust tests
 ```
+
+`check:all` runs the Vitest suite with coverage and fails when it drops
+below the floors in `vitest.config.ts` (statements/lines/functions 97 %,
+branches 95 %). New code needs tests that keep it above those floors.
 
 ## TypeScript Testing
 

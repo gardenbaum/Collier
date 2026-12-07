@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button'
 export interface BdInitFlowProps {
   /** Absolute path to the repository to initialize. */
   repoPath: string
-  /** Called when `bd init` succeeds AND the post-init `detectBd` reports a jsonl path. */
+  /** Called when `bd init` succeeds AND the post-init `detectBd` reports an initialized workspace (JSONL path or known backend). */
   onInitialized: () => void
   /** Called when the user wants to abort and return to repo selection. */
   onCancel: () => void
@@ -73,10 +73,14 @@ export function BdInitFlow({
 
       // Refetch detectBd; only proceed to the next gate if the workspace
       // is now initialized.
+      // bd ≥ 1.3 creates a Dolt-backed workspace without a JSONL export,
+      // so a classified backend counts as initialized too.
       const detect = await commands.detectBd(repoPath)
-      const hasJsonl = detect.status === 'ok' && detect.data.jsonl_path !== null
+      const isInitialized =
+        detect.status === 'ok' &&
+        (detect.data.jsonl_path !== null || detect.data.backend !== 'unknown')
 
-      if (!hasJsonl) {
+      if (!isInitialized) {
         toast.error('bd init succeeded but workspace is still empty')
         return
       }
