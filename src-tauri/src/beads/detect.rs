@@ -133,12 +133,28 @@ fn find_jsonl_path(cwd: &Path) -> Option<PathBuf> {
 }
 
 /// Classify the workspace backend. Decision tree:
-/// 1. `config.yaml` contains `backend:` and `dolt` → `Dolt`
-/// 2. JSONL file exists → `Jsonl`
-/// 3. neither → `Unknown`
+/// 1. `metadata.json` has `"backend": "dolt"` → `Dolt` (bd ≥ 1.0 writes
+///    the backend here; `config.yaml` no longer carries it)
+/// 2. `.beads/embeddeddolt/` or `.beads/dolt/` exists → `Dolt`
+/// 3. legacy `config.yaml` contains `backend:` and `dolt` → `Dolt`
+/// 4. JSONL file exists → `Jsonl`
+/// 5. none of the above → `Unknown`
 fn detect_backend(cwd: &Path, has_jsonl: bool) -> Backend {
-    let config_path = cwd.join(".beads").join("config.yaml");
-    if let Ok(content) = std::fs::read_to_string(&config_path) {
+    let beads_dir = cwd.join(".beads");
+
+    let metadata_backend = std::fs::read_to_string(beads_dir.join("metadata.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|v| v.get("backend").and_then(|b| b.as_str()).map(str::to_owned));
+    if metadata_backend.as_deref() == Some("dolt") {
+        return Backend::Dolt;
+    }
+
+    if beads_dir.join("embeddeddolt").is_dir() || beads_dir.join("dolt").is_dir() {
+        return Backend::Dolt;
+    }
+
+    if let Ok(content) = std::fs::read_to_string(beads_dir.join("config.yaml")) {
         if content.contains("backend:") && content.contains("dolt") {
             return Backend::Dolt;
         }
@@ -258,6 +274,31 @@ mod tests {
             "backend: dolt\ndolt_branch: main\n",
         )
         .expect("write config");
+        assert_eq!(detect_backend(tmp.path(), false), Backend::Dolt);
+    }
+
+    #[test]
+    fn test_detect_backend_dolt_from_metadata_json() {
+        // bd ≥ 1.0 records the backend in metadata.json and leaves
+        // config.yaml without a `backend:` key.
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let beads_dir = tmp.path().join(".beads");
+        std::fs::create_dir_all(&beads_dir).expect("mkdir");
+        std::fs::write(
+            beads_dir.join("metadata.json"),
+            r#"{"database":"dolt","backend":"dolt","dolt_mode":"embedded"}"#,
+        )
+        .expect("write metadata");
+        std::fs::write(beads_dir.join("config.yaml"), "export.auto: false\n")
+            .expect("write config");
+        assert_eq!(detect_backend(tmp.path(), false), Backend::Dolt);
+    }
+
+    #[test]
+    fn test_detect_backend_dolt_from_embedded_dir() {
+        // No readable metadata, but an embedded Dolt store on disk.
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        std::fs::create_dir_all(tmp.path().join(".beads").join("embeddeddolt")).expect("mkdir");
         assert_eq!(detect_backend(tmp.path(), false), Backend::Dolt);
     }
 
@@ -389,10 +430,12 @@ mod tests {
             "expected schema_version == 1, got {:?}",
             info.schema_version
         );
+        // `bd init` creates a Dolt-backed workspace (metadata.json
+        // `"backend": "dolt"`); bd ≥ 1.3 no longer auto-exports JSONL.
         assert_eq!(
             info.backend,
-            Backend::Jsonl,
-            "expected Backend::Jsonl (default bd init backend), got {:?}",
+            Backend::Dolt,
+            "expected Backend::Dolt (default bd init backend), got {:?}",
             info.backend
         );
         assert!(

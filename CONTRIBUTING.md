@@ -21,7 +21,7 @@ The full architecture lives in `docs/developer/architecture-guide.md`.
 ## Prerequisites
 
 - **Bun** ≥ 1.x — [install](https://bun.sh)
-- **Rust** stable ≥ 1.82 — [rustup](https://rustup.rs) (the repo pins `stable` via `rust-toolchain.toml`)
+- **Rust** stable ≥ 1.82 — [rustup](https://rustup.rs) (the repo pins the exact toolchain in `rust-toolchain.toml`)
 - **Tauri v2** system dependencies for your OS — see [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
 - **Beads (`bd`)** — only required for end-to-end development against a real repo; the app shell launches without it
 

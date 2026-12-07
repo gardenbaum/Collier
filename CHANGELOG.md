@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Live updates for Dolt server workspaces.** When a workspace's
+  issues live on a Dolt SQL server (bd server mode), the watcher now
+  polls every 5 s, so changes made by other people or machines show up
+  without a restart. Local workspaces keep the instant
+  `last-touched` trigger.
+
 - **CI: cross-platform build matrix.** Every PR now runs a cheap
   `tauri build --check` on `macos-latest` and `windows-latest`
   in addition to the existing Linux checks, so platform-specific
@@ -79,6 +85,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Toolchain refresh.** Rust 1.96.0 → 1.100.1, bd in CI/E2E
+  v1.0.4 → v1.3.4, all semver-compatible JS and Rust dependencies
+  updated (`bun update`, `cargo update`), `bun.lock` regenerated for
+  current bun. `tauri-plugin-mcp-bridge` 0.11 → 0.13 so the Windows
+  build links against a single `windows-core` with Tauri 2.13.
+- **Coverage gate actually enforced.** `check:all` now runs
+  `test:coverage`; floors raised from 60 % to 97 % (statements, lines,
+  functions) and 95 % (branches).
+- **CI bundles on `main`** are built unsigned without updater
+  artefacts and no longer create draft releases with `__ci-main-*`
+  tags. Release and manual builds accept the signing key under
+  either `TAURI_SIGNING_PRIVATE_KEY` or `TAURI_PRIVATE_KEY`.
+
 - `IssueListView` no longer re-renders on every watcher tick;
   only the affected row's cache entry is patched (see
   `useBeadsRealtimeSync` in `src/hooks/`). The performance
@@ -87,6 +106,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `build.yml` manual workflow no longer creates draft releases or fake
   `__manual-*` tags; it now builds with `bun run tauri build <bundles>`
   and uploads the bundles purely as workflow artifacts.
+
+### Fixed
+
+- **bd 1.3 compatibility.**
+  - The detail drawer lost its dependency badge ("blocks N") because
+    bd 1.3 `show` sends the counts but no `dependents` array, and the
+    backfill overwrote them with 0.
+  - Backend detection reported `unknown` for bd ≥ 1.3 workspaces
+    (backend now lives in `.beads/metadata.json`), which made the
+    first-run `bd init` flow claim the workspace was still empty.
+- **Watcher no longer reports mass deletions** when a `bd list` read
+  fails (e.g. Dolt server unreachable); the tick is skipped instead.
+- **CI bundle jobs on `main`** failed on every platform ("A public key
+  has been found, but no private key") because the updater pubkey is
+  configured but this job has no signing secret.
+- Test setup mocks `clientWidth`/`clientHeight`, which
+  `@tanstack/virtual-core` ≥ 3.14.2x uses to measure the scroll
+  element.
 
 ## [0.1.0] - 2026-06-23
 

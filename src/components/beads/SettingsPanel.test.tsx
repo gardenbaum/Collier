@@ -90,7 +90,7 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel open={true} onClose={onClose} onSaved={onSaved} />)
 
     await waitFor(() => {
-      expect(screen.getByTestId('settings-bd-path')).toBeInTheDocument()
+      expect(screen.getByTestId('settings-bd-path')).toBeEnabled()
     })
 
     await user.clear(screen.getByTestId('settings-bd-path'))
@@ -146,7 +146,7 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel open={true} onClose={onClose} onSaved={onSaved} />)
 
     await waitFor(() => {
-      expect(screen.getByTestId('settings-timeout')).toBeInTheDocument()
+      expect(screen.getByTestId('settings-timeout')).toBeEnabled()
     })
 
     // 100 is outside the documented 1-60 range; the panel should
@@ -169,7 +169,7 @@ describe('SettingsPanel', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByTestId('settings-bd-path')).toBeInTheDocument()
+      expect(screen.getByTestId('settings-bd-path')).toBeEnabled()
     })
 
     const html = container.innerHTML.toLowerCase()
@@ -190,6 +190,9 @@ describe('SettingsPanel', () => {
 
     await waitFor(() => {
       expect(mockLoadPreferences).toHaveBeenCalledTimes(1)
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('settings-save')).toBeEnabled()
     })
 
     // bd_path is a text input, so the empty string renders cleanly.
@@ -355,7 +358,7 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel open={true} onClose={onClose} onSaved={onSaved} />)
 
     await waitFor(() => {
-      expect(screen.getByTestId('settings-save')).toBeInTheDocument()
+      expect(screen.getByTestId('settings-save')).toBeEnabled()
     })
 
     // First click: starts the save, sets isSaving=true.
@@ -385,7 +388,7 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel open={true} onClose={onClose} onSaved={onSaved} />)
 
     await waitFor(() => {
-      expect(screen.getByTestId('settings-bd-path')).toBeInTheDocument()
+      expect(screen.getByTestId('settings-bd-path')).toBeEnabled()
     })
 
     await user.click(screen.getByTestId('settings-save'))
@@ -407,7 +410,7 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel open={true} onClose={onClose} onSaved={onSaved} />)
 
     await waitFor(() => {
-      expect(screen.getByTestId('settings-bd-path')).toBeInTheDocument()
+      expect(screen.getByTestId('settings-bd-path')).toBeEnabled()
     })
 
     await user.click(screen.getByTestId('settings-save'))
