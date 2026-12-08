@@ -4,7 +4,7 @@
       {
         "hooks": [
           {
-            "command": "bd prime --hook-json",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && { [ -z \"$BD_SYNC_REMOTE\" ] || [ -d .beads/embeddeddolt ] || bd bootstrap --yes >&2 || true; } && bd prime --hook-json",
             "type": "command"
           }
         ],
