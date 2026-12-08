@@ -85,6 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Vitest 5.** With `@vitest/coverage-v8` 5 and `@testing-library/jest-dom`
+  8, whose Vitest 5 types need the `@testing-library/jest-dom/vitest`
+  entry in `src/test/setup.ts`. Vitest 5 clears mock call history
+  before each test by default; the suite already passes with it.
 - **notify 9 / notify-debouncer-mini 0.8.** When the OS reports that
   file events were lost (e.g. an inotify queue overflow), the watcher
   now re-reads the workspace instead of missing the change.
