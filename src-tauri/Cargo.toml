@@ -70,8 +70,8 @@ glob = "0.3"
 # `notify::RecommendedWatcher`, which is the simplest debouncer that
 # meets our 250ms requirement without bringing in the larger
 # `notify-debouncer-full` rename-detection machinery we don't need.
-notify = "8"
-notify-debouncer-mini = "0.7"
+notify = "9"
+notify-debouncer-mini = "0.8"
 
 # Type-safe Tauri command bindings
 # All three Specta crates must move together — specta-typescript 0.0.9 pins

@@ -35,7 +35,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
+use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEventBatch, Debouncer};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -413,7 +413,7 @@ pub fn spawn_watcher(
         Duration::from_millis(250),
         move |result: DebounceEventResult| match result {
             Ok(events) => {
-                if !is_beads_change_event(&events) {
+                if !batch_needs_refresh(&events) {
                     return;
                 }
                 handle_change(
@@ -831,6 +831,22 @@ pub async fn attach_watch_repo(
     state.attach(app, PathBuf::from(repo_path))
 }
 
+/// Whether a debounced batch should trigger a re-read of the workspace.
+fn batch_needs_refresh(batch: &DebouncedEventBatch) -> bool {
+    match batch {
+        DebouncedEventBatch::Events(events) => is_beads_change_event(events),
+        // The backend dropped events (e.g. inotify queue overflow), so
+        // a bd write may be among them: re-read instead of guessing.
+        DebouncedEventBatch::Rescan => {
+            log::warn!("beads watcher: backend reported missed events, re-reading");
+            true
+        }
+        // `DebouncedEventBatch` is non-exhaustive; treat anything new
+        // like a rescan rather than silently dropping it.
+        _ => true,
+    }
+}
+
 /// Returns true if any event in `events` targets a file whose
 /// change is meaningful for the watcher.
 ///
@@ -961,6 +977,14 @@ mod tests {
     }
 
     #[test]
+    fn rescan_batch_triggers_refresh() {
+        assert!(batch_needs_refresh(&DebouncedEventBatch::Rescan));
+        assert!(!batch_needs_refresh(&DebouncedEventBatch::Events(
+            Vec::new()
+        )));
+    }
+
+    #[test]
     fn reattach_keeps_live_watcher_for_same_path_only() {
         let state = WatcherState::new();
         assert!(!state.has_live_watcher_for(Path::new("/repo")));
@@ -1049,7 +1073,7 @@ mod tests {
             Duration::from_millis(250),
             move |result: DebounceEventResult| {
                 if let Ok(events) = result {
-                    if is_beads_change_event(&events) {
+                    if batch_needs_refresh(&events) {
                         on_event();
                     }
                 }
