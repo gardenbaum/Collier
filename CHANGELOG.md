@@ -85,6 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **notify 9 / notify-debouncer-mini 0.8.** When the OS reports that
+  file events were lost (e.g. an inotify queue overflow), the watcher
+  now re-reads the workspace instead of missing the change.
 - **i18next 27 / react-i18next 18.** No code changes were needed: the
   app already sets `fallbackLng: 'en'` and `escapeValue: false`, has no
   empty translations and does not use `Trans` with HTML entities.
