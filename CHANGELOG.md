@@ -85,6 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **i18next 27 / react-i18next 18.** No code changes were needed: the
+  app already sets `fallbackLng: 'en'` and `escapeValue: false`, has no
+  empty translations and does not use `Trans` with HTML entities.
 - **Clippy covers test code.** `rust:clippy` (and so `check:all`) now
   runs `cargo clippy --all-targets`; two unused test-fixture helpers
   were removed to get it clean.
