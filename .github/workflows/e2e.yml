@@ -416,11 +416,18 @@ jobs:
       # record for triage. `include-hidden-files: true` is
       # required because upload-artifact v4 excludes files
       # starting with a dot by default and .artifacts is hidden.
-      - name: Upload E2E screenshot on failure
+      # The app's own log (debug level in this VITE_E2E debug build;
+      # tauri-plugin-log LogDir target) and the driver log are the
+      # only record of what the beads watcher did, so ship them too.
+      - name: Upload E2E screenshots and logs on failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-screenshots
-          path: tests/e2e/.artifacts
+          name: e2e-diagnostics
+          path: |
+            tests/e2e/.artifacts
+            ~/.local/share/com.gardenbaum.collier/logs
+            /tmp/tauri-driver.log
+            /tmp/collier-prewarm.log
           include-hidden-files: true
           if-no-files-found: ignore

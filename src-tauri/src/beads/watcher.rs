@@ -627,6 +627,15 @@ fn handle_change(
             }
             return;
         }
+        if changes.is_empty() {
+            // Diagnostics for the r10 E2E flake (Collier-8pe): a tick
+            // that sees no diff drops the change for good, so make it
+            // visible in the app log.
+            log::debug!(
+                "beads watcher tick for {repo_path_str}: bd list returned {} issues, no diff against baseline",
+                issues.len()
+            );
+        }
         emit_issue_changes(&app_for_task, &repo_path_str, changes);
     });
 }

@@ -283,11 +283,11 @@ The `AppImage` is the only Linux artifact by default. If
 
 ## Troubleshooting
 
-| Issue                         | Solution                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------ |
-| Workflow doesn't trigger      | Ensure the tag starts with `v` and is pushed (`git push origin --tags`)              |
-| `check:all` gate fails        | Run `bun run check:all` locally and fix the reported file                            |
-| `e2e` gate times out          | The xvfb harness takes 5-10 min cold; check `tauri-driver.log` in the CI artifact    |
-| `Invalid signature` on update | `TAURI_PRIVATE_KEY` and `tauri.conf.json::pubkey` are out of sync — see step 3 above |
-| Updates not detected          | Verify `plugins.updater.endpoints` points at the right GitHub repo's `latest.json`   |
-| `cargo check` fails post-bump | A dependency changed its MSRV; investigate before re-running `prepare-release.js`    |
+| Issue                         | Solution                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Workflow doesn't trigger      | Ensure the tag starts with `v` and is pushed (`git push origin --tags`)                                   |
+| `check:all` gate fails        | Run `bun run check:all` locally and fix the reported file                                                 |
+| `e2e` gate times out          | The xvfb harness takes 5-10 min cold; check the `e2e-diagnostics` artifact (app log + `tauri-driver.log`) |
+| `Invalid signature` on update | `TAURI_PRIVATE_KEY` and `tauri.conf.json::pubkey` are out of sync — see step 3 above                      |
+| Updates not detected          | Verify `plugins.updater.endpoints` points at the right GitHub repo's `latest.json`                        |
+| `cargo check` fails post-bump | A dependency changed its MSRV; investigate before re-running `prepare-release.js`                         |
