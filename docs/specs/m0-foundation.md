@@ -106,7 +106,7 @@ shaves ~30-60s off the session-creation wall.
   in wry" / "FAILED in wry" lines bracket the whole handshake.
 - On a test failure, the `afterTest` hook drops a screenshot into
   `tests/e2e/.artifacts/`, and the workflow uploads that directory as
-  the `e2e-screenshots` artifact.
+  the `e2e-diagnostics` artifact.
 
 ### Common failure shapes
 
