@@ -46,7 +46,9 @@ cd "$TARGET_DIR"
 # issues via Dolt); --quiet suppresses the Claude/Code integration
 # prompts that would otherwise hang a headless run.
 git init -q
-bd init --quiet >/dev/null
+# Never inherit a sync remote (cloud sessions export BD_SYNC_REMOTE):
+# bd init would clone that real database into the fixture.
+env -u BD_SYNC_REMOTE bd init --quiet >/dev/null
 
 # Create one issue, print its ID on stdout. `--silent` returns just
 # the ID so we can capture it without parsing JSON.

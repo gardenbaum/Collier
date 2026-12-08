@@ -406,6 +406,8 @@ mod tests {
         )
         .arg("init")
         .current_dir(cwd)
+        // Hermetic: never clone a cloud session's sync remote.
+        .env_remove("BD_SYNC_REMOTE")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
