@@ -60,7 +60,7 @@ bun run tauri:dev    # full desktop app in dev mode
 3. `ast:lint` — ast-grep architectural rules
 4. `prettier --check .` — formatter
 5. `cargo fmt --check` — Rust formatter
-6. `cargo clippy -- -D warnings` — Rust lints, warnings are errors
+6. `cargo clippy --all-targets -- -D warnings` — Rust lints incl. tests, warnings are errors
 7. `vitest run` — JS/TS test suite
 8. `cargo test` — Rust test suite
 
