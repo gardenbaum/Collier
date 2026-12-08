@@ -104,8 +104,10 @@ pub fn run() {
             let mut targets = vec![
                 // Always log to stdout for development
                 tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
-                // Log to system logs on macOS (appears in Console.app)
-                #[cfg(target_os = "macos")]
+                // Log file in the app's log dir: always on macOS (shows in
+                // Console.app), and in every debug build so the Linux E2E
+                // job can upload it as a failure artifact.
+                #[cfg(any(target_os = "macos", debug_assertions))]
                 tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
                     file_name: None,
                 }),
