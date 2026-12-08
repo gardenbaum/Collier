@@ -647,7 +647,7 @@ impl Issue {
     /// Gated `#[cfg(test)]` so the helper never ships in the
     /// production binary — its only purpose is to dedupe test
     /// scaffolding. The companion JSON-side helpers (`SampleIssue`
-    /// + `sample_issue_envelope(...)`) live in `beads::test_fixture`;
+    /// and `sample_issue_envelope(...)`) live in `beads::test_fixture`;
     /// this one is the Rust-struct-side counterpart.
     pub fn test_default(id: &str, title: &str, status: IssueStatus) -> Self {
         // `priority` / `issue_type` come from `Self::empty()`; we

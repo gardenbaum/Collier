@@ -430,9 +430,15 @@ mod tests {
             .current_dir(cwd)
             .output()
             .expect("git init");
-        run_bd_with_input(&["init"], cwd, "y\n")
-            .await
+        // Hermetic: never clone a cloud session's sync remote
+        // (BD_SYNC_REMOTE) into the throwaway test workspace.
+        let status = StdCommand::new(resolve_bd_path().expect("bd on PATH"))
+            .args(["init", "--quiet"])
+            .current_dir(cwd)
+            .env_remove("BD_SYNC_REMOTE")
+            .status()
             .expect("bd init");
+        assert!(status.success(), "bd init failed: {status}");
     }
 
     #[tokio::test]

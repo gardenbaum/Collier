@@ -85,6 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Clippy covers test code.** `rust:clippy` (and so `check:all`) now
+  runs `cargo clippy --all-targets`; two unused test-fixture helpers
+  were removed to get it clean.
 - **Toolchain refresh.** Rust 1.96.0 → 1.100.1, bd in CI/E2E
   v1.0.4 → v1.3.4, all semver-compatible JS and Rust dependencies
   updated (`bun update`, `cargo update`), `bun.lock` regenerated for
@@ -109,6 +112,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Hermetic test fixtures.** `scripts/make-fixture.sh` and the Rust
+  tests that run `bd init` drop `BD_SYNC_REMOTE`, so in a cloud session
+  they no longer clone the real Collier database into the fixture.
 - **bd 1.3 compatibility.**
   - The detail drawer lost its dependency badge ("blocks N") because
     bd 1.3 `show` sends the counts but no `dependents` array, and the

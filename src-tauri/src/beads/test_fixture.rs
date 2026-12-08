@@ -181,17 +181,3 @@ pub fn bare_issue_envelope_with(issue: SampleIssue) -> Value {
         "data": issue.to_value(),
     })
 }
-
-/// Raw JSON string of a single Issue (no envelope wrapping). Used by
-/// the `types.rs` regression test that parses a bare Issue via
-/// `serde_json::from_str`.
-pub fn sample_issue_json(id: &str, title: &str) -> String {
-    SampleIssue::new(id, title).to_json_string()
-}
-
-/// Empty `data` array: `{"schema_version": 1, "data": []}`. Surfaces
-/// as a `ParseError` from `envelope::extract` (used by the
-/// "empty-data -> ParseError" tests).
-pub fn empty_issues_envelope() -> Value {
-    json!({ "schema_version": 1, "data": [] })
-}
