@@ -254,6 +254,9 @@ pub struct WatcherHandle {
     repo_path: PathBuf,
     /// Set on drop so the server-mode poll task (if any) exits.
     stopped: Arc<AtomicBool>,
+    /// False for the placeholder handle returned while `.beads/` is
+    /// missing; the retry task must be able to replace it.
+    live: bool,
 }
 
 impl WatcherHandle {
@@ -309,13 +312,47 @@ impl WatcherState {
     /// appears (covers the `bd init` flow after the watcher was
     /// started).
     pub fn attach(&self, app: AppHandle, repo_path: PathBuf) -> Result<(), String> {
+        // Re-attaching to the repo a live watcher already covers is a
+        // no-op. Replacing it would drop its baseline and lose any
+        // change that lands between stopping the old watch and seeding
+        // the new one (Collier-8pe: the frontend re-sends the same path
+        // on remounts). Paths are compared verbatim because events
+        // carry this exact string and the frontend filters on it.
+        if self.has_live_watcher_for(&repo_path) {
+            log::debug!(
+                "beads watcher already attached to {}, keeping it",
+                repo_path.display()
+            );
+            return Ok(());
+        }
         let new_handle = spawn_watcher(app, repo_path, self.clone())?;
         let mut guard = self.inner.lock().expect("watcher mutex poisoned");
         if let Some(old) = guard.take() {
+            // Diagnostics for Collier-8pe: a replacement drops the old
+            // baseline and any event that lands between stop and the
+            // new watch, so make every (re)attach visible in the log.
+            log::info!(
+                "beads watcher attach: {} (replacing {})",
+                new_handle.repo_path.display(),
+                old.repo_path.display()
+            );
             old.stop();
+        } else {
+            log::info!("beads watcher attach: {}", new_handle.repo_path.display());
         }
         *guard = Some(new_handle);
         Ok(())
+    }
+
+    fn has_live_watcher_for(&self, repo_path: &Path) -> bool {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|g| {
+                g.as_ref()
+                    .map(|h| h.live && h.repo_path.as_os_str() == repo_path.as_os_str())
+            })
+            .unwrap_or(false)
     }
 
     #[allow(dead_code)] // exposed for future use by the React attach flow
@@ -360,6 +397,7 @@ pub fn spawn_watcher(
             snapshot: WatcherSnapshot::new(),
             repo_path,
             stopped: Arc::new(AtomicBool::new(false)),
+            live: false,
         });
     }
 
@@ -458,6 +496,7 @@ pub fn spawn_watcher(
         snapshot,
         repo_path,
         stopped,
+        live: true,
     })
 }
 
@@ -909,6 +948,32 @@ mod tests {
             fs::write(beads.join("config.yaml"), c).expect("write config");
         }
         tmp
+    }
+
+    fn handle_for(repo_path: &str, live: bool) -> WatcherHandle {
+        WatcherHandle {
+            _debouncer: build_noop_debouncer(),
+            snapshot: WatcherSnapshot::new(),
+            repo_path: PathBuf::from(repo_path),
+            stopped: Arc::new(AtomicBool::new(false)),
+            live,
+        }
+    }
+
+    #[test]
+    fn reattach_keeps_live_watcher_for_same_path_only() {
+        let state = WatcherState::new();
+        assert!(!state.has_live_watcher_for(Path::new("/repo")));
+
+        // A placeholder (no `.beads/` yet) must stay replaceable.
+        *state.inner.lock().unwrap() = Some(handle_for("/repo", false));
+        assert!(!state.has_live_watcher_for(Path::new("/repo")));
+
+        *state.inner.lock().unwrap() = Some(handle_for("/repo", true));
+        assert!(state.has_live_watcher_for(Path::new("/repo")));
+        assert!(!state.has_live_watcher_for(Path::new("/other")));
+        // Verbatim comparison: events carry this exact string.
+        assert!(!state.has_live_watcher_for(Path::new("/repo/.")));
     }
 
     #[test]
