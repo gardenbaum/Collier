@@ -43,6 +43,10 @@ coverage
 
 # E2E screenshots and downloaded test artifacts (from CI / local wdio runs)
 Collier-*.png
+tests/e2e/.artifacts/
 e2e-screenshots/
 *.spec-*.log
 wdio.log
+
+# beads gate lock written next to .beads/ by bd 1.3
+.beads.gate.lock
