@@ -40,7 +40,7 @@ What actually happened. Include the exact text of any error message, toast, or c
 
 - DevTools console: enable via the in-app toggle (or `Ctrl+Shift+I` / `Cmd+Opt+I`) before reproducing
 - Rust-side logs: stdout / stderr from `bun run tauri:dev`
-- `~/.local/share/com.dynasoft.collier/logs/` (Linux) / `~/Library/Logs/com.dynasoft.collier/` (macOS) / `%APPDATA%\com.dynasoft.collier\logs\` (Windows)
+- `~/.local/share/com.gardenbaum.collier/logs/` (Linux) / `~/Library/Logs/com.gardenbaum.collier/` (macOS) / `%APPDATA%\com.gardenbaum.collier\logs\` (Windows)
 
 Attach anything that helps: screenshots, screen recordings, log files.
 
