@@ -155,7 +155,20 @@ if (import.meta.env.VITE_E2E === '1') {
       // ponytail in InlineIssueEdit.tsx for the full story.
       input.priority = fields.priority as unknown as UpdateInput['priority']
     }
-    const result = await commands.bdUpdate(cwd, issueId, input)
+    // The spec's own inline edits may still hold the write lock when its
+    // cleanup runs (the lock times out after 2 s). This is test
+    // isolation, not the edit flow under test, so wait the lock out.
+    let result = await commands.bdUpdate(cwd, issueId, input)
+    for (
+      let attempt = 1;
+      attempt < 5 &&
+      result.status === 'error' &&
+      result.error.type === 'AlreadyLocked';
+      attempt++
+    ) {
+      await new Promise(resolve => setTimeout(resolve, 500))
+      result = await commands.bdUpdate(cwd, issueId, input)
+    }
     if (result.status === 'error') {
       throw new Error(
         `__collierRevertIssue__: bdUpdate failed: ${JSON.stringify(result.error)}`
