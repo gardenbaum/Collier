@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g., v1.0.0)'
+        description: 'Release version, e.g. v1.0.0 (leading v optional, must match tauri.conf.json)'
         required: true
         type: string
 
@@ -20,6 +20,55 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  # Normalises and validates the release tag before anything expensive
+  # runs. Manual input is forgiving: surrounding whitespace and trailing
+  # dots are stripped and the leading `v` is optional (`0.1.0`,
+  # ` v0.1.0. ` -> `v0.1.0`). The result must be semver and equal the
+  # version in tauri.conf.json, package.json and Cargo.toml.
+  resolve-tag:
+    name: resolve release tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Normalise and verify tag
+        id: tag
+        shell: bash
+        env:
+          RAW_TAG: ${{ inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG="$RAW_TAG"
+          # Trim whitespace, then trailing dots (and whitespace after them).
+          TAG="$(printf '%s' "$TAG" | sed -E 's/^[[:space:]]+//; s/[[:space:].]+$//')"
+          case "$TAG" in
+            v* | V*) TAG="v${TAG:1}" ;;
+            *) TAG="v$TAG" ;;
+          esac
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$RAW_TAG' is not a valid release version. Use the form v1.2.3 (or 1.2.3)."
+            exit 1
+          fi
+          APP_VERSION=$(jq -r .version src-tauri/tauri.conf.json)
+          PKG_VERSION=$(jq -r .version package.json)
+          CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -n 1)
+          echo "input='$RAW_TAG' tag=$TAG tauri.conf=$APP_VERSION package.json=$PKG_VERSION Cargo.toml=$CARGO_VERSION"
+          if [ "$PKG_VERSION" != "$APP_VERSION" ] || [ "$CARGO_VERSION" != "$APP_VERSION" ]; then
+            echo "::error::App versions disagree (tauri.conf.json $APP_VERSION, package.json $PKG_VERSION, Cargo.toml $CARGO_VERSION). Run 'bun run release:prepare' first."
+            exit 1
+          fi
+          if [ "$TAG" != "v$APP_VERSION" ]; then
+            echo "::error::Release version $TAG does not match the app version v$APP_VERSION. Use v$APP_VERSION, or bump with 'bun run release:prepare' first."
+            exit 1
+          fi
+          if [ "$TAG" != "$RAW_TAG" ]; then
+            echo "::notice::Normalised release version '$RAW_TAG' to '$TAG'."
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
   # Static quality gate. Equivalent to running `bun run check:all`
   # locally — typecheck, lint, ast-grep, format check, rustfmt,
   # clippy -D warnings, vitest, cargo test. A tagged release that
@@ -27,28 +76,11 @@ jobs:
   # cross-platform build matrix on it.
   check-all:
     name: check:all (bun + rust)
+    needs: [resolve-tag]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      # The tag must match the version baked into the app, or the
-      # updater manifest and the installer names disagree with the
-      # release page.
-      - name: Verify tag matches app version
-        shell: bash
-        env:
-          TAG: ${{ inputs.version || github.ref_name }}
-        run: |
-          set -euo pipefail
-          APP_VERSION=$(jq -r .version src-tauri/tauri.conf.json)
-          PKG_VERSION=$(jq -r .version package.json)
-          CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -n 1)
-          echo "tag=$TAG tauri.conf=$APP_VERSION package.json=$PKG_VERSION Cargo.toml=$CARGO_VERSION"
-          if [ "$TAG" != "v$APP_VERSION" ] || [ "$PKG_VERSION" != "$APP_VERSION" ] || [ "$CARGO_VERSION" != "$APP_VERSION" ]; then
-            echo "::error::Tag $TAG does not match the app version (tauri.conf.json $APP_VERSION, package.json $PKG_VERSION, Cargo.toml $CARGO_VERSION). Run 'bun run release:prepare' first."
-            exit 1
-          fi
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -93,6 +125,7 @@ jobs:
   # platform-specific build runs.
   e2e:
     name: e2e (xvfb + tauri-driver)
+    needs: [resolve-tag]
     uses: ./.github/workflows/e2e.yml
 
   # Creates the GitHub Release as a draft once both gates are green.
@@ -100,7 +133,7 @@ jobs:
   # makes it public, so users never see a half-filled release.
   create-release:
     name: create draft release
-    needs: [check-all, e2e]
+    needs: [resolve-tag, check-all, e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -112,7 +145,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.version || github.ref_name }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
@@ -157,7 +190,7 @@ jobs:
     # (fail-fast: false on the matrix itself is intentional — we
     # still want to see all platform failures in one CI log even
     # if one fails first).
-    needs: [check-all, e2e, create-release]
+    needs: [resolve-tag, check-all, e2e, create-release]
     name: build (${{ matrix.name }})
     permissions:
       contents: write
@@ -270,7 +303,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          tagName: ${{ inputs.version || github.ref_name }}
+          tagName: ${{ needs.resolve-tag.outputs.tag }}
           releaseDraft: true
           updaterJsonPreferNsis: true
           retryAttempts: 1
