@@ -195,6 +195,13 @@ jobs:
           components: rustfmt, clippy
           targets: ${{ matrix.rust_targets }}
 
+      # rust-toolchain.toml pins the exact channel, which overrides the
+      # toolchain dtolnay installed above (and its `targets:`). Add the
+      # cross target to the pinned toolchain so `--target` builds work.
+      - name: Add Rust cross target to pinned toolchain
+        if: matrix.rust_targets != ''
+        run: rustup target add ${{ matrix.rust_targets }}
+
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
