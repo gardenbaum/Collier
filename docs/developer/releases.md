@@ -34,9 +34,13 @@ on two jobs, in this order:
    fixture, launches the app under tauri-driver, and runs the
    WebdriverIO spec suite.
 
-`check-all` also verifies that the tag equals `v` + the version in
-`tauri.conf.json`, `package.json` and `Cargo.toml`; a mismatch fails
-the run before anything is built.
+Before both gates, **`resolve-tag`** normalises the version (tag name,
+or the `version` input of a manual run): surrounding whitespace and
+trailing dots are stripped and the leading `v` is optional, so
+`0.1.0` and `v0.1.0.` both become `v0.1.0`. The result must be semver
+and equal `v` + the version in `tauri.conf.json`, `package.json` and
+`Cargo.toml`; otherwise the run fails within seconds with a clear
+error. All later jobs use the normalised tag.
 
 After both gates are green:
 
