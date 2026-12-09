@@ -34,13 +34,37 @@ on two jobs, in this order:
    fixture, launches the app under tauri-driver, and runs the
    WebdriverIO spec suite.
 
-Only after both gates are green does `publish-tauri` start,
-which runs a 3-platform build matrix (`macos-latest`,
-`windows-latest`, `ubuntu-22.04`) via `tauri-apps/tauri-action`.
+`check-all` also verifies that the tag equals `v` + the version in
+`tauri.conf.json`, `package.json` and `Cargo.toml`; a mismatch fails
+the run before anything is built.
+
+After both gates are green:
+
+3. **`create-release`** creates a draft GitHub Release for the tag
+   (with GitHub-generated release notes and install instructions), or
+   reuses an existing draft when a failed run is re-tried. A tag that
+   already has a published release is rejected.
+4. **`publish-tauri`** builds a 4-entry matrix via
+   `tauri-apps/tauri-action` and uploads into that draft:
+   macOS arm64 and macOS x64 (`macos-latest`, `.dmg` + `.app`),
+   Windows x64 (`windows-latest`, `.msi` + NSIS `-setup.exe`) and
+   Linux x64 (`ubuntu-22.04`, `.AppImage` + `.deb`).
+5. **`publish-release`** flips the draft to published (and marks it
+   latest) only after every platform succeeded.
 
 A failing gate halts the entire release; the matrix's own
 `fail-fast: false` is so a single platform's failure does not
-hide the others in the CI log.
+hide the others in the CI log. A failed platform leaves the draft
+unpublished; re-run the failed jobs and the draft is reused.
+
+If no updater signing key secret exists, the build disables
+`createUpdaterArtifacts` and ships installers without `latest.json` /
+`.sig` (a workflow warning says so). Auto-update then does not work
+for that release.
+
+Code signing: macOS bundles are ad-hoc signed (`signingIdentity: "-"`)
+and Windows installers are unsigned, so Gatekeeper / SmartScreen warn
+on first launch. The release notes tell users how to get past that.
 
 ## Required GitHub Secrets
 
@@ -162,9 +186,9 @@ The script (see `scripts/prepare-release.js`):
 tag / push` commands.
 
 Pushing the tag triggers `.github/workflows/release.yml`,
-which runs the two gates then publishes a draft GitHub
-Release. **The draft must be published manually** — the
-workflow does not auto-publish.
+which runs the two gates, builds all platforms into a draft
+GitHub Release and publishes it automatically once every
+platform succeeded.
 
 ### Manual Method
 
@@ -252,16 +276,15 @@ before any tag is cut.
 
 Each release produces:
 
-- **macOS**: `.dmg` installer + `.app` bundle
-- **Windows**: `.msi` installer
-- **Linux**: `.AppImage` (single-file, runs without install)
+- **macOS**: `.dmg` installer + `.app.tar.gz` for arm64 and x64
+- **Windows**: NSIS `-setup.exe` and `.msi` installers (x64)
+- **Linux**: `.AppImage` (single-file, runs without install) and `.deb` (x64)
 - **Auto-updater**: `latest.json` manifest + `.sig` signature
-  per platform bundle
+  per platform bundle (only when the signing key secret exists;
+  `latest.json` prefers the NSIS installer on Windows)
 
-The `AppImage` is the only Linux artifact by default. If
-`.deb` / `.rpm` are needed, add the bundle name to the
-`args:` line under the `ubuntu-22.04` matrix entry in
-`.github/workflows/release.yml`.
+For `.rpm`, add the bundle name to the `args:` line of the
+`Linux x64` matrix entry in `.github/workflows/release.yml`.
 
 ## Security
 
