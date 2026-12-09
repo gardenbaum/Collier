@@ -292,8 +292,21 @@ describe('Collier M5 accessibility', () => {
     // an aria-label), update the assertion accordingly.
     expect(accessibleName?.placeholder?.length ?? 0).toBeGreaterThan(0)
 
-    // Close the palette to leave the workspace in a clean state.
+    // Close the palette to leave the workspace in a clean state, and
+    // wait until its dialog (overlay included) is gone: the next test
+    // clicks the sidebar, and a palette still closing intercepts that
+    // click (seen with WebdriverIO 10, which reaches the click sooner).
     await browser.keys('Escape')
+    await browser.waitUntil(
+      async () =>
+        await browser.execute(
+          () => document.querySelector('[role="dialog"]') === null
+        ),
+      {
+        timeout: 5_000,
+        timeoutMsg: 'command palette did not close after Escape',
+      }
+    )
   })
 
   it('the epic view exposes a role=tree with treeitems (when on the epic tab)', async () => {

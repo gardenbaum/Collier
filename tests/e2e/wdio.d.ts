@@ -7,6 +7,12 @@
  * VendorExtensions set is browser/cloud-only.
  */
 
+// @wdio/globals 10 types its `expect` as `ExpectWebdriverIO.Expect`
+// but does not load that namespace itself; without this import the
+// type resolves to an empty interface and every `expect(...)` call
+// fails typecheck (TS2349).
+import 'expect-webdriverio'
+
 declare global {
   namespace WebdriverIO {
     interface TauriOptions {
