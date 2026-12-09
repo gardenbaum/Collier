@@ -10,6 +10,11 @@ on:
         required: true
         type: string
 
+# One release run per tag; a re-pushed tag waits instead of racing.
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
@@ -26,6 +31,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      # The tag must match the version baked into the app, or the
+      # updater manifest and the installer names disagree with the
+      # release page.
+      - name: Verify tag matches app version
+        shell: bash
+        env:
+          TAG: ${{ inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          APP_VERSION=$(jq -r .version src-tauri/tauri.conf.json)
+          PKG_VERSION=$(jq -r .version package.json)
+          CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -n 1)
+          echo "tag=$TAG tauri.conf=$APP_VERSION package.json=$PKG_VERSION Cargo.toml=$CARGO_VERSION"
+          if [ "$TAG" != "v$APP_VERSION" ] || [ "$PKG_VERSION" != "$APP_VERSION" ] || [ "$CARGO_VERSION" != "$APP_VERSION" ]; then
+            echo "::error::Tag $TAG does not match the app version (tauri.conf.json $APP_VERSION, package.json $PKG_VERSION, Cargo.toml $CARGO_VERSION). Run 'bun run release:prepare' first."
+            exit 1
+          fi
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -72,25 +95,92 @@ jobs:
     name: e2e (xvfb + tauri-driver)
     uses: ./.github/workflows/e2e.yml
 
+  # Creates the GitHub Release as a draft once both gates are green.
+  # The platform builds upload into this draft; only `publish-release`
+  # makes it public, so users never see a half-filled release.
+  create-release:
+    name: create draft release
+    needs: [check-all, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.release.outputs.release_id }}
+    steps:
+      - name: Create or reuse draft release
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.version || github.ref_name }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Reuse an existing draft for this tag (re-run after a failed build).
+          ID=$(gh api "repos/$REPO/releases?per_page=100" \
+            --jq "map(select(.tag_name == \"$TAG\" and .draft)) | first | .id // empty")
+          if [ -z "$ID" ]; then
+            if gh api "repos/$REPO/releases/tags/$TAG" >/dev/null 2>&1; then
+              echo "::error::A published release for $TAG already exists. Bump the version instead of re-releasing."
+              exit 1
+            fi
+            cat > "$RUNNER_TEMP/release-body.md" <<'BODY'
+          ## Installation
+
+          - **macOS (Apple Silicon)**: open `Collier_*_aarch64.dmg` and drag Collier into Applications.
+          - **macOS (Intel)**: same with `Collier_*_x64.dmg`.
+          - **Windows**: run `Collier_*_x64-setup.exe` (recommended) or `Collier_*_x64_en-US.msi`.
+          - **Linux**: `Collier_*_amd64.AppImage` (`chmod +x`, then run) or `Collier_*_amd64.deb` (`sudo apt install ./Collier_*_amd64.deb`).
+
+          > The installers are not signed with a paid Apple / Microsoft certificate.
+          > macOS: right-click the app → Open on first launch, or run
+          > `xattr -dr com.apple.quarantine /Applications/Collier.app`.
+          > Windows: SmartScreen → "More info" → "Run anyway".
+
+          BODY
+            ID=$(gh api -X POST "repos/$REPO/releases" \
+              -f tag_name="$TAG" \
+              -f target_commitish="$SHA" \
+              -f name="Collier $TAG" \
+              -F draft=true \
+              -F generate_release_notes=true \
+              -F body=@"$RUNNER_TEMP/release-body.md" \
+              --jq .id)
+          fi
+          echo "release_id=$ID" >> "$GITHUB_OUTPUT"
+          echo "::notice::Draft release $ID for $TAG"
+
   publish-tauri:
     # Both gates must succeed before any platform build starts.
     # A failing check:all or a failing e2e halts the matrix
     # (fail-fast: false on the matrix itself is intentional — we
-    # still want to see all three platform failures in one CI
-    # log even if one fails first).
-    needs: [check-all, e2e]
+    # still want to see all platform failures in one CI log even
+    # if one fails first).
+    needs: [check-all, e2e, create-release]
+    name: build (${{ matrix.name }})
     permissions:
       contents: write
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: 'macos-latest'
-            args: '--bundles app,dmg'
-          - platform: 'windows-latest'
-            args: '--bundles msi'
-          - platform: 'ubuntu-22.04'
-            args: '--bundles appimage'
+          - name: 'macOS arm64'
+            platform: 'macos-latest'
+            rust_targets: 'aarch64-apple-darwin'
+            args: '--target aarch64-apple-darwin --bundles app,dmg'
+          - name: 'macOS x64'
+            platform: 'macos-latest'
+            rust_targets: 'x86_64-apple-darwin'
+            args: '--target x86_64-apple-darwin --bundles app,dmg'
+          - name: 'Windows x64'
+            platform: 'windows-latest'
+            rust_targets: ''
+            args: '--bundles msi,nsis'
+          - name: 'Linux x64'
+            platform: 'ubuntu-22.04'
+            rust_targets: ''
+            args: '--bundles appimage,deb'
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -103,20 +193,52 @@ jobs:
         uses: dtolnay/rust-toolchain@1.100
         with:
           components: rustfmt, clippy
+          targets: ${{ matrix.rust_targets }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+          key: ${{ matrix.rust_targets }}
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y \
+            build-essential \
+            file \
+            wget \
+            libssl-dev \
+            pkg-config \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libjavascriptcoregtk-4.1-dev \
+            libsoup-3.0-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libappindicator3-dev \
+            patchelf
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
+
+      # Without an updater signing key, `createUpdaterArtifacts: true`
+      # makes `tauri build` abort. Fall back to a release without
+      # updater artefacts (installers only) instead of failing.
+      - name: Disable updater artefacts when no signing key exists
+        shell: bash
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' || secrets.TAURI_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_SIGNING_KEY" = "true" ]; then
+            echo "Updater signing key present -- building signed updater artefacts."
+            exit 0
+          fi
+          echo "::warning::No updater signing key secret found -- building without updater artefacts (no auto-update for this release)."
+          jq '.bundle.createUpdaterArtifacts = false' src-tauri/tauri.conf.json > "$RUNNER_TEMP/tauri.conf.json"
+          mv "$RUNNER_TEMP/tauri.conf.json" src-tauri/tauri.conf.json
 
       # Tauri signing-key plumbing:
       #
@@ -127,32 +249,12 @@ jobs:
       #
       # `tauri-action` reads `TAURI_SIGNING_PRIVATE_KEY` /
       # `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` directly from the
-      # process env, NOT from the `with:` block — the `env:` map
-      # below is the binding surface. The pubkey fingerprint baked
-      # into `tauri.conf.json::plugins.updater.pubkey` MUST be the
-      # matching public half of the secret in `TAURI_PRIVATE_KEY`,
-      # or every existing user gets an "Invalid signature" error
-      # on the next update check. Document the key pair generation
-      # in `docs/developer/releases.md` so the rotation story
-      # isn't tribal knowledge.
-      #
-      # Required GitHub repository secrets (Settings → Secrets and
-      # variables → Actions):
-      #
-      #   - TAURI_PRIVATE_KEY
-      #         Contents of the `~/.tauri/<key>.key` file generated
-      #         by `tauri signer generate`. NEVER commit this.
-      #         Rotate by re-generating + re-publishing the public
-      #         half into tauri.conf.json (so existing users get
-      #         the new pubkey with the next release).
-      #
-      #   - TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-      #         Password used when the key was generated. Empty
-      #         string if no password was set.
-      #
-      # `GITHUB_TOKEN` is provisioned automatically by GitHub
-      # Actions for every workflow run; no setup required.
-      - name: Build and release
+      # process env, NOT from the `with:` block. The pubkey in
+      # `tauri.conf.json::plugins.updater.pubkey` MUST be the
+      # matching public half, or every existing user gets an
+      # "Invalid signature" error on the next update check.
+      # See `docs/developer/releases.md`.
+      - name: Build and upload to release
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -160,21 +262,33 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || secrets.TAURI_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name || inputs.version }}
-          releaseName: 'Collier ${{ github.ref_name || inputs.version }}'
-          releaseBody: |
-            ## Collier ${{ github.ref_name || inputs.version }}
-
-            ### Installation Instructions
-            - **macOS**: Download the `.dmg` file and drag to Applications folder
-            - **Windows**: Download the `.msi` file and run the installer
-            - **Linux**: Download the `.AppImage` file, make it executable (`chmod +x`), and run
-
-            ### Auto-Updates
-            Existing users will receive automatic update notifications.
-
-            **Full Changelog**: https://github.com/${{ github.repository }}/commits/${{ github.ref_name || inputs.version }}
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+          tagName: ${{ inputs.version || github.ref_name }}
           releaseDraft: true
-          prerelease: false
-          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          retryAttempts: 1
           args: ${{ matrix.args }}
+
+  # Publishes the draft only after every platform uploaded its
+  # installers. A failed platform leaves the draft in place so the
+  # run can be re-tried without a public half-release.
+  publish-release:
+    name: publish release
+    needs: [create-release, publish-tauri]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" \
+            -F draft=false -f make_latest=true \
+            --jq '"Published \(.tag_name): \(.html_url)"'
+          gh api "repos/$REPO/releases/$RELEASE_ID" \
+            --jq '.assets[] | "  \(.name) (\(.size) bytes)"'
