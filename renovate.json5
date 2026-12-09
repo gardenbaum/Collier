@@ -10,10 +10,35 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Renovate policy — see PR #172 (undici skip), PR #175 (eslint v10 react-version pin).",
 
+  // Defaults carried over from the former central Renovate configuration,
+  // which applied to every repository before Renovate ran per repository
+  // (.github/workflows/renovate.yml).
+  "extends": ["config:recommended"],
+  "timezone": "Europe/Zurich",
+  "dependencyDashboardApproval": true,
+  "prHourlyLimit": 2,
+  "prConcurrentLimit": 10,
+
   // Monday 06:00 Europe/Zurich — matches maintainer review cadence.
   "schedule": ["before 6am on monday"],
 
   "packageRules": [
+
+    // ─── SECTION 0: rules carried over from the former central config ──
+    // Kept first so the repository rules below override them.
+
+    {
+      "description": "One PR for all GitHub Actions updates.",
+      "matchManagers": ["github-actions"],
+      "groupName": "github-actions"
+    },
+
+    {
+      "description": "Minor and patch updates merge on their own once CI is green.",
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true,
+      "platformAutomerge": true
+    },
 
     // ─── SECTION A: ecosystem-locked pins (enabled: false) ─────────────
     // These will 100% break CI today. We know about the upstream
