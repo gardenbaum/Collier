@@ -93,6 +93,13 @@ export const config: WebdriverIO.Config = {
   // we don't use here.
   autoXvfb: false,
 
+  // WebdriverIO 10 makes `$()` strict: it throws when a selector
+  // matches more than one element. The specs were written against
+  // v9's first-match behavior (e.g. `$('[data-testid="issue-row"]')`
+  // for the first row), so keep that until they move to `$$()[0]`
+  // or narrower selectors (tracked in beads as Collier-ifq).
+  strictSelectors: false,
+
   // E2E is a real GUI test — the app takes a moment to start
   // and render the first issue row, so be patient on the
   // wait-for-* default timeouts.

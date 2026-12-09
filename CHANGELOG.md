@@ -88,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **WebdriverIO 10** for the E2E suite. `tests/e2e/wdio.d.ts` now
   loads the `expect-webdriverio` types (added as a direct dev
   dependency), which `@wdio/globals` 10 no longer pulls in.
+  `strictSelectors: false` keeps v9's first-match `$()` until the
+  specs are migrated to strict selectors.
 - **Vitest 5.** With `@vitest/coverage-v8` 5 and `@testing-library/jest-dom`
   8, whose Vitest 5 types need the `@testing-library/jest-dom/vitest`
   entry in `src/test/setup.ts`. Vitest 5 clears mock call history
