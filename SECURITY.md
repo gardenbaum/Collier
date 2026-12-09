@@ -11,7 +11,7 @@
 
 Do not report security vulnerabilities through public GitHub issues.
 
-**Contact**: fabian.baumgartner@dynasoft.ch
+**Contact**: Report privately via [GitHub Security Advisories](https://github.com/gardenbaum/Collier/security/advisories/new).
 
 Include:
 
