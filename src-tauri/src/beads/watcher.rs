@@ -32,7 +32,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEventBatch, Debouncer};
@@ -99,13 +99,51 @@ pub enum IssueChange {
 #[derive(Debug, Clone)]
 pub struct WatcherSnapshot {
     inner: Arc<Mutex<HashMap<String, Issue>>>,
+    /// When the baseline was last seeded wholesale. A change tick
+    /// that lands shortly after seeding cannot tell whether the seed
+    /// read already contained the change it is reacting to (see
+    /// [`SEED_RACE_WINDOW`]).
+    seeded_at: Arc<Mutex<Option<Instant>>>,
 }
+
+/// How long after a wholesale seed an empty diff is treated as
+/// ambiguous. The attach-time seed reads `bd list` asynchronously, so
+/// a `bd update` that lands just before that read is already in the
+/// baseline when its (debounced, 250 ms) change tick arrives: the
+/// diff is empty and the targeted event would be lost for good. Inside
+/// this window the watcher falls back to one `beads-data-reset`
+/// instead. Covers the debounce plus a cold `bd list` on CI.
+const SEED_RACE_WINDOW: Duration = Duration::from_millis(2_000);
 
 impl WatcherSnapshot {
     pub fn new() -> Self {
         Self {
             inner: Arc::new(Mutex::new(HashMap::new())),
+            seeded_at: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// True iff the baseline was seeded wholesale less than `window`
+    /// ago. See [`SEED_RACE_WINDOW`].
+    pub fn seeded_within(&self, window: Duration) -> bool {
+        self.seeded_at
+            .lock()
+            .ok()
+            .and_then(|g| *g)
+            .is_some_and(|at| at.elapsed() < window)
+    }
+
+    /// Seed the baseline only if nothing has seeded it yet. The
+    /// attach-time seed task uses this so a slow initial `bd list`
+    /// cannot overwrite a newer baseline that a change tick already
+    /// established (which would replay stale data on the next diff).
+    /// Returns true if this call seeded the baseline.
+    pub fn seed_if_unseeded(&self, issues: &[Issue]) -> bool {
+        if self.is_seeded() {
+            return false;
+        }
+        self.seed(issues);
+        true
     }
 
     /// True iff we have ever seeded the baseline with at least one
@@ -131,6 +169,10 @@ impl WatcherSnapshot {
         g.insert("__seeded__".to_string(), empty_seed_issue());
         for issue in issues {
             g.insert(issue.id.clone(), issue.clone());
+        }
+        drop(g);
+        if let Ok(mut at) = self.seeded_at.lock() {
+            *at = Some(Instant::now());
         }
     }
 
@@ -470,11 +512,12 @@ pub fn spawn_watcher(
             return;
         };
         let count = issues.len();
-        let _ = diff_snapshot(&snapshot_for_seed, &issues);
-        log::info!(
-            "Seeded beads watcher baseline with {count} issues from {}",
-            repo_path_for_seed.display()
-        );
+        if snapshot_for_seed.seed_if_unseeded(&issues) {
+            log::info!(
+                "Seeded beads watcher baseline with {count} issues from {}",
+                repo_path_for_seed.display()
+            );
+        }
         // Drop the app handle once seeding is done so the
         // closure doesn't keep a ref-counted handle alive past
         // its useful scope.
@@ -657,6 +700,23 @@ fn handle_change(
             // baseline is seeded but no per-issue events
             // fire (we just observed what's already on
             // disk).
+            let reset = BeadsDataResetPayload {
+                repo_path: repo_path_str.clone(),
+                count: issues.len(),
+            };
+            if let Err(e) = app_for_task.emit("beads-data-reset", reset) {
+                log::warn!("Failed to emit beads-data-reset: {e}");
+            }
+            return;
+        }
+        if changes.is_empty() && snapshot.seeded_within(SEED_RACE_WINDOW) {
+            // Collier-8pe: the attach-time seed may already contain
+            // the write this tick reacts to, so the diff is empty even
+            // though the React cache is stale. Fall back to one broad
+            // invalidation rather than dropping the change.
+            log::info!(
+                "beads watcher tick for {repo_path_str}: empty diff right after seeding, emitting beads-data-reset"
+            );
             let reset = BeadsDataResetPayload {
                 repo_path: repo_path_str.clone(),
                 count: issues.len(),
@@ -1105,6 +1165,36 @@ mod tests {
         );
         assert_eq!(baseline.len(), 2);
         assert!(baseline.is_seeded());
+    }
+
+    #[test]
+    fn seed_if_unseeded_does_not_overwrite_newer_baseline() {
+        let baseline = WatcherSnapshot::new();
+        let newer = vec![make_issue(
+            "beads-1",
+            "New",
+            ISSUE_STATUS_CLOSED.to_string(),
+        )];
+        assert!(baseline.seed_if_unseeded(&newer));
+        let stale = vec![make_issue("beads-1", "New", ISSUE_STATUS_OPEN.to_string())];
+        assert!(!baseline.seed_if_unseeded(&stale));
+        // The baseline still holds the newer read, so the stale one
+        // shows up as a change instead of being silently adopted.
+        let changes = diff_snapshot(&baseline, &newer);
+        assert!(changes.is_empty(), "baseline was overwritten: {changes:?}");
+    }
+
+    #[test]
+    fn seeded_within_tracks_the_last_seed() {
+        let baseline = WatcherSnapshot::new();
+        assert!(!baseline.seeded_within(SEED_RACE_WINDOW));
+        let _ = diff_snapshot(&baseline, &[]);
+        assert!(baseline.seeded_within(SEED_RACE_WINDOW));
+        assert!(!baseline.seeded_within(Duration::ZERO));
+        // A regular diff does not refresh the seed time.
+        std::thread::sleep(Duration::from_millis(20));
+        let _ = diff_snapshot(&baseline, &[]);
+        assert!(!baseline.seeded_within(Duration::from_millis(10)));
     }
 
     #[test]
