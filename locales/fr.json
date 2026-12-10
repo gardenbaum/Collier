@@ -1,10 +1,5 @@
 {
   "app.name": "Collier",
-  "beads.beadsPane.bdPath": "Chemin bd personnalisé",
-  "beads.beadsPane.bdPathHelp": "Laisser vide pour utiliser bd depuis PATH.",
-  "beads.beadsPane.timeout": "Timeout par défaut (secondes)",
-  "beads.beadsPane.timeoutHelp": "Plage 1-60. Laisser vide pour la valeur par défaut de 10s.",
-  "beads.beadsPane.title": "Beads",
   "beads.bootstrap.bdNotInPath": "bd introuvable dans le PATH",
   "beads.bootstrap.bdPathLabel": "Déjà installé ? Chemin de l'exécutable bd :",
   "beads.bootstrap.bdPathNotFound": "Impossible de lancer bd depuis {{path}}, et la détection automatique ne l'a pas trouvé non plus.",

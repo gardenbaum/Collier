@@ -1,7 +1,6 @@
 /**
  * useDialogA11y — focus trap + restoration + Escape handling for the
- * modal dialogs (IssueDetailDrawer, IssueCreateForm, IssueUpdatePanel,
- * SettingsPanel).
+ * modal dialogs (IssueDetailDrawer, IssueCreateForm, IssueUpdatePanel).
  *
  * Three responsibilities:
  *

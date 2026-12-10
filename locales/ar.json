@@ -1,10 +1,5 @@
 {
   "app.name": "كوليار",
-  "beads.beadsPane.bdPath": "تجاوز مسار bd",
-  "beads.beadsPane.bdPathHelp": "اتركه فارغًا لاستخدام bd من PATH.",
-  "beads.beadsPane.timeout": "المهلة الافتراضية (بالثواني)",
-  "beads.beadsPane.timeoutHelp": "النطاق 1-60. اتركه فارغًا للافتراضي 10 ثوانٍ.",
-  "beads.beadsPane.title": "Beads",
   "beads.bootstrap.bdNotInPath": "لم يتم العثور على bd في PATH",
   "beads.bootstrap.bdPathLabel": "مثبّت بالفعل؟ مسار الملف التنفيذي bd:",
   "beads.bootstrap.bdPathNotFound": "تعذّر تشغيل bd من {{path}} ولم يُعثر عليه تلقائيًا أيضًا.",

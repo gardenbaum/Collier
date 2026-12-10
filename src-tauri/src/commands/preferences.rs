@@ -110,3 +110,58 @@ pub async fn save_preferences(app: AppHandle, preferences: AppPreferences) -> Bd
     log::info!("Successfully saved preferences to {prefs_path:?}");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::TempDir;
+
+    #[test]
+    fn missing_file_loads_defaults() {
+        let dir = TempDir::new().unwrap();
+        let prefs = load_preferences_inner(&dir.path().join("preferences.json")).unwrap();
+        assert_eq!(prefs.theme, "system");
+        assert!(prefs.recent_repos.is_empty());
+    }
+
+    #[test]
+    fn file_with_removed_default_timeout_secs_still_loads() {
+        // Written by builds that still had `default_timeout_secs`.
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("preferences.json");
+        fs::write(
+            &path,
+            r#"{
+                "theme": "dark",
+                "quick_pane_shortcut": null,
+                "language": "de",
+                "recent_repos": ["/repo"],
+                "bd_path": "~/bin/bd",
+                "default_timeout_secs": 30
+            }"#,
+        )
+        .unwrap();
+
+        let prefs = load_preferences_inner(&path).expect("legacy preferences must load");
+        assert_eq!(prefs.theme, "dark");
+        assert_eq!(prefs.language.as_deref(), Some("de"));
+        assert_eq!(prefs.recent_repos, vec!["/repo".to_string()]);
+        assert_eq!(prefs.bd_path.as_deref(), Some("~/bin/bd"));
+
+        // Saving drops the obsolete key from disk.
+        save_preferences_inner(&path, &prefs).unwrap();
+        let raw = fs::read_to_string(&path).unwrap();
+        assert!(!raw.contains("default_timeout_secs"));
+    }
+
+    #[test]
+    fn corrupt_file_is_an_error_not_defaults() {
+        // The frontend relies on this: an error result means the file
+        // exists but is unreadable, so it must not save over it.
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("preferences.json");
+        fs::write(&path, "{ not json").unwrap();
+        assert!(load_preferences_inner(&path).is_err());
+    }
+}

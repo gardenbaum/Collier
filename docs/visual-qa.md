@@ -77,7 +77,6 @@ quietly breaks the system.
 
 - `EmptyStates` (T47) — all three variants
 - `ErrorToasts` (T48) — toast with Retry action
-- `SettingsPanel` (T50) — closed and open states
 
 ## Tooling
 

@@ -1,10 +1,5 @@
 {
   "app.name": "Collier",
-  "beads.beadsPane.bdPath": "bd path override",
-  "beads.beadsPane.bdPathHelp": "Leave empty to use bd from PATH.",
-  "beads.beadsPane.timeout": "Default timeout (seconds)",
-  "beads.beadsPane.timeoutHelp": "Range 1-60. Leave empty to use the built-in 10s default.",
-  "beads.beadsPane.title": "Beads",
   "beads.bootstrap.bdNotInPath": "bd CLI not found in PATH",
   "beads.bootstrap.bdPathLabel": "Already installed? Path to the bd executable:",
   "beads.bootstrap.bdPathNotFound": "bd could not be started from {{path}} and was not found automatically either.",
