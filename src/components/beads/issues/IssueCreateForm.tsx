@@ -309,7 +309,7 @@ export function IssueCreateForm({
                 }
                 className="h-7 px-3 rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--secondary)] font-sans text-xs font-medium text-[color:var(--foreground)] cursor-pointer hover:bg-[color:var(--accent)]/10"
               >
-                Retry
+                {t('beads.common.retry')}
               </button>
             </div>
           ) : null}

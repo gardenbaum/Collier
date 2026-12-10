@@ -211,21 +211,28 @@ describe('MainWindowContent — workspace gating', () => {
 })
 
 describe('MainWindowContent — page title', () => {
-  // The 10 PAGE_TITLES keys rendered through `<h1 data-testid="page-title">`.
-  // `gates` and `graph` are valid WorkspaceView values but not in the
-  // map — see the "fallback" describe below for those.
+  // Every WorkspaceView has a translated title (`beads.views.<view>.title`)
+  // rendered through `<h1 data-testid="page-title">`.
   const MAPPED_VIEWS: { view: WorkspaceView; title: string }[] = [
     { view: 'list', title: 'All issues' },
     { view: 'ready', title: 'Ready to work' },
     { view: 'blocked', title: 'Blocked' },
     { view: 'search', title: 'Search' },
     { view: 'epic', title: 'Epics' },
-    { view: 'swarm', title: 'Swarm' },
+    { view: 'graph', title: 'Dependency graph' },
+    { view: 'gates', title: 'Gates' },
+    { view: 'swarm', title: 'Swarms' },
     { view: 'sync', title: 'Sync status' },
     { view: 'worktree', title: 'Worktrees' },
-    { view: 'status', title: 'Status' },
+    { view: 'status', title: 'Status overview' },
     { view: 'raw', title: 'Raw command' },
   ]
+
+  it('covers every WorkspaceView', () => {
+    expect(MAPPED_VIEWS.map(m => m.view).sort()).toEqual(
+      [...WORKSPACE_VIEWS].sort()
+    )
+  })
 
   it.each(MAPPED_VIEWS)(
     'renders the mapped title "$title" for activeView=$view',
@@ -236,45 +243,6 @@ describe('MainWindowContent — page title', () => {
       expect(h1).toHaveTextContent(title)
     }
   )
-
-  it('renders the unmapped-view fallback for activeView=gates (raw string)', () => {
-    // `gates` is a valid WorkspaceView but PAGE_TITLES does not
-    // include it → the component falls back to the raw string.
-    useWorkspaceStore.setState({ activeView: 'gates' })
-    render(<MainWindowContent />)
-    const h1 = screen.getByTestId('page-title')
-    expect(h1).toHaveTextContent('gates')
-  })
-
-  it('renders the unmapped-view fallback for activeView=graph (raw string)', () => {
-    useWorkspaceStore.setState({ activeView: 'graph' })
-    render(<MainWindowContent />)
-    const h1 = screen.getByTestId('page-title')
-    expect(h1).toHaveTextContent('graph')
-  })
-
-  it('renders every WorkspaceView without throwing', () => {
-    // ponytail: smoke that none of the 12 valid views cause the
-    // component to crash (a refactor that forgets to handle one of
-    // them would manifest here as an unhandled render error).
-    for (const view of WORKSPACE_VIEWS) {
-      useWorkspaceStore.setState({ activeView: view })
-      const { unmount } = render(<MainWindowContent />)
-      expect(screen.getByTestId('page-title')).toBeInTheDocument()
-      unmount()
-    }
-  })
-
-  it('renders the fallback to the raw string when activeView is an unknown cast', () => {
-    // Cast past the union to simulate a hypothetical future WorkspaceView
-    // not present in PAGE_TITLES. The `?? activeView` fallback covers it.
-    useWorkspaceStore.setState({
-      activeView: 'unknown-future-view' as WorkspaceView,
-    })
-    render(<MainWindowContent />)
-    const h1 = screen.getByTestId('page-title')
-    expect(h1).toHaveTextContent('unknown-future-view')
-  })
 })
 
 describe('MainWindowContent — new-issue button visibility', () => {

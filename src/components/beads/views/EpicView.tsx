@@ -412,7 +412,12 @@ export function EpicView({
 
   if (isLoading) {
     return (
-      <section data-testid="epic-view" style={containerStyle} aria-busy="true">
+      <section
+        data-testid="epic-view"
+        style={containerStyle}
+        aria-busy="true"
+        aria-label={t('beads.views.epic.loading')}
+      >
         <div data-testid="epic-loading" style={loadingRowStyle}>
           {[0, 1, 2].map(i => (
             <div key={i} style={{ ...skeletonBarStyle, width: '100%' }} />

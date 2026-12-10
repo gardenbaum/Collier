@@ -6,6 +6,7 @@
  * once the bd JSON shape stabilizes.
  */
 import { Users } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { EmptyState } from '@/components/atoms'
 
 export interface SwarmViewProps {
@@ -14,16 +15,21 @@ export interface SwarmViewProps {
 }
 
 export function SwarmView({ cwd: _cwd }: SwarmViewProps) {
+  const { t } = useTranslation()
   return (
-    <section data-testid="swarm-view" className="flex h-full flex-col">
+    <section
+      data-testid="swarm-view"
+      aria-label={t('beads.views.swarm.title')}
+      className="flex h-full flex-col"
+    >
       <div
         data-testid="swarm-empty"
         className="flex flex-1 items-center justify-center"
       >
         <EmptyState
           icon={Users}
-          title="No swarm activity"
-          body="Multi-agent sessions will appear here."
+          title={t('beads.views.swarm.empty.title')}
+          body={t('beads.views.swarm.empty.body')}
         />
       </div>
     </section>

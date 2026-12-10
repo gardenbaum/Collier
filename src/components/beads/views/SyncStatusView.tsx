@@ -5,6 +5,7 @@
  * `bd dolt status` in parallel and render each as a JSON card.
  */
 import { Cloud } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { EmptyState } from '@/components/atoms'
 
 export interface SyncStatusViewProps {
@@ -13,16 +14,21 @@ export interface SyncStatusViewProps {
 }
 
 export function SyncStatusView({ cwd: _cwd }: SyncStatusViewProps) {
+  const { t } = useTranslation()
   return (
-    <section data-testid="sync-view" className="flex h-full flex-col">
+    <section
+      data-testid="sync-view"
+      aria-label={t('beads.views.sync.title')}
+      className="flex h-full flex-col"
+    >
       <div
         data-testid="sync-empty"
         className="flex flex-1 items-center justify-center"
       >
         <EmptyState
           icon={Cloud}
-          title="Not yet synced"
-          body="Run `bd sync` to push local state."
+          title={t('beads.views.sync.empty.title')}
+          body={t('beads.views.sync.empty.body')}
         />
       </div>
     </section>
