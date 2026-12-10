@@ -44,10 +44,10 @@ import {
   preferencesQueryKeys,
 } from './preferences'
 
-function createWrapper() {
+function createWrapper({ queryRetry = 0 }: { queryRetry?: number } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: {
-      queries: { retry: false },
+      queries: { retry: queryRetry, retryDelay: 0 },
       mutations: { retry: false },
     },
   })
@@ -74,9 +74,10 @@ describe('preferencesQueryKeys', () => {
 describe('usePreferences', () => {
   beforeEach(() => {
     mockCommands.loadPreferences.mockReset()
+    mockToast.error.mockReset()
     mockLogger.debug.mockReset()
     mockLogger.info.mockReset()
-    mockLogger.warn.mockReset()
+    mockLogger.error.mockReset()
   })
 
   it('returns the loaded preferences on success', async () => {
@@ -96,22 +97,29 @@ describe('usePreferences', () => {
     expect(result.current.data).toEqual(prefs)
   })
 
-  it('falls back to defaults on backend error and logs a warning', async () => {
+  it('does not fabricate defaults when the backend cannot read the file', async () => {
+    // The backend returns defaults itself for a missing file, so an
+    // error means an unreadable/corrupt preferences.json. Callers save
+    // `{ ...preferences, x }`; fabricated defaults would wipe
+    // recent_repos and bd_path on the next save.
     mockCommands.loadPreferences.mockResolvedValue({
       status: 'error',
-      error: { type: 'IoError', message: 'no file' },
+      error: { type: 'IoError', message: 'Failed to parse preferences' },
     })
     const { result } = renderHook(() => usePreferences(), {
-      wrapper: createWrapper(),
+      // App-wide retries must not apply: a parse error is deterministic.
+      wrapper: createWrapper({ queryRetry: 3 }),
     })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(result.current.data).toEqual({
-      theme: 'system',
-      quick_pane_shortcut: null,
-      language: null,
-    })
-    expect(mockLogger.warn).toHaveBeenCalledWith(
-      'Failed to load preferences, using defaults',
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.data).toBeUndefined()
+    expect(mockCommands.loadPreferences).toHaveBeenCalledTimes(1)
+    expect(mockToast.error).toHaveBeenCalledTimes(1)
+    expect(mockToast.error).toHaveBeenCalledWith(
+      'Failed to load preferences',
+      expect.objectContaining({ description: 'Failed to parse preferences' })
+    )
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      'Failed to load preferences',
       expect.objectContaining({ error: expect.anything() })
     )
   })
@@ -175,7 +183,7 @@ describe('useSavePreferences', () => {
     )
   })
 
-  it('stringifies the error when no message field is present', async () => {
+  it('falls back to the error variant when no message field is present', async () => {
     mockCommands.savePreferences.mockResolvedValue({
       status: 'error',
       error: { type: 'NotFound', id: 'whatever' },
@@ -191,11 +199,9 @@ describe('useSavePreferences', () => {
     await act(async () => {
       await expect(result.current.mutateAsync(prefs)).rejects.toThrow()
     })
-    // The toast description should contain the stringified form, not
-    // the raw object.
     expect(mockToast.error).toHaveBeenCalledWith(
       'Failed to save preferences',
-      expect.objectContaining({ description: expect.any(String) })
+      expect.objectContaining({ description: 'NotFound' })
     )
   })
 })

@@ -65,8 +65,8 @@ Unit: rendered epic tree exposes `role="tree"`; collapsed epic row has
 
 ### R-Dialogs — Modal dialogs are real modals
 
-`<IssueDetailDrawer>`, `<SettingsPanel>`, `<IssueCreateForm>`, and
-`<IssueUpdatePanel>` are all modal dialogs. The following invariants hold:
+`<IssueDetailDrawer>`, `<IssueCreateForm>`, and `<IssueUpdatePanel>` are
+all modal dialogs. The following invariants hold:
 
 - `role="dialog"` + `aria-modal="true"` on the inner panel
   (overlay click-targets are presentational wrappers).

@@ -63,7 +63,6 @@ const stablePreferences: AppPreferences = {
   language: 'en',
   recent_repos: [],
   bd_path: null,
-  default_timeout_secs: null,
 }
 
 vi.mock('@/lib/tauri-bindings', () => ({
@@ -428,9 +427,8 @@ describe('GeneralPane', () => {
         expect(mockCommands.updateQuickPaneShortcut).toHaveBeenCalledWith(null)
       })
       // Reset writes the FULL default fixture - theme + language +
-      // shortcut + recent_repos + bd_path + default_timeout_secs -
-      // so the on-disk preferences stay coherent with the cleared
-      // OS binding.
+      // shortcut + recent_repos + bd_path - so the on-disk preferences
+      // stay coherent with the cleared OS binding.
       expect(saveMutation.mutateAsync).toHaveBeenCalledWith({
         ...stablePreferences,
         theme: 'system',
@@ -438,7 +436,6 @@ describe('GeneralPane', () => {
         quick_pane_shortcut: null,
         recent_repos: [],
         bd_path: null,
-        default_timeout_secs: null,
       })
       // 'preferences.common.resetToDefaultsSuccess' resolves to the
       // 'Reset to defaults' translation in en.json.

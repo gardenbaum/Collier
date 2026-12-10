@@ -42,7 +42,6 @@ const preferencesFixture = {
   language: null,
   recent_repos: ['/repo'],
   bd_path: null,
-  default_timeout_secs: null,
 }
 
 vi.mock('@/services/preferences', () => ({

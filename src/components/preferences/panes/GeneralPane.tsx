@@ -181,7 +181,6 @@ export function GeneralPane() {
         quick_pane_shortcut: null,
         recent_repos: [],
         bd_path: null,
-        default_timeout_secs: null,
       })
       await refreshBdExecutablePath()
       toast.success(

@@ -9,7 +9,7 @@
  * `origin/main` (a2289e7, 2026-07-06) as duplicated
  * `CSSProperties` style blocks. The 5 most-duplicated shapes were:
  *
- *   1. `inputStyle`       — monospace text input     (SettingsPanel, DependencyListView, raw/QuickPane)
+ *   1. `inputStyle`       — monospace text input     (DependencyListView, raw/QuickPane)
  *   2. `textareaStyle`    — multi-line text area     (InlineDescriptionEdit, IssueDetailView)
  *   3. `selectStyle`      — sans dropdown            (DependencyListView)
  *   4. button-style group — sans/sm/medium action    (DependencyListView ×3, SearchView,

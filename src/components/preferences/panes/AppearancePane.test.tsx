@@ -130,14 +130,12 @@ const stablePreferences: {
   language: string | null
   recent_repos: string[]
   bd_path: string | null
-  default_timeout_secs: number | null
 } = {
   theme: 'light',
   quick_pane_shortcut: 'CommandOrControl+Shift+P',
   language: 'en',
   recent_repos: [],
   bd_path: null,
-  default_timeout_secs: null,
 }
 
 beforeEach(() => {

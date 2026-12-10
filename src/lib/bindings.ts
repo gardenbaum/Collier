@@ -952,22 +952,13 @@ language: string | null;
  */
 recent_repos?: string[]; 
 /**
- * Optional override for the `bd` executable path. When `None`,
- * the runner falls back to `PATH` lookup. `#[serde(default)]`
- * keeps pre-existing `preferences.json` files loadable. Used by
- * the SettingsPanel (T50) for non-standard installs (mise/asdf
- * shims, custom builds).
+ * Optional override for the `bd` executable path (`~/` allowed).
+ * When `None`, the runner auto-detects `bd` (PATH, login shell,
+ * well-known install locations). `#[serde(default)]` keeps
+ * pre-existing `preferences.json` files loadable. Edited in
+ * Preferences → General and in the `BdNotInPath` modal.
  */
-bd_path?: string | null; 
-/**
- * Optional override for the default per-command timeout in
- * seconds. When `None`, the runner uses its built-in 10s
- * default. `#[serde(default)]` for backward compatibility.
- * Range validated by the SettingsPanel (1-60); out-of-range
- * values here are accepted by the loader and ignored by the
- * runner (it clamps to its own min/max).
- */
-default_timeout_secs?: number | null }
+bd_path?: string | null }
 /**
  * One row of `bd_assignee_list_all` — distinct owner (assignee)
  * across the whole `.beads/` database, with the count of issues
