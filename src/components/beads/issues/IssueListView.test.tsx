@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import type { CSSProperties } from 'react'
 import { render } from '@/test/test-utils'
+import i18n from '@/i18n/config'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import type { Issue, ListFilters } from '@/lib/bindings'
 import type * as ReactVirtual from '@tanstack/react-virtual'
@@ -1193,6 +1194,32 @@ describe('IssueListView', () => {
       expect(cells).toHaveLength(6)
       expect(cells?.[0]).toHaveAttribute('aria-colindex', '1')
       expect(cells?.[5]).toHaveAttribute('aria-colindex', '6')
+    })
+
+    it('renders the column headers in the active language', async () => {
+      mockBdList.mockResolvedValue({
+        status: 'ok',
+        data: [makeIssue({ id: 'beads-1' })],
+      })
+      await i18n.changeLanguage('de')
+      try {
+        const { IssueListView } = await importSut()
+        render(
+          <IssueListView
+            cwd="/fake"
+            onOpenIssue={vi.fn()}
+            containerHeight={200}
+          />
+        )
+        await waitFor(() => {
+          expect(screen.getAllByTestId('issue-row')).toHaveLength(1)
+        })
+        expect(
+          screen.getAllByRole('columnheader').map(h => h.textContent)
+        ).toEqual(['ID', 'Titel', 'Status', 'Priorität', 'Typ', 'Zuständig'])
+      } finally {
+        await i18n.changeLanguage('en')
+      }
     })
 
     it('exposes the sort direction via aria-sort on the columnheader', async () => {

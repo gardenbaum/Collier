@@ -55,7 +55,7 @@ import { commands } from '@/lib/tauri-bindings'
 import type { Issue, IssuePriority, UpdateInput } from '@/lib/bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useIssueFieldUpdate } from '@/hooks/useIssueFieldUpdate'
-import { colors, radius, space, type } from '@/lib/design-tokens'
+import { colors, radius, space, themeColors, type } from '@/lib/design-tokens'
 import { PriorityDot } from './badges/PriorityDot'
 import { StatusPill } from './badges/StatusPill'
 import { priorityToLabel } from './priority-label'
@@ -553,7 +553,7 @@ const selectOverlayStyle: CSSProperties = {
 const assigneeTextStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: colors.mono2,
+  color: themeColors.mutedForeground,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
@@ -561,7 +561,7 @@ const assigneeTextStyle: CSSProperties = {
 }
 
 const unassignedStyle: CSSProperties = {
-  color: colors.mono4,
+  color: themeColors.mutedForeground,
 }
 
 const pendingBadgeStyle: CSSProperties = {

@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { commands } from '@/lib/tauri-bindings'
 import type { BdInfo } from '@/lib/bindings'
-import { colors } from '@/lib/design-tokens'
+import { colors, themeColors } from '@/lib/design-tokens'
 import { cn } from '@/lib/utils'
 import { logger } from '@/lib/logger'
 import { BootstrapDialog } from './BootstrapDialog'
@@ -137,7 +137,7 @@ export function VersionCheck({ cwd, onPass }: VersionCheckProps) {
       <div
         data-testid="version-check-body"
         className="text-sm"
-        style={{ color: colors.mono2 }}
+        style={{ color: themeColors.mutedForeground }}
       />
     </BootstrapDialog>
   )

@@ -66,7 +66,6 @@ export const palette = {
 export const colors = {
   mono0: palette.textPrimary,
   mono1: '#171717',
-  mono2: palette.surfaceHigh,
   mono3: '#404040',
   mono4: '#525252',
   mono5: palette.textMuted,
@@ -75,6 +74,18 @@ export const colors = {
   mono8: palette.surface,
   mono9: palette.bg,
   accent: palette.danger,
+} as const
+
+/**
+ * Theme-aware colours: CSS custom properties from `theme-variables.css`
+ * that flip between the `.dark` and `.light` themes at runtime. Prefer
+ * these over the static `palette`/`colors` hex values for text, so
+ * contrast holds in both themes.
+ */
+export const themeColors = {
+  mutedForeground: 'var(--muted-foreground)',
+  secondary: 'var(--secondary)',
+  secondaryForeground: 'var(--secondary-foreground)',
 } as const
 
 export const space = {
