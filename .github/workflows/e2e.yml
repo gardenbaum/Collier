@@ -26,6 +26,10 @@ jobs:
   e2e:
     name: e2e (xvfb + tauri-driver)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -309,7 +313,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-strace
+          name: e2e-strace-${{ matrix.sample }}
           path: /tmp/strace.txt
           if-no-files-found: ignore
 
