@@ -8,7 +8,7 @@
  * ponytail: the warning is INFORMATIONAL, not destructive. The
  * destructive styling reserved for AC-14 stays on the Delete
  * button in `IssueActions`. This banner uses the high-contrast
- * mono pairing (`mono0` text on `mono9` background, `mono3`
+ * mono pairing (`textPrimary` text on `bg` background, `borderStrong`
  * border) — same surface as every other informational strip in
  * the deps module.
  *
@@ -16,7 +16,7 @@
  * dismisses by setting the banner hidden. No internal state.
  */
 import type { CSSProperties } from 'react'
-import { colors, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 import { iconButtonStyle } from '@/lib/form-styles'
 
 export interface CycleWarningProps {
@@ -49,11 +49,11 @@ const containerStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: space[3],
-  backgroundColor: colors.mono9,
-  color: colors.mono0,
+  backgroundColor: palette.bg,
+  color: palette.textPrimary,
   borderWidth: 1,
   borderStyle: 'solid',
-  borderColor: colors.mono3,
+  borderColor: palette.borderStrong,
   paddingInline: space[3],
   paddingBlock: space[2],
 }
@@ -62,10 +62,10 @@ const textStyle: CSSProperties = {
   flex: 1,
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
+  color: palette.textPrimary,
 }
 
 const labelStyle: CSSProperties = {
   fontWeight: type.fontWeight.bold,
-  color: colors.mono0,
+  color: palette.textPrimary,
 }

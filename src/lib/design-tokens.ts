@@ -1,91 +1,60 @@
 /**
  * Design tokens — Dark Dev-Power / Linear-Raycast.
- * The Bauhaus mono-only palette is preserved as a legacy alias below;
- * the new `palette` object is the canonical source.
+ *
+ * Every `palette` colour is a `var(--…)` reference into
+ * `src/theme-variables.css`, which defines each variable for both the
+ * dark (`:root, .dark`) and the light (`.light`) theme. Inline styles
+ * that use `palette.*` therefore follow the active theme at runtime;
+ * never put a literal hex/rgb colour into an inline style.
+ * `design-tokens.test.ts` checks that every variable exists in both
+ * themes and that the text/surface pairs meet WCAG AA (4.5:1).
  */
 
 export const palette = {
-  // Surface scale (dark is the new default)
-  bg: '#0a0a0a',
-  surface: '#141414',
-  surfaceAlt: '#1a1a1a',
-  surfaceHigh: '#262626',
-  border: 'rgba(255, 255, 255, 0.08)',
-  borderStrong: 'rgba(255, 255, 255, 0.14)',
+  // Surface scale
+  bg: 'var(--background)',
+  surface: 'var(--card)',
+  surfaceAlt: 'var(--secondary)',
+  /** Tracks, skeleton bars — a filled shape one step above `surfaceAlt`. */
+  surfaceHigh: 'var(--surface-high)',
+  /** Translucent sheet behind the issue detail drawer. */
+  drawer: 'var(--drawer)',
+  /** Faint fill for chips / pills (labels, dependency counts). */
+  chip: 'var(--chip)',
+  /** Hairline dividers between rows and sections. */
+  border: 'var(--border)',
+  /** Control outlines (inputs, buttons, cards). */
+  borderStrong: 'var(--border-strong)',
 
-  // Text scale
-  textPrimary: '#fafafa',
-  textSecondary: '#d4d4d4',
-  textMuted: '#a3a3a3',
-  textDisabled: '#737373',
+  // Text scale — each is ≥ 4.5:1 on bg / surface / surfaceAlt in both themes
+  textPrimary: 'var(--foreground)',
+  textSecondary: 'var(--text-secondary)',
+  textMuted: 'var(--muted-foreground)',
+  textDisabled: 'var(--text-disabled)',
 
   // Brand
-  accent: '#5e6ad2',
-  accentHover: '#7080e0',
-  accentActive: '#4d59c0',
-  accentText: '#ffffff',
-  accentMuted: 'rgba(94, 106, 210, 0.18)',
+  /** Fills, indicators, focus/selection bars (non-text, ≥ 3:1). */
+  accent: 'var(--primary)',
+  /** Accent for text, icons and outlines on a surface (≥ 4.5:1). */
+  accentText: 'var(--accent-text)',
+  /** Selected-row / active-chip tint. */
+  accentMuted: 'var(--accent-muted)',
+  /** Hover / keyboard-focus row tint. */
+  accentSubtle: 'var(--accent-subtle)',
 
   // Semantic
-  success: '#22c55e',
-  warning: '#fb923c',
-  danger: '#ef4444',
-  info: '#5e6ad2',
+  success: 'var(--success)',
+  warning: 'var(--warning)',
+  warningMuted: 'var(--warning-muted)',
+  warningBorder: 'var(--warning-border)',
+  danger: 'var(--danger)',
 
   // Status (issue pipeline)
-  statusOpen: '#a3a3a3',
-  statusInProgress: '#5e6ad2',
-  statusBlocked: '#fb923c',
-  statusClosed: '#525252',
-  statusDeferred: '#737373',
-
-  // Priority
-  priorityP0: '#ef4444',
-  priorityP1: '#fafafa',
-  priorityP2: '#d4d4d4',
-  priorityP3: '#a3a3a3',
-  priorityP4: '#737373',
-} as const
-
-// Legacy alias — keeps `colors.monoN` and `colors.accent` working until
-// every consumer is ported. The Bauhaus `mono9` (lightest) now maps to
-// `palette.bg` (darkest) so consumers that set `backgroundColor: colors.mono9`
-// get the new dark background without a per-call rewrite.
-//
-// ponytail: mono1, mono3, mono4, mono7 are orphan literals — kept verbatim
-// from the Bauhaus scale because their consumers (FilterSidebar borders,
-// empty-state text) rely on these exact values. Do not "tidy" them into
-// palette refs without auditing every consumer first.
-//
-// ponytail: mono5 and mono6 intentionally collapse to the same color
-// (`#a3a3a3`). In the original Bauhaus palette they were distinct
-// (`#737373` vs `#a3a3a3`); the remap loses one step of visual
-// discrimination but keeps the existing component code working. If a
-// future task needs the discrimination back, add `palette.textDisabled`
-// as a separate semantic and update mono5 → textMuted, mono6 → statusOpen.
-export const colors = {
-  mono0: palette.textPrimary,
-  mono1: '#171717',
-  mono3: '#404040',
-  mono4: '#525252',
-  mono5: palette.textMuted,
-  mono6: palette.statusOpen,
-  mono7: '#d4d4d4',
-  mono8: palette.surface,
-  mono9: palette.bg,
-  accent: palette.danger,
-} as const
-
-/**
- * Theme-aware colours: CSS custom properties from `theme-variables.css`
- * that flip between the `.dark` and `.light` themes at runtime. Prefer
- * these over the static `palette`/`colors` hex values for text, so
- * contrast holds in both themes.
- */
-export const themeColors = {
-  mutedForeground: 'var(--muted-foreground)',
-  secondary: 'var(--secondary)',
-  secondaryForeground: 'var(--secondary-foreground)',
+  statusOpen: 'var(--muted-foreground)',
+  statusInProgress: 'var(--primary)',
+  statusBlocked: 'var(--warning)',
+  statusClosed: 'var(--status-closed)',
+  statusDeferred: 'var(--status-deferred)',
 } as const
 
 export const space = {
@@ -153,12 +122,4 @@ export const motion = {
     decel: 'cubic-bezier(0, 0, 0.2, 1)',
     accel: 'cubic-bezier(0.4, 0, 1, 1)',
   },
-} as const
-
-export const vibrancy = {
-  sidebar: 'rgba(20, 20, 20, 0.72)',
-  popover: 'rgba(26, 26, 26, 0.82)',
-  modal: 'rgba(20, 20, 20, 0.88)',
-  titleBar: 'rgba(20, 20, 20, 0.6)',
-  drawer: 'rgba(20, 20, 20, 0.92)',
 } as const

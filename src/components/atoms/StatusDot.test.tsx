@@ -1,27 +1,28 @@
 import { render, screen } from '@testing-library/react'
 import { describe, it, expect } from 'vitest'
+import { palette } from '@/lib/design-tokens'
 import { StatusDot } from './StatusDot'
-
-const RGB = (r: number, g: number, b: number) => `rgb(${r}, ${g}, ${b})`
 
 describe('StatusDot', () => {
   it('in_progress uses accent purple', () => {
     render(<StatusDot status="in_progress" data-testid="sd" />)
     expect(screen.getByTestId('sd').style.backgroundColor).toBe(
-      RGB(94, 106, 210)
+      palette.statusInProgress
     )
   })
 
   it('blocked uses warning orange', () => {
     render(<StatusDot status="blocked" data-testid="sd" />)
     expect(screen.getByTestId('sd').style.backgroundColor).toBe(
-      RGB(251, 146, 60)
+      palette.statusBlocked
     )
   })
 
   it('closed uses muted mono', () => {
     render(<StatusDot status="closed" data-testid="sd" />)
-    expect(screen.getByTestId('sd').style.backgroundColor).toBe(RGB(82, 82, 82))
+    expect(screen.getByTestId('sd').style.backgroundColor).toBe(
+      palette.statusClosed
+    )
   })
 
   it('exposes aria-label', () => {

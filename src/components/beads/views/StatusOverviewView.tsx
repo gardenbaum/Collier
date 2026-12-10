@@ -41,7 +41,7 @@ import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BarChart3 } from 'lucide-react'
 import type { Issue } from '@/lib/bindings'
-import { colors, palette, radius, space, type } from '@/lib/design-tokens'
+import { palette, radius, space, type } from '@/lib/design-tokens'
 import { formatError } from '@/lib/error-format'
 import { EmptyState } from '@/components/atoms'
 import { useWorkspaceStore } from '@/store/workspace-store'
@@ -99,7 +99,7 @@ const containerStyle: CSSProperties = {
   flexDirection: 'column',
   flex: 1,
   minHeight: 0,
-  color: colors.mono0,
+  color: palette.textPrimary,
   fontFamily: type.fontFamily.sans,
 }
 
@@ -119,12 +119,12 @@ const cardStyle: CSSProperties = {
   gap: space[2],
   padding: space[4],
   backgroundColor: palette.surface,
-  border: `1px solid ${colors.mono3}`,
+  border: `1px solid ${palette.borderStrong}`,
   borderRadius: radius.md,
   cursor: 'pointer',
   fontFamily: 'inherit',
   textAlign: 'start',
-  color: colors.mono0,
+  color: palette.textPrimary,
   transition: 'border-color 120ms ease-out, transform 120ms ease-out',
 }
 
@@ -146,7 +146,7 @@ const labelStyle: CSSProperties = {
   fontSize: type.fontSize.xs,
   textTransform: 'uppercase',
   letterSpacing: '0.06em',
-  color: colors.mono5,
+  color: palette.textMuted,
   fontWeight: type.fontWeight.semibold,
 }
 
@@ -162,7 +162,7 @@ const trackStyle: CSSProperties = {
   position: 'relative',
   height: 6,
   width: '100%',
-  backgroundColor: colors.mono3,
+  backgroundColor: palette.surfaceHigh,
   borderRadius: radius.sm,
   overflow: 'hidden',
 }
@@ -179,7 +179,7 @@ const fillStyle = (percent: number, color: string): CSSProperties => ({
 
 const percentStyle: CSSProperties = {
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
   fontFamily: type.fontFamily.mono,
   fontVariantNumeric: 'tabular-nums',
 }
@@ -199,7 +199,7 @@ const loadingStyle: CSSProperties = {
 
 const skeletonCardStyle: CSSProperties = {
   height: 96,
-  backgroundColor: colors.mono3,
+  backgroundColor: palette.surfaceHigh,
   borderRadius: radius.md,
   opacity: 0.6,
 }
@@ -207,8 +207,8 @@ const skeletonCardStyle: CSSProperties = {
 const footerStyle: CSSProperties = {
   padding: `${space[2]}px ${space[4]}px`,
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
-  borderTop: `1px solid ${colors.mono3}`,
+  color: palette.textMuted,
+  borderTop: `1px solid ${palette.borderStrong}`,
   backgroundColor: palette.surface,
   fontFamily: type.fontFamily.mono,
 }

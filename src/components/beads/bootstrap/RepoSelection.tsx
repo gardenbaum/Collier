@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { commands } from '@/lib/tauri-bindings'
-import { colors, space, type as typeTokens } from '@/lib/design-tokens'
+import { palette, space, type as typeTokens } from '@/lib/design-tokens'
 import { logger } from '@/lib/logger'
 
 export interface RepoSelectionProps {
@@ -96,8 +96,8 @@ export function RepoSelection({ onSelect }: RepoSelectionProps) {
         justifyContent: 'center',
         minHeight: '100vh',
         padding: space[8],
-        backgroundColor: colors.mono9,
-        color: colors.mono0,
+        backgroundColor: palette.bg,
+        color: palette.textPrimary,
         fontFamily: typeTokens.fontFamily.sans,
         fontSize: typeTokens.fontSize.base,
       }}
@@ -119,7 +119,7 @@ export function RepoSelection({ onSelect }: RepoSelectionProps) {
               fontWeight: typeTokens.fontWeight.bold,
               lineHeight: typeTokens.lineHeight.tight,
               margin: 0,
-              color: colors.mono0,
+              color: palette.textPrimary,
             }}
           >
             {t('beads.bootstrap.selectRepo')}
@@ -137,8 +137,8 @@ export function RepoSelection({ onSelect }: RepoSelectionProps) {
             style={{
               paddingInline: space[4],
               paddingBlock: space[3],
-              backgroundColor: colors.mono0,
-              color: colors.mono9,
+              backgroundColor: palette.textPrimary,
+              color: palette.bg,
               fontSize: typeTokens.fontSize.base,
               fontWeight: typeTokens.fontWeight.medium,
               border: 'none',
@@ -159,10 +159,10 @@ export function RepoSelection({ onSelect }: RepoSelectionProps) {
                 paddingInline: space[4],
                 paddingBlock: space[3],
                 backgroundColor: 'transparent',
-                color: colors.mono0,
+                color: palette.textPrimary,
                 fontSize: typeTokens.fontSize.base,
                 fontWeight: typeTokens.fontWeight.regular,
-                border: `1px solid ${colors.mono0}`,
+                border: `1px solid ${palette.textPrimary}`,
                 cursor: busy ? 'wait' : 'pointer',
                 textAlign: 'start',
                 fontFamily: 'monospace',
@@ -182,7 +182,7 @@ export function RepoSelection({ onSelect }: RepoSelectionProps) {
               fontWeight: typeTokens.fontWeight.bold,
               lineHeight: typeTokens.lineHeight.tight,
               margin: 0,
-              color: colors.mono0,
+              color: palette.textPrimary,
             }}
           >
             {t('beads.bootstrap.recentRepos')}
@@ -193,7 +193,7 @@ export function RepoSelection({ onSelect }: RepoSelectionProps) {
               style={{
                 margin: 0,
                 fontSize: typeTokens.fontSize.sm,
-                color: colors.mono4,
+                color: palette.textMuted,
                 lineHeight: typeTokens.lineHeight.normal,
               }}
             >
@@ -222,12 +222,12 @@ export function RepoSelection({ onSelect }: RepoSelectionProps) {
                       paddingInline: space[3],
                       paddingBlock: space[2],
                       backgroundColor: 'transparent',
-                      color: colors.mono0,
+                      color: palette.textPrimary,
                       fontSize: typeTokens.fontSize.base,
                       fontFamily: 'monospace',
                       fontWeight: typeTokens.fontWeight.regular,
                       border: 'none',
-                      borderBottom: `1px solid ${colors.mono7}`,
+                      borderBottom: `1px solid ${palette.border}`,
                       cursor: busy ? 'wait' : 'pointer',
                       textAlign: 'start',
                     }}

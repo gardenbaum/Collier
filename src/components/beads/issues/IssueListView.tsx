@@ -41,7 +41,7 @@ import type { Issue, ListFilters } from '@/lib/bindings'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
 import { useScrollPositionStore } from '@/store/scroll-position-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
-import { colors, radius, space, themeColors, type } from '@/lib/design-tokens'
+import { palette, radius, space, type } from '@/lib/design-tokens'
 import { TypeIcon } from './badges/TypeIcon'
 import { LabelChip } from './badges/LabelChip'
 import { DependencyBadge } from './badges/DependencyBadge'
@@ -609,7 +609,7 @@ function ColumnHeaders({ sort, onSortClick }: ColumnHeadersProps) {
   const cellBase: CSSProperties = {
     fontFamily: type.fontFamily.sans,
     fontSize: type.fontSize.xs,
-    color: colors.mono5,
+    color: palette.textMuted,
     fontWeight: type.fontWeight.medium,
     textTransform: 'uppercase',
     letterSpacing: type.letterSpacing.wide,
@@ -747,8 +747,10 @@ export function SortableHeader({
         <Icon
           size={11}
           aria-hidden="true"
-          color={isActive ? colors.mono0 : colors.mono5}
-          style={{ flexShrink: 0 }}
+          style={{
+            flexShrink: 0,
+            color: isActive ? palette.textPrimary : palette.textMuted,
+          }}
         />
       </button>
     </div>
@@ -965,8 +967,8 @@ const chipStyle: CSSProperties = {
   gap: space[1],
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: themeColors.secondaryForeground,
-  backgroundColor: themeColors.secondary,
+  color: palette.textPrimary,
+  backgroundColor: palette.surfaceAlt,
   paddingInline: space[2],
   paddingBlock: space[1],
   borderRadius: radius.sm,
@@ -975,7 +977,7 @@ const chipStyle: CSSProperties = {
 const chipLabelStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: themeColors.secondaryForeground,
+  color: palette.textPrimary,
 }
 
 const chipRemoveButtonStyle: CSSProperties = {
@@ -988,7 +990,7 @@ const chipRemoveButtonStyle: CSSProperties = {
   margin: 0,
   background: 'transparent',
   border: 0,
-  color: colors.mono3,
+  color: palette.textMuted,
   cursor: 'pointer',
 }
 
@@ -999,9 +1001,9 @@ const clearAllButtonStyle: CSSProperties = {
   paddingInline: space[2],
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
   backgroundColor: 'transparent',
-  border: `1px solid ${colors.mono7}`,
+  border: `1px solid ${palette.border}`,
   borderRadius: radius.sm,
   cursor: 'pointer',
 }
@@ -1018,9 +1020,9 @@ const headerRowStyle: CSSProperties = {
   display: 'grid',
   gridTemplateColumns: GRID_TEMPLATE,
   height: HEADER_HEIGHT,
-  borderTop: `1px solid ${colors.mono7}`,
-  borderBottom: `1px solid ${colors.mono7}`,
-  backgroundColor: colors.mono8,
+  borderTop: `1px solid ${palette.border}`,
+  borderBottom: `1px solid ${palette.border}`,
+  backgroundColor: palette.surface,
   borderRadius: radius.sm,
 }
 
@@ -1062,13 +1064,13 @@ const headerLabelStyle: CSSProperties = {
 
 const scrollContainerStyle: CSSProperties = {
   overflowY: 'auto',
-  border: `1px solid ${colors.mono7}`,
+  border: `1px solid ${palette.border}`,
   borderRadius: radius.sm,
 }
 
 const statusStyle: CSSProperties = {
   padding: space[4],
-  color: colors.mono3,
+  color: palette.textMuted,
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
 }
@@ -1076,7 +1078,7 @@ const statusStyle: CSSProperties = {
 const footerStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
 }
 
 const rowStyle: CSSProperties = {
@@ -1090,7 +1092,7 @@ const rowStyle: CSSProperties = {
 }
 
 const rowHoverStyle: CSSProperties = {
-  backgroundColor: 'rgba(94, 106, 210, 0.08)',
+  backgroundColor: palette.accentSubtle,
 }
 
 // ponytail: the keyboard cursor's visual is a thin inset ring on the
@@ -1098,8 +1100,8 @@ const rowHoverStyle: CSSProperties = {
 // blue (reserved for destructive + P0 per AC-14) by using the same
 // neutral mono palette the rest of the row uses.
 const rowSelectedStyle: CSSProperties = {
-  backgroundColor: 'rgba(94, 106, 210, 0.18)',
-  boxShadow: 'inset 2px 0 0 0 rgb(94, 106, 210)',
+  backgroundColor: palette.accentMuted,
+  boxShadow: `inset 2px 0 0 0 ${palette.accent}`,
 }
 
 // ponytail: each cell uses the grid's column alignment but constrains
@@ -1110,7 +1112,7 @@ const rowSelectedStyle: CSSProperties = {
 const idCellStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
   paddingInline: space[2],
   overflow: 'hidden',
   textOverflow: 'ellipsis',
@@ -1128,7 +1130,7 @@ const titleCellStyle: CSSProperties = {
 const titleTextStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
+  color: palette.textPrimary,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
@@ -1156,7 +1158,7 @@ const assigneeCellStyle: CSSProperties = {
   paddingInline: space[2],
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: themeColors.mutedForeground,
+  color: palette.textMuted,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',

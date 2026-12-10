@@ -53,7 +53,7 @@ export function PreferencesDialog() {
                   className={cn(
                     'flex items-center justify-center size-10 rounded-[var(--radius)] transition-colors',
                     active
-                      ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent)]'
+                      ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)]'
                       : 'text-[color:var(--muted-foreground)] hover:bg-[color:var(--secondary)] hover:text-[color:var(--foreground)]'
                   )}
                 >

@@ -24,7 +24,7 @@
  * no radius.
  */
 import { useState, type CSSProperties, type ChangeEvent } from 'react'
-import { colors, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 
 // ponytail: static list of common bd subcommands (verified against
 // `bd --help` for 1.0.5). The "read-only" subset gets a `readOnly`
@@ -63,7 +63,7 @@ const containerStyle: CSSProperties = {
   flexDirection: 'column',
   gap: space[3],
   padding: space[4],
-  color: colors.mono0,
+  color: palette.textPrimary,
   fontFamily: type.fontFamily.sans,
 }
 
@@ -71,10 +71,10 @@ const inputStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.sm,
   lineHeight: type.lineHeight.normal,
-  color: colors.mono0,
-  backgroundColor: colors.mono9,
-  borderTop: `1px solid ${colors.mono7}`,
-  borderBottom: `1px solid ${colors.mono7}`,
+  color: palette.textPrimary,
+  backgroundColor: palette.bg,
+  borderTop: `1px solid ${palette.border}`,
+  borderBottom: `1px solid ${palette.border}`,
   padding: space[2],
   margin: 0,
   outline: 'none',
@@ -84,7 +84,7 @@ const sectionHeadingStyle: CSSProperties = {
   fontSize: type.fontSize.xs,
   fontWeight: type.fontWeight.bold,
   textTransform: 'uppercase',
-  color: colors.mono3,
+  color: palette.textMuted,
   margin: 0,
 }
 
@@ -98,9 +98,9 @@ const itemStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.sm,
   lineHeight: type.lineHeight.normal,
-  color: colors.mono0,
-  backgroundColor: colors.mono9,
-  borderTop: `1px solid ${colors.mono7}`,
+  color: palette.textPrimary,
+  backgroundColor: palette.bg,
+  borderTop: `1px solid ${palette.border}`,
   padding: space[2],
   cursor: 'pointer',
   userSelect: 'none',
@@ -108,7 +108,7 @@ const itemStyle: CSSProperties = {
 
 const emptyStyle: CSSProperties = {
   fontSize: type.fontSize.sm,
-  color: colors.mono3,
+  color: palette.textMuted,
   padding: space[2],
 }
 

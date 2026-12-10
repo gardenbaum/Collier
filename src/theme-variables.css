@@ -48,6 +48,7 @@
 
 :root,
 .dark {
+  color-scheme: dark;
   --background: #0a0a0a;
   --foreground: #fafafa;
   --card: #141414;
@@ -76,9 +77,30 @@
   --sidebar-accent-foreground: #fafafa;
   --sidebar-border: rgba(255, 255, 255, 0.08);
   --sidebar-ring: #5e6ad2;
+
+  /* Collier palette — read by `palette` in src/lib/design-tokens.ts.
+     Text tokens keep ≥ 4.5:1 on --background / --card / --secondary
+     (enforced by design-tokens.test.ts). */
+  --surface-high: #262626;
+  --drawer: rgba(20, 20, 20, 0.92);
+  --chip: rgba(255, 255, 255, 0.04);
+  --border-strong: #404040;
+  --text-secondary: #d4d4d4;
+  --text-disabled: #8a8a8a;
+  --accent-text: #8b93e6;
+  --accent-muted: rgba(94, 106, 210, 0.18);
+  --accent-subtle: rgba(94, 106, 210, 0.08);
+  --success: #22c55e;
+  --warning: #fb923c;
+  --warning-muted: rgba(251, 146, 60, 0.1);
+  --warning-border: rgba(251, 146, 60, 0.28);
+  --danger: #f25555;
+  --status-closed: #737373;
+  --status-deferred: #8a8a8a;
 }
 
 .light {
+  color-scheme: light;
   --background: #fafafa;
   --foreground: #0a0a0a;
   --card: #ffffff;
@@ -104,6 +126,21 @@
   --sidebar-accent-foreground: #0a0a0a;
   --sidebar-border: rgba(0, 0, 0, 0.08);
   --sidebar-ring: #5e6ad2;
+
+  --surface-high: #e5e5e5;
+  --drawer: rgba(255, 255, 255, 0.92);
+  --chip: rgba(0, 0, 0, 0.04);
+  --border-strong: #d4d4d4;
+  --text-secondary: #404040;
+  --text-disabled: #636363;
+  --accent-text: #4450b5;
+  --success: #15803d;
+  --warning: #9a3412;
+  --warning-muted: rgba(194, 65, 12, 0.08);
+  --warning-border: rgba(194, 65, 12, 0.28);
+  --danger: #b91c1c;
+  --status-closed: #8a8a8a;
+  --status-deferred: #737373;
 }
 
 @supports (backdrop-filter: blur(20px)) {

@@ -18,7 +18,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { commands } from '@/lib/tauri-bindings'
-import { colors } from '@/lib/design-tokens'
+import { palette } from '@/lib/design-tokens'
 import { cn } from '@/lib/utils'
 import { logger } from '@/lib/logger'
 import { BootstrapDialog } from './BootstrapDialog'
@@ -83,9 +83,9 @@ export function SchemaCheck({ cwd, onPass }: SchemaCheckProps) {
               'transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2'
             )}
             style={{
-              backgroundColor: colors.mono9,
-              color: colors.mono0,
-              borderColor: colors.mono0,
+              backgroundColor: palette.bg,
+              color: palette.textPrimary,
+              borderColor: palette.textPrimary,
               borderRadius: 0,
               textDecoration: 'none',
             }}

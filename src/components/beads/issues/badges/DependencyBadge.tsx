@@ -79,11 +79,7 @@ export function DependencyBadge({
           aria-label={`Blocked by ${blockedBy} ${pluralize('issue', blockedBy)}`}
           style={incomingPillStyle}
         >
-          <Link2
-            size={iconSize(variant)}
-            aria-hidden="true"
-            color={palette.statusBlocked}
-          />
+          <Link2 size={iconSize(variant)} aria-hidden="true" />
           <span style={incomingTextStyle}>blocked by {blockedBy}</span>
         </span>
       ) : null}
@@ -93,11 +89,7 @@ export function DependencyBadge({
           aria-label={`Blocks ${blocks} ${pluralize('issue', blocks)}`}
           style={outgoingPillStyle}
         >
-          <ArrowRight
-            size={iconSize(variant)}
-            aria-hidden="true"
-            color={palette.textMuted}
-          />
+          <ArrowRight size={iconSize(variant)} aria-hidden="true" />
           <span style={outgoingTextStyle}>blocks {blocks}</span>
         </span>
       ) : null}
@@ -137,8 +129,8 @@ const pillBase: CSSProperties = {
 const incomingPillStyle: CSSProperties = {
   ...pillBase,
   color: palette.statusBlocked,
-  backgroundColor: 'rgba(251, 146, 60, 0.10)',
-  border: `1px solid rgba(251, 146, 60, 0.28)`,
+  backgroundColor: palette.warningMuted,
+  border: `1px solid ${palette.warningBorder}`,
 }
 
 const incomingTextStyle: CSSProperties = {
@@ -152,8 +144,8 @@ const incomingTextStyle: CSSProperties = {
 const outgoingPillStyle: CSSProperties = {
   ...pillBase,
   color: palette.textMuted,
-  backgroundColor: 'rgba(255, 255, 255, 0.04)',
-  border: '1px solid rgba(255, 255, 255, 0.08)',
+  backgroundColor: palette.chip,
+  border: `1px solid ${palette.border}`,
 }
 
 const outgoingTextStyle: CSSProperties = {

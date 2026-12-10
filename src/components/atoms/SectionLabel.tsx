@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
+import { palette } from '@/lib/design-tokens'
 
 export interface SectionLabelProps {
   children: ReactNode
@@ -12,7 +13,7 @@ const style: CSSProperties = {
   fontWeight: 600,
   textTransform: 'uppercase',
   letterSpacing: '0.08em',
-  color: '#a3a3a3',
+  color: palette.textMuted,
   padding: '14px 8px 4px',
   display: 'block',
   userSelect: 'none',

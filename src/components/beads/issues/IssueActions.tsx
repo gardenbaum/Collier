@@ -17,7 +17,7 @@
  * map directly to design tokens. The brand colour is reserved for
  * destructive + P0 per AC-14; this component never reaches for it.
  * The Delete button is distinguished from the other three by the
- * high-contrast `mono0`/`mono9` inversion (same pattern as
+ * high-contrast `textPrimary`/`bg` inversion (same pattern as
  * `IssueUpdatePanel`'s Save button) — destructive without colour.
  * No animations, no transitions, no shadow, no radius.
  *
@@ -65,8 +65,8 @@ const submitButtonDisabledClass = actionButtonDisabledClass
 // ponytail: destructive treatment via mono inversion (same look as
 // `IssueUpdatePanel`'s Save button). The brand colour is reserved
 // for P0 + destructive per AC-14; this component keeps the file
-// brand-colour-free and uses `mono0` text on `mono0` border /
-// `mono9` background as the visual destructive signal.
+// brand-colour-free and uses `bg` text on a `textPrimary` fill and border
+// as the visual destructive signal.
 const destructiveButtonClass =
   'font-sans text-sm font-bold text-mono-9 bg-mono-0 border border-mono-0 px-3 py-1 cursor-pointer'
 const destructiveButtonDisabledClass =

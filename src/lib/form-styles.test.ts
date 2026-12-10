@@ -10,7 +10,7 @@ import {
   iconButtonStyle,
   viewContainerStyle,
 } from './form-styles'
-import { colors, palette, space, type } from './design-tokens'
+import { palette, space, type } from './design-tokens'
 
 /**
  * Snapshot tests for the shared form / button style objects.
@@ -33,13 +33,13 @@ describe('form-styles', () => {
       )
     })
 
-    it('shares the form-field baseline (sans + sm + mono9 bg + mono3 border + space[2])', () => {
+    it('shares the form-field baseline (sans + sm + bg bg + borderStrong border + space[2])', () => {
       expect(inputStyle.fontSize).toBe(type.fontSize.sm)
-      expect(inputStyle.color).toBe(colors.mono0)
-      expect(inputStyle.backgroundColor).toBe(colors.mono9)
+      expect(inputStyle.color).toBe(palette.textPrimary)
+      expect(inputStyle.backgroundColor).toBe(palette.bg)
       expect(inputStyle.borderWidth).toBe(1)
       expect(inputStyle.borderStyle).toBe('solid')
-      expect(inputStyle.borderColor).toBe(colors.mono3)
+      expect(inputStyle.borderColor).toBe(palette.borderStrong)
       expect(inputStyle.paddingInline).toBe(space[2])
       expect(inputStyle.paddingBlock).toBe(space[2])
       expect(inputStyle.outline).toBe('none')
@@ -49,8 +49,8 @@ describe('form-styles', () => {
   describe('selectStyle (sans dropdown)', () => {
     it('matches the form-field baseline without the monospace override', () => {
       expect(selectStyle.fontFamily).toBe(type.fontFamily.sans)
-      expect(selectStyle.backgroundColor).toBe(colors.mono9)
-      expect(selectStyle.borderColor).toBe(colors.mono3)
+      expect(selectStyle.backgroundColor).toBe(palette.bg)
+      expect(selectStyle.borderColor).toBe(palette.borderStrong)
       expect(selectStyle.paddingInline).toBe(space[2])
       expect(selectStyle.paddingBlock).toBe(space[2])
       expect(selectStyle.outline).toBe('none')
@@ -61,8 +61,8 @@ describe('form-styles', () => {
     it('inherits the form-field baseline', () => {
       expect(textareaStyle.fontFamily).toBe(type.fontFamily.sans)
       expect(textareaStyle.fontSize).toBe(type.fontSize.sm)
-      expect(textareaStyle.backgroundColor).toBe(colors.mono9)
-      expect(textareaStyle.borderColor).toBe(colors.mono3)
+      expect(textareaStyle.backgroundColor).toBe(palette.bg)
+      expect(textareaStyle.borderColor).toBe(palette.borderStrong)
     })
 
     it('is resizable vertically only (no horizontal drag)', () => {
@@ -80,18 +80,18 @@ describe('form-styles', () => {
   })
 
   describe('buttonStyle (standard form button)', () => {
-    it('uses the sans / sm / medium / mono0 text on mono8 bg pattern', () => {
+    it('uses the sans / sm / medium / textPrimary text on surface bg pattern', () => {
       expect(buttonStyle.fontFamily).toBe(type.fontFamily.sans)
       expect(buttonStyle.fontSize).toBe(type.fontSize.sm)
       expect(buttonStyle.fontWeight).toBe(type.fontWeight.medium)
-      expect(buttonStyle.color).toBe(colors.mono0)
-      expect(buttonStyle.backgroundColor).toBe(colors.mono8)
+      expect(buttonStyle.color).toBe(palette.textPrimary)
+      expect(buttonStyle.backgroundColor).toBe(palette.surface)
     })
 
-    it('uses the default mono3 border + space[3] / space[2] padding', () => {
+    it('uses the default borderStrong border + space[3] / space[2] padding', () => {
       expect(buttonStyle.borderWidth).toBe(1)
       expect(buttonStyle.borderStyle).toBe('solid')
-      expect(buttonStyle.borderColor).toBe(colors.mono3)
+      expect(buttonStyle.borderColor).toBe(palette.borderStrong)
       expect(buttonStyle.paddingInline).toBe(space[3])
       expect(buttonStyle.paddingBlock).toBe(space[2])
     })
@@ -106,9 +106,9 @@ describe('form-styles', () => {
       expect(actionButtonStyle.fontFamily).toBe(type.fontFamily.sans)
       expect(actionButtonStyle.fontSize).toBe(type.fontSize.sm)
       expect(actionButtonStyle.fontWeight).toBe(type.fontWeight.medium)
-      expect(actionButtonStyle.color).toBe(colors.mono0)
-      expect(actionButtonStyle.backgroundColor).toBe(colors.mono8)
-      expect(actionButtonStyle.borderColor).toBe(colors.mono3)
+      expect(actionButtonStyle.color).toBe(palette.textPrimary)
+      expect(actionButtonStyle.backgroundColor).toBe(palette.surface)
+      expect(actionButtonStyle.borderColor).toBe(palette.borderStrong)
       expect(actionButtonStyle.cursor).toBe('pointer')
     })
 
@@ -123,8 +123,8 @@ describe('form-styles', () => {
       expect(primaryButtonStyle.fontFamily).toBe(type.fontFamily.sans)
       expect(primaryButtonStyle.fontSize).toBe(type.fontSize.sm)
       expect(primaryButtonStyle.fontWeight).toBe(type.fontWeight.medium)
-      expect(primaryButtonStyle.color).toBe(colors.mono0)
-      expect(primaryButtonStyle.backgroundColor).toBe(colors.mono8)
+      expect(primaryButtonStyle.color).toBe(palette.textPrimary)
+      expect(primaryButtonStyle.backgroundColor).toBe(palette.surface)
       expect(primaryButtonStyle.cursor).toBe('pointer')
     })
 
@@ -133,8 +133,8 @@ describe('form-styles', () => {
       expect(primaryButtonStyle.paddingBlock).toBe(space[2])
     })
 
-    it('keeps the default mono3 border so a mono0 override reads as a highlight', () => {
-      expect(primaryButtonStyle.borderColor).toBe(colors.mono3)
+    it('keeps the default borderStrong border so a textPrimary override reads as a highlight', () => {
+      expect(primaryButtonStyle.borderColor).toBe(palette.borderStrong)
     })
   })
 
@@ -143,14 +143,14 @@ describe('form-styles', () => {
       expect(buttonDisabledStyle.fontFamily).toBe(type.fontFamily.sans)
       expect(buttonDisabledStyle.fontSize).toBe(type.fontSize.sm)
       expect(buttonDisabledStyle.fontWeight).toBe(type.fontWeight.medium)
-      expect(buttonDisabledStyle.backgroundColor).toBe(colors.mono8)
+      expect(buttonDisabledStyle.backgroundColor).toBe(palette.surface)
       expect(buttonDisabledStyle.paddingInline).toBe(space[3])
       expect(buttonDisabledStyle.paddingBlock).toBe(space[2])
     })
 
-    it('dims the text and border with mono5 / mono7', () => {
-      expect(buttonDisabledStyle.color).toBe(colors.mono5)
-      expect(buttonDisabledStyle.borderColor).toBe(colors.mono7)
+    it('dims the text and border with textMuted / border', () => {
+      expect(buttonDisabledStyle.color).toBe(palette.textMuted)
+      expect(buttonDisabledStyle.borderColor).toBe(palette.border)
     })
 
     it('flips the cursor to not-allowed', () => {
@@ -173,12 +173,12 @@ describe('form-styles', () => {
       expect(iconButtonStyle.lineHeight).toBe(1)
     })
 
-    it('uses the same mono0/mono8/mono3 palette as buttonStyle for visual consistency', () => {
-      expect(iconButtonStyle.color).toBe(colors.mono0)
-      expect(iconButtonStyle.backgroundColor).toBe(colors.mono8)
+    it('uses the same textPrimary/surface/borderStrong palette as buttonStyle for visual consistency', () => {
+      expect(iconButtonStyle.color).toBe(palette.textPrimary)
+      expect(iconButtonStyle.backgroundColor).toBe(palette.surface)
       expect(iconButtonStyle.borderWidth).toBe(1)
       expect(iconButtonStyle.borderStyle).toBe('solid')
-      expect(iconButtonStyle.borderColor).toBe(colors.mono3)
+      expect(iconButtonStyle.borderColor).toBe(palette.borderStrong)
     })
 
     it('shows the pointer cursor', () => {
@@ -194,9 +194,9 @@ describe('form-styles', () => {
       expect(viewContainerStyle.minHeight).toBe(0)
     })
 
-    it('uses the sans / mono0 on palette.bg surface', () => {
+    it('uses the sans / textPrimary on palette.bg surface', () => {
       expect(viewContainerStyle.fontFamily).toBe(type.fontFamily.sans)
-      expect(viewContainerStyle.color).toBe(colors.mono0)
+      expect(viewContainerStyle.color).toBe(palette.textPrimary)
       expect(viewContainerStyle.backgroundColor).toBe(palette.bg)
     })
   })

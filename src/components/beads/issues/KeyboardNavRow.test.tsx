@@ -23,6 +23,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@/test/test-utils'
+import { palette } from '@/lib/design-tokens'
 import { KeyboardNavRow } from './KeyboardNavRow'
 
 describe('KeyboardNavRow', () => {
@@ -89,11 +90,11 @@ describe('KeyboardNavRow', () => {
     )
 
     const row = screen.getByTestId('x')
-    // rowSelectedStyle = { backgroundColor: 'rgba(94, 106, 210, 0.18)',
-    //                       boxShadow: 'inset 2px 0 0 0 rgb(94, 106, 210)' }
+    // rowSelectedStyle = { backgroundColor: palette.accentMuted,
+    //                       boxShadow: inset 2px accent bar }
     const style = row.getAttribute('style') ?? ''
-    expect(style).toContain('rgba(94, 106, 210, 0.18)')
-    expect(style).toContain('inset 2px 0 0 0 rgb(94, 106, 210)')
+    expect(style).toContain(palette.accentMuted)
+    expect(style).toContain(`inset 2px 0 0 0 ${palette.accent}`)
   })
 
   it('omits the selected style when isSelected=false', () => {
@@ -107,7 +108,7 @@ describe('KeyboardNavRow', () => {
 
     const row = screen.getByTestId('y')
     const style = row.getAttribute('style') ?? ''
-    expect(style).not.toContain('rgba(94, 106, 210, 0.18)')
+    expect(style).not.toContain(palette.accentMuted)
   })
 
   it('merges an optional style override after the default spread', () => {

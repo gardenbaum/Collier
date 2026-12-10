@@ -44,7 +44,7 @@ import { toast } from 'sonner'
 import type { Issue } from '@/lib/bindings'
 import { useIssueFieldUpdate } from '@/hooks/useIssueFieldUpdate'
 import { formatError } from '@/lib/error-format'
-import { colors, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 import { primaryButtonStyle, textareaStyle } from '@/lib/form-styles'
 
 export interface InlineDescriptionEditProps {
@@ -259,7 +259,7 @@ const displayStyle: CSSProperties = {
 const descriptionTextStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
+  color: palette.textPrimary,
   whiteSpace: 'pre-wrap',
   margin: 0,
   padding: 0,
@@ -269,7 +269,7 @@ const descriptionTextStyle: CSSProperties = {
 const emptyStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
-  color: colors.mono3,
+  color: palette.textMuted,
   margin: 0,
   padding: 0,
   width: '100%',
@@ -279,11 +279,11 @@ const editButtonStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
   fontWeight: type.fontWeight.medium,
-  color: colors.mono0,
-  backgroundColor: colors.mono8,
+  color: palette.textPrimary,
+  backgroundColor: palette.surface,
   borderWidth: 1,
   borderStyle: 'solid',
-  borderColor: colors.mono3,
+  borderColor: palette.borderStrong,
   paddingInline: space[3],
   paddingBlock: space[1],
   cursor: 'pointer',
@@ -301,25 +301,25 @@ const actionsStyle: CSSProperties = {
   gap: space[2],
 }
 
-// Primary save button: mono0 border reads as a highlight against the
-// mono3 of the cancel button next to it.
+// Primary save button: textPrimary border reads as a highlight against the
+// borderStrong of the cancel button next to it.
 const submitButtonStyle: CSSProperties = {
   ...primaryButtonStyle,
-  borderColor: colors.mono0,
+  borderColor: palette.textPrimary,
 }
 
 const submitButtonDisabledStyle: CSSProperties = {
   ...primaryButtonStyle,
-  color: colors.mono5,
-  borderColor: colors.mono7,
+  color: palette.textMuted,
+  borderColor: palette.border,
   cursor: 'not-allowed',
 }
 
 const errorStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: colors.mono0,
-  backgroundColor: colors.mono8,
-  border: `1px solid ${colors.mono3}`,
+  color: palette.textPrimary,
+  backgroundColor: palette.surface,
+  border: `1px solid ${palette.borderStrong}`,
   padding: space[2],
 }

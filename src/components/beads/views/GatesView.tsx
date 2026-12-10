@@ -40,7 +40,7 @@ import { useTranslation } from 'react-i18next'
 import { Hourglass } from 'lucide-react'
 import { commands } from '@/lib/tauri-bindings'
 import type { GateEntry, Issue } from '@/lib/bindings'
-import { colors, palette, radius, space, type } from '@/lib/design-tokens'
+import { palette, radius, space, type } from '@/lib/design-tokens'
 import { formatError } from '@/lib/error-format'
 import { viewContainerStyle } from '@/lib/form-styles'
 import { EmptyState } from '@/components/atoms'
@@ -59,11 +59,11 @@ const toolbarStyle: CSSProperties = {
   alignItems: 'center',
   justifyContent: 'space-between',
   padding: `${space[2]}px ${space[4]}px`,
-  borderBottom: `1px solid ${colors.mono3}`,
+  borderBottom: `1px solid ${palette.borderStrong}`,
   backgroundColor: palette.surface,
   fontFamily: type.fontFamily.mono,
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
 }
 
 const toggleStyle: CSSProperties = {
@@ -71,10 +71,10 @@ const toggleStyle: CSSProperties = {
   alignItems: 'center',
   gap: space[2],
   background: 'transparent',
-  border: `1px solid ${colors.mono3}`,
+  border: `1px solid ${palette.borderStrong}`,
   borderRadius: radius.sm,
   padding: `${space[1]}px ${space[2]}px`,
-  color: colors.mono5,
+  color: palette.textMuted,
   cursor: 'pointer',
   fontFamily: 'inherit',
   fontSize: 'inherit',
@@ -83,7 +83,7 @@ const toggleStyle: CSSProperties = {
 const toggleStyleActive: CSSProperties = {
   ...toggleStyle,
   borderColor: palette.accent,
-  color: palette.accent,
+  color: palette.accentText,
 }
 
 const listStyle: CSSProperties = {
@@ -100,15 +100,15 @@ const rowStyle: CSSProperties = {
   alignItems: 'center',
   gap: space[3],
   padding: `${space[2]}px ${space[4]}px`,
-  borderBottom: `1px solid ${colors.mono3}`,
+  borderBottom: `1px solid ${palette.borderStrong}`,
   background: 'transparent',
   border: 'none',
   borderBottomStyle: 'solid',
-  borderBottomColor: colors.mono3,
+  borderBottomColor: palette.borderStrong,
   textAlign: 'start',
   cursor: 'pointer',
   width: '100%',
-  color: colors.mono0,
+  color: palette.textPrimary,
   fontFamily: 'inherit',
 }
 
@@ -119,7 +119,7 @@ const rowTitleStyle: CSSProperties = {
 
 const rowMetaStyle: CSSProperties = {
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
   fontFamily: type.fontFamily.mono,
 }
 
@@ -136,7 +136,7 @@ const errorStyle: CSSProperties = {
 
 const loadingRowStyle: CSSProperties = {
   height: 36,
-  backgroundColor: colors.mono3,
+  backgroundColor: palette.surfaceHigh,
   opacity: 0.5,
   margin: space[2],
   borderRadius: radius.sm,

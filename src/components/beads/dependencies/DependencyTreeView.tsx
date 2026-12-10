@@ -36,7 +36,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
 import type { Dependency } from '@/lib/bindings'
-import { colors, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 
 export interface DependencyTreeViewProps {
   /** Repository root. Passed to the command. */
@@ -140,17 +140,17 @@ const containerStyle = {
   display: 'flex',
   flexDirection: 'column' as const,
   gap: space[1],
-  backgroundColor: colors.mono9,
+  backgroundColor: palette.bg,
   borderWidth: 1,
   borderStyle: 'solid' as const,
-  borderColor: colors.mono7,
+  borderColor: palette.border,
   padding: space[2],
 }
 
 const messageStyle = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
-  color: colors.mono3,
+  color: palette.textMuted,
   padding: space[2],
 }
 
@@ -169,12 +169,12 @@ const rowStyle = {
   gap: space[1],
   fontFamily: MONO_FAMILY,
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
+  color: palette.textPrimary,
 }
 
 const prefixStyle = {
   fontFamily: MONO_FAMILY,
-  color: colors.mono5,
+  color: palette.textMuted,
   whiteSpace: 'pre' as const,
   userSelect: 'none' as const,
 }
@@ -182,11 +182,11 @@ const prefixStyle = {
 const rowButtonStyle = {
   fontFamily: MONO_FAMILY,
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
-  backgroundColor: colors.mono9,
+  color: palette.textPrimary,
+  backgroundColor: palette.bg,
   borderWidth: 1,
   borderStyle: 'solid' as const,
-  borderColor: colors.mono3,
+  borderColor: palette.borderStrong,
   paddingInline: space[2],
   paddingBlock: space[1],
   cursor: 'pointer',
@@ -198,10 +198,10 @@ const rowButtonStyle = {
 }
 
 const typeStyle = {
-  color: colors.mono3,
+  color: palette.textMuted,
   fontWeight: type.fontWeight.bold,
 }
 
 const idStyle = {
-  color: colors.mono0,
+  color: palette.textPrimary,
 }
