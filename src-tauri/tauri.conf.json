@@ -54,7 +54,7 @@
     "copyright": "Copyright \u00a9 2026 Fabian Baumgartner. All rights reserved.",
     "macOS": {
       "frameworks": [],
-      "minimumSystemVersion": "10.15",
+      "minimumSystemVersion": "11.0",
       "signingIdentity": "-",
       "providerShortName": null,
       "entitlements": null,

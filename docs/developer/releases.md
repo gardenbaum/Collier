@@ -48,9 +48,9 @@ After both gates are green:
    (with GitHub-generated release notes and install instructions), or
    reuses an existing draft when a failed run is re-tried. A tag that
    already has a published release is rejected.
-4. **`publish-tauri`** builds a 4-entry matrix via
+4. **`publish-tauri`** builds a 3-entry matrix via
    `tauri-apps/tauri-action` and uploads into that draft:
-   macOS arm64 and macOS x64 (`macos-latest`, `.dmg` + `.app`),
+   macOS arm64 (`macos-latest`, `.dmg` + `.app`; no Intel build),
    Windows x64 (`windows-latest`, `.msi` + NSIS `-setup.exe`) and
    Linux x64 (`ubuntu-22.04`, `.AppImage` + `.deb`).
 5. **`publish-release`** flips the draft to published (and marks it
@@ -280,7 +280,8 @@ before any tag is cut.
 
 Each release produces:
 
-- **macOS**: `.dmg` installer + `.app.tar.gz` for arm64 and x64
+- **macOS**: `.dmg` installer + `.app.tar.gz` for Apple Silicon (arm64)
+  only; Intel Macs are not supported
 - **Windows**: NSIS `-setup.exe` and `.msi` installers (x64)
 - **Linux**: `.AppImage` (single-file, runs without install) and `.deb` (x64)
 - **Auto-updater**: `latest.json` manifest + `.sig` signature
