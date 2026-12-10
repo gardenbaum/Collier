@@ -394,40 +394,48 @@ describe('BdInitFlow', () => {
   })
 
   describe('Initialize — post-init detectBd result', () => {
-    it('toasts and bails when detectBd returns no jsonl_path', async () => {
-      mockRunBdCommand.mockResolvedValue({
-        status: 'ok',
-        data: { type: 'text', value: 'Initialized empty Beads workspace' },
-      })
-      // jsonl_path is null → workspace is still empty
-      mockDetectBd.mockResolvedValue({
-        status: 'ok',
-        data: { ...okBdInfo, jsonl_path: null, backend: 'unknown' },
-      })
+    // `jsonl_path` is `field?: string | null`: absent and `null` both
+    // mean "no JSONL file".
+    it.each([
+      ['null', { jsonl_path: null }],
+      ['omitted', {}],
+    ])(
+      'toasts and bails when detectBd reports no JSONL (jsonl_path %s)',
+      async (_label, jsonl) => {
+        mockRunBdCommand.mockResolvedValue({
+          status: 'ok',
+          data: { type: 'text', value: 'Initialized empty Beads workspace' },
+        })
+        const { jsonl_path: _omit, ...withoutJsonl } = okBdInfo
+        mockDetectBd.mockResolvedValue({
+          status: 'ok',
+          data: { ...withoutJsonl, ...jsonl, backend: 'unknown' },
+        })
 
-      const onInitialized = vi.fn()
-      const { BdInitFlow } = await importSut()
-      const user = userEvent.setup()
+        const onInitialized = vi.fn()
+        const { BdInitFlow } = await importSut()
+        const user = userEvent.setup()
 
-      render(
-        <BdInitFlow
-          repoPath={REPO_PATH}
-          onInitialized={onInitialized}
-          onCancel={vi.fn()}
-        />
-      )
-
-      await user.click(
-        screen.getByRole('button', { name: /initialize beads/i })
-      )
-
-      await waitFor(() => {
-        expect(mockToastError).toHaveBeenCalledWith(
-          'bd init succeeded but workspace is still empty'
+        render(
+          <BdInitFlow
+            repoPath={REPO_PATH}
+            onInitialized={onInitialized}
+            onCancel={vi.fn()}
+          />
         )
-      })
-      expect(onInitialized).not.toHaveBeenCalled()
-    })
+
+        await user.click(
+          screen.getByRole('button', { name: /initialize beads/i })
+        )
+
+        await waitFor(() => {
+          expect(mockToastError).toHaveBeenCalledWith(
+            'bd init succeeded but workspace is still empty'
+          )
+        })
+        expect(onInitialized).not.toHaveBeenCalled()
+      }
+    )
 
     it('proceeds for a Dolt workspace without a JSONL export (bd >= 1.3)', async () => {
       mockRunBdCommand.mockResolvedValue({

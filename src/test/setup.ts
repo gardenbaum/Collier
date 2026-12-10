@@ -161,8 +161,4 @@ vi.mock('@/lib/tauri-bindings', () => ({
       .mockResolvedValue({ status: 'ok', data: null }),
     writeLogLine: vi.fn().mockResolvedValue({ status: 'ok', data: null }),
   },
-  unwrapResult: vi.fn((result: { status: string; data?: unknown }) => {
-    if (result.status === 'ok') return result.data
-    throw result
-  }),
 }))

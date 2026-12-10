@@ -69,10 +69,6 @@ vi.mock('@/lib/tauri-bindings', () => ({
     attachWatchRepo: vi.fn().mockResolvedValue({ status: 'ok', data: null }),
     detachWatchRepo: vi.fn().mockResolvedValue({ status: 'ok', data: null }),
   },
-  unwrapResult: (result: { status: string; data?: unknown }) => {
-    if (result.status === 'ok') return result.data
-    throw result
-  },
 }))
 
 const mockedGetCurrentDir = vi.mocked(commands.getCurrentDir)

@@ -146,6 +146,24 @@ describe('EpicView', () => {
     expect(screen.queryByTestId('epic-tree')).not.toBeInTheDocument()
   })
 
+  it('treats an epic without a `parent` key as top-level', async () => {
+    // `Issue.parent` is `parent?: string | null`; objects built in the
+    // frontend omit the key instead of sending `null`.
+    const { parent: _parent, ...epic } = makeEpic({ id: 'epic-auth' })
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [epic, makeChild({ id: 'auth-1', parent: 'epic-auth' })],
+    })
+
+    const { EpicView } = await importSut()
+    render(<EpicView cwd="/fake" onOpenIssue={() => undefined} />)
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId('epic-row')).toHaveLength(1)
+    })
+    expect(screen.queryByTestId('epic-empty')).not.toBeInTheDocument()
+  })
+
   it('renders one row per epic with a progress bar and counts', async () => {
     const authEpic = makeEpic({
       id: 'epic-auth',

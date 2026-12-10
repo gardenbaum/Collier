@@ -201,7 +201,18 @@ Keep the specta crates on 2.0.0-rc.26 or later: rc.25 registered `serde_json::Va
 
 ### `Option` fields are optional in TypeScript
 
-In unified serde mode (specta 2.0.0-rc.29+), a struct field of type `Option<T>` is exported as `field?: T | null`, because serde accepts a missing key on deserialize. Rust still always sends `null`, but TypeScript code reading such a field sees `T | null | undefined`; normalise with `?? null` where a `T | null` is required.
+In unified serde mode (specta 2.0.0-rc.29+), a struct field of type `Option<T>` is exported as `field?: T | null`, because serde accepts a missing key on deserialize. Rust still always sends `null`, but objects built in the frontend (cache patches, optimistic updates, tests) omit the key, so code reading such a field sees `T | null | undefined`:
+
+```typescript
+// ✅ GOOD: covers null and undefined
+if (issue.parent == null) { … }
+const owner = issue.owner ?? null // where a `T | null` is required
+
+// ❌ BAD: true for an omitted key
+if (issue.owner !== null) { … }
+```
+
+The ast-grep rule `no-strict-null-on-optional-field` (`.ast-grep/rules/bindings/`) flags `===`/`!==` comparisons of these fields with `null` or `undefined`. It matches by field name (ast-grep has no type information), so when `bun run rust:bindings` adds a new `Option<T>` field, add its name to the rule's `FIELD` regex (the rule file has the command that lists them).
 
 ### `u64` / `i64` become `number`
 
@@ -219,7 +230,11 @@ TypeScript bindings are generated when the app runs in debug mode, or via:
 bun run rust:bindings
 ```
 
-This must be run after changing Rust commands.
+This must be run after changing Rust commands. Release builds never export bindings (`export_ts_bindings` only exists in debug and test builds).
+
+### `tauriEvents` is always generated
+
+tauri-specta always emits a `tauriEvents` object (built-in window events, built with `makeEvent`) into `bindings.ts`, and the builder has no switch to turn it off. The app does not use it; `vite.config.ts` declares `makeEvent` pure (`treeshake.manualPureFunctions`) so the bundler drops the unused calls, and `knip.json` ignores the unused exports of `bindings.ts`.
 
 ## Testing
 

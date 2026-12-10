@@ -112,7 +112,7 @@ rule:
 
 **Rules not matching:**
 
-1. Check `language` matches file type (`Tsx` for `.tsx`, `TypeScript` for `.ts`)
+1. Check `language` matches file type (`Tsx` for `.tsx`, `TypeScript` for `.ts`). A rule that must cover both needs one YAML document per language in the same file, separated by `---` (see `.ast-grep/rules/bindings/no-strict-null-on-optional-field.yml`)
 2. Test pattern directly with `bunx ast-grep run`
 3. Verify `files` globs if using path restrictions
 

@@ -1,0 +1,89 @@
+# Two copies of the same rule: one ast-grep rule has one language, and
+# .ts and .tsx files need different parsers.
+id: no-strict-null-on-optional-field
+language: TypeScript
+files:
+  - 'src/**/*.ts'
+ignores:
+  - 'src/lib/bindings.ts'
+message: |
+  Optional fields of the generated bindings are `field?: T | null`, so
+  "absent" can be `null` or `undefined`. A strict comparison misses one.
+
+  BAD: issue.owner !== null        (true for undefined)
+  BAD: prefs.language === undefined (false for null)
+  GOOD: issue.owner != null
+  GOOD: const owner = issue.owner ?? null
+severity: error
+rule:
+  any:
+    - pattern: $OBJ.$FIELD === null
+    - pattern: $OBJ.$FIELD !== null
+    - pattern: $OBJ.$FIELD === undefined
+    - pattern: $OBJ.$FIELD !== undefined
+    - pattern: null === $OBJ.$FIELD
+    - pattern: null !== $OBJ.$FIELD
+    - pattern: undefined === $OBJ.$FIELD
+    - pattern: undefined !== $OBJ.$FIELD
+    - pattern: $OBJ?.$FIELD === null
+    - pattern: $OBJ?.$FIELD !== null
+    - pattern: $OBJ?.$FIELD === undefined
+    - pattern: $OBJ?.$FIELD !== undefined
+constraints:
+  # Every field that src/lib/bindings.ts declares as `name?: T | null`.
+  # Update both copies in this file after `bun run rust:bindings` adds an
+  # `Option<T>` field; the list comes from:
+  #   sed -nE 's/^[[:space:]]+([A-Za-z_]+)\?: .*[|] null,$/\1/p' src/lib/bindings.ts | sort -u | paste -sd'|' -
+  FIELD:
+    regex: ^(acceptance_criteria|actor|assignee|assignees|bd_path|blocked_by|buildRunNumber|closed_at|color|context|description|details|externalRef|external_ref|icon|issueType|jsonl_path|labels|language|limit|owner|parent|priority|pubkeyFingerprint|quick_pane_shortcut|schema_version|search|source|status|title|updated_at|updaterEndpoint|version)$
+note: |
+  Since specta rc.29 (`disable_serde_phases`, see src-tauri/src/bindings.rs)
+  every `Option<T>` field is optional in TypeScript. Rust sends `null`, but
+  objects built in the frontend (cache patches, tests, optimistic updates)
+  omit the key. ast-grep has no type information, so the rule matches by
+  field name; a hit on an unrelated object is still fixed with `!= null`.
+
+  See: docs/developer/tauri-commands.md (Optional fields)
+---
+id: no-strict-null-on-optional-field-tsx
+language: Tsx
+files:
+  - 'src/**/*.tsx'
+message: |
+  Optional fields of the generated bindings are `field?: T | null`, so
+  "absent" can be `null` or `undefined`. A strict comparison misses one.
+
+  BAD: issue.owner !== null        (true for undefined)
+  BAD: prefs.language === undefined (false for null)
+  GOOD: issue.owner != null
+  GOOD: const owner = issue.owner ?? null
+severity: error
+rule:
+  any:
+    - pattern: $OBJ.$FIELD === null
+    - pattern: $OBJ.$FIELD !== null
+    - pattern: $OBJ.$FIELD === undefined
+    - pattern: $OBJ.$FIELD !== undefined
+    - pattern: null === $OBJ.$FIELD
+    - pattern: null !== $OBJ.$FIELD
+    - pattern: undefined === $OBJ.$FIELD
+    - pattern: undefined !== $OBJ.$FIELD
+    - pattern: $OBJ?.$FIELD === null
+    - pattern: $OBJ?.$FIELD !== null
+    - pattern: $OBJ?.$FIELD === undefined
+    - pattern: $OBJ?.$FIELD !== undefined
+constraints:
+  # Every field that src/lib/bindings.ts declares as `name?: T | null`.
+  # Update both copies in this file after `bun run rust:bindings` adds an
+  # `Option<T>` field; the list comes from:
+  #   sed -nE 's/^[[:space:]]+([A-Za-z_]+)\?: .*[|] null,$/\1/p' src/lib/bindings.ts | sort -u | paste -sd'|' -
+  FIELD:
+    regex: ^(acceptance_criteria|actor|assignee|assignees|bd_path|blocked_by|buildRunNumber|closed_at|color|context|description|details|externalRef|external_ref|icon|issueType|jsonl_path|labels|language|limit|owner|parent|priority|pubkeyFingerprint|quick_pane_shortcut|schema_version|search|source|status|title|updated_at|updaterEndpoint|version)$
+note: |
+  Since specta rc.29 (`disable_serde_phases`, see src-tauri/src/bindings.rs)
+  every `Option<T>` field is optional in TypeScript. Rust sends `null`, but
+  objects built in the frontend (cache patches, tests, optimistic updates)
+  omit the key. ast-grep has no type information, so the rule matches by
+  field name; a hit on an unrelated object is still fixed with `!= null`.
+
+  See: docs/developer/tauri-commands.md (Optional fields)

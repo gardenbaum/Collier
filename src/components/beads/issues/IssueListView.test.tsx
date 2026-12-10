@@ -741,6 +741,23 @@ describe('IssueListView', () => {
     ).toHaveTextContent('—')
   })
 
+  it('labels a row without an `owner` key as unassigned', async () => {
+    // `Issue.owner` is `owner?: string | null`; a missing key must read
+    // like `null`, not "assigned to undefined".
+    const { owner: _owner, ...issue } = makeIssue({ id: 'beads-1' })
+    mockBdList.mockResolvedValue({ status: 'ok', data: [issue] })
+
+    const { IssueListView } = await importSut()
+    render(
+      <IssueListView cwd="/fake" onOpenIssue={vi.fn()} containerHeight={200} />
+    )
+
+    const row = await screen.findByTestId('issue-row')
+    const label = row.getAttribute('aria-label') ?? ''
+    expect(label).toMatch(/unassigned/)
+    expect(label).not.toMatch(/undefined/)
+  })
+
   it('clicking a sort header reorders the rows by that key (asc)', async () => {
     // ponytail: 4 issues with mixed priorities, deterministically
     // ordered by issue id in the mock. After clicking the priority

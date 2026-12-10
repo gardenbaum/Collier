@@ -78,7 +78,7 @@ export function BdInitFlow({
       const detect = await commands.detectBd(repoPath)
       const isInitialized =
         detect.status === 'ok' &&
-        (detect.data.jsonl_path !== null || detect.data.backend !== 'unknown')
+        (detect.data.jsonl_path != null || detect.data.backend !== 'unknown')
 
       if (!isInitialized) {
         toast.error('bd init succeeded but workspace is still empty')
