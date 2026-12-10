@@ -171,7 +171,7 @@ export const commands = {
 	 * 
 	 * `ListFilters::to_args` produces the flag argv; the runner's envelope
 	 * parsing kicks in because we append `--json`. The envelope is decoded
-	 * into `Vec<Issue>` by `runner::run_bd_envelope`.
+	 * into `Vec<Issue>` by `runner::run_bd_issues`.
 	 */
 	bdList: (cwd: string, filters: ListFilters, options?: InvokeOptions) => typedError<Issue[], BdError>(__TAURI_INVOKE("bd_list", { cwd, filters }, options)),
 	/**
@@ -409,7 +409,7 @@ export const commands = {
 	 * frontend renders in a stable order without re-sorting
 	 * (same convention as `bd_label_list_all`).
 	 * 
-	 * Folded onto [`runner::run_bd_envelope`] so the list-style
+	 * Folded onto [`runner::run_bd_issues`] so the list-style
 	 * envelope pipeline (run_bd → match → extract) lives in one
 	 * place rather than being hand-rolled in every command.
 	 */
@@ -498,6 +498,8 @@ export const commands = {
 	 * `event.payload.repo_path === activeRepoPath`).
 	 */
 	attachWatchRepo: (repoPath: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("attach_watch_repo", { repoPath }, options)),
+	/** Run `bd worktree list --json` in `cwd`. */
+	bdWorktreeList: (cwd: string, options?: InvokeOptions) => typedError<WorktreeEntry[], BdError>(__TAURI_INVOKE("bd_worktree_list", { cwd }, options)),
 };
 
 /** Built-in Tauri events */
@@ -1250,6 +1252,28 @@ export type WorkspaceSource =
 "recent" | 
 /**  Listed in `~/.beads/registry.json` but not in recents. */
 "registry";
+
+/**  A worktree row for the GUI. */
+export type WorktreeEntry = {
+	/**  Directory name of the worktree. */
+	name: string,
+	/**  Absolute path as reported by git. */
+	path: string,
+	/**  Checked-out branch; null for a detached HEAD. */
+	branch?: string | null,
+	/**  `true` for the main working tree (the one owning `.git`). */
+	isMain: boolean,
+	/**
+	 *  How the worktree reaches the beads database. bd 1.3.4 emits
+	 *  `shared` (main repo), `redirect` (redirect file to the main
+	 *  database), `local` (own `.beads` directory) and `none`. Kept as a
+	 *  string so a new state from a later bd renders instead of failing
+	 *  the whole list.
+	 */
+	beadsState: string,
+	/**  `true` when this worktree is the workspace Collier has open. */
+	isCurrent: boolean,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

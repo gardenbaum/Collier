@@ -13,6 +13,7 @@ pub mod show_history;
 pub mod statuses;
 pub mod types;
 pub mod watcher;
+pub mod worktree;
 
 #[cfg(test)]
 mod test_fixture;

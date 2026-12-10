@@ -151,11 +151,10 @@ vi.mock('@/components/beads/views/GatesView', () => ({
   ),
 }))
 
-// The next three are stub `EmptyState` views in v1 (no test file
-// of their own). They MUST still be mocked here so the router
-// doesn't pull in `lucide-react` icons that the test runner
-// sometimes trips on, and so the testid map stays consistent with
-// the 13 documented branches.
+// Swarm, sync and worktree views are mocked like every other view to
+// isolate the router: these tests only check which branch renders and
+// that `cwd` is forwarded, without running the views' bd queries (the
+// views have their own test files).
 vi.mock('@/components/beads/views/SwarmView', () => ({
   SwarmView: ({ cwd }: { cwd: string }) => (
     <div data-testid="view-swarm" data-cwd={cwd} />
@@ -340,7 +339,7 @@ describe('ViewsRouter — prop identity', () => {
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
   })
 
-  it('forwards cwd by identity to a stub-only subview (worktree)', () => {
+  it('forwards cwd by identity to a subview (worktree)', () => {
     useWorkspaceStore.setState({ activeView: 'worktree' })
     const cwd = '/identity/cwd/worktree'
     render(<ViewsRouter cwd={cwd} onOpenIssue={noop} />)
