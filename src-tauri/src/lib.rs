@@ -154,6 +154,16 @@ pub fn run() {
                 app.package_info().name
             );
 
+            // Dev-only: the MCP bridge's webview script calls back into
+            // `plugin:mcp-bridge|*`. Granting that at runtime (instead of in
+            // capabilities/default.json) keeps release builds least-privilege.
+            #[cfg(debug_assertions)]
+            app.add_capability(
+                tauri::ipc::CapabilityBuilder::new("mcp-bridge-dev")
+                    .window("main")
+                    .permission("mcp-bridge:default"),
+            )?;
+
             // Set up global shortcut plugin (without any shortcuts - we register them separately)
             #[cfg(desktop)]
             {

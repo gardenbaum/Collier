@@ -25,7 +25,7 @@ Collier is a cross-platform desktop application that provides a graphical user i
 5. **Match Code Style**: Follow existing formatting and patterns
 6. **Test Coverage**: Write comprehensive tests for business logic
 7. **Quality Gates**: Run `bun run check:all` after significant changes
-8. **No Dev Server**: Ask user to run and report back
+8. **Verify UI live**: UI changes are checked in the running app, not only by unit tests. Start `bun run tauri:dev` as a background process and drive it through the Tauri MCP server (`.mcp.json`; bridge on `127.0.0.1:9223`, debug builds only): screenshots, DOM snapshots, clicks, keyboard. Stop the app afterwards. Only one instance can run at a time (Vite port 1420, bridge port 9223).
 9. **No Unsolicited Commits**: Only when explicitly requested
 10. **Documentation**: Update relevant `docs/developer/` files for new patterns
 11. **Removing files**: Always use `rm -f`
