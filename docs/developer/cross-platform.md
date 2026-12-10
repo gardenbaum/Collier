@@ -289,7 +289,8 @@ bun run build
 
 ### CI/CD Builds
 
-Three GitHub Actions workflows cover the cross-platform build story:
+Three GitHub Actions workflows cover the cross-platform build story, plus
+a helper that reruns jobs GitHub never gave a runner:
 
 #### `ci.yml` — runs on every PR and push to `main`
 
@@ -317,6 +318,19 @@ The original release workflow (`v*` tag or `workflow_dispatch` with a
 `version` input). Builds signed bundles and publishes a draft GitHub
 Release using the `TAURI_PRIVATE_KEY` secret. See
 `docs/developer/releases.md` for the full release-pipeline document.
+
+#### `rerun-stranded-jobs.yml` — automatic rerun on macOS capacity gaps
+
+GitHub's hosted macOS arm64 pool (`macos-latest`, `macos-15`, `macos-26`)
+sometimes has no free VM. After ~15 min in the queue such a job is
+cancelled with "The job was not acquired by Runner of type hosted even
+after multiple attempts" and the run turns red without testing anything.
+This workflow runs when `CI` or `Release Collier` completes and calls
+"Re-run failed jobs" if every failed or cancelled job of that attempt
+carries this annotation; real failures and manual cancellations are left
+alone. It reruns at most twice (up to attempt 3). A PR check that turned
+red only because of a capacity gap therefore restarts by itself: wait
+for the new attempt instead of rerunning manually.
 
 #### Per-platform output
 

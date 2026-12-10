@@ -2,6 +2,8 @@
 
 > **Status (2026-12-03): implemented.** The redesign shipped with v0.1.0 (atoms in `src/components/atoms/`, consolidated `src/components/layout/Sidebar.tsx`, 2-panel layout, regenerated icons). The checkboxes below were never ticked during execution and are kept only as the historical plan.
 
+> **Superseded details (2026-12-10):** testids, component structure and code snippets in this plan reflect the June 2026 draft, not the current code. In particular, the sidebar filters are no longer the three placeholder buttons sketched in Task 4.2: `sidebar-filter-<status|priority|type>` is now the filter-group container and each value is a chip `sidebar-filter-<status|priority|type>-chip-<value>` (since PR #234). For current selectors see `docs/specs/m6-comments-gates-statuses.md` and `src/components/layout/Sidebar.tsx`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Apply a coherent Dark Dev-Power / Linear-Raycast design system across the entire Collier UI, fix the brand identity (icon + title), and collapse the 3-panel layout into a single consolidated sidebar.
@@ -1774,7 +1776,7 @@ export function Sidebar() {
           })}
         </ul>
 
-        {/* FILTERS */}
+        {/* FILTERS (superseded: today `sidebar-filter-<dim>` is the group container; chips are `sidebar-filter-<dim>-chip-<value>`) */}
         <SectionLabel>{t('sidebar.sections.filters')}</SectionLabel>
         <ul role="list" className="flex flex-col gap-0.5">
           <li>
