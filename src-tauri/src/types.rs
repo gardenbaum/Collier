@@ -38,11 +38,11 @@ pub struct AppPreferences {
     /// field existed still deserialize (they predate the bootstrap flow).
     #[serde(default)]
     pub recent_repos: Vec<String>,
-    /// Optional override for the `bd` executable path. When `None`,
-    /// the runner falls back to `PATH` lookup. `#[serde(default)]`
-    /// keeps pre-existing `preferences.json` files loadable. Used by
-    /// the SettingsPanel (T50) for non-standard installs (mise/asdf
-    /// shims, custom builds).
+    /// Optional override for the `bd` executable path (`~/` allowed).
+    /// When `None`, the runner auto-detects `bd` (PATH, login shell,
+    /// well-known install locations). `#[serde(default)]` keeps
+    /// pre-existing `preferences.json` files loadable. Edited in
+    /// Preferences → General and in the `BdNotInPath` modal.
     #[serde(default)]
     pub bd_path: Option<String>,
     /// Optional override for the default per-command timeout in

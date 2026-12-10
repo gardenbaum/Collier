@@ -26,12 +26,31 @@ const {
   mockClose,
   mockLoggerWarn,
   mockLoggerError,
+  mockMutateAsync,
 } = vi.hoisted(() => ({
   mockCheckBdVersionCmd: vi.fn(),
   mockWriteText: vi.fn(),
   mockClose: vi.fn(),
   mockLoggerWarn: vi.fn(),
   mockLoggerError: vi.fn(),
+  mockMutateAsync: vi.fn(),
+}))
+
+const preferencesFixture = {
+  theme: 'system',
+  quick_pane_shortcut: null,
+  language: null,
+  recent_repos: ['/repo'],
+  bd_path: null,
+  default_timeout_secs: null,
+}
+
+vi.mock('@/services/preferences', () => ({
+  usePreferences: () => ({ data: preferencesFixture }),
+  useSavePreferences: () => ({
+    mutateAsync: mockMutateAsync,
+    isPending: false,
+  }),
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
@@ -67,6 +86,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockWriteText.mockResolvedValue(undefined)
   mockClose.mockResolvedValue(undefined)
+  mockMutateAsync.mockResolvedValue(undefined)
 })
 
 describe('BdNotInPath modal', () => {
@@ -201,6 +221,70 @@ describe('BdNotInPath modal', () => {
     })
 
     expect(mockCheckBdVersionCmd).toHaveBeenCalledTimes(2)
+  })
+
+  describe('bd path entry', () => {
+    const notInPath = {
+      status: 'error',
+      error: { type: 'BdNotInPath' },
+    } as const
+
+    async function submitPath(path: string) {
+      const { BdNotInPath } = await importSut()
+      const user = userEvent.setup()
+      render(<BdNotInPath />)
+      const input = await screen.findByLabelText(
+        'Already installed? Path to the bd executable:'
+      )
+      await user.type(input, path)
+      await user.click(screen.getByRole('button', { name: 'Use path' }))
+    }
+
+    it('saves the path as bd_path, keeps other prefs and hides the modal once bd starts', async () => {
+      mockCheckBdVersionCmd
+        .mockResolvedValueOnce(notInPath)
+        .mockResolvedValueOnce({ status: 'ok', data: '1.3.4' })
+
+      await submitPath(' /opt/tools/bd ')
+
+      await waitFor(() => {
+        expect(
+          screen.queryByText('bd CLI not found in PATH')
+        ).not.toBeInTheDocument()
+      })
+      expect(mockMutateAsync).toHaveBeenCalledWith({
+        ...preferencesFixture,
+        bd_path: '/opt/tools/bd',
+      })
+      expect(mockCheckBdVersionCmd).toHaveBeenCalledTimes(2)
+    })
+
+    it('shows an inline error when bd is still missing after saving the path', async () => {
+      mockCheckBdVersionCmd.mockResolvedValue(notInPath)
+
+      await submitPath('/wrong/bd')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'bd could not be started from /wrong/bd'
+      )
+      expect(screen.getByText('bd CLI not found in PATH')).toBeInTheDocument()
+    })
+
+    it('does not recheck when saving the path fails', async () => {
+      mockCheckBdVersionCmd.mockResolvedValue(notInPath)
+      mockMutateAsync.mockRejectedValue(new Error('disk full'))
+
+      await submitPath('/opt/tools/bd')
+
+      await waitFor(() => {
+        expect(mockLoggerError).toHaveBeenCalledWith(
+          'Failed to save bd path',
+          expect.anything()
+        )
+      })
+      expect(mockCheckBdVersionCmd).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
   })
 
   it('unexpected error variant still shows the modal and logs a warn (covers L34-L35)', async () => {

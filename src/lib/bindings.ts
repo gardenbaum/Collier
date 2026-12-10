@@ -217,6 +217,20 @@ async checkBdVersionCmd() : Promise<Result<string, BdError>> {
 }
 },
 /**
+ * Absolute path of the `bd` binary Collier uses, as resolved by the
+ * runner (preference, PATH, login shell, well-known locations).
+ * Shown in the preferences so the user can see what auto-detection
+ * picked.
+ */
+async bdExecutablePathCmd() : Promise<Result<string, BdError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bd_executable_path_cmd") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * `#[tauri::command]` wrapper for `check_schema_version`.
  */
 async checkSchemaVersionCmd(cwd: string) : Promise<Result<number, BdError>> {

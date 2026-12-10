@@ -30,6 +30,7 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         quick_pane::update_quick_pane_shortcut,
         runner::run_bd_command,
         runner::check_bd_version_cmd,
+        runner::bd_executable_path_cmd,
         runner::check_schema_version_cmd,
         jsonl::read_issues_jsonl,
         detect::detect_bd,

@@ -73,20 +73,14 @@ pub fn save_preferences_inner(path: &Path, prefs: &AppPreferences) -> Result<(),
     Ok(())
 }
 
-/// Load the saved quick pane shortcut from preferences, returning None on any failure.
-/// Used at startup before the full preferences system is available.
-pub fn load_quick_pane_shortcut(app: &AppHandle) -> Option<String> {
-    let path = get_preferences_path(app).ok()?;
-    if !path.exists() {
-        return None;
-    }
-    let contents = std::fs::read_to_string(&path)
-        .inspect_err(|e| log::warn!("Failed to read preferences: {e}"))
-        .ok()?;
-    let prefs: AppPreferences = serde_json::from_str(&contents)
-        .inspect_err(|e| log::warn!("Failed to parse preferences: {e}"))
-        .ok()?;
-    prefs.quick_pane_shortcut
+/// Load preferences at startup, before the frontend exists. Any read
+/// or parse failure is logged and yields the defaults so startup never
+/// fails on a broken `preferences.json`.
+pub fn load_startup_preferences(app: &AppHandle) -> AppPreferences {
+    get_preferences_path(app)
+        .and_then(|path| load_preferences_inner(&path))
+        .inspect_err(|e| log::warn!("Failed to load preferences at startup: {e}"))
+        .unwrap_or_default()
 }
 
 /// Loads user preferences from disk.
@@ -112,6 +106,7 @@ pub async fn save_preferences(app: AppHandle, preferences: AppPreferences) -> Bd
     let prefs_path = get_preferences_path(&app).map_err(|e| BdError::IoError { message: e })?;
     save_preferences_inner(&prefs_path, &preferences)
         .map_err(|e| BdError::IoError { message: e })?;
+    crate::beads::runner::set_bd_path_preference(preferences.bd_path.as_deref());
     log::info!("Successfully saved preferences to {prefs_path:?}");
     Ok(())
 }

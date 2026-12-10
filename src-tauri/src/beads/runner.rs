@@ -21,12 +21,34 @@ use tokio::time::timeout;
 
 use crate::beads::{envelope, BdError, BdResult};
 
+/// `AppPreferences.bd_path`, mirrored here because the runner has no
+/// `AppHandle`. Set at startup and on every `save_preferences`.
+static BD_PATH_PREFERENCE: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
 /// Last successfully resolved `bd` binary. Resolution may spawn the
 /// user's login shell (hundreds of ms with a heavy zsh config), so a
-/// hit is reused for the app's lifetime as long as the file still
-/// exists. Misses are never cached: the "Recheck" button in the
-/// `BdNotInPath` modal must pick up a `bd` installed after launch.
-static BD_PATH: tokio::sync::Mutex<Option<PathBuf>> = tokio::sync::Mutex::const_new(None);
+/// hit is reused as long as the file still exists and the
+/// `bd_path` preference it was resolved under is unchanged. Misses are
+/// never cached: the "Recheck" button in the `BdNotInPath` modal must
+/// pick up a `bd` installed after launch.
+static BD_PATH: tokio::sync::Mutex<Option<ResolvedBd>> = tokio::sync::Mutex::const_new(None);
+
+struct ResolvedBd {
+    preference: Option<PathBuf>,
+    path: PathBuf,
+}
+
+/// Apply the user's `bd_path` preference (`None`, empty or blank =
+/// auto-detect). The next `bd` call re-resolves when it changed.
+pub fn set_bd_path_preference(path: Option<&str>) {
+    let path = path
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from);
+    *BD_PATH_PREFERENCE
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = path;
+}
 
 /// Upper bound for the login-shell probe. An rc file that blocks
 /// (prompts, slow network calls) must not stall every `bd` call.
@@ -44,6 +66,8 @@ const SHELL_PROBE_MARKER: &str = "__COLLIER_BD_PATH__";
 struct LookupEnv {
     /// `COLLIER_BD_PATH`: explicit override, wins over everything.
     override_path: Option<PathBuf>,
+    /// `AppPreferences.bd_path`; `~/` is expanded against `home`.
+    preference: Option<PathBuf>,
     /// The process `PATH`.
     path: Option<OsString>,
     /// `HOME` (`USERPROFILE` on Windows).
@@ -60,6 +84,10 @@ impl LookupEnv {
         let var = |key: &str| std::env::var_os(key).filter(|v| !v.is_empty());
         Self {
             override_path: var("COLLIER_BD_PATH").map(PathBuf::from),
+            preference: BD_PATH_PREFERENCE
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone(),
             path: var("PATH"),
             home: var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from),
             shell: var("SHELL").map(PathBuf::from),
@@ -71,15 +99,20 @@ impl LookupEnv {
 /// Absolute path of the `bd` binary to spawn, or `BdNotInPath` when
 /// no install can be found.
 async fn bd_binary() -> BdResult<PathBuf> {
+    let env = LookupEnv::from_process();
     let mut cached = BD_PATH.lock().await;
-    if let Some(path) = cached.as_ref().filter(|p| p.is_file()) {
-        return Ok(path.clone());
+    if let Some(hit) = cached
+        .as_ref()
+        .filter(|c| c.preference == env.preference && c.path.is_file())
+    {
+        return Ok(hit.path.clone());
     }
-    let resolved = resolve_bd_path(&LookupEnv::from_process())
-        .await
-        .ok_or(BdError::BdNotInPath)?;
-    *cached = Some(resolved.clone());
-    Ok(resolved)
+    let path = resolve_bd_path(&env).await.ok_or(BdError::BdNotInPath)?;
+    *cached = Some(ResolvedBd {
+        preference: env.preference,
+        path: path.clone(),
+    });
+    Ok(path)
 }
 
 /// Resolve the absolute path to the `bd` binary on disk.
@@ -89,15 +122,28 @@ async fn bd_binary() -> BdResult<PathBuf> {
 /// Linux desktop launchers often skip `~/.bashrc`/`~/.zshrc`. Lookup
 /// order:
 /// 1. `COLLIER_BD_PATH` override.
-/// 2. Process `PATH` — complete when launched from a terminal, and on
+/// 2. The `bd_path` preference. A path that is not a file is logged and
+///    skipped, so a stale setting never blocks a working install.
+/// 3. Process `PATH` — complete when launched from a terminal, and on
 ///    Windows, where GUI apps inherit the user PATH (`which` applies
 ///    `PATHEXT`, so `bd.exe`/`bd.cmd` are found).
-/// 3. The user's login shell (Unix), which applies the rc files that
+/// 4. The user's login shell (Unix), which applies the rc files that
 ///    set up PATH for Homebrew, nvm/npm, mise, asdf, nix, custom dirs.
-/// 4. Well-known install locations.
+/// 5. Well-known install locations.
 async fn resolve_bd_path(env: &LookupEnv) -> Option<PathBuf> {
     if let Some(path) = env.override_path.as_ref().filter(|p| p.is_file()) {
         return Some(path.clone());
+    }
+
+    if let Some(preference) = env.preference.as_ref() {
+        let path = match (preference.strip_prefix("~"), env.home.as_ref()) {
+            (Ok(rest), Some(home)) => home.join(rest),
+            _ => preference.clone(),
+        };
+        if path.is_file() {
+            return Some(path);
+        }
+        log::warn!("bd path preference {path:?} is not a file; falling back to auto-detection");
     }
 
     if let Some(path) = env.path.as_ref() {
@@ -501,6 +547,16 @@ pub async fn check_bd_version_cmd() -> Result<String, BdError> {
     Ok(format!("{major}.{minor}.{patch}"))
 }
 
+/// Absolute path of the `bd` binary Collier uses, as resolved by the
+/// runner (preference, PATH, login shell, well-known locations).
+/// Shown in the preferences so the user can see what auto-detection
+/// picked.
+#[tauri::command]
+#[specta::specta]
+pub async fn bd_executable_path_cmd() -> Result<String, BdError> {
+    Ok(bd_binary().await?.display().to_string())
+}
+
 /// `#[tauri::command]` wrapper for `check_schema_version`.
 #[tauri::command]
 #[specta::specta]
@@ -602,6 +658,42 @@ mod tests {
             ..LookupEnv::from_process()
         };
         assert_eq!(resolve_bd_path(&env).await, Some(custom));
+    }
+
+    #[tokio::test]
+    async fn test_preference_wins_and_expands_home() {
+        let tmp = TempDir::new().expect("create tempdir");
+        let custom = tmp.path().join("my-bd");
+        std::fs::write(&custom, "").expect("write fake bd");
+        let env = LookupEnv {
+            override_path: None,
+            preference: Some(PathBuf::from("~/my-bd")),
+            home: Some(tmp.path().to_path_buf()),
+            ..LookupEnv::from_process()
+        };
+        assert_eq!(resolve_bd_path(&env).await, Some(custom));
+    }
+
+    /// A stale preference (bd moved or uninstalled) must not block a
+    /// working install that auto-detection can still find.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_missing_preference_falls_back_to_auto_detection() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new().expect("create tempdir");
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir(&bin).expect("create bin dir");
+        let on_path = bin.join("bd");
+        std::fs::write(&on_path, "").expect("write fake bd");
+        std::fs::set_permissions(&on_path, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod fake bd");
+        let env = LookupEnv {
+            override_path: None,
+            preference: Some(tmp.path().join("gone/bd")),
+            path: Some(bin.into_os_string()),
+            ..LookupEnv::from_process()
+        };
+        assert_eq!(resolve_bd_path(&env).await, Some(on_path));
     }
 
     #[cfg(unix)]

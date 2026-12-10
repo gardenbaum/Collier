@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
 import { GeneralPane } from './GeneralPane'
+import type { AppPreferences } from '@/lib/tauri-bindings'
 
 // ponytail: hoist the mock references so the vi.mock factories
 // below can close over the same fns the test body asserts on.
@@ -28,6 +29,7 @@ const { mockCommands } = vi.hoisted(() => ({
     getDefaultQuickPaneShortcut: vi.fn(),
     savePreferences: vi.fn(),
     loadPreferences: vi.fn(),
+    bdExecutablePathCmd: vi.fn(),
   },
 }))
 
@@ -55,7 +57,7 @@ const mockUsePreferences = vi.fn()
 const mockUseSavePreferences = vi.fn()
 
 // Stable preferences fixture used by most render-path tests.
-const stablePreferences = {
+const stablePreferences: AppPreferences = {
   theme: 'system',
   quick_pane_shortcut: 'CommandOrControl+Shift+P',
   language: 'en',
@@ -132,6 +134,10 @@ beforeEach(() => {
   mockCommands.getDefaultQuickPaneShortcut.mockResolvedValue(
     'CommandOrControl+Shift+.'
   )
+  mockCommands.bdExecutablePathCmd.mockResolvedValue({
+    status: 'ok',
+    data: '/opt/homebrew/bin/bd',
+  })
 })
 
 // ponytail: helper that wires up the most common "data loaded +
@@ -251,6 +257,71 @@ describe('GeneralPane', () => {
           'CommandOrControl+Alt+X'
         )
       )
+    })
+  })
+
+  describe('bd path', () => {
+    it('shows the bd executable the runner resolved', async () => {
+      setupLoaded()
+      expect(await screen.findByTestId('bd-path-in-use')).toHaveTextContent(
+        'In use: /opt/homebrew/bin/bd'
+      )
+    })
+
+    it('reports when no bd executable can be found', async () => {
+      mockCommands.bdExecutablePathCmd.mockResolvedValue({
+        status: 'error',
+        error: { type: 'BdNotInPath' },
+      })
+      setupLoaded()
+      expect(await screen.findByTestId('bd-path-in-use')).toHaveTextContent(
+        'bd not found'
+      )
+    })
+
+    it('saves the trimmed path and re-resolves the executable', async () => {
+      const { user, saveMutation } = setupLoaded()
+      await screen.findByTestId('bd-path-in-use')
+
+      await user.type(screen.getByTestId('bd-path-input'), '  ~/bin/bd  ')
+      await user.click(screen.getByTestId('bd-path-save'))
+
+      await waitFor(() => {
+        expect(saveMutation.mutateAsync).toHaveBeenCalledWith({
+          ...stablePreferences,
+          bd_path: '~/bin/bd',
+        })
+      })
+      await waitFor(() => {
+        expect(mockCommands.bdExecutablePathCmd).toHaveBeenCalledTimes(2)
+      })
+    })
+
+    it('clearing the field saves null (back to auto-detection)', async () => {
+      const { user, saveMutation } = setupLoaded({
+        ...stablePreferences,
+        bd_path: '/custom/bd',
+      })
+      const input = screen.getByTestId('bd-path-input')
+      expect(input).toHaveValue('/custom/bd')
+
+      await user.clear(input)
+      await user.click(screen.getByTestId('bd-path-save'))
+
+      await waitFor(() => {
+        expect(saveMutation.mutateAsync).toHaveBeenCalledWith({
+          ...stablePreferences,
+          bd_path: null,
+        })
+      })
+    })
+
+    it('keeps save disabled until the path differs from the saved one', async () => {
+      const { user } = setupLoaded()
+      const save = screen.getByTestId('bd-path-save')
+      expect(save).toBeDisabled()
+      await user.type(screen.getByTestId('bd-path-input'), '   ')
+      expect(save).toBeDisabled()
     })
   })
 
