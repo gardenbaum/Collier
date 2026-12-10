@@ -61,7 +61,11 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { browser, expect, $ } from '@wdio/globals'
 
-import { openFixtureWorkspace, openWorkspaceSwitcher } from './helpers'
+import {
+  openFixtureWorkspace,
+  openWorkspaceSwitcher,
+  waitForFirstIssueRow,
+} from './helpers'
 
 /**
  * Resolve the large fixture workspace directory. The default
@@ -335,8 +339,7 @@ describe('M6 — large-backlog performance', () => {
     await browser.pause(100)
 
     // Click the first visible row.
-    const firstRow = await $('[data-testid="issue-row"]')
-    await firstRow.waitForDisplayed({ timeout: 5_000 })
+    const firstRow = await waitForFirstIssueRow(5_000)
     const rowId = await firstRow.getAttribute('data-issue-id')
     await firstRow.click()
 
