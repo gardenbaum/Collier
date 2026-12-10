@@ -261,8 +261,7 @@ export async function openFixtureWorkspace(specLabel: string): Promise<void> {
   //    The budget must exceed the app's 120s `bd list` subprocess
   //    timeout so a slow first Dolt cold-start query under CI
   //    still resolves in time; steady-state is ~1-2s.
-  const firstRow = await $('[data-testid="issue-row"]')
-  await firstRow.waitForDisplayed({ timeout: 150_000 })
+  await waitForFirstIssueRow(150_000)
 
   // Diagnostic: log the total count the footer reports and the
   // rendered row count. Specs that need the "full fixture"
@@ -277,6 +276,39 @@ export async function openFixtureWorkspace(specLabel: string): Promise<void> {
   console.log(
     `[e2e:${specLabel}] post-open: footer="${String(footerText)}" renderedRows=${renderedRowCount}`
   )
+}
+
+const ISSUE_ROW_SELECTOR = '[data-testid="issue-row"]'
+
+/**
+ * Wait until the issue list has at least one row mounted and the
+ * first one (in DOM order) is displayed, then return it.
+ *
+ * `$('[data-testid="issue-row"]')` is not an option: WebdriverIO's
+ * strict `$()` throws as soon as more than one row matches, and
+ * the virtualizer mounts ~15-20 rows at a time. `$$(...)[n]` past
+ * the end only waits `waitforTimeout` (500ms), which is far too
+ * short for the cold-start budget, so poll the row count here.
+ */
+export async function waitForFirstIssueRow(
+  timeout: number
+): Promise<WebdriverIO.Element> {
+  let firstRow: WebdriverIO.Element | undefined
+  await browser.waitUntil(
+    async () => {
+      ;[firstRow] = await $$(ISSUE_ROW_SELECTOR)
+      return firstRow !== undefined && (await firstRow.isDisplayed())
+    },
+    {
+      timeout,
+      interval: 250,
+      timeoutMsg: `no issue row was displayed within ${timeout}ms`,
+    }
+  )
+  if (firstRow === undefined) {
+    throw new Error('waitForFirstIssueRow resolved without a row')
+  }
+  return firstRow
 }
 
 /**
