@@ -295,6 +295,8 @@
   "toast.error.fullscreenEnterFailed": "Vollbild konnte nicht aktiviert werden: {{message}}",
   "toast.error.fullscreenExitFailed": "Vollbild konnte nicht beendet werden: {{message}}",
   "toast.error.generic": "Ein Fehler ist aufgetreten",
+  "toast.error.preferencesLoadFailed": "Einstellungen konnten nicht geladen werden",
+  "toast.error.preferencesSaveFailed": "Einstellungen konnten nicht gespeichert werden",
   "toast.error.shortcutFailed": "Fehler beim Registrieren der Tastenkombination",
   "toast.error.shortcutRestoreDescription": "Die Tastenkombination ist möglicherweise nicht synchron. Bitte starten Sie die App neu oder versuchen Sie es erneut.",
   "toast.error.shortcutRestoreFailed": "Fehler beim Wiederherstellen der vorherigen Tastenkombination",

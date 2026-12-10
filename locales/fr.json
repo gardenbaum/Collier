@@ -295,6 +295,8 @@
   "toast.error.fullscreenEnterFailed": "Échec du passage en plein écran : {{message}}",
   "toast.error.fullscreenExitFailed": "Échec de la sortie du plein écran : {{message}}",
   "toast.error.generic": "Une erreur s'est produite",
+  "toast.error.preferencesLoadFailed": "Impossible de charger les préférences",
+  "toast.error.preferencesSaveFailed": "Impossible d'enregistrer les préférences",
   "toast.error.shortcutFailed": "Échec de l'enregistrement du raccourci",
   "toast.error.shortcutRestoreDescription": "Le raccourci peut être désynchronisé. Veuillez redémarrer l'application ou réessayer.",
   "toast.error.shortcutRestoreFailed": "Échec de la restauration du raccourci précédent",
