@@ -43,3 +43,6 @@ renovate.json5
 .renovaterc
 .renovaterc.json
 .renovaterc.json5
+
+# Beads data (written by bd, partly git-ignored via .beads/.gitignore)
+.beads/
