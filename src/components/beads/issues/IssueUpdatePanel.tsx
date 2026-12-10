@@ -159,7 +159,7 @@ export function IssueUpdatePanel({
         data-testid="update-panel"
         role="dialog"
         aria-modal="true"
-        aria-label={t('beads.issueUpdatePanel.editIssue', 'Edit issue')}
+        aria-label={t('beads.issueUpdatePanel.editIssue')}
         tabIndex={-1}
         className="flex h-full w-[560px] max-w-[90vw] flex-col overflow-hidden border-l border-mono-7 bg-mono-9 font-sans text-sm leading-normal text-mono-0"
       >
@@ -170,14 +170,14 @@ export function IssueUpdatePanel({
               type="button"
               data-testid="update-close"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('beads.common.close')}
               className="m-0 inline-flex h-6 w-6 cursor-pointer items-center justify-center border border-mono-3 bg-mono-8 p-0 font-sans text-base leading-none text-mono-0"
             >
               ×
             </button>
           </div>
           <h1 className="m-0 text-lg font-bold leading-tight text-mono-0">
-            {t('beads.issueUpdatePanel.editIssue', 'Edit Issue')}
+            {t('beads.issueUpdatePanel.editIssue')}
           </h1>
         </header>
 
@@ -186,7 +186,7 @@ export function IssueUpdatePanel({
           className="flex flex-1 flex-col gap-3 overflow-y-auto p-4"
           noValidate
         >
-          <Field label={t('beads.issueUpdatePanel.title', 'Title')}>
+          <Field label={t('beads.issueUpdatePanel.title')}>
             <input
               ref={titleRef}
               type="text"
@@ -197,7 +197,7 @@ export function IssueUpdatePanel({
             />
           </Field>
 
-          <Field label={t('beads.issueUpdatePanel.description', 'Description')}>
+          <Field label={t('beads.issueUpdatePanel.description')}>
             <textarea
               data-testid="update-description"
               value={description}
@@ -207,7 +207,7 @@ export function IssueUpdatePanel({
             />
           </Field>
 
-          <Field label={t('beads.issueUpdatePanel.type', 'Type')}>
+          <Field label={t('beads.issueUpdatePanel.type')}>
             <IssueTypeField
               value={issueType}
               onChange={setIssueType}
@@ -216,18 +216,18 @@ export function IssueUpdatePanel({
             />
           </Field>
 
-          <Field label={t('beads.issueUpdatePanel.priority', 'Priority')}>
+          <Field label={t('beads.issueUpdatePanel.priority')}>
             <IssuePriorityField
               value={priority}
               onChange={setPriority}
               testIdPrefix="update-priority"
-              ariaLabel={t('beads.issueUpdatePanel.priority', 'Priority')}
+              ariaLabel={t('beads.issueUpdatePanel.priority')}
               buttonClassName={priorityButtonClass}
               buttonSelectedClassName={priorityButtonSelectedClass}
             />
           </Field>
 
-          <Field label={t('beads.issueUpdatePanel.status', 'Status')}>
+          <Field label={t('beads.issueUpdatePanel.status')}>
             <select
               data-testid="update-status"
               value={status}
@@ -242,7 +242,7 @@ export function IssueUpdatePanel({
             </select>
           </Field>
 
-          <Field label={t('beads.issueUpdatePanel.assignee', 'Assignee')}>
+          <Field label={t('beads.issueUpdatePanel.assignee')}>
             <input
               type="text"
               data-testid="update-assignee"
@@ -252,9 +252,7 @@ export function IssueUpdatePanel({
             />
           </Field>
 
-          <Field
-            label={t('beads.issueUpdatePanel.externalRef', 'External ref')}
-          >
+          <Field label={t('beads.issueUpdatePanel.externalRef')}>
             <input
               type="text"
               data-testid="update-external-ref"
@@ -270,7 +268,10 @@ export function IssueUpdatePanel({
               role="alert"
               className="border border-mono-3 bg-mono-8 px-3 py-2 font-sans text-xs text-mono-0"
             >
-              {formatError(updateMutation.error, 'Failed to update issue.')}
+              {formatError(
+                updateMutation.error,
+                t('beads.common.updateFailed')
+              )}
             </div>
           ) : null}
 
@@ -297,8 +298,8 @@ export function IssueUpdatePanel({
               }
             >
               {updateMutation.isPending
-                ? t('beads.issueUpdatePanel.saving', 'Saving…')
-                : t('beads.issueUpdatePanel.save', 'Save')}
+                ? t('beads.issueUpdatePanel.saving')
+                : t('beads.issueUpdatePanel.save')}
             </button>
           </footer>
         </form>

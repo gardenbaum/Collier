@@ -186,7 +186,7 @@ function GateRow({
     >
       <StatusPill status={issue.status} />
       <span style={rowTitleStyle}>
-        <span>{issue.title}</span>
+        <bdi>{issue.title}</bdi>
         <span style={rowMetaStyle}> · {issue.id}</span>
       </span>
       <PriorityDot priority={issue.priority} />

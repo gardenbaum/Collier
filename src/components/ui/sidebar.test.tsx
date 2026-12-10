@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import '@/i18n/config'
 
 import {
   Sidebar,
@@ -617,7 +618,7 @@ describe('Sidebar (default desktop)', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('SidebarTrigger', () => {
-  it('renders a Button with the ghost/icon variant, data-slot, and an sr-only Toggle Sidebar label', () => {
+  it('renders a Button with the ghost/icon variant, data-slot, and an sr-only Toggle sidebar label', () => {
     render(
       <SidebarProvider>
         <SidebarTrigger data-testid="sidebar-trigger" />
@@ -629,7 +630,7 @@ describe('SidebarTrigger', () => {
     expect(trigger).toHaveAttribute('data-sidebar', 'trigger')
     expect(trigger).toHaveClass('size-7')
     // sr-only label survives as a child.
-    expect(trigger).toHaveTextContent('Toggle Sidebar')
+    expect(trigger).toHaveTextContent('Toggle sidebar')
     // An inline SVG icon (PanelLeftIcon from lucide-react) is present.
     expect(trigger.querySelector('svg')).not.toBeNull()
   })
@@ -669,7 +670,7 @@ describe('SidebarTrigger', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('SidebarRail', () => {
-  it('renders a <button> with aria-label="Toggle Sidebar", title, and tabIndex=-1', () => {
+  it('renders a <button> with aria-label="Toggle sidebar", title, and tabIndex=-1', () => {
     render(
       <SidebarProvider>
         <SidebarRail data-testid="sidebar-rail" />
@@ -679,8 +680,8 @@ describe('SidebarRail', () => {
     expect(rail.tagName).toBe('BUTTON')
     expect(rail).toHaveAttribute('data-slot', 'sidebar-rail')
     expect(rail).toHaveAttribute('data-sidebar', 'rail')
-    expect(rail).toHaveAttribute('aria-label', 'Toggle Sidebar')
-    expect(rail).toHaveAttribute('title', 'Toggle Sidebar')
+    expect(rail).toHaveAttribute('aria-label', 'Toggle sidebar')
+    expect(rail).toHaveAttribute('title', 'Toggle sidebar')
     expect(rail).toHaveAttribute('tabindex', '-1')
   })
 

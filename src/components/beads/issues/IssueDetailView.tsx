@@ -27,7 +27,7 @@ import { commands } from '@/lib/tauri-bindings'
 import type { Comment, HistoryEntry, Issue } from '@/lib/bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import { primaryButtonStyle, textareaStyle } from '@/lib/form-styles'
-import { formatError } from '@/lib/error-format'
+import { formatBdError, formatError } from '@/lib/error-format'
 import { TypeIcon } from './badges/TypeIcon'
 import { LabelChip } from './badges/LabelChip'
 import { DependencyBadge } from './badges/DependencyBadge'
@@ -168,7 +168,9 @@ export function IssueDetailView({
             </div>
           ) : issue ? (
             <>
-              <h1 style={titleStyle}>{issue.title}</h1>
+              <h1 style={titleStyle}>
+                <bdi>{issue.title}</bdi>
+              </h1>
               <div style={badgesRowStyle}>
                 <InlinePriorityEdit cwd={cwd} issue={issue} />
                 <TypeIcon type={issue.issue_type} />
@@ -278,7 +280,7 @@ function DescriptionTab({
   if (showQuery.isError) {
     return (
       <div data-testid="description-error" style={messageStyle} role="alert">
-        {String(showQuery.error)}
+        {formatBdError(showQuery.error)}
       </div>
     )
   }
@@ -314,7 +316,9 @@ function DescriptionTab({
             <dt style={descriptionMetaLabelStyle}>
               {t('beads.issueDetail.fields.owner')}
             </dt>
-            <dd style={descriptionMetaValueStyle}>{issue.owner}</dd>
+            <dd style={descriptionMetaValueStyle}>
+              <bdi>{issue.owner}</bdi>
+            </dd>
           </>
         ) : null}
         <dt style={descriptionMetaLabelStyle}>
@@ -348,7 +352,9 @@ function DescriptionTab({
             <dt style={descriptionMetaLabelStyle}>
               {t('beads.issueDetail.fields.externalRef')}
             </dt>
-            <dd style={descriptionMetaValueStyle}>{issue.external_ref}</dd>
+            <dd style={descriptionMetaValueStyle}>
+              <bdi>{issue.external_ref}</bdi>
+            </dd>
           </>
         ) : null}
       </dl>
@@ -394,7 +400,7 @@ function CommentsTab({
   if (query.isError) {
     return (
       <div data-testid="comments-error" style={messageStyle} role="alert">
-        {String(query.error)}
+        {formatBdError(query.error)}
       </div>
     )
   }
@@ -432,7 +438,9 @@ function CommentsTab({
               style={commentRowStyle}
             >
               <header style={commentHeaderStyle}>
-                <span style={commentAuthorStyle}>{c.author}</span>
+                <span style={commentAuthorStyle}>
+                  <bdi>{c.author}</bdi>
+                </span>
                 <span style={commentDateStyle}>{formatDate(c.created_at)}</span>
               </header>
               <p style={commentBodyStyle}>{c.body}</p>
@@ -505,7 +513,7 @@ function HistoryTab({
   if (query.isError) {
     return (
       <div data-testid="history-error" style={messageStyle} role="alert">
-        {String(query.error)}
+        {formatBdError(query.error)}
       </div>
     )
   }
@@ -529,65 +537,17 @@ function HistoryTab({
           <div style={historyHeaderStyle}>
             <span style={historyTimestampStyle}>{formatDate(e.timestamp)}</span>
             <span style={historyActionStyle}>{e.action}</span>
-            {e.actor ? <span style={historyActorStyle}>{e.actor}</span> : null}
+            {e.actor ? (
+              <span style={historyActorStyle}>
+                <bdi>{e.actor}</bdi>
+              </span>
+            ) : null}
           </div>
           {e.details ? <p style={historyDetailsStyle}>{e.details}</p> : null}
         </li>
       ))}
     </ul>
   )
-}
-
-/**
- * Flatten a `bd_show` failure (a `BdError` tagged enum from the
- * Rust side, deserialised to a plain object) into a human-readable
- * string. The default `String(showQuery.error)` produces
- * "[object Object]" because the error is a tagged-union object
- * (`{ type: 'NonZeroExit', code, stderr }` etc.) with no useful
- * `toString()`. The E2E suite asserts on the detail-view's text
- * content, so a clearer message here makes a CI failure
- * diagnosable without re-running locally.
- */
-function formatBdError(err: unknown): string {
-  if (err && typeof err === 'object' && 'type' in err) {
-    const e = err as {
-      type: string
-      id?: string
-      code?: number
-      stderr?: string
-      stdout?: string
-      message?: string
-      path?: string
-      repo_path?: string
-      seconds?: number
-    }
-    switch (e.type) {
-      case 'NotFound':
-        return `NotFound (id=${e.id ?? '?'})`
-      case 'NonZeroExit':
-        return `NonZeroExit (code=${e.code ?? '?'}) stderr=${(e.stderr ?? '').trim() || '<empty>'}`
-      case 'ParseError':
-        return `ParseError: ${e.message ?? ''}`
-      case 'IoError':
-        return `IoError: ${e.message ?? ''}`
-      case 'SchemaMismatch':
-        return `SchemaMismatch: ${e.message ?? ''}`
-      case 'PermissionDenied':
-        return `PermissionDenied (path=${e.path ?? '?'})`
-      case 'BdNotInPath':
-        return 'BdNotInPath'
-      case 'Timeout':
-        return `Timeout (seconds=${e.seconds ?? '?'})`
-      case 'DoltOnly':
-        return `DoltOnly: ${e.message ?? ''}`
-      case 'AlreadyLocked':
-        return `AlreadyLocked (repo=${e.repo_path ?? '?'})`
-      default:
-        return JSON.stringify(e)
-    }
-  }
-  if (err instanceof Error) return err.message
-  return String(err)
 }
 
 function formatDate(iso: string): string {

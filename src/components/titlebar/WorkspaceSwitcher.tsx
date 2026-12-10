@@ -144,9 +144,8 @@ export function WorkspaceSwitcher({
   }, [open, refresh])
 
   const triggerLabel =
-    currentEntry?.name ?? active ?? t('workspace.noWorkspace', 'No workspace')
-  const triggerSubtitle =
-    currentEntry?.path ?? active ?? t('workspace.pickOne', 'Pick a workspace')
+    currentEntry?.name ?? active ?? t('workspace.noWorkspace')
+  const triggerSubtitle = currentEntry?.path ?? active ?? t('workspace.pickOne')
 
   return (
     <>
@@ -154,7 +153,7 @@ export function WorkspaceSwitcher({
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger
           data-testid="workspace-switcher-trigger"
-          aria-label={t('workspace.switcherLabel', 'Switch workspace')}
+          aria-label={t('workspace.switcherLabel')}
           className={cn(
             'group flex items-center gap-1.5 rounded-[var(--radius)] px-2 py-1 text-left',
             'hover:bg-[color:var(--accent)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[color:var(--ring)]',
@@ -192,7 +191,7 @@ export function WorkspaceSwitcher({
           data-testid="workspace-switcher-menu"
         >
           <DropdownMenuLabel className="flex items-center justify-between">
-            <span>{t('workspace.switcherHeading', 'Workspaces')}</span>
+            <span>{t('workspace.switcherHeading')}</span>
             <button
               type="button"
               onClick={e => {
@@ -205,7 +204,7 @@ export function WorkspaceSwitcher({
                 'focus:outline-none focus-visible:ring-1 focus-visible:ring-[color:var(--ring)]'
               )}
               data-testid="workspace-switcher-refresh"
-              aria-label={t('workspace.refresh', 'Refresh workspace list')}
+              aria-label={t('workspace.refreshList')}
             >
               <RefreshCw
                 className={cn(
@@ -215,7 +214,7 @@ export function WorkspaceSwitcher({
                 )}
                 aria-hidden
               />
-              {t('workspace.refresh', 'Refresh')}
+              {t('workspace.refresh')}
             </button>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
@@ -223,7 +222,7 @@ export function WorkspaceSwitcher({
           {isLoading && entries.length === 0 ? (
             <DropdownMenuItem disabled data-testid="workspace-switcher-loading">
               <span className="text-[color:var(--muted-foreground)]">
-                {t('workspace.loading', 'Loading workspaces…')}
+                {t('workspace.loading')}
               </span>
             </DropdownMenuItem>
           ) : null}
@@ -231,7 +230,7 @@ export function WorkspaceSwitcher({
           {isError ? (
             <DropdownMenuItem disabled data-testid="workspace-switcher-error">
               <span className="text-[color:var(--destructive)]">
-                {t('workspace.error', 'Failed to load workspaces')}
+                {t('workspace.error')}
               </span>
             </DropdownMenuItem>
           ) : null}
@@ -239,14 +238,14 @@ export function WorkspaceSwitcher({
           {!isLoading && !isError && entries.length === 0 ? (
             <DropdownMenuItem disabled data-testid="workspace-switcher-empty">
               <span className="text-[color:var(--muted-foreground)]">
-                {t('workspace.empty', 'No workspaces yet')}
+                {t('workspace.empty')}
               </span>
             </DropdownMenuItem>
           ) : null}
 
           {currentEntry !== null ? (
             <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-[color:var(--muted-foreground)] pt-2">
-              {t('workspace.currentSection', 'Current')}
+              {t('workspace.currentSection')}
             </DropdownMenuLabel>
           ) : null}
           {currentEntry !== null ? (
@@ -258,7 +257,7 @@ export function WorkspaceSwitcher({
 
           {recents.length > 0 ? (
             <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-[color:var(--muted-foreground)] pt-2">
-              {t('workspace.recentsSection', 'Recents')}
+              {t('workspace.recentsSection')}
             </DropdownMenuLabel>
           ) : null}
           {recents.map(entry => (
@@ -274,7 +273,7 @@ export function WorkspaceSwitcher({
 
           {registryEntries.length > 0 ? (
             <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-[color:var(--muted-foreground)] pt-2">
-              {t('workspace.registrySection', 'Registry')}
+              {t('workspace.registrySection')}
             </DropdownMenuLabel>
           ) : null}
           {registryEntries.map(entry => (

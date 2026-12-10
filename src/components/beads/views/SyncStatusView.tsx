@@ -5,7 +5,7 @@
  * `bd dolt status` in parallel and render each as a JSON card.
  */
 import { Cloud } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { EmptyState } from '@/components/atoms'
 
 export interface SyncStatusViewProps {
@@ -28,7 +28,12 @@ export function SyncStatusView({ cwd: _cwd }: SyncStatusViewProps) {
         <EmptyState
           icon={Cloud}
           title={t('beads.views.sync.empty.title')}
-          body={t('beads.views.sync.empty.body')}
+          body={
+            <Trans
+              i18nKey="beads.views.sync.empty.body"
+              components={{ code: <code className="font-mono" /> }}
+            />
+          }
         />
       </div>
     </section>

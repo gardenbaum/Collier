@@ -142,6 +142,8 @@ const epicTitleStyle: CSSProperties = {
   whiteSpace: 'nowrap',
   flex: 1,
   minWidth: 0,
+  // dir="auto" title inside an RTL row: keep the row's alignment.
+  textAlign: 'match-parent',
 }
 
 const epicIdStyle: CSSProperties = {
@@ -228,6 +230,7 @@ const childTitleStyle: CSSProperties = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
+  textAlign: 'match-parent',
 }
 
 const childIdStyle: CSSProperties = {
@@ -431,7 +434,7 @@ export function EpicView({
     return (
       <section data-testid="epic-view" style={containerStyle}>
         <div data-testid="epic-error" style={errorStyle} role="alert">
-          {formatError(error, 'Failed to load epics.')}
+          {formatError(error, t('beads.views.epic.loadFailed'))}
         </div>
       </section>
     )
@@ -663,7 +666,9 @@ function EpicTreeRow({
         >
           <PriorityDot priority={epic.priority} />
           <StatusPill status={epic.status} />
-          <span style={epicTitleStyle}>{epic.title}</span>
+          <span dir="auto" style={epicTitleStyle}>
+            {epic.title}
+          </span>
           <span style={epicIdStyle}>{epic.id}</span>
         </button>
 
@@ -739,7 +744,7 @@ function ChildrenList({
     <ul
       data-testid="epic-children"
       role="group"
-      aria-label={t('beads.views.epic.childrenGroupLabel', 'Epic children')}
+      aria-label={t('beads.views.epic.childrenGroupLabel')}
       style={childrenListStyle}
     >
       {epicChildren.map((child, idx) => {
@@ -775,7 +780,9 @@ function ChildrenList({
           >
             <StatusPill status={child.status} />
             <PriorityDot priority={child.priority} />
-            <span style={childTitleStyle}>{child.title}</span>
+            <span dir="auto" style={childTitleStyle}>
+              {child.title}
+            </span>
             <span style={childIdStyle}>{child.id}</span>
           </li>
         )

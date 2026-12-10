@@ -235,6 +235,19 @@ describe('InlineAssigneeEdit', () => {
     expect(cell.textContent).toContain('alice')
   })
 
+  it('isolates the owner text direction so RTL layouts keep e-mails intact', async () => {
+    const { InlineAssigneeEdit } = await importSut()
+    render(
+      <InlineAssigneeEdit
+        cwd="/fake"
+        issue={{ ...baseIssue, owner: '25006255+dev@users.noreply.github.com' }}
+      />
+    )
+    expect(
+      screen.getByText('25006255+dev@users.noreply.github.com')
+    ).toHaveAttribute('dir', 'auto')
+  })
+
   it('renders an em-dash for unassigned issues', async () => {
     const { InlineAssigneeEdit } = await importSut()
     render(

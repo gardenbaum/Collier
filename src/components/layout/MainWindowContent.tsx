@@ -69,7 +69,7 @@ export function MainWindowContent() {
     // minimal placeholder instead of a hard crash.
     return (
       <div className="flex h-full flex-1 items-center justify-center bg-[color:var(--background)] text-[color:var(--muted-foreground)]">
-        {t('main.noWorkspaceSelected', 'No workspace selected.')}
+        {t('main.noWorkspaceSelected')}
       </div>
     )
   }

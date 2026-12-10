@@ -37,7 +37,7 @@
  */
 import { useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { commands } from '@/lib/tauri-bindings'
 import type { Issue } from '@/lib/bindings'
 import { formatError } from '@/lib/error-format'
@@ -202,8 +202,8 @@ export function IssueActions({
             }
           >
             {closeMutation.isPending
-              ? t('beads.issueActions.closing', 'Closing…')
-              : t('beads.issueActions.close', 'Close')}
+              ? t('beads.issueActions.closing')
+              : t('beads.issueActions.close')}
           </button>
         )}
 
@@ -220,8 +220,8 @@ export function IssueActions({
             }
           >
             {reopenMutation.isPending
-              ? t('beads.issueActions.reopening', 'Reopening…')
-              : t('beads.issueActions.reopen', 'Reopen')}
+              ? t('beads.issueActions.reopening')
+              : t('beads.issueActions.reopen')}
           </button>
         ) : null}
 
@@ -233,8 +233,8 @@ export function IssueActions({
           className={actionButtonClass}
         >
           {commentOpen
-            ? t('beads.issueActions.cancelComment', 'Cancel comment')
-            : t('beads.issueActions.addComment', 'Add comment')}
+            ? t('beads.issueActions.cancelComment')
+            : t('beads.issueActions.addComment')}
         </button>
 
         <button
@@ -245,8 +245,8 @@ export function IssueActions({
           className={actionButtonClass}
         >
           {deleteOpen
-            ? t('beads.issueActions.cancelDelete', 'Cancel delete')
-            : t('beads.issueActions.delete', 'Delete')}
+            ? t('beads.issueActions.cancelDelete')
+            : t('beads.issueActions.delete')}
         </button>
       </div>
 
@@ -261,10 +261,10 @@ export function IssueActions({
             value={commentDraft}
             onChange={e => setCommentDraft(e.target.value)}
             rows={3}
-            placeholder="Write a comment…"
+            placeholder={t('beads.issueActions.commentPlaceholder')}
             disabled={commentMutation.isPending}
             className="resize-y border border-mono-3 bg-mono-9 px-2 py-2 font-sans text-sm text-mono-0 outline-none"
-            aria-label={t('beads.issueActions.newComment', 'New comment')}
+            aria-label={t('beads.issueActions.newComment')}
           />
           <div className="flex items-center gap-2">
             <button
@@ -280,8 +280,8 @@ export function IssueActions({
               }
             >
               {commentMutation.isPending
-                ? t('beads.issueActions.posting', 'Posting…')
-                : t('beads.issueActions.postComment', 'Post comment')}
+                ? t('beads.issueActions.posting')
+                : t('beads.issueActions.postComment')}
             </button>
           </div>
         </form>
@@ -296,14 +296,18 @@ export function IssueActions({
             data-testid="delete-confirm-text"
             className="m-0 font-sans text-sm text-mono-0"
           >
-            {`Type the issue ID `}
-            <code
-              data-testid="delete-confirm-target"
-              className="border border-mono-3 bg-mono-9 px-1 font-mono text-sm font-bold text-mono-0"
-            >
-              {issue.id}
-            </code>
-            {` to confirm:`}
+            <Trans
+              i18nKey="beads.issueActions.deleteConfirmText"
+              values={{ id: issue.id }}
+              components={{
+                code: (
+                  <code
+                    data-testid="delete-confirm-target"
+                    className="border border-mono-3 bg-mono-9 px-1 font-mono text-sm font-bold text-mono-0"
+                  />
+                ),
+              }}
+            />
           </p>
           <input
             type="text"
@@ -314,7 +318,7 @@ export function IssueActions({
             className="border border-mono-3 bg-mono-9 px-2 py-2 font-mono text-sm text-mono-0 outline-none"
             autoComplete="off"
             spellCheck={false}
-            aria-label="Type the issue id to confirm deletion"
+            aria-label={t('beads.issueActions.deleteConfirmInput')}
           />
           <div className="flex items-center gap-2">
             <button
@@ -351,7 +355,7 @@ export function IssueActions({
           role="alert"
           className="border border-mono-3 bg-mono-8 px-3 py-2 font-sans text-xs text-mono-0"
         >
-          {formatError(anyError, 'Action failed.')}
+          {formatError(anyError, t('beads.issueActions.actionFailed'))}
         </div>
       ) : null}
     </div>

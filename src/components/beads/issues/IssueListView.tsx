@@ -36,6 +36,7 @@ import { useEffect } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ArrowUpDown, X } from 'lucide-react'
+import { formatBdError } from '@/lib/error-format'
 import { commands } from '@/lib/tauri-bindings'
 import type { Issue, ListFilters } from '@/lib/bindings'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
@@ -202,6 +203,7 @@ export function IssueListView({
   onOpenIssue,
   containerHeight = 600,
 }: IssueListViewProps) {
+  const { t } = useTranslation()
   // ponytail: collapsed from 11 inline selectors into one hook
   // call — see `src/store/use-issue-filter-state.ts` for the
   // subscription model. The hook preserves per-field selectors
@@ -273,32 +275,6 @@ export function IssueListView({
       throw result.error
     },
   })
-
-  // Extract a useful human-readable message from the error object.
-  // The Tauri command returns `Result<T, E>` from Rust, which specta
-  // serialises as `{ status: 'error', error: <object> }` where
-  // `<object>` is a discriminated union of the `BdError` variants
-  // (e.g. `{ kind: 'Timeout', seconds: 120 }`). Stringifying that
-  // directly gives "[object Object]" -- useless for debugging. The
-  // helper below handles both shapes: a plain string (e.g. from a
-  // thrown JS error) and the variant-object shape, falling back to
-  // JSON for anything we don't recognise.
-  const errorMessage = (() => {
-    const err = query.error as unknown
-    if (err == null) return ''
-    if (typeof err === 'string') return err
-    if (typeof err === 'object') {
-      const obj = err as Record<string, unknown>
-      if (typeof obj.message === 'string') return obj.message
-      if (typeof obj.error === 'string') return obj.error
-      try {
-        return JSON.stringify(err)
-      } catch {
-        return String(err)
-      }
-    }
-    return String(err)
-  })()
 
   // ponytail: react-virtual — the scrollable container is the only
   // source of truth for scroll position. The virtualizer measures it,
@@ -427,7 +403,7 @@ export function IssueListView({
     for (const p of [...priority]) togglePriority(p)
   }
   const removeType = () => {
-    for (const t of [...storeType]) toggleType(t)
+    for (const typ of [...storeType]) toggleType(typ)
   }
   const removeLabels = () => {
     for (const l of [...labels]) toggleLabel(l)
@@ -439,7 +415,7 @@ export function IssueListView({
   return (
     <section
       data-testid="issue-list-view"
-      aria-label="Issues"
+      aria-label={t('beads.issueList.label')}
       style={containerStyle}
     >
       {hasAnyFilter ? (
@@ -447,7 +423,7 @@ export function IssueListView({
           {status.length > 0 ? (
             <RemovableChip
               testid="filter-chip-status"
-              label="Status"
+              label={t('beads.filters.status')}
               count={status.length}
               onRemove={removeStatus}
             />
@@ -455,7 +431,7 @@ export function IssueListView({
           {priority.length > 0 ? (
             <RemovableChip
               testid="filter-chip-priority"
-              label="Priority"
+              label={t('beads.filters.priority')}
               count={priority.length}
               onRemove={removePriority}
             />
@@ -463,7 +439,7 @@ export function IssueListView({
           {storeType.length > 0 ? (
             <RemovableChip
               testid="filter-chip-type"
-              label="Type"
+              label={t('beads.filters.type')}
               count={storeType.length}
               onRemove={removeType}
             />
@@ -471,7 +447,7 @@ export function IssueListView({
           {labels.length > 0 ? (
             <RemovableChip
               testid="filter-chip-labels"
-              label="Labels"
+              label={t('beads.filters.labels')}
               count={labels.length}
               onRemove={removeLabels}
             />
@@ -479,7 +455,7 @@ export function IssueListView({
           {assignees.length > 0 ? (
             <RemovableChip
               testid="filter-chip-assignees"
-              label="Assignees"
+              label={t('beads.filters.assignees')}
               count={assignees.length}
               onRemove={removeAssignees}
             />
@@ -489,9 +465,9 @@ export function IssueListView({
             data-testid="filter-clear-all"
             onClick={() => clearAll()}
             style={clearAllButtonStyle}
-            aria-label="Clear all filters"
+            aria-label={t('sidebar.clearAllFilters')}
           >
-            Clear all
+            {t('beads.filters.clearAll')}
           </button>
         </div>
       ) : null}
@@ -509,7 +485,7 @@ export function IssueListView({
           lands on the cursor row, j/k walks within. */}
       <div
         role="grid"
-        aria-label="Issues"
+        aria-label={t('beads.issueList.label')}
         aria-rowcount={total + 1}
         aria-colcount={COLUMN_COUNT}
         aria-activedescendant={
@@ -523,21 +499,23 @@ export function IssueListView({
           style={{ ...scrollContainerStyle, height: containerHeight }}
           data-testid="issue-list-scroll"
           role="rowgroup"
-          aria-label="Issue rows"
+          aria-label={t('beads.issueList.rows')}
         >
           {query.isLoading ? (
             <div data-testid="list-loading" style={statusStyle}>
-              Loading…
+              {t('beads.issueList.loading')}
             </div>
           ) : null}
           {query.isError ? (
             <div data-testid="list-error" style={statusStyle}>
-              Failed to load: {errorMessage}
+              {t('beads.issueList.loadFailed', {
+                error: formatBdError(query.error),
+              })}
             </div>
           ) : null}
           {!query.isLoading && !query.isError && total === 0 ? (
             <div data-testid="list-empty" style={statusStyle}>
-              No issues match.
+              {t('beads.issueList.empty')}
             </div>
           ) : null}
           {total > 0 ? (
@@ -795,6 +773,7 @@ function IssueRow({
   isKeyboardSelected,
   rowIndex,
 }: IssueRowProps) {
+  const { t } = useTranslation()
   const [hovered, setHovered] = useState(false)
 
   // ponytail: M5 a11y. The row is `role="row"` (structural, per the
@@ -810,7 +789,18 @@ function IssueRow({
   // walks within. Clicking a cell's inline-edit still works because
   // the inline-edit `<select>` is its own tab stop and stops
   // propagation (see `hostGuardProps` in InlineIssueEdit.tsx).
-  const rowLabel = `${issue.id}: ${issue.title}. Status ${issue.status}, priority ${String(issue.priority)}, type ${issue.issue_type}${issue.owner != null ? `, assigned to ${issue.owner}` : ', unassigned'}.`
+  const rowLabelValues = {
+    id: issue.id,
+    title: issue.title,
+    status: issue.status,
+    priority: issue.priority,
+    type: issue.issue_type,
+    assignee: issue.owner,
+  }
+  const rowLabel =
+    issue.owner != null
+      ? t('beads.issueList.rowLabel', rowLabelValues)
+      : t('beads.issueList.rowLabelUnassigned', rowLabelValues)
 
   return (
     <div
@@ -860,7 +850,11 @@ function IssueRow({
         data-column="title"
         style={titleCellStyle}
       >
-        <span style={titleTextStyle}>{issue.title}</span>
+        {/* dir="auto": Latin titles keep LTR order and clip at their
+            own end inside an RTL UI. */}
+        <span dir="auto" style={titleTextStyle}>
+          {issue.title}
+        </span>
         {(issue.labels ?? []).length > 0 ? (
           <span style={labelsStyle}>
             {(issue.labels ?? []).map(l => (
@@ -926,6 +920,7 @@ interface RemovableChipProps {
  * That mirrors the LabelFilterChip pattern (T36).
  */
 function RemovableChip({ testid, label, count, onRemove }: RemovableChipProps) {
+  const { t } = useTranslation()
   return (
     <span data-testid={testid} style={chipStyle}>
       <span style={chipLabelStyle}>
@@ -935,7 +930,7 @@ function RemovableChip({ testid, label, count, onRemove }: RemovableChipProps) {
         type="button"
         data-testid={`${testid}-remove`}
         onClick={onRemove}
-        aria-label={`Remove ${label} filter`}
+        aria-label={t('beads.filters.remove', { label })}
         style={chipRemoveButtonStyle}
       >
         <X size={10} aria-hidden="true" />
@@ -1136,6 +1131,9 @@ const titleTextStyle: CSSProperties = {
   whiteSpace: 'nowrap',
   flex: 1,
   minWidth: 0,
+  // With dir="auto" a Latin title would align left in an RTL row;
+  // match-parent keeps the row's alignment.
+  textAlign: 'match-parent',
 }
 
 const labelsStyle: CSSProperties = {

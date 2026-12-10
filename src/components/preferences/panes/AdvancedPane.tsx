@@ -66,12 +66,7 @@ export function AdvancedPane() {
     },
     onError: error => {
       logger.error('Failed to set diagnostic logging', { error })
-      toast.error(
-        t(
-          'preferences.advanced.diagnosticLoggingError',
-          'Failed to update diagnostic logging'
-        )
-      )
+      toast.error(t('preferences.advanced.diagnosticLoggingError'))
     },
   })
 
@@ -84,10 +79,9 @@ export function AdvancedPane() {
       await openPath(logPath)
     } catch (error) {
       logger.error('Failed to open log file', { error })
-      toast.error(
-        t('preferences.advanced.openLogFileError', 'Could not open log file'),
-        { description: String(error) }
-      )
+      toast.error(t('preferences.advanced.openLogFileError'), {
+        description: String(error),
+      })
     } finally {
       setIsOpening(false)
     }
@@ -98,36 +92,18 @@ export function AdvancedPane() {
     try {
       const result = await commands.cleanupOldRecoveryFiles()
       if (result.status === 'error') {
-        toast.error(
-          t(
-            'preferences.advanced.clearRecoveryFilesError',
-            'Failed to clear recovery files'
-          )
-        )
+        toast.error(t('preferences.advanced.clearRecoveryFilesError'))
         return
       }
       const count = result.data
-      toast.success(
-        t(
-          'preferences.advanced.clearRecoveryFilesSuccess',
-          'Recovery files cleared'
-        ),
-        {
-          description: t(
-            'preferences.advanced.clearRecoveryFilesCount',
-            '{{count}} file(s) removed',
-            { count }
-          ),
-        }
-      )
+      toast.success(t('preferences.advanced.clearRecoveryFilesSuccess'), {
+        description: t('preferences.advanced.clearRecoveryFilesCount', {
+          count,
+        }),
+      })
     } catch (error) {
       logger.error('Failed to clear recovery files', { error })
-      toast.error(
-        t(
-          'preferences.advanced.clearRecoveryFilesError',
-          'Failed to clear recovery files'
-        )
-      )
+      toast.error(t('preferences.advanced.clearRecoveryFilesError'))
     } finally {
       setIsClearing(false)
     }
@@ -135,16 +111,10 @@ export function AdvancedPane() {
 
   return (
     <div className="space-y-6">
-      <SettingsSection title={t('preferences.advanced.title', 'Advanced')}>
+      <SettingsSection title={t('preferences.advanced.title')}>
         <SettingsField
-          label={t(
-            'preferences.advanced.diagnosticLogging',
-            'Enable diagnostic logging'
-          )}
-          description={t(
-            'preferences.advanced.diagnosticLoggingDescription',
-            'Per-session toggle. Resets when the app restarts.'
-          )}
+          label={t('preferences.advanced.diagnosticLogging')}
+          description={t('preferences.advanced.diagnosticLoggingDescription')}
         >
           <div className="flex items-center space-x-2">
             <Switch
@@ -155,19 +125,14 @@ export function AdvancedPane() {
               data-testid="advanced-diagnostic-logging"
             />
             <Label htmlFor="diagnostic-logging" className="text-sm">
-              {diagnosticLogging
-                ? t('common.enabled', 'Enabled')
-                : t('common.disabled', 'Disabled')}
+              {diagnosticLogging ? t('common.enabled') : t('common.disabled')}
             </Label>
           </div>
         </SettingsField>
 
         <SettingsField
-          label={t('preferences.advanced.openLogFile', 'Open log file')}
-          description={t(
-            'preferences.advanced.openLogFileDescription',
-            "Reveal the current day's log file in your file explorer."
-          )}
+          label={t('preferences.advanced.openLogFile')}
+          description={t('preferences.advanced.openLogFileDescription')}
         >
           <Button
             type="button"
@@ -176,20 +141,14 @@ export function AdvancedPane() {
             disabled={isOpening}
           >
             {isOpening
-              ? t('common.opening', 'Opening…')
-              : t('preferences.advanced.openLogFile', 'Open log file')}
+              ? t('common.opening')
+              : t('preferences.advanced.openLogFile')}
           </Button>
         </SettingsField>
 
         <SettingsField
-          label={t(
-            'preferences.advanced.clearRecoveryFiles',
-            'Clear recovery files'
-          )}
-          description={t(
-            'preferences.advanced.clearRecoveryFilesDescription',
-            'Removes recovery files older than 7 days. Useful after a clean session.'
-          )}
+          label={t('preferences.advanced.clearRecoveryFiles')}
+          description={t('preferences.advanced.clearRecoveryFilesDescription')}
         >
           <Button
             type="button"
@@ -198,11 +157,8 @@ export function AdvancedPane() {
             disabled={isClearing}
           >
             {isClearing
-              ? t('common.clearing', 'Clearing…')
-              : t(
-                  'preferences.advanced.clearRecoveryFiles',
-                  'Clear recovery files'
-                )}
+              ? t('common.clearing')
+              : t('preferences.advanced.clearRecoveryFiles')}
           </Button>
         </SettingsField>
       </SettingsSection>

@@ -36,9 +36,11 @@ describe('WorktreeListView', () => {
     expect(
       screen.getByRole('heading', { level: 3, name: 'No worktrees' })
     ).toBeInTheDocument()
-    expect(
-      screen.getByText('Run `git worktree add` to create one.')
-    ).toBeInTheDocument()
+    // The command renders as <code>, not as literal backticks.
+    expect(screen.getByText('git worktree add').tagName).toBe('CODE')
+    expect(screen.getByText('git worktree add').closest('p')).toHaveTextContent(
+      'Run git worktree add to create one.'
+    )
   })
 
   it('does not depend on the cwd prop for v1 rendering', () => {
@@ -50,8 +52,6 @@ describe('WorktreeListView', () => {
 
     rerender(<WorktreeListView cwd="/repo/b" />)
     expect(screen.getByTestId('worktree-view')).toBeInTheDocument()
-    expect(
-      screen.getByText('Run `git worktree add` to create one.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('git worktree add')).toBeInTheDocument()
   })
 })

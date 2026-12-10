@@ -200,13 +200,14 @@ function applyFieldToIssue(issue: Issue, field: Field): Issue {
  * call stays typed.
  */
 function useInlineFieldMutation(cwd: string, issueId: string) {
+  const { t } = useTranslation()
   return useIssueFieldUpdate<Field>({
     cwd,
     issueId,
     buildInput: buildFieldInput,
     applyToIssue: applyFieldToIssue,
     errorLogMessage: 'inline issue edit failed',
-    errorFallback: 'Failed to update issue.',
+    errorFallback: t('beads.common.updateFailed'),
   })
 }
 
@@ -249,11 +250,7 @@ export function InlineStatusEdit({
     if (next === issue.status) return
     mutation.mutate({ kind: 'status', value: next })
     toast.success(
-      t('beads.inlineEdit.statusChanged', {
-        id: issue.id,
-        status: next,
-        defaultValue: `${issue.id} → ${next}`,
-      })
+      t('beads.inlineEdit.statusChanged', { id: issue.id, status: next })
     )
   }
 
@@ -270,7 +267,7 @@ export function InlineStatusEdit({
       <select
         data-testid="inline-status-select"
         data-status={issue.status}
-        aria-label={t('beads.inlineEdit.changeStatus', 'Change status')}
+        aria-label={t('beads.inlineEdit.changeStatus')}
         value={issue.status}
         onChange={handleChange}
         disabled={mutation.isPending}
@@ -343,7 +340,6 @@ export function InlinePriorityEdit({
       t('beads.inlineEdit.priorityChanged', {
         id: issue.id,
         priority: nextNumeric,
-        defaultValue: `${issue.id} → ${nextNumeric}`,
       })
     )
   }
@@ -361,7 +357,7 @@ export function InlinePriorityEdit({
       <select
         data-testid="inline-priority-select"
         data-priority={issue.priority}
-        aria-label={t('beads.inlineEdit.changePriority', 'Change priority')}
+        aria-label={t('beads.inlineEdit.changePriority')}
         value={priorityToValue(issue.priority)}
         onChange={handleChange}
         disabled={mutation.isPending}
@@ -433,8 +429,7 @@ export function InlineAssigneeEdit({
     toast.success(
       t('beads.inlineEdit.assigneeChanged', {
         id: issue.id,
-        assignee: next ?? t('beads.inlineEdit.unassigned', 'unassigned'),
-        defaultValue: `${issue.id} → ${next ?? 'unassigned'}`,
+        assignee: next ?? t('beads.inlineEdit.unassigned'),
       })
     )
   }
@@ -451,16 +446,14 @@ export function InlineAssigneeEdit({
       onMouseLeave={() => setHovered(false)}
       {...guard}
     >
-      <span style={assigneeTextStyle}>
-        {issue.owner ?? (
-          <span style={unassignedStyle}>
-            {t('beads.inlineEdit.unassigned', '—')}
-          </span>
-        )}
+      {/* dir="auto": e-mail assignees are LTR; without it an RTL UI
+          reorders `123+user@host` and clips the wrong end. */}
+      <span dir="auto" style={assigneeTextStyle}>
+        {issue.owner ?? <span style={unassignedStyle}>—</span>}
       </span>
       <select
         data-testid="inline-assignee-select"
-        aria-label={t('beads.inlineEdit.changeAssignee', 'Change assignee')}
+        aria-label={t('beads.inlineEdit.changeAssignee')}
         value={currentValue}
         onChange={handleChange}
         disabled={mutation.isPending || assigneesQuery.isLoading}
@@ -470,7 +463,7 @@ export function InlineAssigneeEdit({
         }}
       >
         <option value="__unassigned__">
-          {t('beads.inlineEdit.unassigned', '(unassigned)')}
+          {t('beads.inlineEdit.unassignedOption')}
         </option>
         {(assigneesQuery.data ?? []).map(a => (
           <option key={a.assignee} value={a.assignee}>
@@ -565,7 +558,7 @@ const unassignedStyle: CSSProperties = {
 }
 
 const pendingBadgeStyle: CSSProperties = {
-  marginLeft: space[1],
+  marginInlineStart: space[1],
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
   color: palette.textMuted,

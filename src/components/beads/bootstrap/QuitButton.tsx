@@ -43,7 +43,7 @@ export function QuitButton() {
       }}
     >
       <X className="size-4" aria-hidden="true" />
-      <span>{t('beads.bootstrap.quit', 'Quit')}</span>
+      <span>{t('beads.bootstrap.quit')}</span>
     </Button>
   )
 }

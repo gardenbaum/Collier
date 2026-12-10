@@ -14,7 +14,7 @@
  * used only on the destructive Quit button.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { Copy } from 'lucide-react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { commands } from '@/lib/tauri-bindings'
@@ -118,7 +118,12 @@ export function BdNotInPath() {
     <BootstrapDialog
       open={open}
       title={t('beads.bootstrap.bdNotInPath')}
-      description={t('beads.bootstrap.installInstructions')}
+      description={
+        <Trans
+          i18nKey="beads.bootstrap.installInstructions"
+          components={{ code: <code className="font-mono" /> }}
+        />
+      }
       footer={
         <>
           <Button
@@ -135,8 +140,8 @@ export function BdNotInPath() {
             }}
           >
             {isRechecking
-              ? t('beads.bootstrap.rechecking', 'Rechecking…')
-              : t('beads.bootstrap.recheck', 'Recheck')}
+              ? t('beads.bootstrap.rechecking')
+              : t('beads.bootstrap.recheck')}
           </Button>
           <QuitButton />
         </>
@@ -166,7 +171,7 @@ export function BdNotInPath() {
           type="button"
           onClick={handleCopy}
           variant="outline"
-          aria-label="Copy install command"
+          aria-label={t('beads.bootstrap.copyInstallCommand')}
           className="border-0 border-l-2 px-4"
           style={{
             backgroundColor: palette.bg,
@@ -176,7 +181,7 @@ export function BdNotInPath() {
           }}
         >
           <Copy className="size-4" aria-hidden="true" />
-          <span>{t('beads.bootstrap.copy', 'Copy')}</span>
+          <span>{t('beads.bootstrap.copy')}</span>
         </Button>
       </div>
       <form

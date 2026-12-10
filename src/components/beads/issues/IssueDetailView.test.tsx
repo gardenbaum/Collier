@@ -673,12 +673,9 @@ describe('IssueDetailView', () => {
       const { IssueDetailView } = await importSut()
       render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
-      // `formatBdError` is private; we assert on its formatted
-      // output (`NotFound (id=beads-42)`) which is the only stable
-      // public surface of the helper in this context.
       await waitFor(() => {
         expect(
-          screen.getByText(/Failed to load issue: NotFound/i)
+          screen.getByText('Failed to load issue: Not found: beads-42')
         ).toBeInTheDocument()
       })
       expect(screen.queryByText('Fix the thing')).toBeNull()
@@ -733,11 +730,8 @@ describe('IssueDetailView', () => {
       await waitFor(() => {
         expect(screen.getByTestId('description-error')).toBeInTheDocument()
       })
-      // ponytail: DescriptionTab formats errors with `String(err)`,
-      // not `formatBdError`. The raw `[object Object]` literal is
-      // the documented contract — assert on it.
-      expect(screen.getByTestId('description-error').textContent).toContain(
-        '[object Object]'
+      expect(screen.getByTestId('description-error')).toHaveTextContent(
+        'I/O error: disk on fire'
       )
     })
 
@@ -979,9 +973,8 @@ describe('IssueDetailView', () => {
       await waitFor(() => {
         expect(screen.getByTestId('comments-error')).toBeInTheDocument()
       })
-      // Same `String(err)` fallback as DescriptionTab's error path.
-      expect(screen.getByTestId('comments-error').textContent).toContain(
-        '[object Object]'
+      expect(screen.getByTestId('comments-error')).toHaveTextContent(
+        'I/O error: comments read failed'
       )
     })
 
@@ -1182,8 +1175,8 @@ describe('IssueDetailView', () => {
       await waitFor(() => {
         expect(screen.getByTestId('history-error')).toBeInTheDocument()
       })
-      expect(screen.getByTestId('history-error').textContent).toContain(
-        '[object Object]'
+      expect(screen.getByTestId('history-error')).toHaveTextContent(
+        'I/O error: history read failed'
       )
     })
 
@@ -1312,251 +1305,6 @@ describe('IssueDetailView', () => {
         expect(screen.getByTestId('history-empty')).toBeInTheDocument()
       })
     })
-  })
-
-  // ponytail: `formatBdError` has `??` fallbacks on `e.code`,
-  // `e.path`, `e.repo_path`, `e.seconds`, and `e.message`. The
-  // right-side branch (`'?'` or `''`) fires only when the field
-  // is null/undefined. The tests above already exercise
-  // NotFound / PermissionDenied / Timeout / AlreadyLocked
-  // without their respective IDs / paths / seconds / repo
-  // paths. Here we cover the remaining three `??` fallbacks:
-  //   - NonZeroExit with `code: undefined`
-  //   - IoError / SchemaMismatch / DoltOnly with `message: undefined`
-  describe('formatBdError `??` fallback branches', () => {
-    it('falls back to "(code=?)" when NonZeroExit omits the code', async () => {
-      mockBdShow.mockResolvedValue({
-        status: 'error',
-        error: { type: 'NonZeroExit', stderr: 'something bad' },
-      })
-
-      const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
-
-      await waitFor(() => {
-        expect(
-          screen.getByText((_, element) => {
-            const text = element?.textContent ?? ''
-            return (
-              text.startsWith('Failed to load issue:') &&
-              text.includes('NonZeroExit (code=?)')
-            )
-          })
-        ).toBeInTheDocument()
-      })
-    })
-
-    it('falls back to an empty message for IoError without a message', async () => {
-      mockBdShow.mockResolvedValue({
-        status: 'error',
-        error: { type: 'IoError' },
-      })
-
-      const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
-
-      await waitFor(() => {
-        expect(
-          screen.getByText((_, element) => {
-            const text = element?.textContent ?? ''
-            return (
-              text.startsWith('Failed to load issue:') &&
-              text.includes('IoError: ')
-            )
-          })
-        ).toBeInTheDocument()
-      })
-    })
-
-    it('falls back to an empty message for SchemaMismatch without a message', async () => {
-      mockBdShow.mockResolvedValue({
-        status: 'error',
-        error: { type: 'SchemaMismatch' },
-      })
-
-      const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
-
-      await waitFor(() => {
-        expect(
-          screen.getByText((_, element) => {
-            const text = element?.textContent ?? ''
-            return (
-              text.startsWith('Failed to load issue:') &&
-              text.includes('SchemaMismatch: ')
-            )
-          })
-        ).toBeInTheDocument()
-      })
-    })
-
-    it('falls back to an empty message for DoltOnly without a message', async () => {
-      mockBdShow.mockResolvedValue({
-        status: 'error',
-        error: { type: 'DoltOnly' },
-      })
-
-      const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
-
-      await waitFor(() => {
-        expect(
-          screen.getByText((_, element) => {
-            const text = element?.textContent ?? ''
-            return (
-              text.startsWith('Failed to load issue:') &&
-              text.includes('DoltOnly: ')
-            )
-          })
-        ).toBeInTheDocument()
-      })
-    })
-  })
-
-  // ponytail: `formatBdError` is a private function — its public
-  // surface is the header's "Failed to load issue: …" text. We
-  // exercise every switch case + the two fallbacks (`Error`,
-  // `String(err)`) by driving bdShow with each variant and asserting
-  // on the rendered text. The 11 documented variants each get their
-  // own test so a regression in any one is easy to localise.
-  describe('formatBdError branches (M6 R9)', () => {
-    const cases: {
-      label: string
-      err: unknown
-      expectSubstring: string
-    }[] = [
-      {
-        label: 'NotFound',
-        err: { type: 'NotFound', id: 'beads-99' },
-        expectSubstring: 'NotFound (id=beads-99)',
-      },
-      {
-        label: 'NotFound without id',
-        err: { type: 'NotFound' },
-        expectSubstring: 'NotFound (id=?)',
-      },
-      {
-        label: 'NonZeroExit with stderr',
-        err: { type: 'NonZeroExit', code: 2, stderr: '  boom  ' },
-        expectSubstring: 'NonZeroExit (code=2) stderr=boom',
-      },
-      {
-        label: 'NonZeroExit with empty stderr',
-        err: { type: 'NonZeroExit', code: 1 },
-        expectSubstring: 'NonZeroExit (code=1) stderr=<empty>',
-      },
-      {
-        label: 'ParseError',
-        err: { type: 'ParseError', message: 'bad json' },
-        expectSubstring: 'ParseError: bad json',
-      },
-      {
-        label: 'ParseError without message',
-        err: { type: 'ParseError' },
-        expectSubstring: 'ParseError: ',
-      },
-      {
-        label: 'IoError',
-        err: { type: 'IoError', message: 'disk gone' },
-        expectSubstring: 'IoError: disk gone',
-      },
-      {
-        label: 'SchemaMismatch',
-        err: { type: 'SchemaMismatch', message: 'wrong shape' },
-        expectSubstring: 'SchemaMismatch: wrong shape',
-      },
-      {
-        label: 'PermissionDenied',
-        err: { type: 'PermissionDenied', path: '/etc/shadow' },
-        expectSubstring: 'PermissionDenied (path=/etc/shadow)',
-      },
-      {
-        label: 'PermissionDenied without path',
-        err: { type: 'PermissionDenied' },
-        expectSubstring: 'PermissionDenied (path=?)',
-      },
-      {
-        label: 'BdNotInPath',
-        err: { type: 'BdNotInPath' },
-        expectSubstring: 'BdNotInPath',
-      },
-      {
-        label: 'Timeout',
-        err: { type: 'Timeout', seconds: 30 },
-        expectSubstring: 'Timeout (seconds=30)',
-      },
-      {
-        label: 'Timeout without seconds',
-        err: { type: 'Timeout' },
-        expectSubstring: 'Timeout (seconds=?)',
-      },
-      {
-        label: 'DoltOnly',
-        err: { type: 'DoltOnly', message: 'dolt required' },
-        expectSubstring: 'DoltOnly: dolt required',
-      },
-      {
-        label: 'AlreadyLocked',
-        err: { type: 'AlreadyLocked', repo_path: '/repo/lock' },
-        expectSubstring: 'AlreadyLocked (repo=/repo/lock)',
-      },
-      {
-        label: 'AlreadyLocked without repo_path',
-        err: { type: 'AlreadyLocked' },
-        expectSubstring: 'AlreadyLocked (repo=?)',
-      },
-      {
-        label: 'unknown variant → JSON.stringify fallback',
-        err: { type: 'SomethingNew', payload: 42 },
-        // JSON.stringify keeps the key order; assert on the
-        // discriminator presence rather than the full string.
-        expectSubstring: '"type":"SomethingNew"',
-      },
-      {
-        label: 'plain Error → err.message',
-        err: new Error('disk on fire'),
-        expectSubstring: 'disk on fire',
-      },
-      {
-        label: 'string → String(err)',
-        err: 'something broke',
-        expectSubstring: 'something broke',
-      },
-      {
-        label: 'null → String(null)',
-        err: null,
-        expectSubstring: 'null',
-      },
-    ]
-
-    for (const c of cases) {
-      it(`renders the formatted error for ${c.label}`, async () => {
-        mockBdShow.mockResolvedValue({ status: 'error', error: c.err })
-
-        const { IssueDetailView } = await importSut()
-        render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
-
-        // ponytail: `formatBdError`'s output is concatenated with
-        // "Failed to load issue: " as a single text node in the
-        // header's title slot. DescriptionTab renders its OWN
-        // "Failed: …" copy via `String(err)` (with no prefix) —
-        // a substring-only matcher would match the wrong element
-        // when the formatted output is short (e.g. "null"). The
-        // `startsWith('Failed to load issue:')` check pins the
-        // match to the header's title block.
-        await waitFor(() => {
-          expect(
-            screen.getByText((_, element) => {
-              const text = element?.textContent ?? ''
-              return (
-                text.startsWith('Failed to load issue:') &&
-                text.includes(c.expectSubstring)
-              )
-            })
-          ).toBeInTheDocument()
-        })
-      })
-    }
   })
 
   // ponytail: `formatDate` is private; it falls back to the raw

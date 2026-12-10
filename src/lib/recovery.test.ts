@@ -31,9 +31,8 @@ import {
   saveCrashState,
 } from './recovery'
 
-// `BdError` is a discriminated union — one test case per variant keeps
-// the exhaustive switch honest. Add a new variant and a new test
-// case; the source file's `switch` will fail to compile otherwise.
+// Per-variant messages are covered by `formatBdError` in
+// error-format.test.ts; these tests only check that recovery surfaces them.
 function makeError(type: string, fields: Record<string, unknown> = {}) {
   return { type, ...fields }
 }
@@ -67,7 +66,7 @@ describe('recovery — saveEmergencyData', () => {
       error: makeError('IoError', { message: 'disk full' }),
     })
     await expect(saveEmergencyData('snap.json', {})).rejects.toThrow(
-      'IO error: disk full'
+      'I/O error: disk full'
     )
     expect(mockLogger.error).toHaveBeenCalled()
   })
@@ -89,56 +88,6 @@ describe('recovery — saveEmergencyData', () => {
     })
     await saveEmergencyData('snap.json', {}, { silent: true })
     expect(mockLogger.info).not.toHaveBeenCalled()
-  })
-
-  it('formats every BdError variant with a useful message', async () => {
-    const cases: { error: unknown; expected: RegExp }[] = [
-      { error: makeError('NotFound', { id: 'x' }), expected: /File not found/ },
-      {
-        error: makeError('PermissionDenied', { path: '/etc' }),
-        expected: /Permission denied/,
-      },
-      {
-        error: makeError('NotARepo', { path: '/tmp' }),
-        expected: /Not a Beads repo/,
-      },
-      {
-        error: makeError('Timeout', { seconds: 30 }),
-        expected: /timed out after 30s/,
-      },
-      {
-        error: makeError('AlreadyLocked', { repo_path: '/r' }),
-        expected: /locked/,
-      },
-      { error: makeError('BdNotInPath'), expected: /bd CLI not found/ },
-      {
-        error: makeError('SchemaMismatch', { message: 'mismatch' }),
-        expected: /Schema mismatch/,
-      },
-      {
-        error: makeError('DoltOnly', { message: 'nope' }),
-        expected: /Dolt-only/,
-      },
-      {
-        error: makeError('ParseError', { message: 'bad json' }),
-        expected: /Parse error/,
-      },
-      {
-        error: makeError('NonZeroExit', {
-          code: 2,
-          stdout: '',
-          stderr: 'boom',
-        }),
-        expected: /exited with code 2: boom/,
-      },
-    ]
-    for (const { error, expected } of cases) {
-      mockCommands.saveEmergencyData.mockResolvedValue({
-        status: 'error',
-        error,
-      })
-      await expect(saveEmergencyData('snap.json', {})).rejects.toThrow(expected)
-    }
   })
 })
 
@@ -179,7 +128,7 @@ describe('recovery — loadEmergencyData', () => {
       error: makeError('IoError', { message: 'permission denied' }),
     })
     await expect(loadEmergencyData('snap.json')).rejects.toThrow(
-      'IO error: permission denied'
+      'I/O error: permission denied'
     )
   })
 })
@@ -223,7 +172,7 @@ describe('recovery — cleanupOldFiles', () => {
       status: 'error',
       error: makeError('IoError', { message: 'no such dir' }),
     })
-    await expect(cleanupOldFiles()).rejects.toThrow('IO error: no such dir')
+    await expect(cleanupOldFiles()).rejects.toThrow('I/O error: no such dir')
   })
 })
 
