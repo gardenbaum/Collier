@@ -1,13 +1,12 @@
 /**
  * GeneralPane — Collier's "General" preferences page.
  *
- * v1.0 ships with one persistent setting: the Quick Pane keyboard
- * shortcut. The old `exampleText` / `exampleToggle` demo placeholders
- * are gone — they were never persisted to disk and only served to
- * show off the SettingsSection wrapper.
+ * Persistent settings: the Quick Pane keyboard shortcut and the
+ * optional path to the `bd` executable (empty = auto-detect).
  */
+import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ShortcutPicker } from '../ShortcutPicker'
 import { SettingsField, SettingsSection } from '../shared/SettingsComponents'
@@ -15,11 +14,105 @@ import { usePreferences, useSavePreferences } from '@/services/preferences'
 import { commands } from '@/lib/tauri-bindings'
 import { logger } from '@/lib/logger'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import type { AppPreferences } from '@/lib/tauri-bindings'
+
+const BD_EXECUTABLE_QUERY_KEY = ['bd-executable-path'] as const
+
+/**
+ * Path to `bd` as the runner resolves it right now, or `null` when no
+ * install can be found. Shown next to the override so the user sees
+ * what auto-detection picked.
+ */
+function useBdExecutablePath() {
+  return useQuery({
+    queryKey: BD_EXECUTABLE_QUERY_KEY,
+    queryFn: async () => {
+      const result = await commands.bdExecutablePathCmd()
+      return result.status === 'ok' ? result.data : null
+    },
+  })
+}
+
+interface BdPathFieldProps {
+  preferences: AppPreferences | undefined
+  disabled: boolean
+  onSave: (bdPath: string | null) => Promise<void>
+}
+
+/**
+ * Text field for `AppPreferences.bd_path`. Keyed on the saved value by
+ * the parent, so the draft resets whenever the stored path changes
+ * (save, reset to defaults).
+ */
+function BdPathField({ preferences, disabled, onSave }: BdPathFieldProps) {
+  const { t } = useTranslation()
+  const saved = preferences?.bd_path ?? ''
+  const [draft, setDraft] = useState(saved)
+  const { data: inUse, isPending } = useBdExecutablePath()
+  const trimmed = draft.trim()
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    await onSave(trimmed.length > 0 ? trimmed : null)
+  }
+
+  return (
+    <form className="space-y-2" onSubmit={handleSubmit}>
+      <div className="flex gap-2">
+        <Input
+          value={draft}
+          onChange={e => setDraft(e.target.value)}
+          placeholder={t('preferences.general.bdPathPlaceholder')}
+          aria-label={t('preferences.general.bdPath')}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          className="font-mono"
+          data-testid="bd-path-input"
+        />
+        <Button
+          type="submit"
+          variant="outline"
+          disabled={disabled || trimmed === saved.trim()}
+          data-testid="bd-path-save"
+        >
+          {t('preferences.general.bdPathSave')}
+        </Button>
+      </div>
+      {!isPending && (
+        <p
+          className="font-mono text-sm text-muted-foreground"
+          data-testid="bd-path-in-use"
+        >
+          {inUse
+            ? t('preferences.general.bdPathInUse', { path: inUse })
+            : t('preferences.general.bdPathMissing')}
+        </p>
+      )}
+    </form>
+  )
+}
 
 export function GeneralPane() {
   const { t } = useTranslation()
   const { data: preferences } = usePreferences()
   const savePreferences = useSavePreferences()
+  const queryClient = useQueryClient()
+
+  const refreshBdExecutablePath = () =>
+    queryClient.invalidateQueries({ queryKey: BD_EXECUTABLE_QUERY_KEY })
+
+  const handleBdPathSave = async (bdPath: string | null) => {
+    if (!preferences) return
+    try {
+      await savePreferences.mutateAsync({ ...preferences, bd_path: bdPath })
+    } catch (error) {
+      // useSavePreferences already surfaced the error toast.
+      logger.error('Failed to save bd path', { error })
+    }
+    await refreshBdExecutablePath()
+  }
 
   // Get the default shortcut from the backend
   const { data: defaultShortcut } = useQuery({
@@ -90,6 +183,7 @@ export function GeneralPane() {
         bd_path: null,
         default_timeout_secs: null,
       })
+      await refreshBdExecutablePath()
       toast.success(
         t('preferences.common.resetToDefaultsSuccess', 'Reset to defaults')
       )
@@ -120,6 +214,20 @@ export function GeneralPane() {
             defaultValue={defaultShortcut ?? 'CommandOrControl+Shift+.'}
             onChange={handleShortcutChange}
             disabled={!preferences || savePreferences.isPending}
+          />
+        </SettingsField>
+      </SettingsSection>
+
+      <SettingsSection title={t('preferences.general.beadsCli')}>
+        <SettingsField
+          label={t('preferences.general.bdPath')}
+          description={t('preferences.general.bdPathDescription')}
+        >
+          <BdPathField
+            key={preferences?.bd_path ?? ''}
+            preferences={preferences}
+            disabled={!preferences || savePreferences.isPending}
+            onSave={handleBdPathSave}
           />
         </SettingsField>
       </SettingsSection>

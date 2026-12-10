@@ -173,11 +173,14 @@ pub fn run() {
                 app.handle().plugin(Builder::new().build())?;
             }
 
-            // Load saved preferences and register the quick pane shortcut
+            // Load saved preferences: apply the `bd` path override and
+            // register the quick pane shortcut.
+            let startup_prefs = commands::preferences::load_startup_preferences(app.handle());
+            beads::runner::set_bd_path_preference(startup_prefs.bd_path.as_deref());
             #[cfg(desktop)]
             {
-                let saved_shortcut = commands::preferences::load_quick_pane_shortcut(app.handle());
-                let shortcut_to_register = saved_shortcut
+                let shortcut_to_register = startup_prefs
+                    .quick_pane_shortcut
                     .as_deref()
                     .unwrap_or(DEFAULT_QUICK_PANE_SHORTCUT);
 

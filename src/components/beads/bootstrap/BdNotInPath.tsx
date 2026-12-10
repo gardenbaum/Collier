@@ -5,18 +5,22 @@
  * `Result.error { type: "BdNotInPath" }`, the modal renders and blocks
  * the rest of the app shell. The user can either:
  *   - Install `bd` and click "Recheck" to re-probe
+ *   - Enter the path of an existing `bd` (saved as the `bd_path`
+ *     preference) when auto-detection cannot find it
  *   - Click "Quit" to close the app
  *
  * Styled per the Bauhaus + Swiss system: hard edges (`radius: 0`),
  * `space[4]` (16px) padding, mono scale colors. Accent (`#c2410c`) is
  * used only on the destructive "Quit" button.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy } from 'lucide-react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { commands } from '@/lib/tauri-bindings'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { usePreferences, useSavePreferences } from '@/services/preferences'
 import { colors } from '@/lib/design-tokens'
 import { logger } from '@/lib/logger'
 import { BootstrapDialog } from './BootstrapDialog'
@@ -39,6 +43,10 @@ export function BdNotInPath() {
   const { t } = useTranslation()
   const [state, setState] = useState<ProbeState | null>(null)
   const [isRechecking, setIsRechecking] = useState(false)
+  const [bdPath, setBdPath] = useState('')
+  const [notFoundAt, setNotFoundAt] = useState<string | null>(null)
+  const { data: preferences } = usePreferences()
+  const savePreferences = useSavePreferences()
 
   // Initial probe — runs once on mount. The promise callbacks are the
   // only places that mutate `state`, so the effect body itself never
@@ -61,18 +69,40 @@ export function BdNotInPath() {
     }
   }, [])
 
-  const handleRecheck = useCallback(async () => {
+  const recheck = useCallback(async (): Promise<ProbeState> => {
     setIsRechecking(true)
     try {
-      const result = await commands.checkBdVersionCmd()
-      setState(interpretCheckResult(result))
+      const next = interpretCheckResult(await commands.checkBdVersionCmd())
+      setState(next)
+      return next
     } catch (err) {
       logger.error('bd check threw', { err })
       setState('missing')
+      return 'missing'
     } finally {
       setIsRechecking(false)
     }
   }, [])
+
+  const handleRecheck = useCallback(async () => {
+    setNotFoundAt(null)
+    await recheck()
+  }, [recheck])
+
+  const handleUsePath = async (event: FormEvent) => {
+    event.preventDefault()
+    const path = bdPath.trim()
+    if (!path || !preferences) return
+    setNotFoundAt(null)
+    try {
+      await savePreferences.mutateAsync({ ...preferences, bd_path: path })
+    } catch (err) {
+      // useSavePreferences already surfaced the error toast.
+      logger.error('Failed to save bd path', { err })
+      return
+    }
+    if ((await recheck()) === 'missing') setNotFoundAt(path)
+  }
 
   const handleCopy = useCallback(async () => {
     try {
@@ -149,6 +179,52 @@ export function BdNotInPath() {
           <span>{t('beads.bootstrap.copy', 'Copy')}</span>
         </Button>
       </div>
+      <form
+        className="mt-4 flex flex-col gap-2"
+        onSubmit={handleUsePath}
+        data-testid="bd-path-form"
+      >
+        <label htmlFor="bd-path-input" className="text-sm">
+          {t('beads.bootstrap.bdPathLabel')}
+        </label>
+        <div className="flex items-stretch gap-0">
+          <Input
+            id="bd-path-input"
+            value={bdPath}
+            onChange={e => setBdPath(e.target.value)}
+            placeholder={t('beads.bootstrap.bdPathPlaceholder')}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            className="h-auto flex-1 border-2 font-mono"
+            style={{ borderColor: colors.mono0, borderRadius: 0 }}
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={
+              !preferences ||
+              bdPath.trim().length === 0 ||
+              savePreferences.isPending ||
+              isRechecking
+            }
+            className="h-auto border-2 border-l-0 px-4"
+            style={{
+              backgroundColor: colors.mono9,
+              color: colors.mono0,
+              borderColor: colors.mono0,
+              borderRadius: 0,
+            }}
+          >
+            {t('beads.bootstrap.useBdPath')}
+          </Button>
+        </div>
+        {notFoundAt && (
+          <p role="alert" className="text-sm" data-testid="bd-path-error">
+            {t('beads.bootstrap.bdPathNotFound', { path: notFoundAt })}
+          </p>
+        )}
+      </form>
     </BootstrapDialog>
   )
 }
