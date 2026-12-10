@@ -31,6 +31,7 @@
  * never reaches for it.
  */
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useEffect } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useQuery } from '@tanstack/react-query'
@@ -40,7 +41,7 @@ import type { Issue, ListFilters } from '@/lib/bindings'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
 import { useScrollPositionStore } from '@/store/scroll-position-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
-import { colors, radius, space, type } from '@/lib/design-tokens'
+import { colors, radius, space, themeColors, type } from '@/lib/design-tokens'
 import { TypeIcon } from './badges/TypeIcon'
 import { LabelChip } from './badges/LabelChip'
 import { DependencyBadge } from './badges/DependencyBadge'
@@ -61,8 +62,11 @@ const OVERSCAN = 5
 // status, priority, type, assignee. The same template is used by the
 // header row and every body row so the columns align by construction.
 // Widths are tuned for a 1200px viewport: id + the 4 narrow columns
-// sum to ~470px, leaving ~730px for the title column.
-const GRID_TEMPLATE = '100px minmax(0, 1fr) 130px 64px 96px 140px'
+// sum to ~500px, leaving ~700px for the title column. The priority
+// column is sized for its header (the cells only hold the priority
+// number), the longest being "PRIORITÄT ⇅" (de); every header label additionally
+// ellipsizes so a longer translation can never paint into its neighbour.
+const GRID_TEMPLATE = '100px minmax(0, 1fr) 130px 96px 96px 140px'
 // M5 a11y: aria-colcount must match the number of columns in the
 // grid. Counting the columns in `GRID_TEMPLATE` would mean parsing
 // CSS at runtime; the integer constant is cheaper and obviously
@@ -601,6 +605,7 @@ interface ColumnHeadersProps {
  * `aria-sort` reflecting the current sort state for screen readers.
  */
 function ColumnHeaders({ sort, onSortClick }: ColumnHeadersProps) {
+  const { t } = useTranslation()
   const cellBase: CSSProperties = {
     fontFamily: type.fontFamily.sans,
     fontSize: type.fontSize.xs,
@@ -612,17 +617,19 @@ function ColumnHeaders({ sort, onSortClick }: ColumnHeadersProps) {
     display: 'flex',
     alignItems: 'center',
     height: '100%',
+    minWidth: 0,
+    overflow: 'hidden',
   }
 
   return (
     <div
       role="rowgroup"
       data-testid="issue-list-headers-group"
-      aria-label="Column headers"
+      aria-label={t('beads.issueList.columnHeaders')}
     >
       <div data-testid="issue-list-headers" role="row" style={headerRowStyle}>
         <SortableHeader
-          label="ID"
+          label={t('beads.issueList.columns.id')}
           sortKey="id"
           sort={sort}
           onClick={onSortClick}
@@ -634,10 +641,12 @@ function ColumnHeaders({ sort, onSortClick }: ColumnHeadersProps) {
           aria-sort="none"
           style={{ ...cellBase, cursor: 'default' }}
         >
-          Title
+          <span style={headerLabelStyle}>
+            {t('beads.issueList.columns.title')}
+          </span>
         </div>
         <SortableHeader
-          label="Status"
+          label={t('beads.issueList.columns.status')}
           sortKey="status"
           sort={sort}
           onClick={onSortClick}
@@ -645,7 +654,7 @@ function ColumnHeaders({ sort, onSortClick }: ColumnHeadersProps) {
           align="left"
         />
         <SortableHeader
-          label="Priority"
+          label={t('beads.issueList.columns.priority')}
           sortKey="priority"
           sort={sort}
           onClick={onSortClick}
@@ -653,7 +662,7 @@ function ColumnHeaders({ sort, onSortClick }: ColumnHeadersProps) {
           align="left"
         />
         <SortableHeader
-          label="Type"
+          label={t('beads.issueList.columns.type')}
           sortKey="type"
           sort={sort}
           onClick={onSortClick}
@@ -661,7 +670,7 @@ function ColumnHeaders({ sort, onSortClick }: ColumnHeadersProps) {
           align="left"
         />
         <SortableHeader
-          label="Assignee"
+          label={t('beads.issueList.columns.assignee')}
           sortKey="assignee"
           sort={sort}
           onClick={onSortClick}
@@ -734,11 +743,12 @@ export function SortableHeader({
         onClick={() => onClick(sortKey)}
         style={headerButtonStyle}
       >
-        <span>{label}</span>
+        <span style={headerLabelStyle}>{label}</span>
         <Icon
           size={11}
           aria-hidden="true"
           color={isActive ? colors.mono0 : colors.mono5}
+          style={{ flexShrink: 0 }}
         />
       </button>
     </div>
@@ -955,8 +965,8 @@ const chipStyle: CSSProperties = {
   gap: space[1],
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: colors.mono2,
-  backgroundColor: colors.mono8,
+  color: themeColors.secondaryForeground,
+  backgroundColor: themeColors.secondary,
   paddingInline: space[2],
   paddingBlock: space[1],
   borderRadius: radius.sm,
@@ -965,7 +975,7 @@ const chipStyle: CSSProperties = {
 const chipLabelStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: colors.mono2,
+  color: themeColors.secondaryForeground,
 }
 
 const chipRemoveButtonStyle: CSSProperties = {
@@ -1040,6 +1050,14 @@ const headerButtonStyle: CSSProperties = {
   textTransform: 'inherit',
   letterSpacing: 'inherit',
   cursor: 'pointer',
+  minWidth: 0,
+  maxWidth: '100%',
+}
+
+const headerLabelStyle: CSSProperties = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
 }
 
 const scrollContainerStyle: CSSProperties = {
@@ -1138,7 +1156,7 @@ const assigneeCellStyle: CSSProperties = {
   paddingInline: space[2],
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: colors.mono2,
+  color: themeColors.mutedForeground,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',

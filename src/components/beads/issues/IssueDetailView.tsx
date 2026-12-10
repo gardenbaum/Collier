@@ -152,8 +152,18 @@ export function IssueDetailView({
   // Escape is handled by the same hook. For the same reason the inner
   // surface is a plain container, not a second `role="dialog"`: the
   // drawer panel is the one modal dialog screen readers announce.
+  //
+  // The surface below is painted with the static (dark) mono palette in
+  // both themes, so it opts into the `.dark` theme scope: theme-aware
+  // children (e.g. InlineAssigneeEdit's `var(--muted-foreground)`) then
+  // resolve to colours that contrast with this dark background even
+  // when the app runs in the light theme.
   return (
-    <div data-testid="issue-detail-view" style={detailViewContainerStyle}>
+    <div
+      data-testid="issue-detail-view"
+      className="dark"
+      style={detailViewContainerStyle}
+    >
       <div style={drawerStyle}>
         <header data-testid="issue-detail-header" style={headerStyle}>
           <span style={idStyle}>{issueId}</span>
