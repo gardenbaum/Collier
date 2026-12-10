@@ -14,10 +14,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
-import {
-  useWorkspaceStore,
-  type WorkspaceView,
-} from '@/store/workspace-store'
+import { useWorkspaceStore, type WorkspaceView } from '@/store/workspace-store'
 import { useBeadsInvalidation } from '@/hooks/useBeadsInvalidation'
 import { useBeadsRealtimeSync } from '@/hooks/useBeadsRealtimeSync'
 import { useKeyboardNavigation } from '@/hooks/use-keyboard-navigation'
