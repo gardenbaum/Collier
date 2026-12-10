@@ -38,24 +38,13 @@ export const config: WebdriverIO.Config = {
   hostname: process.env.E2E_WDIO_HOSTNAME ?? '127.0.0.1',
   port: Number.parseInt(process.env.E2E_WDIO_PORT ?? '4444', 10),
   path: '/',
-  // tauri-driver is a long-lived server; just retry until it's up.
-  //
-  // NOTE: in wdio 9, `connectionRetryTimeout` is NOT just the initial
-  // connection timeout -- it is also passed to undici as
-  // `connectTimeout` / `headersTimeout` / `bodyTimeout` AND used as
-  // an `AbortSignal.timeout(...)` for the whole request (see
-  // `webdriver/build/node.js`). That makes it the wall-clock budget
-  // for EVERY WebDriver request, including the first POST /session
-  // -- and that request must wait for tauri-driver to spawn
-  // WebKitWebDriver, for WebKitWebDriver to spawn the Tauri app,
-  // and for the app + Dolt (Beads) to finish their cold start. On a
-  // fresh GitHub runner that whole chain takes 3-5 min (observed on
-  // a follow-up CI run: 180s budget still timed out, WebKitWebDriver
-  // /status was ready in <1s, but session creation took >3 min).
-  // Bump the budget to 10 min to leave headroom; the CI job itself
-  // has a 30 min ceiling so a worst-case 10 min handshake is fine.
-  connectionRetryTimeout: 600_000,
-  connectionRetryCount: 30,
+  // `connectionRetryTimeout` / `connectionRetryCount` stay at the wdio
+  // defaults (120s per request, 3 retries). The timeout is the
+  // wall-clock budget for EVERY WebDriver request, including the
+  // POST /session that spawns the Tauri app; that takes ~2s on CI
+  // (~35s on the slower ubuntu-26.04 runner image 20261207), and the
+  // workflow's probe step has already proven the path before wdio
+  // starts.
 
   // No extra services — tauri-driver is a plain WebDriver server,
   // not a Selenium/Appium grid.
@@ -75,12 +64,9 @@ export const config: WebdriverIO.Config = {
   framework: 'mocha',
   mochaOpts: {
     ui: 'bdd',
-    // Match connectionRetryTimeout: the smoke test waits for the
-    // bootstrap screen, the "Use CWD" click, and the first issue
-    // row to render -- all of which depend on the Beads fixture
-    // loading through the Tauri app. 3 min leaves headroom for
-    // cold-start Dolt + WebKitWebDriver on a fresh CI runner.
-    timeout: 180_000,
+    // Per-test cap. openFixtureWorkspace's own waits add up to ~95s
+    // in the worst case; passing tests finish in seconds.
+    timeout: 120_000,
   },
 
   reporters: ['spec'],
@@ -133,13 +119,11 @@ export const config: WebdriverIO.Config = {
   },
 
   // Hook the worker lifecycle so CI logs have timestamps around
-  // the WebKitWebDriver cold start. `onWorkerStart` fires after
+  // the WebDriver session creation. `onWorkerStart` fires after
   // the worker process is spawned but BEFORE the WebDriver
-  // session is created (which is where the 60s timeout fires);
-  // `onWorkerEnd` fires after the worker exits. Pair these with
-  // the "Execution of N workers started" line wdio already prints
-  // to triangulate whether the next failure is wdio's request
-  // budget or an actual tauri-driver hang.
+  // session is created; `onWorkerEnd` fires after the worker
+  // exits. The gap to the spec's first log line is the session
+  // create + app start time.
   onWorkerStart: (_cid, _caps, _specs) => {
     console.log(`[e2e] onWorkerStart at ${new Date().toISOString()}`)
   },

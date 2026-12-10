@@ -15,9 +15,7 @@
  * The helper waits for EITHER the bootstrap button OR the issue
  * list to appear, then proceeds down whichever path is actually
  * open. Either way, by the time it returns the issue list view
- * is mounted and at least one row has rendered (the row wait
- * must outlive the app's 120s `bd list` subprocess timeout for
- * Dolt cold-start under CI).
+ * is mounted and at least one row has rendered.
  *
  * `getCachedIssueField` is the read-from-cache counterpart to
  * the DOM-attribute waits every spec used to do. The DOM is a
@@ -258,10 +256,12 @@ export async function openFixtureWorkspace(specLabel: string): Promise<void> {
   }
 
   // 6. Wait for at least one issue row to mount before handing off.
-  //    The budget must exceed the app's 120s `bd list` subprocess
-  //    timeout so a slow first Dolt cold-start query under CI
-  //    still resolves in time; steady-state is ~1-2s.
-  await waitForFirstIssueRow(150_000)
+  //    Every `bd` call is capped by the runner's 10s subprocess
+  //    timeout (src-tauri/src/beads/runner.rs) and the list query
+  //    retries once (src/lib/query-client.ts), so a list that never
+  //    renders has surfaced as `list-error` well within 30s;
+  //    steady-state is ~1-2s.
+  await waitForFirstIssueRow(30_000)
 
   // Diagnostic: log the total count the footer reports and the
   // rendered row count. Specs that need the "full fixture"
@@ -276,6 +276,25 @@ export async function openFixtureWorkspace(specLabel: string): Promise<void> {
   console.log(
     `[e2e:${specLabel}] post-open: footer="${String(footerText)}" renderedRows=${renderedRowCount}`
   )
+}
+
+/**
+ * Close the issue detail drawer via its close button and wait until
+ * the drawer has unmounted. The drawer renders a full-viewport
+ * `fixed inset-0` backdrop that intercepts every click outside the
+ * panel (e.g. the next test's sidebar click) for as long as it is
+ * mounted, so a spec that opens the drawer must close it through
+ * this helper before the next interaction.
+ */
+export async function closeIssueDetail(): Promise<void> {
+  const closeButton = await $('[data-testid="issue-detail-close"]')
+  await closeButton.waitForDisplayed({ timeout: 5_000 })
+  await closeButton.click()
+  await $('[data-testid="issue-detail-drawer"]').waitForExist({
+    timeout: 5_000,
+    reverse: true,
+    timeoutMsg: 'issue detail drawer did not close within 5000ms',
+  })
 }
 
 const ISSUE_ROW_SELECTOR = '[data-testid="issue-row"]'

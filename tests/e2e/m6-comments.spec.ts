@@ -51,7 +51,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { browser, expect, $ } from '@wdio/globals'
 
-import { openFixtureWorkspace } from './helpers'
+import { closeIssueDetail, openFixtureWorkspace } from './helpers'
 
 interface FixtureIds {
   TASK_LOGIN: string
@@ -160,10 +160,7 @@ describe('Collier M6 comments UI on issue detail', () => {
     )
 
     // Clean up: close the drawer so the next test starts fresh.
-    const closeButton = await $('[data-testid="issue-detail-close"]')
-    await closeButton.waitForDisplayed({ timeout: 5_000 })
-    await closeButton.click()
-    await detail.waitForDisplayed({ timeout: 1_000, reverse: true })
+    await closeIssueDetail()
   })
 
   it('posts a new comment via the UI and the comment renders in the thread', async () => {
@@ -289,8 +286,6 @@ describe('Collier M6 comments UI on issue detail', () => {
     expect(lastRowText).toContain(uniqueMarker)
 
     // Clean up: close the drawer so the next spec starts fresh.
-    const closeButton = await $('[data-testid="issue-detail-close"]')
-    await closeButton.click()
-    await detail.waitForDisplayed({ timeout: 1_000, reverse: true })
+    await closeIssueDetail()
   })
 })
