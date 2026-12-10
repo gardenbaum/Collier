@@ -47,7 +47,7 @@ export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
     case 'gates':
       return <GatesView cwd={cwd} onOpenIssue={onOpenIssue} />
     case 'swarm':
-      return <SwarmView cwd={cwd} />
+      return <SwarmView cwd={cwd} onOpenIssue={onOpenIssue} />
     case 'sync':
       return <SyncStatusView cwd={cwd} />
     case 'worktree':

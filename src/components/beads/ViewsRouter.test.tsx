@@ -321,7 +321,7 @@ describe('ViewsRouter — prop identity', () => {
     expect(subview.getAttribute('data-has-onopen-issue')).toBe('function')
   })
 
-  it('forwards cwd by identity to a stub-only subview (swarm)', () => {
+  it('forwards cwd by identity to a subview (swarm)', () => {
     useWorkspaceStore.setState({ activeView: 'swarm' })
     const cwd = '/identity/cwd/swarm'
     render(<ViewsRouter cwd={cwd} onOpenIssue={noop} />)

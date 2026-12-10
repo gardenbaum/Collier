@@ -491,6 +491,17 @@ export const commands = {
 	 */
 	bdGateList: (cwd: string, includeClosed: boolean | null, options?: InvokeOptions) => typedError<GateEntry[], BdError>(__TAURI_INVOKE("bd_gate_list", { cwd, includeClosed }, options)),
 	/**
+	 * Run `bd swarm list --json` in `cwd`. The runner sets
+	 * `BD_JSON_ENVELOPE=1`, so the list arrives as
+	 * `{ "data": { "swarms": [...] } }`.
+	 */
+	bdSwarmList: (cwd: string, options?: InvokeOptions) => typedError<SwarmSummary[], BdError>(__TAURI_INVOKE("bd_swarm_list", { cwd }, options)),
+	/**
+	 * Run `bd swarm status <id> --json` in `cwd`. `id` is a swarm
+	 * molecule id or an epic id; bd resolves either.
+	 */
+	bdSwarmStatus: (cwd: string, id: string, options?: InvokeOptions) => typedError<SwarmStatus, BdError>(__TAURI_INVOKE("bd_swarm_status", { cwd, id }, options)),
+	/**
 	 * Tauri command: replace the live beads watcher with one rooted
 	 * at `repo_path`. Called from the React side whenever the active
 	 * repo changes so `beads-issue-*` events carry the right
@@ -1152,6 +1163,59 @@ export type StatusMeta = {
 	icon?: string | null,
 	description?: string | null,
 	isBuiltin: boolean,
+};
+
+/**  One child issue in a [`SwarmStatus`] group. */
+export type SwarmIssue = {
+	id: string,
+	title: string,
+	/**  Set for active issues that have an assignee. */
+	assignee?: string | null,
+	/**  Set for completed issues (`YYYY-MM-DD HH:MM`, local time). */
+	closedAt?: string | null,
+	/**  Ids of the open issues a blocked issue waits on. */
+	blockedBy: string[],
+};
+
+/**  Computed status of one swarm from `bd swarm status <id> --json`. */
+export type SwarmStatus = {
+	epicId: string,
+	epicTitle: string,
+	totalIssues: number,
+	completed: SwarmIssue[],
+	active: SwarmIssue[],
+	ready: SwarmIssue[],
+	blocked: SwarmIssue[],
+};
+
+/**
+ *  One swarm molecule from `bd swarm list --json`.
+ * 
+ *  bd 1.3.4 shape (inside `{ "data": { "swarms": [...] } }`):
+ *  ```json
+ *  { "id": "bd-gty", "title": "Swarm: Auth epic", "status": "open",
+ *    "epic_id": "bd-qmf", "epic_title": "Auth epic",
+ *    "coordinator": "", "total_issues": 3, "completed_issues": 1,
+ *    "active_issues": 1, "progress_percent": 33.3 }
+ *  ```
+ *  `coordinator` is the empty string when none was given; it maps to
+ *  `None`. `progress_percent` is dropped: it is `completed / total`,
+ *  which the UI derives from the counts (an `f64` would also cross the
+ *  bridge as `number | null`).
+ */
+export type SwarmSummary = {
+	/**  Swarm molecule id. */
+	id: string,
+	title: string,
+	/**  Status of the swarm molecule itself (`open`, `closed`, …). */
+	status: string,
+	epicId: string,
+	epicTitle: string,
+	/**  Coordinator address; null when the swarm has none. */
+	coordinator?: string | null,
+	totalIssues: number,
+	completedIssues: number,
+	activeIssues: number,
 };
 
 /**

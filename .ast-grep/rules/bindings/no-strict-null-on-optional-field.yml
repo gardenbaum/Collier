@@ -35,7 +35,7 @@ constraints:
   # `Option<T>` field; the list comes from:
   #   sed -nE 's/^[[:space:]]+([A-Za-z_]+)\?: .*[|] null,$/\1/p' src/lib/bindings.ts | sort -u | paste -sd'|' -
   FIELD:
-    regex: ^(acceptance_criteria|actor|assignee|assignees|bd_path|blocked_by|branch|buildRunNumber|closed_at|color|context|description|details|externalRef|external_ref|icon|issueType|jsonl_path|labels|language|limit|owner|parent|priority|pubkeyFingerprint|quick_pane_shortcut|schema_version|search|source|status|title|updated_at|updaterEndpoint|version)$
+    regex: ^(acceptance_criteria|actor|assignee|assignees|bd_path|blocked_by|branch|buildRunNumber|closedAt|closed_at|color|context|coordinator|description|details|externalRef|external_ref|icon|issueType|jsonl_path|labels|language|limit|owner|parent|priority|pubkeyFingerprint|quick_pane_shortcut|schema_version|search|source|status|title|updated_at|updaterEndpoint|version)$
 note: |
   Since specta rc.29 (`disable_serde_phases`, see src-tauri/src/bindings.rs)
   every `Option<T>` field is optional in TypeScript. Rust sends `null`, but
@@ -78,7 +78,7 @@ constraints:
   # `Option<T>` field; the list comes from:
   #   sed -nE 's/^[[:space:]]+([A-Za-z_]+)\?: .*[|] null,$/\1/p' src/lib/bindings.ts | sort -u | paste -sd'|' -
   FIELD:
-    regex: ^(acceptance_criteria|actor|assignee|assignees|bd_path|blocked_by|branch|buildRunNumber|closed_at|color|context|description|details|externalRef|external_ref|icon|issueType|jsonl_path|labels|language|limit|owner|parent|priority|pubkeyFingerprint|quick_pane_shortcut|schema_version|search|source|status|title|updated_at|updaterEndpoint|version)$
+    regex: ^(acceptance_criteria|actor|assignee|assignees|bd_path|blocked_by|branch|buildRunNumber|closedAt|closed_at|color|context|coordinator|description|details|externalRef|external_ref|icon|issueType|jsonl_path|labels|language|limit|owner|parent|priority|pubkeyFingerprint|quick_pane_shortcut|schema_version|search|source|status|title|updated_at|updaterEndpoint|version)$
 note: |
   Since specta rc.29 (`disable_serde_phases`, see src-tauri/src/bindings.rs)
   every `Option<T>` field is optional in TypeScript. Rust sends `null`, but

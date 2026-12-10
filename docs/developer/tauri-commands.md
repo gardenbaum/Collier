@@ -311,6 +311,8 @@ Every command also accepts an optional trailing `options?: InvokeOptions` argume
 | `bdAddComment`                | `cwd: string, id: string, body: string`                              | `Result<null, BdError>`                |
 | `bdStatuses`                  | `cwd: string`                                                        | `Result<StatusCatalog, BdError>`       |
 | `bdGateList`                  | `cwd: string, includeClosed: boolean \| null`                        | `Result<GateEntry[], BdError>`         |
+| `bdSwarmList`                 | `cwd: string`                                                        | `Result<SwarmSummary[], BdError>`      |
+| `bdSwarmStatus`               | `cwd: string, id: string`                                            | `Result<SwarmStatus, BdError>`         |
 | `attachWatchRepo`             | `repoPath: string`                                                   | `Result<null, string>`                 |
 | `bdWorktreeList`              | `cwd: string`                                                        | `Result<WorktreeEntry[], BdError>`     |
 
