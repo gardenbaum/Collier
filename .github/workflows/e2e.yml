@@ -26,10 +26,6 @@ jobs:
   e2e:
     name: e2e (xvfb + tauri-driver)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        sample: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -255,67 +251,6 @@ jobs:
             tail -100 /tmp/tauri-driver.log >&2 || true
           fi
           exit 1
-
-      # TEMPORARY (Collier-9gc): trace one session create to find
-      # what the extra ~35s on runner image 20261207 is waiting on.
-      - name: DIAG trace session create
-        continue-on-error: true
-        run: |
-          set -x
-          env | grep -E 'DBUS|XDG|DISPLAY|WAYLAND|GTK|GDK' || true
-          ls -la "/run/user/$(id -u)" || true
-          systemctl --user is-system-running || true
-          ps -ef | grep -E 'dbus|at-spi|portal|gvfs|pipewire' | grep -v grep || true
-          command -v strace || sudo apt-get install -y strace > /dev/null
-          pids=""
-          for p in $(pgrep -x tauri-driver) $(pgrep -f WebKitWebDriver); do pids="$pids -p $p"; done
-          # shellcheck disable=SC2086
-          sudo strace -f -tt -s 160 -o /tmp/strace.txt $pids &
-          sleep 3
-          payload="{\"capabilities\":{\"alwaysMatch\":{\"tauri:options\":{\"application\":\"$GITHUB_WORKSPACE/src-tauri/target/debug/collier\"}}}}"
-          started=$SECONDS
-          response=$(curl -s --max-time 150 -X POST -H 'Content-Type: application/json' -d "$payload" http://127.0.0.1:4444/session)
-          echo "DIAG session create took $((SECONDS - started))s: ${response:0:200}"
-          sid=$(printf '%s' "$response" | python3 -c "import json,sys; print(json.load(sys.stdin)['value']['sessionId'])" || true)
-          ps -ef | grep -E 'dbus|at-spi|portal|gvfs|pipewire|collier|WebKit' | grep -v grep || true
-          [ -n "$sid" ] && curl -s --max-time 30 -X DELETE "http://127.0.0.1:4444/session/$sid" > /dev/null
-          sleep 2
-          sudo pkill -INT strace || true
-          sleep 2
-          sudo chmod a+r /tmp/strace.txt
-          wc -l /tmp/strace.txt
-          grep -E 'execve\(' /tmp/strace.txt | grep -v ENOENT | cut -c1-220 || true
-          grep -E 'connect\(.*(sun_path|@)' /tmp/strace.txt | cut -c1-220 | head -60 || true
-          python3 - <<'PY'
-          import re, datetime
-          rx = re.compile(r'^(\d+)\s+(\d\d:\d\d:\d\d\.\d+)\s+(.*)$')
-          pending, waits = {}, []
-          def ts(s): return datetime.datetime.strptime(s, '%H:%M:%S.%f')
-          for line in open('/tmp/strace.txt', errors='replace'):
-              m = rx.match(line.rstrip())
-              if not m: continue
-              pid, t, rest = m.group(1), ts(m.group(2)), m.group(3)
-              if rest.endswith('<unfinished ...>'):
-                  pending[pid] = (t, rest)
-              elif rest.startswith('<...') and pid in pending:
-                  t0, call = pending.pop(pid)
-                  if call.startswith('futex('): continue
-                  waits.append(((t - t0).total_seconds(), pid, m.group(2), call[:180], rest[:120]))
-          waits.sort(reverse=True)
-          print('Top blocking syscalls (seconds, pid, end time, call, result):')
-          for w in waits[:40]:
-              print('%7.2f %s %s %s => %s' % w)
-          PY
-          ls -la ~/.local/share/com.gardenbaum.collier/logs || true
-          tail -n 60 ~/.local/share/com.gardenbaum.collier/logs/*.log || true
-
-      - name: DIAG upload strace
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-strace-${{ matrix.sample }}
-          path: /tmp/strace.txt
-          if-no-files-found: ignore
 
       # Probe a real session create + DELETE before wdio starts.
       #
