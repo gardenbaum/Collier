@@ -159,7 +159,7 @@ class Logger {
    */
   private async logToBackend(entry: LogEntry): Promise<void> {
     // Narrow the FE-side `Record<string, unknown>` to the binding's
-    // `JsonValue`. The two are structurally compatible (both are
+    // `Value`. The two are structurally compatible (both are
     // JSON-shaped trees); the cast is needed because the
     // generated bindings use the union type, not the open record.
     const result = await commands.writeLogLine({

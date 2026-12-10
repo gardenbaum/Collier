@@ -30,10 +30,11 @@ if (result.status === 'ok') {
 
 ### Result Type Pattern
 
-Commands that can fail return a `Result<T, E>` type:
+Commands that can fail resolve to a `Result<T, E>`. tauri-specta inlines this shape into each command signature; import the named type from `@/lib/tauri-bindings` when you need it:
 
 ```typescript
-type Result<T, E> = { status: 'ok'; data: T } | { status: 'error'; error: E }
+import type { Result } from '@/lib/tauri-bindings'
+// Result<T, E> = { status: 'ok'; data: T } | { status: 'error'; error: E }
 ```
 
 See [error-handling.md](./error-handling.md) for comprehensive error handling patterns including structured error types, retry logic, and user feedback.
@@ -172,25 +173,26 @@ src/lib/
 
 ## Known Limitations
 
-### serde_json::Value becomes JsonValue/unknown
+### serde_json::Value becomes Value
 
-Commands using `serde_json::Value` (like `saveEmergencyData`) have `JsonValue` typed parameters:
+Commands using `serde_json::Value` (like `saveEmergencyData`) have `Value` typed parameters (re-exported from `@/lib/tauri-bindings`):
 
 ```typescript
-type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | JsonValue[]
-  | Partial<{ [key in string]: JsonValue }>
+type Value =
+  null | boolean | number | string | Value[] | { [key in string]: Value }
 ```
 
 Cast when needed:
 
 ```typescript
-await commands.saveEmergencyData(filename, data as JsonValue)
+await commands.saveEmergencyData(filename, data as Value)
 ```
+
+Keep the specta crates on 2.0.0-rc.26 or later: rc.25 registered `serde_json::Value` as an inline type and `bun run rust:bindings` overflowed its stack.
+
+### Serde aliases leak into the TypeScript types
+
+Bindings are exported in unified serde mode (`disable_serde_phases()` in `bindings.rs`), so a type has one TS shape for both directions. A `#[serde(alias = ...)]` on a `Type` therefore shows up in TypeScript as an accepted alternative (a field becomes "exactly one of `a` / `b`", an enum gains the alias as an extra literal). When aliases only exist to parse `bd` CLI output, put them on a private `Deserialize`-only wire struct and implement `Deserialize` for the exported type through it (see `BdDependency` in `src-tauri/src/beads/types.rs`).
 
 ### Bindings generated at runtime
 
@@ -227,8 +229,8 @@ vi.mock('@/lib/tauri-bindings', () => ({
 | `loadPreferences`         | none                                  | `Result<AppPreferences, string>` | Load preferences    |
 | `savePreferences`         | `preferences: AppPreferences`         | `Result<null, string>`           | Save preferences    |
 | `sendNativeNotification`  | `title: string, body: string \| null` | `Result<null, string>`           | System notification |
-| `saveEmergencyData`       | `filename: string, data: JsonValue`   | `Result<null, string>`           | Save recovery data  |
-| `loadEmergencyData`       | `filename: string`                    | `Result<JsonValue, string>`      | Load recovery data  |
+| `saveEmergencyData`       | `filename: string, data: Value`       | `Result<null, string>`           | Save recovery data  |
+| `loadEmergencyData`       | `filename: string`                    | `Result<Value, string>`          | Load recovery data  |
 | `cleanupOldRecoveryFiles` | none                                  | `Result<number, string>`         | Cleanup old files   |
 
 ## Dependencies

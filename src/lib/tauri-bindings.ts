@@ -6,20 +6,23 @@
  *
  * @example
  * ```typescript
- * import { commands, unwrapResult } from '@/lib/tauri-bindings'
+ * import { commands } from '@/lib/tauri-bindings'
  *
- * // In TanStack Query - let errors propagate
- * const prefs = unwrapResult(await commands.loadPreferences())
- *
- * // In event handlers - explicit error handling
  * const result = await commands.savePreferences(prefs)
  * if (result.status === 'error') {
- *   toast.error(result.error)
+ *   toast.error(formatError(result.error))
  * }
  * ```
  *
  * @see docs/developer/tauri-commands.md for full documentation
  */
 
-export { commands, type Result } from './bindings'
-export type { AppPreferences, JsonValue, BdError } from './bindings'
+export { commands } from './bindings'
+export type { AppPreferences, BdError, Value } from './bindings'
+
+/**
+ * Resolved value of every fallible command. tauri-specta inlines this
+ * shape into each command's signature instead of exporting a named type.
+ */
+export type Result<T, E> =
+  { status: 'ok'; data: T } | { status: 'error'; error: E }
