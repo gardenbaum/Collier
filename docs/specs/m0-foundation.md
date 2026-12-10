@@ -52,11 +52,10 @@ intentionally minimal but has three cold-start costs that are easy to miss:
 
 The "Run E2E smoke test" step runs `bun run test:e2e`, which posts `/session`
 to `:4444`. tauri-driver forwards the request to `:4445`. The wall-clock
-budget for the whole handshake is `connectionRetryTimeout` in
-`tests/e2e/wdio.conf.ts` (currently 180 s, see the in-file comment for why
-60 s is too tight).
+budget for every WebDriver request, including that handshake, is wdio's
+`connectionRetryTimeout` (default 120 s, see `tests/e2e/wdio.conf.ts`).
 
-### Useful env vars and timeouts (already set in `.github/workflows/ci.yml`)
+### Useful env vars and timeouts (already set in `.github/workflows/e2e.yml`)
 
 - `WEBKIT_DISABLE_SANDBOX_THIS_PROCESS=1` — skip the per-process sandbox
   setup that needs `CAP_SYS_ADMIN` (not available to the runner user).
@@ -66,25 +65,20 @@ budget for the whole handshake is `connectionRetryTimeout` in
   in CI).
 - `NO_AT_BRIDGE=1` — skip the accessibility bridge init that's slow on
   first boot.
-- `connectionRetryTimeout: 600_000` — wdio 9 budget for each WebDriver
-  request. The wdio 9 default is 120_000; we use 600_000 for the first
-  POST /session because it pays the tauri-driver -> WebKitWebDriver ->
-  Tauri app -> Dolt (Beads) cold start on a fresh runner (~3-5 min
-  end-to-end). The Tauri app pre-warm step (below) cuts this to ~10-20s
-  in steady state; the budget stays generous as a safety net.
-- `mochaOpts.timeout: 180_000` — the smoke test itself only needs a few
-  seconds once the session is alive (it's just `waitForDisplayed` +
-  a click + a count), but the 3 min budget covers the fixture load.
+- `connectionRetryTimeout` / `connectionRetryCount` — wdio defaults
+  (120 s, 3 retries). A session create (tauri-driver -> WebKitWebDriver
+  -> Tauri app) takes ~2 s on the ubuntu-26.04 runner image 20261129 and
+  ~35 s on image 20261207.
+- `mochaOpts.timeout: 120_000` — per-test cap; `openFixtureWorkspace`'s
+  own waits add up to ~95 s in the worst case.
 
-### Pre-warm step (already in `.github/workflows/ci.yml`)
+### Probe step
 
-The "Pre-warm Collier OS file cache" step boots the app under
-`xvfb-run` for 15 s and kills it before the tauri-driver step starts.
-That warms the OS file cache for the 382 MB debug binary and its
-shared libraries (libwebkit2gtk, libgtk-3, libgdk, etc.) so when
-WebKitWebDriver actually spawns the app inside the session-creation
-handshake, the cold-load wall disappears. On a cold runner this
-shaves ~30-60s off the session-creation wall.
+The "Probe session create + delete" step posts one real `/session`
+before wdio starts. It is the first launch of the freshly built binary,
+so it pays the cold OS file cache, proves the whole spawn path works,
+fails fast (3 × 120 s) with the driver log if it doesn't, and prints the
+session-create duration, the number to compare across runner images.
 
 ### Where the logs go
 
@@ -95,12 +89,6 @@ shaves ~30-60s off the session-creation wall.
   WebKitWebDriver's `stdout` is set to `Stdio::null()` by tauri-driver
   to keep the relay's own stdout clean. Anything you see in the log is
   from the WebKitWebDriver's `stderr`.
-- `collier-prewarm.log` is captured by the pre-warm step (also via
-  `> /tmp/collier-prewarm.log 2>&1`). It contains whatever the Tauri
-  app printed to stdout / stderr during its 15 s warm-boot. Useful
-  when the pre-warm step itself fails (most commonly: the app crashes
-  on missing X / display, in which case nothing appears here and the
-  issue is the xvfb-run setup, not the binary).
 - The wdio worker prints the session-handshake start time via the
   `onWorkerStart` hook (see `tests/e2e/wdio.conf.ts`). The wdio "RUNNING
   in wry" / "FAILED in wry" lines bracket the whole handshake.
@@ -110,13 +98,11 @@ shaves ~30-60s off the session-creation wall.
 
 ### Common failure shapes
 
-- **"aborted due to timeout" on `POST /session` after a few minutes wall**
-  — the wdio `connectionRetryTimeout` is still too tight for a cold
-  runner (3-5 min handshake is the worst case observed). Raise it
-  further, or rely on the pre-warm + the tauri-driver +
-  WebKitWebDriver /status polling in the workflow to keep the path
-  warm. The `tests/e2e/wdio.conf.ts` comment cites the relevant wdio 9
-  source. Most sessions complete in 10-30 s on a warm runner.
+- **"aborted due to timeout" on `POST /session`** — the session
+  handshake exceeded wdio's 120 s `connectionRetryTimeout`. Healthy
+  handshakes take 2-35 s (see above), so this is a hang, not a slow
+  runner: check whether the probe step passed and read
+  `tauri-driver.log` and the app log in the `e2e-diagnostics` artifact.
 - **`tests/e2e/.artifacts` is empty** — the test never reached
   `afterTest`. The session handshake itself failed. Check the
   `tauri-driver.log` and the wdio worker output (look for the
@@ -128,10 +114,9 @@ shaves ~30-60s off the session-creation wall.
 - **"WebKitWebDriver is up" never appears** — WebKitWebDriver failed
   to boot under tauri-driver. The most common cause on a fresh runner
   is a missing font or D-Bus setup; the WEBKIT\_\* env vars above are
-  the current best-effort workaround. The pre-warm step makes the
-  COLD wall much smaller; if WebKitWebDriver still doesn't reach
-  /status within 120 s the env vars are probably wrong for the new
-  webkit2gtk version on the runner image.
+  the current best-effort workaround. If WebKitWebDriver still doesn't
+  reach /status within 120 s the env vars are probably wrong for the
+  new webkit2gtk version on the runner image.
 
 ## Cards (bounded, dependency-ordered)
 

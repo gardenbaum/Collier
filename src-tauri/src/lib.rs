@@ -33,23 +33,13 @@ pub fn run() {
     // Export TypeScript bindings in debug builds. The generated
     // `src/lib/bindings.ts` is checked in to the repo and rebuilt
     // via the ignored `cargo test export_bindings`, so re-exporting
-    // at every app start is only a local-dev convenience. It is gated
-    // behind an env var because the default export path is the
-    // relative `../src/lib/bindings.ts` (resolved from the spawned
-    // collier's CWD). In CI that's `/tmp/e2e-workspace`, so the path
-    // lands at `/tmp/src/lib/bindings.ts`, which is never the file the
-    // frontend imports. (With specta rc.25 the export also overflowed
-    // the stack, crashing every debug start that didn't set the var.)
-    //
-    // CI sets `E2E_SKIP_EXPORT_BINDINGS=1` to skip the export.
-    // Local dev (no env var set) keeps the existing behaviour.
+    // at every app start is only a local-dev convenience (~0.1s).
+    // The path is relative to the process CWD: correct for
+    // `tauri dev` (CWD `src-tauri/`); from the E2E fixture CWD
+    // `/tmp/e2e-workspace` it writes a harmless stray
+    // `/tmp/src/lib/bindings.ts`.
     #[cfg(debug_assertions)]
-    {
-        let skip = std::env::var_os("E2E_SKIP_EXPORT_BINDINGS").is_some();
-        if !skip {
-            bindings::export_ts_bindings();
-        }
-    }
+    bindings::export_ts_bindings();
 
     // Build with common plugins
     let mut app_builder = tauri::Builder::default();

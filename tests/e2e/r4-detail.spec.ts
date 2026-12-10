@@ -39,7 +39,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { browser, expect, $ } from '@wdio/globals'
 
-import { openFixtureWorkspace } from './helpers'
+import { closeIssueDetail, openFixtureWorkspace } from './helpers'
 
 interface FixtureIds {
   TASK_LOGIN: string
@@ -254,10 +254,7 @@ describe('Collier M1 R4 detail panel completeness', () => {
     )
 
     // Clean up: close the drawer so the next test starts fresh.
-    const closeButton = await $('[data-testid="issue-detail-close"]')
-    await closeButton.waitForDisplayed({ timeout: 5_000 })
-    await closeButton.click()
-    await detail.waitForDisplayed({ timeout: 1_000, reverse: true })
+    await closeIssueDetail()
   })
 
   it('switches to the Deps tab and renders 2 navigable dependency rows for TASK_LOGIN', async () => {
@@ -319,9 +316,7 @@ describe('Collier M1 R4 detail panel completeness', () => {
     expect(targetIds.sort()).toEqual([taskRefacId, taskOauthId].sort())
 
     // Clean up: close the drawer.
-    const closeButton = await $('[data-testid="issue-detail-close"]')
-    await closeButton.click()
-    await detail.waitForDisplayed({ timeout: 1_000, reverse: true })
+    await closeIssueDetail()
   })
 
   it('edits the description via bd update and the new text persists', async () => {
@@ -402,9 +397,7 @@ describe('Collier M1 R4 detail panel completeness', () => {
     // -- And: the watcher tick reconciles against bd (bd persisted
     //    the change). Close + reopen the drawer; the new text
     //    must still be there.
-    const closeButton = await $('[data-testid="issue-detail-close"]')
-    await closeButton.click()
-    await detail.waitForDisplayed({ timeout: 1_000, reverse: true })
+    await closeIssueDetail()
 
     const rowAgain = await $(
       `[data-testid="issue-row"][data-issue-id="${taskBug1Id}"]`
@@ -458,8 +451,6 @@ describe('Collier M1 R4 detail panel completeness', () => {
       { timeout: 5_000, interval: 100, timeoutMsg: 'cleanup save never landed' }
     )
 
-    const closeAgain = await $('[data-testid="issue-detail-close"]')
-    await closeAgain.click()
-    await detailAgain.waitForDisplayed({ timeout: 1_000, reverse: true })
+    await closeIssueDetail()
   })
 })
