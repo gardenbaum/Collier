@@ -108,7 +108,6 @@ pub struct StatusCatalog {
 /// truth" rule) so a multi-workspace switcher's `cwd` propagates
 /// to the catalog query without each component re-deriving it.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_statuses(cwd: String) -> BdResult<StatusCatalog> {
     let path = PathBuf::from(&cwd);
     let output = runner::run_bd(&["statuses", "--json"], &path).await?;

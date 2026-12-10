@@ -16,5 +16,8 @@
     "react-day-picker",
     "@wdio/*"
   ],
-  "ignoreExportsUsedInFile": true
+  "ignoreExportsUsedInFile": true,
+  "ignoreIssues": {
+    "src/lib/bindings.ts": ["exports"]
+  }
 }

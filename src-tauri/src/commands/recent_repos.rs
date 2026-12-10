@@ -22,7 +22,6 @@ const MAX_RECENT_REPOS: usize = 10;
 /// recent) instead of being appended. After dedup, the list is capped at
 /// [`MAX_RECENT_REPOS`].
 #[tauri::command]
-#[specta::specta]
 pub async fn add_recent_repo(app: AppHandle, path: String) -> Result<(), String> {
     let path = path.trim().to_string();
     if path.is_empty() {
@@ -56,7 +55,6 @@ pub async fn add_recent_repo(app: AppHandle, path: String) -> Result<(), String>
 /// `std::env::current_dir()` in a tauri command. Used by the bootstrap
 /// screen's "Use CWD" link.
 #[tauri::command]
-#[specta::specta]
 pub fn get_current_dir(_app: AppHandle) -> Result<String, String> {
     std::env::current_dir()
         .map_err(|e| format!("Failed to get current directory: {e}"))?

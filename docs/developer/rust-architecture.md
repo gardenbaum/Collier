@@ -31,7 +31,6 @@ use tauri::AppHandle;
 
 /// Brief description of what this command does.
 #[tauri::command]
-#[specta::specta]
 pub fn my_command(app: AppHandle, input: String) -> Result<String, String> {
     // Implementation
     Ok(format!("Processed: {input}"))

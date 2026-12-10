@@ -58,7 +58,6 @@ pub struct User {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn fetch_user(user_id: u32) -> Result<User, String> {
     let client = reqwest::Client::new();
 
@@ -91,7 +90,11 @@ export const userQueryKeys = {
 export function useUser(userId: number) {
   return useQuery({
     queryKey: userQueryKeys.user(userId),
-    queryFn: async () => unwrapResult(await commands.fetchUser(userId)),
+    queryFn: async () => {
+      const result = await commands.fetchUser(userId)
+      if (result.status === 'error') throw result.error
+      return result.data
+    },
     staleTime: 1000 * 60 * 5, // Cache for 5 minutes
   })
 }
@@ -138,7 +141,6 @@ cd src-tauri && cargo add keyring
 use keyring::Entry;
 
 #[tauri::command]
-#[specta::specta]
 pub fn save_auth_token(token: String) -> Result<(), String> {
     let entry = Entry::new("myapp", "auth_token")
         .map_err(|e| format!("Keyring error: {e}"))?;
@@ -147,7 +149,6 @@ pub fn save_auth_token(token: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub fn get_auth_token() -> Result<Option<String>, String> {
     let entry = Entry::new("myapp", "auth_token")
         .map_err(|e| format!("Keyring error: {e}"))?;
@@ -163,7 +164,6 @@ pub fn get_auth_token() -> Result<Option<String>, String> {
 
 ```rust
 #[tauri::command]
-#[specta::specta]
 pub async fn fetch_protected_data() -> Result<Data, String> {
     let entry = Entry::new("myapp", "auth_token")
         .map_err(|e| format!("Keyring error: {e}"))?;
@@ -205,7 +205,6 @@ For apps that need to work offline, cache API responses to SQLite:
 
 ```rust
 #[tauri::command]
-#[specta::specta]
 pub async fn fetch_with_cache(app: tauri::AppHandle, id: u32) -> Result<Data, String> {
     // Try network first
     match fetch_from_api(id).await {

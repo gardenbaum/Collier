@@ -81,7 +81,6 @@ pub struct WorkspaceEntry {
 /// missing files as "no current workspace" and skips the
 /// always-first entry.
 #[tauri::command]
-#[specta::specta]
 pub async fn list_workspaces(
     app: AppHandle,
     current: Option<String>,

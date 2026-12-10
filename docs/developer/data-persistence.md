@@ -70,7 +70,11 @@ impl Default for AppPreferences {
 export function usePreferences() {
   return useQuery({
     queryKey: ['preferences'],
-    queryFn: async () => unwrapResult(await commands.loadPreferences()),
+    queryFn: async () => {
+      const result = await commands.loadPreferences()
+      if (result.status === 'error') throw result.error
+      return result.data
+    },
   })
 }
 
@@ -147,7 +151,11 @@ bun run rust:bindings
 export function useMyData() {
   return useQuery({
     queryKey: ['my-data'],
-    queryFn: async () => unwrapResult(await commands.loadMyData()),
+    queryFn: async () => {
+      const result = await commands.loadMyData()
+      if (result.status === 'error') throw result.error
+      return result.data
+    },
   })
 }
 ```
@@ -214,7 +222,6 @@ use tauri::State;
 pub struct DbConnection(pub Mutex<Connection>);
 
 #[tauri::command]
-#[specta::specta]
 pub fn get_items(db: State<DbConnection>) -> Result<Vec<Item>, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
@@ -261,7 +268,11 @@ app.manage(DbConnection(Mutex::new(conn)));
 export function useItems() {
   return useQuery({
     queryKey: ['items'],
-    queryFn: async () => unwrapResult(await commands.getItems()),
+    queryFn: async () => {
+      const result = await commands.getItems()
+      if (result.status === 'error') throw result.error
+      return result.data
+    },
   })
 }
 

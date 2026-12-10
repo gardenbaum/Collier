@@ -9,7 +9,6 @@ use crate::beads::types::{BdError, BdResult};
 /// Sends a native system notification.
 /// On mobile platforms, returns an error as notifications are not yet supported.
 #[tauri::command]
-#[specta::specta]
 pub async fn send_native_notification(
     app: AppHandle,
     title: String,

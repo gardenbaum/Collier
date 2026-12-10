@@ -1,4 +1,4 @@
-use tauri_specta::{collect_commands, Builder};
+use tauri_specta::{collect_commands, Builder, ErrorHandlingMode};
 
 pub mod types;
 
@@ -73,6 +73,11 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
 /// Run with: cargo test export_bindings -- --ignored
 pub fn export_ts_bindings() {
     generate_bindings()
+        // Fallible commands resolve to `{ status: "ok"; data } | { status: "error"; error }`
+        // (re-exported as `Result` from `@/lib/tauri-bindings`). tauri-specta
+        // rc.28+ defaults to `Throw`, which would make every caller's
+        // `result.status` check dead code and turn errors into rejections.
+        .error_handling(ErrorHandlingMode::Result)
         // `BdError::Timeout::seconds` is `u64`. Specta-typescript >=0.0.12
         // forbids exporting BigInt-style primitives by default (would error
         // out the export and break CI). Timeouts in this app are small

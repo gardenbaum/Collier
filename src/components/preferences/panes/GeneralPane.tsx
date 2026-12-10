@@ -127,7 +127,7 @@ export function GeneralPane() {
     if (!preferences) return
 
     // Capture old shortcut for rollback if save fails
-    const oldShortcut = preferences.quick_pane_shortcut
+    const oldShortcut = preferences.quick_pane_shortcut ?? null
 
     logger.info('Updating quick pane shortcut', { oldShortcut, newShortcut })
 
@@ -158,7 +158,7 @@ export function GeneralPane() {
 
   const handleResetToDefaults = async () => {
     if (!preferences) return
-    const oldShortcut = preferences.quick_pane_shortcut
+    const oldShortcut = preferences.quick_pane_shortcut ?? null
     try {
       // Unregister the OS-level shortcut first so prefs and OS state
       // stay in sync — otherwise the user's custom shortcut would keep

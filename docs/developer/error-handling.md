@@ -8,11 +8,14 @@ Patterns for consistent error handling across Rust and TypeScript.
 Rust Command (Result<T, E>) → tauri-specta → TypeScript discriminated union → TanStack Query/UI
 ```
 
-Rust `Result<T, E>` types become TypeScript discriminated unions:
+Rust `Result<T, E>` types become TypeScript discriminated unions. The named type lives in `src/lib/tauri-bindings.ts`; import it instead of redefining it:
 
 ```typescript
-type Result<T, E> = { status: 'ok'; data: T } | { status: 'error'; error: E }
+import type { Result } from '@/lib/tauri-bindings'
+// Result<T, E> = { status: 'ok'; data: T } | { status: 'error'; error: E }
 ```
+
+Most commands use the structured `BdError` enum (`src-tauri/src/beads/types.rs`, re-exported from `@/lib/tauri-bindings`) as `E`.
 
 ## Rust Error Types
 
@@ -22,7 +25,6 @@ For commands with one failure mode, use `String` errors:
 
 ```rust
 #[tauri::command]
-#[specta::specta]
 pub async fn simple_operation() -> Result<Data, String> {
     do_work().map_err(|e| format!("Operation failed: {e}"))
 }
@@ -52,7 +54,6 @@ impl std::fmt::Display for MyError {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn production_operation() -> Result<Data, MyError> {
     // ...
 }
@@ -83,13 +84,17 @@ const handleSave = async () => {
 }
 ```
 
-### Pattern 2: unwrapResult (TanStack Query)
+### Pattern 2: Throw in the queryFn (TanStack Query)
 
 ```typescript
 // ✅ GOOD: Let TanStack Query handle errors
 const { data, error } = useQuery({
   queryKey: ['data'],
-  queryFn: async () => unwrapResult(await commands.loadData()),
+  queryFn: async () => {
+    const result = await commands.loadData()
+    if (result.status === 'error') throw result.error
+    return result.data
+  },
 })
 ```
 
@@ -196,7 +201,7 @@ Error boundaries catch render errors, not async errors:
 | Errors in lifecycle methods | Async code (promises)               |
 | Errors in constructors      | Errors in the error boundary itself |
 
-For async Tauri command errors, use explicit handling or `unwrapResult` with TanStack Query.
+For async Tauri command errors, use explicit handling or throw `result.error` inside a TanStack Query `queryFn`/`mutationFn`.
 
 ## Rollback Pattern
 
@@ -231,7 +236,7 @@ const handleChange = async (newValue: string) => {
 | ---------------------- | --------------- | -------------------- | ---------------- |
 | Simple command         | `String`        | if/else + toast      | Toast on error   |
 | Multiple failure modes | Structured enum | Match on `.type`     | Context-specific |
-| Data fetching          | Either          | `unwrapResult`       | Query error UI   |
+| Data fetching          | Either          | Throw in `queryFn`   | Query error UI   |
 | Optional feature       | Either          | Graceful degradation | Silent fallback  |
 | Critical operation     | Structured enum | Explicit + rollback  | Toast + recovery |
 

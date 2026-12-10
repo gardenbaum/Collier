@@ -882,7 +882,6 @@ fn schedule_retry(app: AppHandle, repo_path: PathBuf, state: WatcherState) {
 /// `repo_path` payload (the frontend filters on
 /// `event.payload.repo_path === activeRepoPath`).
 #[tauri::command]
-#[specta::specta]
 pub async fn attach_watch_repo(
     app: AppHandle,
     state: tauri::State<'_, WatcherState>,

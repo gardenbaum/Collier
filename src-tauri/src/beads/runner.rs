@@ -530,7 +530,6 @@ pub async fn run_bd_locked(
 /// layer requires owned types; we borrow back to `&str` for the
 /// runner.
 #[tauri::command]
-#[specta::specta]
 pub async fn run_bd_command(args: Vec<String>, cwd: String) -> Result<BdOutput, BdError> {
     let path = std::path::PathBuf::from(&cwd);
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -541,7 +540,6 @@ pub async fn run_bd_command(args: Vec<String>, cwd: String) -> Result<BdOutput, 
 /// version as a `"major.minor.patch"` string so the frontend can
 /// display it directly without reformatting.
 #[tauri::command]
-#[specta::specta]
 pub async fn check_bd_version_cmd() -> Result<String, BdError> {
     let (major, minor, patch) = check_bd_version().await?;
     Ok(format!("{major}.{minor}.{patch}"))
@@ -552,14 +550,12 @@ pub async fn check_bd_version_cmd() -> Result<String, BdError> {
 /// Shown in the preferences so the user can see what auto-detection
 /// picked.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_executable_path_cmd() -> Result<String, BdError> {
     Ok(bd_binary().await?.display().to_string())
 }
 
 /// `#[tauri::command]` wrapper for `check_schema_version`.
 #[tauri::command]
-#[specta::specta]
 pub async fn check_schema_version_cmd(cwd: String) -> Result<u32, BdError> {
     let path = std::path::PathBuf::from(&cwd);
     check_schema_version(&path).await

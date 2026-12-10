@@ -12,7 +12,6 @@ use std::path::PathBuf;
 
 /// Run `bd ready --json` in `cwd` and return the list of ready issues.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_ready(cwd: String) -> BdResult<Vec<Issue>> {
     runner::run_bd_envelope(&["ready", "--json"], &PathBuf::from(&cwd)).await
 }
@@ -31,7 +30,6 @@ pub async fn bd_ready(cwd: String) -> BdResult<Vec<Issue>> {
 /// `blocked` (manually-marked) OR that have at least one open
 /// blocker (`dependency_count > 0`).
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_blocked(cwd: String) -> BdResult<Vec<Issue>> {
     let issues =
         runner::run_bd_envelope::<Vec<Issue>>(&["list", "--json"], &PathBuf::from(&cwd)).await?;

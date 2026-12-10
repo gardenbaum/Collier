@@ -52,7 +52,6 @@ use serde_json::Value;
 /// Empty `data: []` → `ParseError` so the frontend surfaces a
 /// typed signal rather than silently dropping the result.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_create(
     cwd: String,
     input: CreateInput,
@@ -75,7 +74,6 @@ pub async fn bd_create(
 /// Same envelope shape as `bd create` (1-element array under `data`).
 /// The robust parser handles the bare-object CLI variant as well.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_update(
     cwd: String,
     id: String,
@@ -100,7 +98,6 @@ pub async fn bd_update(
 /// `close_reason` field the runner ignores. The robust parser
 /// accepts the bare-object variant.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_close(
     cwd: String,
     id: String,
@@ -119,7 +116,6 @@ pub async fn bd_close(
 /// reopened issue with `status: "open"` and `closed_at: null`.
 /// The robust parser accepts the bare-object variant.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_reopen(
     cwd: String,
     id: String,
@@ -145,7 +141,6 @@ pub async fn bd_reopen(
 /// produced parseable JSON. We don't try to decode the summary; the
 /// frontend refetches the issue list and the deleted id disappears.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_delete(
     cwd: String,
     id: String,
@@ -182,7 +177,6 @@ pub async fn bd_delete(
 /// frontend gets a typed signal rather than silently returning an
 /// empty vec for a deleted id.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_dep_list(cwd: String, id: String) -> BdResult<Vec<Dependency>> {
     let path = PathBuf::from(&cwd);
     let output = runner::run_bd(&["show", &id, "--json"], &path).await?;
@@ -207,7 +201,6 @@ pub async fn bd_dep_list(cwd: String, id: String) -> BdResult<Vec<Dependency>> {
 /// parseable output; the frontend refetches the dep list and the
 /// new edge appears.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_dep_add(
     cwd: String,
     from_id: String,
@@ -233,7 +226,6 @@ pub async fn bd_dep_add(
 /// the dependency doesn't exist; both paths flow through the
 /// runner's normal exit-code handling.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_dep_remove(
     cwd: String,
     from_id: String,
@@ -267,7 +259,6 @@ pub async fn bd_dep_remove(
 /// Missing `data` is a `ParseError`; an empty `data: []` is a
 /// valid empty tree (returns `Ok(vec![])`).
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_dep_tree(cwd: String, id: String) -> BdResult<Vec<Dependency>> {
     let path = std::path::PathBuf::from(&cwd);
     let output = runner::run_bd(&["dep", "tree", &id, "--json"], &path).await?;
@@ -290,7 +281,6 @@ pub async fn bd_dep_tree(cwd: String, id: String) -> BdResult<Vec<Dependency>> {
 /// case where a real CLI probe ships, so the frontend
 /// integration point doesn't have to change.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_dep_check_cycle(_cwd: String, _from_id: String, _to_id: String) -> BdResult<bool> {
     Ok(false)
 }
@@ -331,7 +321,6 @@ fn dep_type_to_cli(dep_type: DependencyType) -> &'static str {
 /// output. The frontend refetches the issue detail (the
 /// `Issue.labels` field on `bd show`) and the new label appears.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_label_add(
     cwd: String,
     issue_id: String,
@@ -355,7 +344,6 @@ pub async fn bd_label_add(
 /// the CLI accepted the remove and the frontend's `bd show`
 /// refetch will reflect the change.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_label_remove(
     cwd: String,
     issue_id: String,
@@ -389,7 +377,6 @@ pub async fn bd_label_remove(
 /// by name on the Rust side so the frontend renders in a stable
 /// order without re-sorting.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_label_list_all(cwd: String) -> BdResult<Vec<LabelWithCount>> {
     let path = PathBuf::from(&cwd);
     let output = runner::run_bd(&["label", "list-all", "--json"], &path).await?;
@@ -462,7 +449,6 @@ fn parse_label_list_all(value: serde_json::Value) -> BdResult<Vec<LabelWithCount
 /// envelope pipeline (run_bd → match → extract) lives in one
 /// place rather than being hand-rolled in every command.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_assignee_list_all(cwd: String) -> BdResult<Vec<AssigneeWithCount>> {
     let path = PathBuf::from(&cwd);
     // Empty filters -> no extra flags between `list` and `--json`.
@@ -530,7 +516,6 @@ fn aggregate_assignees(issues: &[Issue]) -> Vec<AssigneeWithCount> {
 /// frontend's "Propagated 0 children" toast is the expected user
 /// signal, not an error.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_label_propagate(
     cwd: String,
     parent_id: String,
@@ -591,7 +576,6 @@ fn parse_label_propagate_rows(value: serde_json::Value) -> BdResult<Vec<serde_js
 /// from the TS side is positional `(title, body)` and a `Result<null,
 /// String>` shape, exactly matching tauri-specta's default export.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_notify(_title: String, _body: String) -> BdResult<()> {
     Ok(())
 }

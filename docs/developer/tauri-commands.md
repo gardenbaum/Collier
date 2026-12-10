@@ -30,7 +30,7 @@ if (result.status === 'ok') {
 
 ### Result Type Pattern
 
-Commands that can fail resolve to a `Result<T, E>`. tauri-specta inlines this shape into each command signature; import the named type from `@/lib/tauri-bindings` when you need it:
+Commands that can fail resolve to a `Result<T, E>`. tauri-specta inlines this shape into each command signature (the export runs with `ErrorHandlingMode::Result` in `src-tauri/src/bindings.rs`; tauri-specta's own default would reject the promise instead); import the named type from `@/lib/tauri-bindings` when you need it:
 
 ```typescript
 import type { Result } from '@/lib/tauri-bindings'
@@ -53,33 +53,36 @@ if (result.status === 'error') {
 toast.success('Saved!')
 ```
 
-### unwrapResult Helper
+### Propagating errors
 
-For cases where you want errors to propagate (throw) rather than handle them inline, use the `unwrapResult` helper:
+There is no `unwrapResult` helper: when errors should propagate to a boundary (TanStack Query functions), throw the error yourself:
 
 ```typescript
-import { commands, unwrapResult } from '@/lib/tauri-bindings'
-
-// Throws on error, returns data on success
-const preferences = unwrapResult(await commands.loadPreferences())
+const result = await commands.loadPreferences()
+if (result.status === 'error') throw result.error
+return result.data
 ```
 
 **When to use each pattern:**
 
-| Pattern          | Use When                                                        |
-| ---------------- | --------------------------------------------------------------- |
-| `unwrapResult`   | TanStack Query functions, errors should propagate to a boundary |
-| Manual `if/else` | Event handlers, need explicit error handling (toasts, UI state) |
+| Pattern              | Use When                                                        |
+| -------------------- | --------------------------------------------------------------- |
+| Throw `result.error` | TanStack Query functions, errors should propagate to a boundary |
+| Manual `if/else`     | Event handlers, need explicit error handling (toasts, UI state) |
 
 **TanStack Query example** (preferred pattern for data fetching):
 
 ```typescript
 import { useQuery } from '@tanstack/react-query'
-import { commands, unwrapResult } from '@/lib/tauri-bindings'
+import { commands } from '@/lib/tauri-bindings'
 
 const { data, error } = useQuery({
   queryKey: ['preferences'],
-  queryFn: async () => unwrapResult(await commands.loadPreferences()),
+  queryFn: async () => {
+    const result = await commands.loadPreferences()
+    if (result.status === 'error') throw result.error
+    return result.data
+  },
 })
 // TanStack Query handles the thrown error automatically
 ```
@@ -102,14 +105,17 @@ const handleSave = async () => {
 ### 1. Define the Rust command
 
 ```rust
-// src-tauri/src/lib.rs
+// src-tauri/src/commands/my_feature.rs (app commands) or src-tauri/src/beads/*.rs (bd commands)
+use crate::beads::types::BdError;
 
+/// Doc comments end up as JSDoc on the generated TypeScript function.
 #[tauri::command]
-#[specta::specta]  // Add this attribute
-pub async fn my_new_command(arg: String) -> Result<MyType, String> {
+pub async fn my_new_command(arg: String) -> Result<MyType, BdError> {
     // implementation
 }
 ```
+
+A plain `#[tauri::command]` is all a command needs: tauri-specta (2.0.0-rc.30+) reads argument names, payload keys, the result type, docs and `#[deprecated]` from the metadata Tauri (2.13+) publishes for each command. There is no `#[specta::specta]` attribute anymore. Every argument and result type must implement `specta::Type` (`Serialize` alone is not enough; `collect_commands!` points at the offending command). Prefer `BdError` as the error type; a few window/workspace commands still return `String`.
 
 ### 2. Add Type derive to structs
 
@@ -130,7 +136,7 @@ pub struct MyType {
 pub fn generate_bindings() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new().commands(collect_commands![
         // ... existing commands
-        crate::my_new_command,  // Add here
+        my_feature::my_new_command,  // Add here
     ])
 }
 ```
@@ -155,16 +161,19 @@ const result = await commands.myNewCommand('arg')
 
 Always commit:
 
-- Rust changes (`src-tauri/src/lib.rs`, `src-tauri/src/bindings.rs`)
+- Rust changes (the command module and `src-tauri/src/bindings.rs`)
 - Generated TypeScript (`src/lib/bindings.ts`)
 
 ## File Structure
 
 ```
 src-tauri/src/
-├── lib.rs              # Commands with #[specta::specta]
-├── bindings.rs         # Command registration + export test
-└── Cargo.toml          # specta, tauri-specta dependencies
+├── commands/           # App commands (preferences, recovery, quick pane, ...)
+├── beads/              # bd commands (runner, list, mutations, ...)
+├── bindings.rs         # Command registration (collect_commands!) + export test
+└── lib.rs              # App setup; debug builds export the bindings on start
+
+src-tauri/Cargo.toml    # specta, tauri-specta, specta-typescript dependencies
 
 src/lib/
 ├── bindings.ts         # Generated (DO NOT EDIT)
@@ -189,6 +198,14 @@ await commands.saveEmergencyData(filename, data as Value)
 ```
 
 Keep the specta crates on 2.0.0-rc.26 or later: rc.25 registered `serde_json::Value` as an inline type and `bun run rust:bindings` overflowed its stack.
+
+### `Option` fields are optional in TypeScript
+
+In unified serde mode (specta 2.0.0-rc.29+), a struct field of type `Option<T>` is exported as `field?: T | null`, because serde accepts a missing key on deserialize. Rust still always sends `null`, but TypeScript code reading such a field sees `T | null | undefined`; normalise with `?? null` where a `T | null` is required.
+
+### `u64` / `i64` become `number`
+
+`dangerously_cast_bigints_to_number()` in `bindings.rs` exports 64-bit integers as `number` instead of failing the export. Only use 64-bit integers for values that stay below `Number.MAX_SAFE_INTEGER`.
 
 ### Serde aliases leak into the TypeScript types
 
@@ -223,26 +240,74 @@ vi.mock('@/lib/tauri-bindings', () => ({
 
 ## Available Commands
 
-| Command                   | Parameters                            | Returns                          | Description         |
-| ------------------------- | ------------------------------------- | -------------------------------- | ------------------- |
-| `greet`                   | `name: string`                        | `string`                         | Simple greeting     |
-| `loadPreferences`         | none                                  | `Result<AppPreferences, string>` | Load preferences    |
-| `savePreferences`         | `preferences: AppPreferences`         | `Result<null, string>`           | Save preferences    |
-| `sendNativeNotification`  | `title: string, body: string \| null` | `Result<null, string>`           | System notification |
-| `saveEmergencyData`       | `filename: string, data: Value`       | `Result<null, string>`           | Save recovery data  |
-| `loadEmergencyData`       | `filename: string`                    | `Result<Value, string>`          | Load recovery data  |
-| `cleanupOldRecoveryFiles` | none                                  | `Result<number, string>`         | Cleanup old files   |
+Every command also accepts an optional trailing `options?: InvokeOptions` argument (Tauri invoke headers), omitted below. `Result<T, E>` is the type from `@/lib/tauri-bindings`; `BdError` is the structured error enum from `src-tauri/src/beads/types.rs`. The source of truth is `collect_commands!` in `src-tauri/src/bindings.rs` and the generated `src/lib/bindings.ts`.
+
+| Command                       | Parameters                                                           | Resolves to                            |
+| ----------------------------- | -------------------------------------------------------------------- | -------------------------------------- |
+| `getAppMetadata`              | none                                                                 | `Result<AppMetadata, string>`          |
+| `writeLogLine`                | `line: LogLine`                                                      | `Result<null, BdError>`                |
+| `setDiagnosticLogging`        | `enabled: boolean`                                                   | `Result<null, BdError>`                |
+| `isDiagnosticLoggingEnabled`  | none                                                                 | `Result<boolean, BdError>`             |
+| `loadPreferences`             | none                                                                 | `Result<AppPreferences, BdError>`      |
+| `savePreferences`             | `preferences: AppPreferences`                                        | `Result<null, BdError>`                |
+| `sendNativeNotification`      | `title: string, body: string \| null`                                | `Result<null, BdError>`                |
+| `saveEmergencyData`           | `filename: string, data: Value`                                      | `Result<null, BdError>`                |
+| `loadEmergencyData`           | `filename: string`                                                   | `Result<Value, BdError>`               |
+| `cleanupOldRecoveryFiles`     | none                                                                 | `Result<number, BdError>`              |
+| `showQuickPane`               | none                                                                 | `Result<null, string>`                 |
+| `dismissQuickPane`            | none                                                                 | `Result<null, string>`                 |
+| `toggleQuickPane`             | none                                                                 | `Result<null, string>`                 |
+| `getDefaultQuickPaneShortcut` | none                                                                 | `string`                               |
+| `updateQuickPaneShortcut`     | `shortcut: string \| null`                                           | `Result<null, string>`                 |
+| `runBdCommand`                | `args: string[], cwd: string`                                        | `Result<BdOutput, BdError>`            |
+| `checkBdVersionCmd`           | none                                                                 | `Result<string, BdError>`              |
+| `bdExecutablePathCmd`         | none                                                                 | `Result<string, BdError>`              |
+| `checkSchemaVersionCmd`       | `cwd: string`                                                        | `Result<number, BdError>`              |
+| `readIssuesJsonl`             | `cwd: string`                                                        | `Result<JsonlResult, BdError>`         |
+| `detectBd`                    | `cwd: string`                                                        | `Result<BdInfo, BdError>`              |
+| `addRecentRepo`               | `path: string`                                                       | `Result<null, string>`                 |
+| `getCurrentDir`               | none                                                                 | `Result<string, string>`               |
+| `listWorkspaces`              | `current: string \| null`                                            | `Result<WorkspaceEntry[], string>`     |
+| `bdReady`                     | `cwd: string`                                                        | `Result<Issue[], BdError>`             |
+| `bdBlocked`                   | `cwd: string`                                                        | `Result<Issue[], BdError>`             |
+| `bdSearch`                    | `cwd: string, query: string`                                         | `Result<Issue[], BdError>`             |
+| `bdQuery`                     | `cwd: string, query: string`                                         | `Result<Issue[], BdError>`             |
+| `bdList`                      | `cwd: string, filters: ListFilters`                                  | `Result<Issue[], BdError>`             |
+| `bdGraph`                     | `cwd: string`                                                        | `Result<Graph, BdError>`               |
+| `bdCreate`                    | `cwd: string, input: CreateInput`                                    | `Result<Issue, BdError>`               |
+| `bdUpdate`                    | `cwd: string, id: string, input: UpdateInput`                        | `Result<Issue, BdError>`               |
+| `bdClose`                     | `cwd: string, id: string`                                            | `Result<Issue, BdError>`               |
+| `bdReopen`                    | `cwd: string, id: string`                                            | `Result<Issue, BdError>`               |
+| `bdDelete`                    | `cwd: string, id: string`                                            | `Result<null, BdError>`                |
+| `bdDepList`                   | `cwd: string, id: string`                                            | `Result<Dependency[], BdError>`        |
+| `bdDepAdd`                    | `cwd: string, fromId: string, toId: string, depType: DependencyType` | `Result<null, BdError>`                |
+| `bdDepRemove`                 | `cwd: string, fromId: string, toId: string`                          | `Result<null, BdError>`                |
+| `bdDepTree`                   | `cwd: string, id: string`                                            | `Result<Dependency[], BdError>`        |
+| `bdDepCheckCycle`             | `cwd: string, fromId: string, toId: string`                          | `Result<boolean, BdError>`             |
+| `bdLabelAdd`                  | `cwd: string, issueId: string, label: string`                        | `Result<null, BdError>`                |
+| `bdLabelRemove`               | `cwd: string, issueId: string, label: string`                        | `Result<null, BdError>`                |
+| `bdLabelPropagate`            | `cwd: string, parentId: string, label: string`                       | `Result<PropagationReport, BdError>`   |
+| `bdLabelListAll`              | `cwd: string`                                                        | `Result<LabelWithCount[], BdError>`    |
+| `bdAssigneeListAll`           | `cwd: string`                                                        | `Result<AssigneeWithCount[], BdError>` |
+| `bdNotify`                    | `title: string, body: string`                                        | `Result<null, BdError>`                |
+| `bdShow`                      | `cwd: string, id: string`                                            | `Result<Issue, BdError>`               |
+| `bdHistory`                   | `cwd: string, id: string`                                            | `Result<HistoryEntry[], BdError>`      |
+| `bdComments`                  | `cwd: string, id: string`                                            | `Result<Comment[], BdError>`           |
+| `bdAddComment`                | `cwd: string, id: string, body: string`                              | `Result<null, BdError>`                |
+| `bdStatuses`                  | `cwd: string`                                                        | `Result<StatusCatalog, BdError>`       |
+| `bdGateList`                  | `cwd: string, includeClosed: boolean \| null`                        | `Result<GateEntry[], BdError>`         |
+| `attachWatchRepo`             | `repoPath: string`                                                   | `Result<null, string>`                 |
 
 ## Dependencies
 
 ```toml
 # src-tauri/Cargo.toml
-specta = { version = "=2.0.0-rc.22", features = ["derive", "serde_json"] }
-tauri-specta = { version = "=2.0.0-rc.21", features = ["typescript"] }
-specta-typescript = "=0.0.9"
+specta = { version = "=2.0.0-rc.29", features = ["derive", "serde_json1", "chrono04"] }
+tauri-specta = { version = "=2.0.0-rc.30", features = ["typescript"] }
+specta-typescript = "=0.0.16"
 ```
 
-Note: Using exact versions (`=`) during RC phase to prevent breaking changes.
+Note: Using exact versions (`=`) during the RC phase to prevent breaking changes. The three crates move together (each exporter pins an exact `specta`), and since specta rc.29 feature names carry the dependency version (`serde_json1`, `chrono04`, `uuid1`, ...).
 
 ## References
 

@@ -86,7 +86,6 @@ pub fn load_startup_preferences(app: &AppHandle) -> AppPreferences {
 /// Loads user preferences from disk.
 /// Returns default preferences if the file doesn't exist.
 #[tauri::command]
-#[specta::specta]
 pub async fn load_preferences(app: AppHandle) -> BdResult<AppPreferences> {
     log::debug!("Loading preferences from disk");
     let prefs_path = get_preferences_path(&app).map_err(|e| BdError::IoError { message: e })?;
@@ -99,7 +98,6 @@ pub async fn load_preferences(app: AppHandle) -> BdResult<AppPreferences> {
 /// Saves user preferences to disk.
 /// Uses atomic write (temp file + rename) to prevent corruption.
 #[tauri::command]
-#[specta::specta]
 pub async fn save_preferences(app: AppHandle, preferences: AppPreferences) -> BdResult<()> {
     validate_theme(&preferences.theme).map_err(|e| BdError::ParseError { message: e })?;
     log::debug!("Saving preferences to disk: {preferences:?}");

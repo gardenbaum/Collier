@@ -137,7 +137,6 @@ fn backfill_dependency_counts(issue: &mut Issue) {
 /// `bd list --json` already applies (parent-child is structural,
 /// not blocking).
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_show(cwd: String, id: String) -> BdResult<Issue> {
     let value = run_bd_json_value(&["show", &id, "--json"], &cwd).await?;
     // ponytail: bd show returns a 1-element array, not a bare object.
@@ -214,7 +213,6 @@ impl From<HistoryEntryRaw> for HistoryEntry {
 /// history entries (one per Dolt commit, oldest-last as emitted by
 /// the CLI).
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_history(cwd: String, id: String) -> BdResult<Vec<HistoryEntry>> {
     let value = run_bd_json_value(&["history", &id, "--json"], &cwd).await?;
     let raws: Vec<HistoryEntryRaw> = extract_data_vec(value, "history entry")?;
@@ -255,7 +253,6 @@ impl From<CommentRaw> for Comment {
 
 /// Run `bd comments <id> --json` in `cwd` and return the comments.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_comments(cwd: String, id: String) -> BdResult<Vec<Comment>> {
     let value = run_bd_json_value(&["comments", &id, "--json"], &cwd).await?;
     let raws: Vec<CommentRaw> = extract_data_vec(value, "comment")?;
@@ -269,7 +266,6 @@ pub async fn bd_comments(cwd: String, id: String) -> BdResult<Vec<Comment>> {
 /// is treated as success — the runner's `NonZeroExit` handles real
 /// failures (id not found, body validation, etc.).
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_add_comment(cwd: String, id: String, body: String) -> BdResult<()> {
     let path = PathBuf::from(&cwd);
     // ponytail: real CLI syntax is `bd comment <id> <text...>`, NOT
