@@ -29,38 +29,19 @@
 //! a single trailing positional arg and passes it through argv (no
 //! shell), so multi-word / quoted bodies work without escaping.
 //!
-//! ## Generic envelope extraction
+//! ## Envelope extraction
 //!
-//! This module uses its own local generic `extract_data_vec<T>` rather
-//! than the shared `envelope::extract<T>` because `bd show` needs a
-//! friendlier empty-array error (`bd show returned empty data array
-//! for id <id>`) after the generic deserialise. PR #51 lists
-//! show_history as the natural next step to consolidate (once the
-//! show path either drops the friendly message or takes an opt-in
-//! fallback flag). Until then, the two helpers coexist.
+//! show/history/comments parse `data` with the shared
+//! `envelope::extract_list` (so `data: null` is an empty list, like
+//! every other bd list parser). `bd show` then adds its own friendlier
+//! empty-array error (`bd show returned empty data array for id <id>`).
 
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Deserialize;
-use serde_json::Value;
 
+use crate::beads::envelope::extract_list;
 use crate::beads::{runner, BdError, BdResult, Comment, DependencyType, HistoryEntry, Issue};
 use std::path::PathBuf;
-
-/// Extract a `Vec<T>` from a `bd` JSON envelope's `data` field.
-///
-/// `type_name` is interpolated into the `ParseError` message so the
-/// caller can tell at a glance which extraction failed.
-fn extract_data_vec<T>(value: Value, type_name: &str) -> BdResult<Vec<T>>
-where
-    T: serde::de::DeserializeOwned,
-{
-    let data = value.get("data").ok_or_else(|| BdError::ParseError {
-        message: "missing 'data' field in JSON envelope".to_string(),
-    })?;
-    serde_json::from_value(data.clone()).map_err(|e| BdError::ParseError {
-        message: format!("failed to parse {type_name} from 'data' field: {e}"),
-    })
-}
 
 /// Run `bd <args>` and expect a JSON envelope; return the inner `Value`
 /// or surface a `ParseError` for the `bd` "happy-path-but-text-output"
@@ -142,7 +123,7 @@ pub async fn bd_show(cwd: String, id: String) -> BdResult<Issue> {
     // ponytail: bd show returns a 1-element array, not a bare object.
     // Reusing the search_query helper would force us to take `.first()`
     // on a typed `Vec<Issue>` and lose the helpful empty-array error.
-    let issues: Vec<Issue> = extract_data_vec(value, "issue")?;
+    let issues: Vec<Issue> = extract_list(value, "issue")?;
     let mut issue = issues
         .into_iter()
         .next()
@@ -215,7 +196,18 @@ impl From<HistoryEntryRaw> for HistoryEntry {
 #[tauri::command]
 pub async fn bd_history(cwd: String, id: String) -> BdResult<Vec<HistoryEntry>> {
     let value = run_bd_json_value(&["history", &id, "--json"], &cwd).await?;
-    let raws: Vec<HistoryEntryRaw> = extract_data_vec(value, "history entry")?;
+    parse_history(value, id)
+}
+
+/// Parse a `bd history <id> --json` envelope. bd 1.3.4 answers an
+/// unknown id with `{"data": null}` and exit 0 (an existing issue
+/// always has at least its creation commit), so `null` is
+/// `NotFound`, not an empty history.
+fn parse_history(value: serde_json::Value, id: String) -> BdResult<Vec<HistoryEntry>> {
+    if value.get("data").is_some_and(serde_json::Value::is_null) {
+        return Err(BdError::NotFound { id });
+    }
+    let raws: Vec<HistoryEntryRaw> = extract_list(value, "history entry")?;
     Ok(raws.into_iter().map(HistoryEntry::from).collect())
 }
 
@@ -255,7 +247,7 @@ impl From<CommentRaw> for Comment {
 #[tauri::command]
 pub async fn bd_comments(cwd: String, id: String) -> BdResult<Vec<Comment>> {
     let value = run_bd_json_value(&["comments", &id, "--json"], &cwd).await?;
-    let raws: Vec<CommentRaw> = extract_data_vec(value, "comment")?;
+    let raws: Vec<CommentRaw> = extract_list(value, "comment")?;
     Ok(raws.into_iter().map(Comment::from).collect())
 }
 
@@ -297,7 +289,7 @@ mod tests {
             issue_type: "bug".into(),
             ..SampleIssue::new("beads-1", "Test")
         }]);
-        let issues: Vec<Issue> = extract_data_vec(envelope, "issue").expect("should parse");
+        let issues: Vec<Issue> = extract_list(envelope, "issue").expect("should parse");
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].id, "beads-1");
         assert_eq!(issues[0].title, "Test");
@@ -306,7 +298,7 @@ mod tests {
     #[test]
     fn test_bd_show_returns_error_on_missing_data() {
         let envelope = serde_json::json!({ "schema_version": 1 });
-        let result: BdResult<Vec<Issue>> = extract_data_vec(envelope, "issue");
+        let result: BdResult<Vec<Issue>> = extract_list(envelope, "issue");
         assert!(result.is_err(), "expected ParseError on missing data field");
     }
 
@@ -316,7 +308,7 @@ mod tests {
         // exist (or was just deleted) and we should surface that as
         // a parse error rather than silently return Ok(None).
         let envelope = serde_json::json!({ "schema_version": 1, "data": [] });
-        let issues: Vec<Issue> = extract_data_vec(envelope, "issue").expect("parses");
+        let issues: Vec<Issue> = extract_list(envelope, "issue").expect("parses");
         let first = issues.into_iter().next();
         assert!(first.is_none(), "empty data should yield no issue");
     }
@@ -375,7 +367,7 @@ mod tests {
         // tauri-command is async and goes through the runner, so
         // we can't call it directly here — we exercise the same
         // backfill logic by running it on the parsed Vec<Issue>.
-        let mut issues: Vec<Issue> = extract_data_vec(envelope, "issue").expect("parses");
+        let mut issues: Vec<Issue> = extract_list(envelope, "issue").expect("parses");
         let mut issue = issues.pop().expect("at least one issue");
         assert!(issue.dependencies.is_empty(), "no incoming edges");
         assert_eq!(issue.dependents.len(), 1, "one outgoing edge");
@@ -471,7 +463,7 @@ mod tests {
             }]
         });
 
-        let mut issues: Vec<Issue> = extract_data_vec(envelope, "issue").expect("parses");
+        let mut issues: Vec<Issue> = extract_list(envelope, "issue").expect("parses");
         let mut issue = issues.pop().expect("at least one issue");
         // Mirror production backfill via the same helper.
         backfill_dependency_counts(&mut issue);
@@ -507,7 +499,7 @@ mod tests {
             }]
         });
 
-        let mut issues: Vec<Issue> = extract_data_vec(envelope, "issue").expect("parses");
+        let mut issues: Vec<Issue> = extract_list(envelope, "issue").expect("parses");
         let mut issue = issues.pop().expect("at least one issue");
         backfill_dependency_counts(&mut issue);
 
@@ -552,7 +544,7 @@ mod tests {
     #[test]
     fn test_bd_history_parses_real_envelope() {
         // End-to-end: synthetic envelope matching the real CLI shape
-        // flows through extract_data_vec + From<HistoryEntryRaw>.
+        // flows through extract_list + From<HistoryEntryRaw>.
         let envelope = serde_json::json!({
             "schema_version": 1,
             "data": [{
@@ -576,7 +568,7 @@ mod tests {
             }]
         });
         let raws: Vec<HistoryEntryRaw> =
-            extract_data_vec(envelope, "history entry").expect("should parse");
+            extract_list(envelope, "history entry").expect("should parse");
         assert_eq!(raws.len(), 2);
         let entries: Vec<HistoryEntry> = raws.into_iter().map(Into::into).collect();
         assert_eq!(entries[0].actor.as_deref(), Some("alice"));
@@ -586,6 +578,22 @@ mod tests {
         // Both should be in UTC.
         assert!(entries[0].timestamp.to_rfc3339().ends_with("+00:00"));
         assert!(entries[1].timestamp.to_rfc3339().ends_with("+00:00"));
+    }
+
+    #[test]
+    fn test_bd_history_unknown_id_is_not_found() {
+        // Verbatim bd 1.3.4 output of `bd history <unknown-id> --json`
+        // (exit 0).
+        let envelope: serde_json::Value =
+            serde_json::from_str("{\n  \"data\": null,\n  \"schema_version\": 1\n}\n")
+                .expect("valid JSON");
+        let err = parse_history(envelope, "nope-123".to_string()).expect_err("unknown id");
+        assert_eq!(
+            err,
+            BdError::NotFound {
+                id: "nope-123".to_string()
+            }
+        );
     }
 
     #[test]
@@ -626,7 +634,7 @@ mod tests {
                 "created_at": "2026-04-21T13:00:00Z"
             }]
         });
-        let raws: Vec<CommentRaw> = extract_data_vec(envelope, "comment").expect("should parse");
+        let raws: Vec<CommentRaw> = extract_list(envelope, "comment").expect("should parse");
         assert_eq!(raws.len(), 2);
         let comments: Vec<Comment> = raws.into_iter().map(Into::into).collect();
         assert_eq!(comments[0].body, "first");
@@ -657,7 +665,7 @@ mod tests {
     }
 
     #[test]
-    fn test_extract_data_vec_returns_error_on_invalid_shape() {
+    fn test_extract_list_returns_error_on_invalid_shape() {
         // The generic helper should reject non-array `data` (e.g. if a
         // future CLI release flips to a bare object) and surface a
         // clear type-name-tagged error.
@@ -665,7 +673,7 @@ mod tests {
             "schema_version": 1,
             "data": { "not": "an array" }
         });
-        let result: BdResult<Vec<Comment>> = extract_data_vec(envelope, "comment");
+        let result: BdResult<Vec<Comment>> = extract_list(envelope, "comment");
         assert!(result.is_err(), "expected ParseError on object-shaped data");
     }
 }

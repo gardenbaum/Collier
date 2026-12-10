@@ -908,7 +908,7 @@ export type Issue = {
 	 *  "failed to parse from 'data' field: missing field
 	 *  `labels`" and the r10 real-time sync smoke spec timed out on
 	 *  the post-switch reload. Surfaced as a `ParseError` from
-	 *  `bd_list` (`envelope::extract` in `beads/envelope.rs`).
+	 *  `bd_list` (`envelope::extract_issues` in `beads/envelope.rs`).
 	 */
 	labels?: Label[],
 	/**

@@ -19,7 +19,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use tokio::time::timeout;
 
-use crate::beads::{envelope, BdError, BdResult};
+use crate::beads::{envelope, BdError, BdResult, Issue};
 
 /// `AppPreferences.bd_path`, mirrored here because the runner has no
 /// `AppHandle`. Set at startup and on every `save_preferences`.
@@ -390,39 +390,30 @@ pub async fn run_bd(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
 }
 
 /// Run `bd <args>` in `cwd`, classify the output as a JSON envelope,
-/// and deserialise the `data` field into `T`. Folds the pipeline
-/// shared by every list-style `bd` command (`bd list`, `bd ready`,
-/// `bd blocked`, `bd search`, `bd query`) so the per-command files
-/// stay focused on argv construction and any post-filter.
-///
-/// Sequence:
-///   1. `runner::run_bd(args, cwd)` — spawn + classify
-///      (`BdOutput::Json { value }` on success, `BdOutput::Text`
-///      on human-readable output like `bd --version`).
-///   2. Reject `Text` as a `ParseError` — the list-style commands
-///      all append `--json` and expect an envelope; anything else
-///      is a CLI drift we want to surface loudly.
-///   3. `envelope::extract::<T>(value)` — pull `data` and parse into
-///      `T`. Pinning `T` to `Vec<Issue>` keeps the show/history/
-///      comments path on `show_history::extract_data_vec<T>`, which
-///      needs a friendly empty-array error after deserialise.
-///
-/// New callers should reach for this rather than hand-rolling the
-/// `run_bd` + `match BdOutput` + `extract` triple.
+/// and deserialise its `data` field into `T` (`envelope::extract`).
+/// `Text` output is a `ParseError`: every caller appends `--json` and
+/// expects an envelope, so anything else is CLI drift we want to
+/// surface loudly. Issue lists go through [`run_bd_issues`].
 pub async fn run_bd_envelope<T>(args: &[&str], cwd: &Path) -> BdResult<T>
 where
     T: serde::de::DeserializeOwned,
 {
-    let output = run_bd(args, cwd).await?;
-    let value = match output {
-        BdOutput::Json { value } => value,
-        BdOutput::Text { value } => {
-            return Err(BdError::ParseError {
-                message: format!("expected JSON envelope, got text: {value}"),
-            });
-        }
-    };
-    envelope::extract(value)
+    match run_bd(args, cwd).await? {
+        BdOutput::Json { value } => envelope::extract(value),
+        BdOutput::Text { value } => Err(BdError::ParseError {
+            message: format!("expected JSON envelope, got text: {value}"),
+        }),
+    }
+}
+
+/// Run an issue-list `bd` command (`bd list`, `bd ready`, `bd search`,
+/// `bd query`, …) in `cwd` and return `data` as `Vec<Issue>`. Same
+/// contract as `envelope::extract_issues`: `data: null` counts as an
+/// empty list.
+pub async fn run_bd_issues(args: &[&str], cwd: &Path) -> BdResult<Vec<Issue>> {
+    Ok(run_bd_envelope::<Option<Vec<Issue>>>(args, cwd)
+        .await?
+        .unwrap_or_default())
 }
 // run_bd_with_input was reserved for `bd init` (which T43 never
 // actually needed; we go through the argv-only path). v1 doesn't

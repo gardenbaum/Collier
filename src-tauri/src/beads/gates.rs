@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::beads::{issue_status_is_closed, runner, BdError, BdResult, Issue};
+use crate::beads::{envelope, issue_status_is_closed, runner, BdError, BdResult, Issue};
 
 /// One row of the `bd gate list --json` response.
 ///
@@ -68,24 +68,19 @@ pub async fn bd_gate_list(cwd: String, include_closed: Option<bool>) -> BdResult
 
 /// Parse the `bd gate list --json` response into [`GateEntry`] rows.
 ///
-/// The CLI returns a flat array (no `data` envelope wrapper — same
-/// as `bd label list-all`). Each element is the full Issue object
-/// for the gate. We map each into a [`GateEntry`] with the
-/// `is_closed` flag precomputed so the frontend doesn't have to
-/// import the `IssueStatus` enum just to filter on it.
+/// The runner sets `BD_JSON_ENVELOPE=1`, so bd wraps the list in
+/// `{ schema_version, data }`; a bare array (older CLI builds) is
+/// accepted too. Each element is the full Issue object for the gate.
+/// With no gates, bd 1.3.4 prints `"data": null` instead of `[]`;
+/// [`envelope::parse_list`] treats that as an empty list. Each issue
+/// is mapped into a [`GateEntry`] with `is_closed` precomputed so the
+/// frontend doesn't have to import the `IssueStatus` enum to filter.
 pub fn parse_gate_list(value: serde_json::Value) -> BdResult<Vec<GateEntry>> {
-    if let Some(data) = value.get("data") {
-        // Defensive: future CLI builds might wrap in a `{ data }`
-        // envelope. Extract the inner array and parse it.
-        let issues: Vec<Issue> =
-            serde_json::from_value(data.clone()).map_err(|e| BdError::ParseError {
-                message: format!("bd gate list: failed to parse data array: {e}"),
-            })?;
-        return Ok(issues.into_iter().map(gate_entry_from_issue).collect());
-    }
-    let issues: Vec<Issue> = serde_json::from_value(value).map_err(|e| BdError::ParseError {
-        message: format!("bd gate list: failed to parse array: {e}"),
-    })?;
+    let issues: Vec<Issue> = if value.get("data").is_some() {
+        envelope::extract_list(value, "bd gate list")?
+    } else {
+        envelope::parse_list(value, "bd gate list")?
+    };
     Ok(issues.into_iter().map(gate_entry_from_issue).collect())
 }
 
@@ -194,6 +189,25 @@ mod tests {
     #[test]
     fn empty_array_is_empty_vec() {
         let entries = parse_gate_list(json!([])).expect("parses");
+        assert!(entries.is_empty());
+    }
+
+    /// bd 1.3.4 prints `{"data": null, "schema_version": 1}` for
+    /// `bd gate list --json` when no gates exist (verbatim CLI output).
+    /// That is the empty state, not a parse error.
+    #[test]
+    fn null_data_is_empty_vec() {
+        let value: serde_json::Value =
+            serde_json::from_str("{\n  \"data\": null,\n  \"schema_version\": 1\n}\n")
+                .expect("valid JSON");
+        let entries = parse_gate_list(value).expect("parses");
+        assert!(entries.is_empty());
+    }
+
+    /// Without the envelope, a bare `null` is the empty list too.
+    #[test]
+    fn bare_null_is_empty_vec() {
+        let entries = parse_gate_list(serde_json::Value::Null).expect("parses");
         assert!(entries.is_empty());
     }
 

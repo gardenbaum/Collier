@@ -1,10 +1,10 @@
 //! `bd ready` and `bd blocked` commands.
 //!
-//! These are thin wrappers over `runner::run_bd_envelope` that invoke
+//! These are thin wrappers over `runner::run_bd_issues` that invoke
 //! `bd ready --json` and `bd blocked --json` (the latter delegating to
 //! `bd list --json` + a post-filter; see `bd_blocked` for why).
-//! `run_bd_envelope` folds the shared `run_bd` + `BdOutput` match +
-//! `envelope::extract<T>` pipeline so each command body stays one
+//! `run_bd_issues` folds the shared `run_bd` + `BdOutput` match +
+//! `envelope::extract_issues` pipeline so each command body stays one
 //! or two lines.
 
 use crate::beads::{runner, BdResult, Issue, ISSUE_STATUS_BLOCKED};
@@ -13,7 +13,7 @@ use std::path::PathBuf;
 /// Run `bd ready --json` in `cwd` and return the list of ready issues.
 #[tauri::command]
 pub async fn bd_ready(cwd: String) -> BdResult<Vec<Issue>> {
-    runner::run_bd_envelope(&["ready", "--json"], &PathBuf::from(&cwd)).await
+    runner::run_bd_issues(&["ready", "--json"], &PathBuf::from(&cwd)).await
 }
 
 /// Run `bd blocked --json` in `cwd` and return the list of blocked issues.
@@ -31,8 +31,7 @@ pub async fn bd_ready(cwd: String) -> BdResult<Vec<Issue>> {
 /// blocker (`dependency_count > 0`).
 #[tauri::command]
 pub async fn bd_blocked(cwd: String) -> BdResult<Vec<Issue>> {
-    let issues =
-        runner::run_bd_envelope::<Vec<Issue>>(&["list", "--json"], &PathBuf::from(&cwd)).await?;
+    let issues = runner::run_bd_issues(&["list", "--json"], &PathBuf::from(&cwd)).await?;
     Ok(issues
         .into_iter()
         .filter(|i| i.status == ISSUE_STATUS_BLOCKED || i.dependency_count > 0)

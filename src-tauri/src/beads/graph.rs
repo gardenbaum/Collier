@@ -26,7 +26,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::beads::{runner, BdError, BdResult, Graph, GraphEdge, GraphNode, Issue};
+use crate::beads::{runner, BdResult, Graph, GraphEdge, GraphNode, Issue};
 
 /// Run `bd list --all --json` in `cwd` and return a `Graph` with
 /// one node per issue and one edge per `Dependency` row.
@@ -38,25 +38,7 @@ use crate::beads::{runner, BdError, BdResult, Graph, GraphEdge, GraphNode, Issue
 /// "X blocks Y" semantics.
 #[tauri::command]
 pub async fn bd_graph(cwd: String) -> BdResult<Graph> {
-    let path = PathBuf::from(&cwd);
-    let output = runner::run_bd(&["list", "--all", "--json"], &path).await?;
-    let value = match output {
-        runner::BdOutput::Json { value } => value,
-        runner::BdOutput::Text { value } => {
-            return Err(BdError::ParseError {
-                message: format!("expected JSON envelope, got text: {value}"),
-            });
-        }
-    };
-    let data = value
-        .get("data")
-        .ok_or_else(|| BdError::ParseError {
-            message: "missing 'data' field in JSON envelope".to_string(),
-        })?
-        .clone();
-    let issues: Vec<Issue> = serde_json::from_value(data).map_err(|e| BdError::ParseError {
-        message: format!("failed to parse Graph nodes from 'data' field: {e}"),
-    })?;
+    let issues = runner::run_bd_issues(&["list", "--all", "--json"], &PathBuf::from(&cwd)).await?;
 
     // De-dupe nodes by id via BTreeMap for stable iteration order
     // (BTreeMap = sorted by key = deterministic across runs of the
