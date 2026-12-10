@@ -808,7 +808,7 @@ function IssueRow({
   // walks within. Clicking a cell's inline-edit still works because
   // the inline-edit `<select>` is its own tab stop and stops
   // propagation (see `hostGuardProps` in InlineIssueEdit.tsx).
-  const rowLabel = `${issue.id}: ${issue.title}. Status ${issue.status}, priority ${String(issue.priority)}, type ${issue.issue_type}${issue.owner !== null ? `, assigned to ${issue.owner}` : ', unassigned'}.`
+  const rowLabel = `${issue.id}: ${issue.title}. Status ${issue.status}, priority ${String(issue.priority)}, type ${issue.issue_type}${issue.owner != null ? `, assigned to ${issue.owner}` : ', unassigned'}.`
 
   return (
     <div

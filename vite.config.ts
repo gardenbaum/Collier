@@ -49,6 +49,15 @@ export default defineConfig(async () => ({
         main: resolve(__dirname, 'index.html'),
         'quick-pane': resolve(__dirname, 'quick-pane.html'),
       },
+      // tauri-specta always emits `export const tauriEvents = { x:
+      // makeEvent("tauri://…"), … }` into src/lib/bindings.ts, with no
+      // builder switch to turn it off. The unused object is dropped, but
+      // rolldown cannot prove `makeEvent` side-effect free, so the 16
+      // calls (and the function) stay in the bundle. `makeEvent` only
+      // builds closures, so declaring it pure lets them go.
+      treeshake: {
+        manualPureFunctions: ['makeEvent'],
+      },
     },
   },
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

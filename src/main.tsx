@@ -147,8 +147,8 @@ if (import.meta.env.VITE_E2E === '1') {
       throw new Error('__collierRevertIssue__: no active workspace')
     }
     const input: UpdateInput = {}
-    if (fields.status !== undefined) input.status = fields.status
-    if (fields.priority !== undefined) {
+    if (fields.status != null) input.status = fields.status
+    if (fields.priority != null) {
       // IssuePriority is the specta string union "P0".."P4", but
       // bd reads a bare integer 0..4 off the wire. The same dance
       // `useIssueFieldUpdate` does in applyToIssue — see the

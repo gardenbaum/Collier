@@ -1,4 +1,4 @@
-use tauri_specta::{collect_commands, Builder, ErrorHandlingMode};
+use tauri_specta::{collect_commands, Builder};
 
 pub mod types;
 
@@ -69,27 +69,22 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
     ])
 }
 
-/// Export TypeScript bindings to the frontend.
-/// Run with: cargo test export_bindings -- --ignored
+/// Export TypeScript bindings to `src/lib/bindings.ts`.
+/// Run with: `bun run rust:bindings`. Debug/test builds only: release
+/// builds never write the file (see `run` in `lib.rs`).
+#[cfg(any(debug_assertions, test))]
 pub fn export_ts_bindings() {
     generate_bindings()
         // Fallible commands resolve to `{ status: "ok"; data } | { status: "error"; error }`
-        // (re-exported as `Result` from `@/lib/tauri-bindings`). tauri-specta
-        // rc.28+ defaults to `Throw`, which would make every caller's
-        // `result.status` check dead code and turn errors into rejections.
-        .error_handling(ErrorHandlingMode::Result)
-        // `BdError::Timeout::seconds` is `u64`. Specta-typescript >=0.0.12
-        // forbids exporting BigInt-style primitives by default (would error
-        // out the export and break CI). Timeouts in this app are small
-        // (10s runner, 2s lock), so casting them to a TS `number` is safe
-        // and keeps the bridge as a plain `number` on the TS side. In
-        // tauri-specta >=2.0.0-rc.25 this knob moved from
-        // `Typescript::bigint(BigIntExportBehavior::Number)` to the builder.
+        // (`Result` in `@/lib/tauri-bindings`) instead of rejecting.
+        .error_handling(tauri_specta::ErrorHandlingMode::Result)
+        // `BdError::Timeout::seconds` is `u64`; the values are small, so a
+        // TS `number` is safe and avoids specta's BigInt export error.
         .dangerously_cast_bigints_to_number()
-        // One TS type per Rust type, which is what the frontend imports.
-        // Phase-aware export would split every type with serde defaults
-        // into `Foo_Serialize | Foo_Deserialize` unions that would need
-        // narrowing at every use site.
+        // One TS type per Rust type instead of `Foo_Serialize | Foo_Deserialize`
+        // unions. In this mode every `Option<T>` field is emitted as
+        // `field?: T | null`: check it with `== null` / `?? null`, never
+        // `=== null` (ast-grep rule `no-strict-null-on-optional-field`).
         .disable_serde_phases()
         .export(
             specta_typescript::Typescript::default()

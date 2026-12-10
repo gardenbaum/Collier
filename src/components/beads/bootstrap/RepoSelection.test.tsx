@@ -18,10 +18,6 @@ vi.mock('@/lib/tauri-bindings', () => ({
     savePreferences: vi.fn(),
     getCurrentDir: vi.fn(),
   },
-  unwrapResult: (result: { status: string; data?: unknown }) => {
-    if (result.status === 'ok') return result.data
-    throw result
-  },
 }))
 
 // Mock the logger so we can assert that bootstrap failures route

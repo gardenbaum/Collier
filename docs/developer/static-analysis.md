@@ -63,6 +63,7 @@ bun run ast:fix     # Auto-fix where possible
 - No Zustand destructuring (causes render cascades)
 - Hooks must be in `hooks/` directory
 - No store subscriptions in `lib/`
+- No `===`/`!==` null/undefined checks on optional binding fields (`field?: T | null`, use `== null`)
 
 See [writing-ast-grep-rules.md](./writing-ast-grep-rules.md) for creating new rules.
 

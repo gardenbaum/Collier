@@ -308,7 +308,7 @@ export function EpicView({
   const tree = useMemo(() => {
     const issues = data ?? []
     const epics = issues
-      .filter(i => i.issue_type === 'epic' && i.parent === null)
+      .filter(i => i.issue_type === 'epic' && i.parent == null)
       // Stable order: highest priority first, then by id for determinism.
       // Uses the numeric `priorityRank` lookup — see comment above
       // for why the generated TS `IssuePriority` string type lies.
