@@ -160,7 +160,7 @@ describe('Collier M6 comments UI on issue detail', () => {
     )
 
     // Clean up: close the drawer so the next test starts fresh.
-    const closeButton = await $('[data-testid="close-button"]')
+    const closeButton = await $('[data-testid="issue-detail-close"]')
     await closeButton.waitForDisplayed({ timeout: 5_000 })
     await closeButton.click()
     await detail.waitForDisplayed({ timeout: 1_000, reverse: true })
@@ -289,7 +289,7 @@ describe('Collier M6 comments UI on issue detail', () => {
     expect(lastRowText).toContain(uniqueMarker)
 
     // Clean up: close the drawer so the next spec starts fresh.
-    const closeButton = await $('[data-testid="close-button"]')
+    const closeButton = await $('[data-testid="issue-detail-close"]')
     await closeButton.click()
     await detail.waitForDisplayed({ timeout: 1_000, reverse: true })
   })

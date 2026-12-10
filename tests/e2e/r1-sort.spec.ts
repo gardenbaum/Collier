@@ -36,7 +36,7 @@
 
 import { expect, $ } from '@wdio/globals'
 
-import { openFixtureWorkspace } from './helpers'
+import { getRenderedIssueRows, openFixtureWorkspace } from './helpers'
 
 describe('Collier M1 R1 sortable columns', () => {
   before(async () => {
@@ -144,12 +144,9 @@ describe('Collier M1 R1 sortable columns', () => {
  */
 async function readRenderedPriorities(n: number): Promise<string[]> {
   const out: string[] = []
-  for (let i = 0; i < n; i++) {
-    const row = await $(`[data-testid="issue-row"]:nth-of-type(${i + 1})`)
-    if (!(await row.isExisting())) {
-      // Windowed slice is shorter than N — stop.
-      break
-    }
+  // Windowed slice may be shorter than N.
+  const rows = (await getRenderedIssueRows()).slice(0, n)
+  for (const row of rows) {
     const p = await row.getAttribute('data-issue-priority')
     if (p) out.push(p)
   }

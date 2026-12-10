@@ -281,8 +281,32 @@ export async function openFixtureWorkspace(specLabel: string): Promise<void> {
 const ISSUE_ROW_SELECTOR = '[data-testid="issue-row"]'
 
 /**
+ * Return every mounted issue row ordered by its virtualizer index
+ * (`data-index`, rendered by `IssueListView`), i.e. top-to-bottom
+ * list order.
+ *
+ * Neither DOM order nor `:nth-of-type()` is a reliable proxy for
+ * list order: the virtualizer recycles/re-orders mounted rows as it
+ * scrolls, and `:nth-of-type()` counts every sibling `<div>` in the
+ * scroll container, so any extra wrapper silently shifts the index.
+ */
+export async function getRenderedIssueRows(): Promise<WebdriverIO.Element[]> {
+  const rows = await $$(ISSUE_ROW_SELECTOR)
+  const indexed = await Promise.all(
+    Array.from(rows, async row => {
+      const index = await row.getAttribute('data-index')
+      if (index === null) {
+        throw new Error('issue-row is missing its data-index attribute')
+      }
+      return { row, index: Number(index) }
+    })
+  )
+  return indexed.sort((a, b) => a.index - b.index).map(({ row }) => row)
+}
+
+/**
  * Wait until the issue list has at least one row mounted and the
- * first one (in DOM order) is displayed, then return it.
+ * top-most row (lowest `data-index`) is displayed, then return it.
  *
  * `$('[data-testid="issue-row"]')` is not an option: WebdriverIO's
  * strict `$()` throws as soon as more than one row matches, and
@@ -296,7 +320,7 @@ export async function waitForFirstIssueRow(
   let firstRow: WebdriverIO.Element | undefined
   await browser.waitUntil(
     async () => {
-      ;[firstRow] = await $$(ISSUE_ROW_SELECTOR)
+      ;[firstRow] = await getRenderedIssueRows()
       return firstRow !== undefined && (await firstRow.isDisplayed())
     },
     {

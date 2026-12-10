@@ -42,7 +42,6 @@ vi.mock('./issues/IssueDetailView', () => ({
   IssueDetailView: (props: {
     cwd: string
     issueId: string
-    onClose: () => void
     onOpenIssue?: (id: string) => void
   }) => {
     mockIssueDetailView(props)
@@ -51,7 +50,6 @@ vi.mock('./issues/IssueDetailView', () => ({
         data-testid="mock-issue-detail-view"
         data-cwd={props.cwd}
         data-issue-id={props.issueId}
-        data-has-close="1"
         data-has-open-issue={props.onOpenIssue ? '1' : '0'}
       />
     )
@@ -153,8 +151,8 @@ describe('IssueDetailDrawer', () => {
     expect(screen.getByText('Issue details')).toBeInTheDocument()
   })
 
-  it('passes cwd, issueId, onClose and onOpenIssue through to IssueDetailView', () => {
-    const { onClose, onOpenIssue } = renderDrawer({
+  it('passes cwd, issueId and onOpenIssue through to IssueDetailView', () => {
+    const { onOpenIssue } = renderDrawer({
       cwd: '/work/repo',
       issueId: 'beads-7',
     })
@@ -162,7 +160,6 @@ describe('IssueDetailDrawer', () => {
     const body = screen.getByTestId('mock-issue-detail-view')
     expect(body).toHaveAttribute('data-cwd', '/work/repo')
     expect(body).toHaveAttribute('data-issue-id', 'beads-7')
-    expect(body).toHaveAttribute('data-has-close', '1')
     expect(body).toHaveAttribute('data-has-open-issue', '1')
 
     // The mock records the latest call so we can also assert on the
@@ -171,7 +168,8 @@ describe('IssueDetailDrawer', () => {
     const lastCall = mockIssueDetailView.mock.calls.at(-1)?.[0]
     expect(lastCall?.cwd).toBe('/work/repo')
     expect(lastCall?.issueId).toBe('beads-7')
-    expect(lastCall?.onClose).toBe(onClose)
+    // Closing is owned by the drawer, not the view (Collier-i1l).
+    expect(lastCall).not.toHaveProperty('onClose')
     expect(lastCall?.onOpenIssue).toBe(onOpenIssue)
   })
 

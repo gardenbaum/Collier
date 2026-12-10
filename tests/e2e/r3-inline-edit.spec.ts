@@ -392,7 +392,7 @@ describe('Collier M1 R3 inline editing', () => {
 
     // Clean up: close the drawer so the next test (and any
     // subsequent suite) starts from a clean list view.
-    const closeButton = await $('[data-testid="close-button"]')
+    const closeButton = await $('[data-testid="issue-detail-close"]')
     await closeButton.waitForDisplayed({ timeout: 5_000 })
     await closeButton.click()
     await detailView.waitForDisplayed({ timeout: 1_000, reverse: true })

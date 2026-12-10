@@ -70,7 +70,6 @@ export function IssueDetailDrawer({
         <IssueDetailView
           cwd={cwd}
           issueId={issueId}
-          onClose={onClose}
           onOpenIssue={onOpenIssue}
         />
       </div>

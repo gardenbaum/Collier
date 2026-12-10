@@ -187,7 +187,7 @@ describe('Sidebar — filter chips per dimension', () => {
       'closed',
     ]) {
       expect(
-        screen.getByTestId(`sidebar-filter-status-${status}`)
+        screen.getByTestId(`sidebar-filter-status-chip-${status}`)
       ).toBeInTheDocument()
     }
   })
@@ -221,7 +221,9 @@ describe('Sidebar — filter chips per dimension', () => {
     })
     render(<Sidebar />)
 
-    const chip = await screen.findByTestId('sidebar-filter-status-review:wip')
+    const chip = await screen.findByTestId(
+      'sidebar-filter-status-chip-review:wip'
+    )
     expect(chip).toBeInTheDocument()
     // The custom status has no entry in BUILTIN_STATUS_LABEL, so
     // the chip renders the raw name as the label (the `?? name`
@@ -230,11 +232,42 @@ describe('Sidebar — filter chips per dimension', () => {
     expect(chip.textContent).toBe('review:wip')
   })
 
+  it('keeps a status named "chips" distinct from the chip-row container', async () => {
+    // The chip row carries `sidebar-filter-status-chips`; per-value
+    // chips live under `sidebar-filter-status-chip-<name>`, so a
+    // workspace-defined status called `chips` cannot produce a
+    // duplicate testid (E2E runs with strictSelectors).
+    mockBdStatuses.mockResolvedValue({
+      status: 'ok',
+      data: {
+        builtin: [],
+        custom: [
+          {
+            name: 'chips',
+            category: 'wip',
+            icon: null,
+            description: null,
+            isBuiltin: false,
+          },
+        ],
+        statusNames: ['chips'],
+      },
+    })
+    render(<Sidebar />)
+
+    const chip = await screen.findByTestId('sidebar-filter-status-chip-chips')
+    expect(chip.tagName).toBe('BUTTON')
+    expect(screen.getAllByTestId('sidebar-filter-status-chips')).toHaveLength(1)
+    expect(screen.getByTestId('sidebar-filter-status-chips')).toContainElement(
+      chip
+    )
+  })
+
   it('renders one toggle chip per priority enum value', () => {
     render(<Sidebar />)
     for (const priority of ['P0', 'P1', 'P2', 'P3', 'P4']) {
       expect(
-        screen.getByTestId(`sidebar-filter-priority-${priority}`)
+        screen.getByTestId(`sidebar-filter-priority-chip-${priority}`)
       ).toBeInTheDocument()
     }
   })
@@ -251,7 +284,7 @@ describe('Sidebar — filter chips per dimension', () => {
       'gate',
     ]) {
       expect(
-        screen.getByTestId(`sidebar-filter-type-${type}`)
+        screen.getByTestId(`sidebar-filter-type-chip-${type}`)
       ).toBeInTheDocument()
     }
   })
@@ -260,7 +293,7 @@ describe('Sidebar — filter chips per dimension', () => {
 describe('Sidebar — chip toggling', () => {
   it('clicking a status chip toggles the store and reflects active state', () => {
     render(<Sidebar />)
-    const openChip = screen.getByTestId('sidebar-filter-status-open')
+    const openChip = screen.getByTestId('sidebar-filter-status-chip-open')
     // ponytail: data-active mirrors the store. Default is "false".
     expect(openChip.getAttribute('data-active')).toBe('false')
 
@@ -272,18 +305,18 @@ describe('Sidebar — chip toggling', () => {
     // After re-render, the chip is active.
     expect(
       screen
-        .getByTestId('sidebar-filter-status-open')
+        .getByTestId('sidebar-filter-status-chip-open')
         .getAttribute('data-active')
     ).toBe('true')
 
     // Toggle again — chip becomes inactive, store empties.
     act(() => {
-      screen.getByTestId('sidebar-filter-status-open').click()
+      screen.getByTestId('sidebar-filter-status-chip-open').click()
     })
     expect(useIssueFilterStore.getState().status).toEqual([])
     expect(
       screen
-        .getByTestId('sidebar-filter-status-open')
+        .getByTestId('sidebar-filter-status-chip-open')
         .getAttribute('data-active')
     ).toBe('false')
   })
@@ -291,7 +324,7 @@ describe('Sidebar — chip toggling', () => {
   it('clicking a priority chip toggles the store', () => {
     render(<Sidebar />)
     act(() => {
-      screen.getByTestId('sidebar-filter-priority-P0').click()
+      screen.getByTestId('sidebar-filter-priority-chip-P0').click()
     })
     expect(useIssueFilterStore.getState().priority).toEqual(['P0'])
   })
@@ -299,7 +332,7 @@ describe('Sidebar — chip toggling', () => {
   it('clicking a type chip toggles the store', () => {
     render(<Sidebar />)
     act(() => {
-      screen.getByTestId('sidebar-filter-type-bug').click()
+      screen.getByTestId('sidebar-filter-type-chip-bug').click()
     })
     expect(useIssueFilterStore.getState().type).toEqual(['bug'])
   })
@@ -307,9 +340,9 @@ describe('Sidebar — chip toggling', () => {
   it('multiple chips on different dimensions combine with AND in the store', () => {
     render(<Sidebar />)
     act(() => {
-      screen.getByTestId('sidebar-filter-status-open').click()
-      screen.getByTestId('sidebar-filter-priority-P1').click()
-      screen.getByTestId('sidebar-filter-type-task').click()
+      screen.getByTestId('sidebar-filter-status-chip-open').click()
+      screen.getByTestId('sidebar-filter-priority-chip-P1').click()
+      screen.getByTestId('sidebar-filter-type-chip-task').click()
     })
     const s = useIssueFilterStore.getState()
     expect(s.status).toEqual(['open'])
@@ -318,16 +351,18 @@ describe('Sidebar — chip toggling', () => {
     // All three chips show active state.
     expect(
       screen
-        .getByTestId('sidebar-filter-status-open')
+        .getByTestId('sidebar-filter-status-chip-open')
         .getAttribute('data-active')
     ).toBe('true')
     expect(
       screen
-        .getByTestId('sidebar-filter-priority-P1')
+        .getByTestId('sidebar-filter-priority-chip-P1')
         .getAttribute('data-active')
     ).toBe('true')
     expect(
-      screen.getByTestId('sidebar-filter-type-task').getAttribute('data-active')
+      screen
+        .getByTestId('sidebar-filter-type-chip-task')
+        .getAttribute('data-active')
     ).toBe('true')
   })
 })
@@ -600,8 +635,8 @@ describe('Sidebar — chip payload shape (AND composition proof)', () => {
   describe('M5 a11y: aria-pressed on toggle chips', () => {
     it('marks every status chip with aria-pressed=false initially', () => {
       render(<Sidebar />)
-      const open = screen.getByTestId('sidebar-filter-status-open')
-      const closed = screen.getByTestId('sidebar-filter-status-closed')
+      const open = screen.getByTestId('sidebar-filter-status-chip-open')
+      const closed = screen.getByTestId('sidebar-filter-status-chip-closed')
       expect(open).toHaveAttribute('aria-pressed', 'false')
       expect(closed).toHaveAttribute('aria-pressed', 'false')
     })
@@ -611,13 +646,12 @@ describe('Sidebar — chip payload shape (AND composition proof)', () => {
         useIssueFilterStore.getState().toggleStatus('open')
       })
       render(<Sidebar />)
-      expect(screen.getByTestId('sidebar-filter-status-open')).toHaveAttribute(
-        'aria-pressed',
-        'true'
-      )
+      expect(
+        screen.getByTestId('sidebar-filter-status-chip-open')
+      ).toHaveAttribute('aria-pressed', 'true')
       // Other status chips stay false.
       expect(
-        screen.getByTestId('sidebar-filter-status-closed')
+        screen.getByTestId('sidebar-filter-status-chip-closed')
       ).toHaveAttribute('aria-pressed', 'false')
     })
 
@@ -676,8 +710,8 @@ describe('Sidebar — chip payload shape (AND composition proof)', () => {
         useIssueFilterStore.getState().toggleStatus('open')
       })
       render(<Sidebar />)
-      const open = screen.getByTestId('sidebar-filter-status-open')
-      const closed = screen.getByTestId('sidebar-filter-status-closed')
+      const open = screen.getByTestId('sidebar-filter-status-chip-open')
+      const closed = screen.getByTestId('sidebar-filter-status-chip-closed')
       expect(open.getAttribute('aria-label')).toContain('active')
       expect(closed.getAttribute('aria-label')).not.toContain('active')
     })

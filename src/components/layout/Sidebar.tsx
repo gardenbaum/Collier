@@ -535,7 +535,7 @@ function ToggleChip({
   return (
     <button
       type="button"
-      data-testid={`${testidPrefix}-${value}`}
+      data-testid={`${testidPrefix}-chip-${value}`}
       data-active={isActive}
       aria-pressed={isActive}
       aria-label={t(

@@ -192,6 +192,12 @@ describe('IssueListView', () => {
     expect(rows[0]?.getAttribute('data-issue-id')).toBe('beads-1')
     expect(rows[1]?.getAttribute('data-issue-id')).toBe('beads-2')
     expect(rows[2]?.getAttribute('data-issue-id')).toBe('beads-3')
+    // E2E helpers order rows by `data-index` (virtual list index).
+    expect(rows.map(row => row.getAttribute('data-index'))).toEqual([
+      '0',
+      '1',
+      '2',
+    ])
     expect(rows[0]?.textContent).toContain('Alpha')
     expect(rows[1]?.textContent).toContain('Beta')
     expect(rows[2]?.textContent).toContain('Gamma')

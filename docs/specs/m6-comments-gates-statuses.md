@@ -81,7 +81,7 @@ binding.
   sidebar.
 - `<Sidebar>` renders a chip per status in the catalog, including
   user-defined custom statuses. Selector:
-  `data-testid="sidebar-filter-status-<name>"`. Custom-status
+  `data-testid="sidebar-filter-status-chip-<name>"`. Custom-status
   names render verbatim (no Title Case mapping).
 - `<StatusPill>` on issue rows carries the wire status name via
   `data-status="<name>"` and `data-testid="status-pill"` so an

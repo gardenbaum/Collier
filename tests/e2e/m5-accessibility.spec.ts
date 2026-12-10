@@ -210,7 +210,7 @@ describe('Collier M5 accessibility', () => {
     // query, so the chip can be absent for a beat here. Wait for it
     // explicitly before clicking so a slow catalog fetch doesn't
     // race the click and surface as "element not found".
-    const openChip = await $('[data-testid="sidebar-filter-status-open"]')
+    const openChip = await $('[data-testid="sidebar-filter-status-chip-open"]')
     await openChip.waitForDisplayed({ timeout: 10_000 })
     await openChip.click()
 
@@ -234,14 +234,14 @@ describe('Collier M5 accessibility', () => {
     // should be aria-pressed=true; the others stay false.
     const openChipPressed = await browser.execute(() =>
       document
-        .querySelector('[data-testid="sidebar-filter-status-open"]')
+        .querySelector('[data-testid="sidebar-filter-status-chip-open"]')
         ?.getAttribute('aria-pressed')
     )
     expect(openChipPressed).toBe('true')
 
     const closedChipPressed = await browser.execute(() =>
       document
-        .querySelector('[data-testid="sidebar-filter-status-closed"]')
+        .querySelector('[data-testid="sidebar-filter-status-chip-closed"]')
         ?.getAttribute('aria-pressed')
     )
     expect(closedChipPressed).toBe('false')
