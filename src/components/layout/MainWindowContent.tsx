@@ -14,7 +14,10 @@
  */
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
-import { useWorkspaceStore } from '@/store/workspace-store'
+import {
+  useWorkspaceStore,
+  type WorkspaceView,
+} from '@/store/workspace-store'
 import { useBeadsInvalidation } from '@/hooks/useBeadsInvalidation'
 import { useBeadsRealtimeSync } from '@/hooks/useBeadsRealtimeSync'
 import { useKeyboardNavigation } from '@/hooks/use-keyboard-navigation'
@@ -23,17 +26,20 @@ import { IssueDetailDrawer } from '@/components/beads/IssueDetailDrawer'
 import { Button } from '@/components/ui/button'
 import { executeCommand, useCommandContext } from '@/lib/commands'
 
-const PAGE_TITLES: Record<string, string> = {
-  list: 'All issues',
-  ready: 'Ready to work',
-  blocked: 'Blocked',
-  search: 'Search',
-  epic: 'Epics',
-  swarm: 'Swarm',
-  sync: 'Sync status',
-  worktree: 'Worktrees',
-  status: 'Status',
-  raw: 'Raw command',
+/** i18n key for the page title of each view (`beads.views.<view>.title`). */
+const PAGE_TITLE_KEYS: Record<WorkspaceView, string> = {
+  list: 'beads.views.list.title',
+  ready: 'beads.views.ready.title',
+  blocked: 'beads.views.blocked.title',
+  search: 'beads.views.search.title',
+  epic: 'beads.views.epic.title',
+  graph: 'beads.views.graph.title',
+  gates: 'beads.views.gates.title',
+  swarm: 'beads.views.swarm.title',
+  sync: 'beads.views.sync.title',
+  worktree: 'beads.views.worktree.title',
+  status: 'beads.views.status.title',
+  raw: 'beads.views.raw.title',
 }
 
 export function MainWindowContent() {
@@ -87,7 +93,7 @@ export function MainWindowContent() {
             className="text-[13px] font-semibold text-[color:var(--foreground)]"
             data-testid="page-title"
           >
-            {PAGE_TITLES[activeView] ?? activeView}
+            {t(PAGE_TITLE_KEYS[activeView])}
           </h1>
         </div>
         <div className="flex items-center gap-2">

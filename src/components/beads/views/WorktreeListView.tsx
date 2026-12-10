@@ -5,6 +5,7 @@
  * v2 will render `git worktree list` style info once `bd worktree` ships.
  */
 import { GitBranch } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { EmptyState } from '@/components/atoms'
 
 export interface WorktreeListViewProps {
@@ -13,16 +14,21 @@ export interface WorktreeListViewProps {
 }
 
 export function WorktreeListView({ cwd: _cwd }: WorktreeListViewProps) {
+  const { t } = useTranslation()
   return (
-    <section data-testid="worktree-view" className="flex h-full flex-col">
+    <section
+      data-testid="worktree-view"
+      aria-label={t('beads.views.worktree.title')}
+      className="flex h-full flex-col"
+    >
       <div
         data-testid="worktree-empty"
         className="flex flex-1 items-center justify-center"
       >
         <EmptyState
           icon={GitBranch}
-          title="No worktrees"
-          body="Run `git worktree add` to create one."
+          title={t('beads.views.worktree.empty.title')}
+          body={t('beads.views.worktree.empty.body')}
         />
       </div>
     </section>

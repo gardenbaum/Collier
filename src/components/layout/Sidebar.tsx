@@ -39,39 +39,36 @@ import type {
 } from '@/lib/bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 
-const VIEW_LABELS: Record<WorkspaceView, string> = {
-  list: 'List',
-  ready: 'Ready',
-  blocked: 'Blocked',
-  search: 'Search',
-  epic: 'Epics',
-  graph: 'Graph',
-  gates: 'Gates',
-  swarm: 'Swarm',
-  sync: 'Sync',
-  worktree: 'Worktree',
-  status: 'Status',
-  raw: 'Raw',
+/** i18n key per sidebar view tab (`beads.tabs.*`). */
+const VIEW_LABEL_KEYS: Record<WorkspaceView, string> = {
+  list: 'beads.tabs.list',
+  ready: 'beads.tabs.ready',
+  blocked: 'beads.tabs.blocked',
+  search: 'beads.tabs.search',
+  epic: 'beads.tabs.epic',
+  graph: 'beads.tabs.graph',
+  gates: 'beads.tabs.gates',
+  swarm: 'beads.tabs.swarm',
+  sync: 'beads.tabs.sync',
+  worktree: 'beads.tabs.worktree',
+  status: 'beads.tabs.status',
+  raw: 'beads.tabs.raw',
 }
 
 /**
- * Known built-in status labels (Title Case). Custom statuses fall
- * back to their raw `bd`-emitted name — no Title Case mapping
+ * i18n keys for the built-in statuses (`beads.status.*`). Custom
+ * statuses fall back to their raw `bd`-emitted name — no translation
  * exists for them. The `useStatusCatalog` hook drives the chip
  * list (built-ins first, customs appended alphabetically) so a
  * workspace with `bd config set status.custom "review:wip"` gets
- * a "Review" chip without code changes.
+ * a "review" chip without code changes.
  */
-const BUILTIN_STATUS_LABEL: Record<string, string> = {
-  open: 'Open',
-  in_progress: 'In progress',
-  blocked: 'Blocked',
-  deferred: 'Deferred',
-  closed: 'Closed',
-}
-
-function statusLabelFor(name: string): string {
-  return BUILTIN_STATUS_LABEL[name] ?? name
+const BUILTIN_STATUS_LABEL_KEYS: Record<string, string> = {
+  open: 'beads.status.open',
+  in_progress: 'beads.status.inProgress',
+  blocked: 'beads.status.blocked',
+  deferred: 'beads.status.deferred',
+  closed: 'beads.status.closed',
 }
 
 /** All priorities P0..P4. Closed enum per the constitution. */
@@ -88,25 +85,13 @@ const ALL_TYPES: readonly IssueType[] = [
   'gate',
 ]
 
-/** User-facing label for each enum value — lowercase kebab on the
- * wire, Title Case on screen. Kept in one place so the chip
- * wording can be localised later without touching every chip. */
-const PRIORITY_LABEL: Record<IssuePriority, string> = {
-  P0: 'P0',
-  P1: 'P1',
-  P2: 'P2',
-  P3: 'P3',
-  P4: 'P4',
-}
-
-const TYPE_LABEL: Record<IssueType, string> = {
-  bug: 'Bug',
-  feature: 'Feature',
-  task: 'Task',
-  epic: 'Epic',
-  chore: 'Chore',
-  decision: 'Decision',
-  gate: 'Gate',
+/** i18n key per priority chip (`beads.priority.*`). */
+const PRIORITY_LABEL_KEYS: Record<IssuePriority, string> = {
+  P0: 'beads.priority.p0',
+  P1: 'beads.priority.p1',
+  P2: 'beads.priority.p2',
+  P3: 'beads.priority.p3',
+  P4: 'beads.priority.p4',
 }
 
 export function Sidebar() {
@@ -226,7 +211,7 @@ export function Sidebar() {
                       : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
                   )}
                 >
-                  <span>{VIEW_LABELS[view]}</span>
+                  <span>{t(VIEW_LABEL_KEYS[view])}</span>
                 </button>
               </li>
             )
@@ -257,7 +242,11 @@ export function Sidebar() {
               <ToggleChip
                 key={s}
                 value={s}
-                label={statusLabelFor(s)}
+                label={
+                  BUILTIN_STATUS_LABEL_KEYS[s]
+                    ? t(BUILTIN_STATUS_LABEL_KEYS[s])
+                    : s
+                }
                 isActive={status.includes(s)}
                 onToggle={() => toggleStatus(s)}
                 testidPrefix="sidebar-filter-status"
@@ -276,7 +265,7 @@ export function Sidebar() {
               <ToggleChip
                 key={p}
                 value={p}
-                label={PRIORITY_LABEL[p]}
+                label={t(PRIORITY_LABEL_KEYS[p])}
                 isActive={priority.includes(p)}
                 onToggle={() => togglePriority(p)}
                 testidPrefix="sidebar-filter-priority"
@@ -295,7 +284,7 @@ export function Sidebar() {
               <ToggleChip
                 key={typ}
                 value={typ}
-                label={TYPE_LABEL[typ]}
+                label={t(`beads.type.${typ}`)}
                 isActive={issueType.includes(typ)}
                 onToggle={() => toggleType(typ)}
                 testidPrefix="sidebar-filter-type"

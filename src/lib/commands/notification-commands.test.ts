@@ -11,6 +11,7 @@ vi.mock('@/lib/notifications', () => ({
   },
 }))
 
+import i18n from '@/i18n/config'
 import { notificationCommands } from './notification-commands'
 
 const createContext = (): CommandContext => ({
@@ -36,15 +37,25 @@ describe('notificationCommands', () => {
     expect(cmd?.descriptionKey).toBe('commands.testToast.description')
   })
 
-  it('dispatches a success notification with the test payload when executed', async () => {
-    mockSuccess.mockResolvedValueOnce(undefined)
+  it('dispatches a success notification with the localized test payload', async () => {
+    mockSuccess.mockResolvedValue(undefined)
     const cmd = notificationCommands[0]
     if (!cmd) throw new Error('notification.test-toast command is missing')
     await cmd.execute(createContext())
-    expect(mockSuccess).toHaveBeenCalledWith(
+    expect(mockSuccess).toHaveBeenLastCalledWith(
       'Test Toast',
       'This is a test notification'
     )
+    await i18n.changeLanguage('de')
+    try {
+      await cmd.execute(createContext())
+      expect(mockSuccess).toHaveBeenLastCalledWith(
+        'Test-Toast',
+        'Dies ist eine Testbenachrichtigung'
+      )
+    } finally {
+      await i18n.changeLanguage('en')
+    }
   })
 
   it('propagates errors thrown by the notifications service', async () => {

@@ -324,7 +324,7 @@ export function IssueActions({
               disabled={deleteMutation.isPending}
               className={actionButtonClass}
             >
-              Cancel
+              {t('beads.common.cancel')}
             </button>
             <button
               type="button"
@@ -337,7 +337,9 @@ export function IssueActions({
                   : destructiveButtonDisabledClass
               }
             >
-              {deleteMutation.isPending ? 'Deleting…' : 'Confirm delete'}
+              {deleteMutation.isPending
+                ? t('beads.issueActions.deleting')
+                : t('beads.issueActions.confirmDelete')}
             </button>
           </div>
         </div>
