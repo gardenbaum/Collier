@@ -167,7 +167,6 @@ jobs:
           ## Installation
 
           - **macOS (Apple Silicon)**: open `Collier_*_aarch64.dmg` and drag Collier into Applications.
-          - **macOS (Intel)**: same with `Collier_*_x64.dmg`.
           - **Windows**: run `Collier_*_x64-setup.exe` (recommended) or `Collier_*_x64_en-US.msi`.
           - **Linux**: `Collier_*_amd64.AppImage` (`chmod +x`, then run) or `Collier_*_amd64.deb` (`sudo apt install ./Collier_*_amd64.deb`).
 
@@ -207,10 +206,6 @@ jobs:
             platform: 'macos-latest'
             rust_targets: 'aarch64-apple-darwin'
             args: '--target aarch64-apple-darwin --bundles app,dmg'
-          - name: 'macOS x64'
-            platform: 'macos-latest'
-            rust_targets: 'x86_64-apple-darwin'
-            args: '--target x86_64-apple-darwin --bundles app,dmg'
           - name: 'Windows x64'
             platform: 'windows-latest'
             rust_targets: ''
@@ -235,8 +230,8 @@ jobs:
 
       # rust-toolchain.toml pins the exact channel, which overrides the
       # toolchain dtolnay installed above (and its `targets:`). Add the
-      # cross target to the pinned toolchain so `--target` builds work.
-      - name: Add Rust cross target to pinned toolchain
+      # explicit `--target` to the pinned toolchain so those builds work.
+      - name: Add Rust target to pinned toolchain
         if: matrix.rust_targets != ''
         run: rustup target add ${{ matrix.rust_targets }}
 
