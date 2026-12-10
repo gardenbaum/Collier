@@ -862,10 +862,15 @@ function IssueRow({
             ))}
           </span>
         ) : null}
-        <DependencyBadge
-          blockedBy={issue.dependency_count ?? 0}
-          blocks={issue.dependent_count ?? 0}
-        />
+        {(issue.dependency_count ?? 0) > 0 ||
+        (issue.dependent_count ?? 0) > 0 ? (
+          <span style={depBadgeSlotStyle}>
+            <DependencyBadge
+              blockedBy={issue.dependency_count ?? 0}
+              blocks={issue.dependent_count ?? 0}
+            />
+          </span>
+        ) : null}
       </div>
       <div
         role="gridcell"
@@ -1120,6 +1125,9 @@ const titleCellStyle: CSSProperties = {
   gap: space[2],
   paddingInline: space[2],
   minWidth: 0,
+  // Labels + dependency badge must never paint into the status
+  // column; clip whatever does not fit inside the title track.
+  overflow: 'hidden',
 }
 
 const titleTextStyle: CSSProperties = {
@@ -1129,17 +1137,34 @@ const titleTextStyle: CSSProperties = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
-  flex: 1,
-  minWidth: 0,
+  // Content-sized basis. When the track is tight the labels give way
+  // first, then title and dependency badge shrink together; the title
+  // never drops below a few characters + ellipsis.
+  flex: '1 1 auto',
+  minInlineSize: '6ch',
   // With dir="auto" a Latin title would align left in an RTL row;
   // match-parent keeps the row's alignment.
   textAlign: 'match-parent',
 }
 
+// Labels clip (never wrap) and shrink well before the title and the
+// dependency badge (high flex-shrink).
 const labelsStyle: CSSProperties = {
   display: 'flex',
+  flexShrink: 100,
   gap: space[1],
-  flexShrink: 0,
+  minWidth: 0,
+  overflow: 'hidden',
+  whiteSpace: 'nowrap',
+}
+
+// The dependency badge shrinks with the title (default flex-shrink 1)
+// and clips instead of pushing the title below its minimum: a row with
+// both "blocked by" and "blocks" is wider than a narrow title track.
+const depBadgeSlotStyle: CSSProperties = {
+  display: 'flex',
+  minWidth: 0,
+  overflow: 'hidden',
 }
 
 const badgeCellStyle: CSSProperties = {

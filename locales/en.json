@@ -24,7 +24,6 @@
   "beads.common.close": "Close",
   "beads.common.retry": "Retry",
   "beads.common.updateFailed": "Failed to update issue.",
-  "beads.dataRefreshed": "Data refreshed",
   "beads.descriptionEdit.add": "Add description",
   "beads.descriptionEdit.cancel": "Cancel",
   "beads.descriptionEdit.edit": "Edit",

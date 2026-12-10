@@ -118,6 +118,8 @@ const commands = getAllCommands(commandContext, search, t)
 </CommandItem>
 ```
 
+`getAllCommands` filters by the **translated** label and description, so the palette passes `shouldFilter={false}` to `CommandDialog`. Leaving cmdk's built-in filter on would re-filter the results by `CommandItem`'s `value` (the command id) and hide every match whose translated text does not resemble the id, e.g. any German query.
+
 ### Keyboard Shortcuts
 
 Link shortcuts to commands via the command context:

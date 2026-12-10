@@ -24,7 +24,6 @@
   "beads.common.close": "Fermer",
   "beads.common.retry": "Réessayer",
   "beads.common.updateFailed": "Impossible de mettre à jour le ticket.",
-  "beads.dataRefreshed": "Données actualisées",
   "beads.descriptionEdit.add": "Ajouter une description",
   "beads.descriptionEdit.cancel": "Annuler",
   "beads.descriptionEdit.edit": "Modifier",

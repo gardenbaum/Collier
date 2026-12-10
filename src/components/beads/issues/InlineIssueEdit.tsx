@@ -13,10 +13,10 @@
  *      patched in place via `setQueryData`. The UI re-renders with
  *      the new value immediately — this is the "optimistic" half.
  *   3. The `bd update` Tauri command runs in the background. On
- *      success, the file-watcher fires `beads-data-changed`, the
- *      cache invalidates, and the next refetch confirms the
- *      optimistic value. On error, we revert the cache patch and
- *      toast a message.
+ *      success, `onSuccess` patches the list/show caches with the
+ *      returned issue; the watcher's targeted `beads-issue-updated`
+ *      event (handled by `useBeadsRealtimeSync`) confirms it. On
+ *      error, we revert the cache patch and toast a message.
  *
  * Each subcomponent renders the existing badge / pill (StatusPill,
  * PriorityDot, TypeIcon) plus an `<select>` overlay that's invisible
@@ -435,6 +435,17 @@ export function InlineAssigneeEdit({
   }
 
   const currentValue = issue.owner ?? '__unassigned__'
+  // The assignee catalog is derived from `bd list` (open issues
+  // only), so the owner of a closed or otherwise unlisted issue can
+  // be missing from it. A controlled <select> whose value matches no
+  // option silently shows the first option ("(unassigned)"), which
+  // would misreport the owner and let a no-op save unassign it.
+  // Always offer the current owner as an option.
+  const knownAssignees = (assigneesQuery.data ?? []).map(a => a.assignee)
+  const assigneeOptions =
+    issue.owner && !knownAssignees.includes(issue.owner)
+      ? [issue.owner, ...knownAssignees]
+      : knownAssignees
 
   return (
     <span
@@ -465,9 +476,9 @@ export function InlineAssigneeEdit({
         <option value="__unassigned__">
           {t('beads.inlineEdit.unassignedOption')}
         </option>
-        {(assigneesQuery.data ?? []).map(a => (
-          <option key={a.assignee} value={a.assignee}>
-            {a.assignee}
+        {assigneeOptions.map(name => (
+          <option key={name} value={name}>
+            {name}
           </option>
         ))}
       </select>

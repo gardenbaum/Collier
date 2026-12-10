@@ -21,11 +21,6 @@
  *   - `beads-issue-deleted`  — remove the issue from every cached
  *                              list variant + drop its show cache
  *
- * The legacy `beads-data-changed` event is handled by
- * `useBeadsInvalidation` (it only surfaces a "Data refreshed"
- * toast now; the broad invalidation has moved here, gated on the
- * targeted events).
- *
  * Sibling to `useBeadsInvalidation` and mounted alongside it
  * inside `MainWindowContent` so every view / drawer benefits
  * without each one re-subscribing.

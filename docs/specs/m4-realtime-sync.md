@@ -58,6 +58,8 @@ generic invalidation with per-issue cache patches.
   longer triggers a broad query invalidation off it — it only
   surfaces the toast. All real UI updates flow through the
   targeted events.
+  Superseded (Collier-6wp): `beads-data-changed` and the toast were
+  removed; window focus does a silent `['beads']` refetch.
 - **End-to-end latency target:** the row's rendered
   `data-issue-status` reflects the new value within **≤ ~1 s** of
   the external `bd update` write. Measured at the E2E layer with a
