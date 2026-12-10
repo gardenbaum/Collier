@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { IssueDetailView } from './issues/IssueDetailView'
@@ -21,6 +21,7 @@ export function IssueDetailDrawer({
   const { t } = useTranslation()
   const panelRef = useRef<HTMLDivElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const titleId = useId()
 
   // M5 a11y: focus trap + restoration + Escape handling. The hook
   // mirrors what the inline implementation used to do — capture the
@@ -49,19 +50,19 @@ export function IssueDetailDrawer({
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={t('beads.issueDetail.title', 'Issue details')}
+        aria-labelledby={titleId}
         tabIndex={-1}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between px-4 h-10 border-b border-[color:var(--border)] bg-[color:var(--card)]">
-          <h2 className="text-[13px] font-semibold">
-            {t('beads.issueDetail.title', 'Issue details')}
+          <h2 id={titleId} className="text-[13px] font-semibold">
+            {t('beads.issueDetail.title')}
           </h2>
           <Button
             ref={closeButtonRef}
             variant="ghost"
             size="icon-sm"
             onClick={onClose}
-            aria-label={t('common.close', 'Close')}
+            aria-label={t('beads.common.close')}
             data-testid="issue-detail-close"
           >
             <X className="size-4" />

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import i18n, { availableLanguages, isRTL } from './config'
+import i18n, { availableLanguages, isRTL, languageNames } from './config'
 import en from '../../locales/en.json'
 
 // The i18n instance is a module-scoped singleton; keep tests order-independent
@@ -15,10 +15,21 @@ afterEach(async () => {
 describe('i18n configuration', () => {
   it('is initialized with the expected languages', () => {
     expect(i18n.isInitialized).toBe(true)
-    expect(availableLanguages).toEqual(
-      expect.arrayContaining(['en', 'ar', 'fr'])
-    )
-    expect(availableLanguages).toHaveLength(3)
+    expect([...availableLanguages].sort()).toEqual(['ar', 'de', 'en', 'fr'])
+  })
+
+  it('registers every locale file and names it with an endonym', () => {
+    // Static glob over locales/: a new <lang>.json that is not wired into
+    // the i18next resources (or has no picker name) fails here.
+    const localeFiles = Object.keys(
+      import.meta.glob('../../locales/*.json')
+    ).map(path => path.replace(/^.*\/(.+)\.json$/, '$1'))
+    expect([...availableLanguages].sort()).toEqual(localeFiles.sort())
+    for (const lang of localeFiles) {
+      expect(languageNames[lang], `languageNames.${lang}`).toBeTruthy()
+      expect(languageNames[lang]).not.toBe(lang)
+    }
+    expect(languageNames.de).toBe('Deutsch')
   })
 
   it('resolves flat dotted keys to real strings, not the key itself', () => {

@@ -170,7 +170,9 @@ describe('Collier M1 R4 detail panel completeness', () => {
           const errDump = await browser.execute(
             (root: HTMLElement | null): string => {
               if (!root) return ''
-              const el = root.querySelector('[role="dialog"]')
+              const el = root.querySelector(
+                '[data-testid="issue-detail-header"]'
+              )
               return el?.textContent ?? ''
             },
             await detail.getElement()

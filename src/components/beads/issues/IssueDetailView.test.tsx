@@ -15,6 +15,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
+import i18n from '@/i18n/config'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fn.
 // `bdShow` is the only command that fires on mount; `bdComments` and
@@ -163,6 +164,31 @@ describe('IssueDetailView', () => {
     // Comments / history are NOT fetched on mount (gated by activeTab).
     expect(mockBdComments).not.toHaveBeenCalled()
     expect(mockBdHistory).not.toHaveBeenCalled()
+  })
+
+  it('renders no nested dialog role (the drawer panel owns it)', async () => {
+    const { IssueDetailView } = await importSut()
+    render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
+    await screen.findByRole('heading', { name: 'Fix the thing' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('renders tab, meta and field labels in the active language', async () => {
+    await i18n.changeLanguage('de')
+    try {
+      const { IssueDetailView } = await importSut()
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
+      await screen.findByTestId('description-body')
+      expect(screen.getByTestId('tab-description')).toHaveTextContent(
+        'Beschreibung'
+      )
+      expect(screen.getByTestId('tab-history')).toHaveTextContent('Verlauf')
+      expect(screen.getByText(/^erstellt: /)).toBeInTheDocument()
+      expect(screen.getByText('Typ')).toBeInTheDocument()
+      expect(screen.getByText('Priorität')).toBeInTheDocument()
+    } finally {
+      await i18n.changeLanguage('en')
+    }
   })
 
   it('clicking the Description tab shows the description body', async () => {

@@ -21,6 +21,7 @@
  * Deps tab renders the sectioned dependency list (T27/T30/T31).
  */
 import { useState, type CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
 import type { Comment, HistoryEntry, Issue } from '@/lib/bindings'
@@ -40,11 +41,23 @@ import { InlineDescriptionEdit } from './InlineDescriptionEdit'
 
 type Tab = 'description' | 'deps' | 'comments' | 'history'
 
-const TABS: { id: Tab; label: string; testId: string }[] = [
-  { id: 'description', label: 'Description', testId: 'tab-description' },
-  { id: 'deps', label: 'Deps', testId: 'tab-deps' },
-  { id: 'comments', label: 'Comments', testId: 'tab-comments' },
-  { id: 'history', label: 'History', testId: 'tab-history' },
+const TABS: { id: Tab; labelKey: string; testId: string }[] = [
+  {
+    id: 'description',
+    labelKey: 'beads.issueDetail.tabs.description',
+    testId: 'tab-description',
+  },
+  { id: 'deps', labelKey: 'beads.issueDetail.tabs.deps', testId: 'tab-deps' },
+  {
+    id: 'comments',
+    labelKey: 'beads.issueDetail.tabs.comments',
+    testId: 'tab-comments',
+  },
+  {
+    id: 'history',
+    labelKey: 'beads.issueDetail.tabs.history',
+    testId: 'tab-history',
+  },
 ]
 
 export interface IssueDetailViewProps {
@@ -65,6 +78,7 @@ export function IssueDetailView({
   issueId,
   onOpenIssue,
 }: IssueDetailViewProps) {
+  const { t } = useTranslation()
   const [activeTab, setActiveTab] = useState<Tab>('description')
   const queryClient = useQueryClient()
 
@@ -135,18 +149,22 @@ export function IssueDetailView({
   // that drawer, so it deliberately renders no close button of its own
   // (a second one used to sit directly below the drawer's): the
   // drawer's button is the one `useDialogA11y` focuses on open, and
-  // Escape is handled by the same hook.
+  // Escape is handled by the same hook. For the same reason the inner
+  // surface is a plain container, not a second `role="dialog"`: the
+  // drawer panel is the one modal dialog screen readers announce.
   return (
     <div data-testid="issue-detail-view" style={detailViewContainerStyle}>
-      <aside style={drawerStyle} role="dialog" aria-label="Issue detail">
+      <div style={drawerStyle}>
         <header data-testid="issue-detail-header" style={headerStyle}>
           <span style={idStyle}>{issueId}</span>
 
           {showQuery.isLoading ? (
-            <div style={titleStyle}>Loading…</div>
+            <div style={titleStyle}>{t('beads.issueDetail.loading')}</div>
           ) : showQuery.isError ? (
             <div style={titleStyle}>
-              Failed to load issue: {formatBdError(showQuery.error)}
+              {t('beads.issueDetail.loadFailed', {
+                error: formatBdError(showQuery.error),
+              })}
             </div>
           ) : issue ? (
             <>
@@ -162,16 +180,22 @@ export function IssueDetailView({
                   variant="header"
                 />
                 <span style={metaStyle}>
-                  created: {formatDate(issue.created_at)}
+                  {t('beads.issueDetail.meta.created', {
+                    date: formatDate(issue.created_at),
+                  })}
                 </span>
                 {issue.updated_at ? (
                   <span style={metaStyle}>
-                    updated: {formatDate(issue.updated_at)}
+                    {t('beads.issueDetail.meta.updated', {
+                      date: formatDate(issue.updated_at),
+                    })}
                   </span>
                 ) : null}
                 {issue.closed_at ? (
                   <span style={metaStyle}>
-                    closed: {formatDate(issue.closed_at)}
+                    {t('beads.issueDetail.meta.closed', {
+                      date: formatDate(issue.closed_at),
+                    })}
                   </span>
                 ) : null}
               </div>
@@ -187,19 +211,19 @@ export function IssueDetailView({
         </header>
 
         <nav style={tabsRowStyle} role="tablist">
-          {TABS.map(t => {
-            const selected = activeTab === t.id
+          {TABS.map(tab => {
+            const selected = activeTab === tab.id
             return (
               <button
-                key={t.id}
+                key={tab.id}
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                data-testid={t.testId}
-                onClick={() => setActiveTab(t.id)}
+                data-testid={tab.testId}
+                onClick={() => setActiveTab(tab.id)}
                 style={selected ? tabSelectedStyle : tabStyle}
               >
-                {t.label}
+                {t(tab.labelKey)}
               </button>
             )
           })}
@@ -226,7 +250,7 @@ export function IssueDetailView({
           ) : null}
           {activeTab === 'history' ? <HistoryTab query={historyQuery} /> : null}
         </section>
-      </aside>
+      </div>
     </div>
   )
 }
@@ -243,10 +267,11 @@ function DescriptionTab({
   issue: Issue | undefined
   showQuery: { isLoading: boolean; isError: boolean; error: unknown }
 }) {
+  const { t } = useTranslation()
   if (showQuery.isLoading) {
     return (
       <div data-testid="description-loading" style={messageStyle}>
-        Loading…
+        {t('beads.issueDetail.loading')}
       </div>
     )
   }
@@ -260,7 +285,7 @@ function DescriptionTab({
   if (!issue) {
     return (
       <div data-testid="description-empty" style={messageStyle}>
-        No data.
+        {t('beads.issueDetail.noData')}
       </div>
     )
   }
@@ -272,25 +297,37 @@ function DescriptionTab({
     <div data-testid="description-body" style={descriptionBodyStyle}>
       <InlineDescriptionEdit cwd={cwd} issue={issue} />
       <dl style={descriptionMetaStyle}>
-        <dt style={descriptionMetaLabelStyle}>Type</dt>
+        <dt style={descriptionMetaLabelStyle}>
+          {t('beads.issueDetail.fields.type')}
+        </dt>
         <dd style={descriptionMetaValueStyle}>{issue.issue_type}</dd>
-        <dt style={descriptionMetaLabelStyle}>Priority</dt>
+        <dt style={descriptionMetaLabelStyle}>
+          {t('beads.issueDetail.fields.priority')}
+        </dt>
         <dd style={descriptionMetaValueStyle}>{issue.priority}</dd>
-        <dt style={descriptionMetaLabelStyle}>Status</dt>
+        <dt style={descriptionMetaLabelStyle}>
+          {t('beads.issueDetail.fields.status')}
+        </dt>
         <dd style={descriptionMetaValueStyle}>{issue.status}</dd>
         {issue.owner ? (
           <>
-            <dt style={descriptionMetaLabelStyle}>Owner</dt>
+            <dt style={descriptionMetaLabelStyle}>
+              {t('beads.issueDetail.fields.owner')}
+            </dt>
             <dd style={descriptionMetaValueStyle}>{issue.owner}</dd>
           </>
         ) : null}
-        <dt style={descriptionMetaLabelStyle}>Created</dt>
+        <dt style={descriptionMetaLabelStyle}>
+          {t('beads.issueDetail.fields.created')}
+        </dt>
         <dd style={descriptionMetaValueStyle}>
           {formatDate(issue.created_at)}
         </dd>
         {issue.updated_at ? (
           <>
-            <dt style={descriptionMetaLabelStyle}>Updated</dt>
+            <dt style={descriptionMetaLabelStyle}>
+              {t('beads.issueDetail.fields.updated')}
+            </dt>
             <dd style={descriptionMetaValueStyle}>
               {formatDate(issue.updated_at)}
             </dd>
@@ -298,7 +335,9 @@ function DescriptionTab({
         ) : null}
         {issue.closed_at ? (
           <>
-            <dt style={descriptionMetaLabelStyle}>Closed</dt>
+            <dt style={descriptionMetaLabelStyle}>
+              {t('beads.issueDetail.fields.closed')}
+            </dt>
             <dd style={descriptionMetaValueStyle}>
               {formatDate(issue.closed_at)}
             </dd>
@@ -306,7 +345,9 @@ function DescriptionTab({
         ) : null}
         {issue.external_ref ? (
           <>
-            <dt style={descriptionMetaLabelStyle}>External ref</dt>
+            <dt style={descriptionMetaLabelStyle}>
+              {t('beads.issueDetail.fields.externalRef')}
+            </dt>
             <dd style={descriptionMetaValueStyle}>{issue.external_ref}</dd>
           </>
         ) : null}
@@ -332,6 +373,7 @@ function CommentsTab({
     error: unknown
   }
 }) {
+  const { t } = useTranslation()
   const [draft, setDraft] = useState('')
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -345,7 +387,7 @@ function CommentsTab({
   if (query.isLoading) {
     return (
       <div data-testid="comments-loading" style={messageStyle}>
-        Loading…
+        {t('beads.issueDetail.loading')}
       </div>
     )
   }
@@ -379,7 +421,7 @@ function CommentsTab({
             data-testid="comments-empty"
             style={{ ...messageStyle, listStyle: 'none' }}
           >
-            No comments yet.
+            {t('beads.issueDetail.comments.empty')}
           </li>
         ) : (
           comments.map(c => (
@@ -405,7 +447,10 @@ function CommentsTab({
           style={mutationErrorStyle}
           role="alert"
         >
-          {formatError(mutation.error, 'Failed to post comment.')}
+          {formatError(
+            mutation.error,
+            t('beads.issueDetail.comments.postFailed')
+          )}
         </div>
       ) : null}
 
@@ -414,11 +459,11 @@ function CommentsTab({
           data-testid="comment-input"
           value={draft}
           onChange={e => setDraft(e.target.value)}
-          placeholder="Add a comment…"
+          placeholder={t('beads.issueDetail.comments.placeholder')}
           disabled={mutation.isPending}
           style={textareaStyle}
           rows={3}
-          aria-label="New comment"
+          aria-label={t('beads.issueActions.newComment')}
         />
         <button
           type="submit"
@@ -430,7 +475,9 @@ function CommentsTab({
               : submitButtonStyle
           }
         >
-          {mutation.isPending ? 'Posting…' : 'Post comment'}
+          {mutation.isPending
+            ? t('beads.issueActions.posting')
+            : t('beads.issueActions.postComment')}
         </button>
       </form>
     </div>
@@ -447,10 +494,11 @@ function HistoryTab({
     error: unknown
   }
 }) {
+  const { t } = useTranslation()
   if (query.isLoading) {
     return (
       <div data-testid="history-loading" style={messageStyle}>
-        Loading…
+        {t('beads.issueDetail.loading')}
       </div>
     )
   }
@@ -465,7 +513,7 @@ function HistoryTab({
   if (entries.length === 0) {
     return (
       <div data-testid="history-empty" style={messageStyle}>
-        No history.
+        {t('beads.issueDetail.history.empty')}
       </div>
     )
   }

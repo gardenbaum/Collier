@@ -1,14 +1,27 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import en from '../../locales/en.json'
+import de from '../../locales/de.json'
 import ar from '../../locales/ar.json'
 import fr from '../../locales/fr.json'
 
 const resources = {
   en: { translation: en },
+  de: { translation: de },
   ar: { translation: ar },
   fr: { translation: fr },
 }
+
+/**
+ * Endonym per supported language, shown in the language picker.
+ * `satisfies` makes a missing entry for a registered locale a type error.
+ */
+export const languageNames: Readonly<Record<string, string>> = {
+  en: 'English',
+  de: 'Deutsch',
+  ar: 'العربية',
+  fr: 'Français',
+} satisfies Record<keyof typeof resources, string>
 
 // RTL language detection (includes languages not yet in resources for future expansion)
 const rtlLanguages = ['ar', 'he', 'fa', 'ur']

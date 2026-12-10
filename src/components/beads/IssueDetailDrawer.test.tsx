@@ -138,17 +138,23 @@ describe('IssueDetailDrawer', () => {
     expect(closeButton).toHaveAttribute('aria-label', 'Close')
   })
 
-  it('exposes the dialog a11y attributes (role + aria-modal + aria-label)', () => {
+  it('exposes the dialog a11y attributes (role + aria-modal + accessible name)', () => {
     renderDrawer()
-    const panel = screen.getByRole('dialog')
+    const panel = screen.getByRole('dialog', { name: 'Issue details' })
     expect(panel).toHaveAttribute('aria-modal', 'true')
-    expect(panel).toHaveAttribute('aria-label', 'Issue details')
   })
 
-  it('renders the localized panel header inside the sticky bar', () => {
+  it('names the dialog after the visible heading in the sticky bar', () => {
     renderDrawer()
-    // The sticky header carries a second copy of the same label.
-    expect(screen.getByText('Issue details')).toBeInTheDocument()
+    // The heading is the only rendered copy of the title; the panel
+    // references it via aria-labelledby instead of repeating the string
+    // in an aria-label.
+    const heading = screen.getByRole('heading', { name: 'Issue details' })
+    expect(screen.getByRole('dialog')).toHaveAttribute(
+      'aria-labelledby',
+      heading.id
+    )
+    expect(screen.getAllByText('Issue details')).toHaveLength(1)
   })
 
   it('passes cwd, issueId and onOpenIssue through to IssueDetailView', () => {
