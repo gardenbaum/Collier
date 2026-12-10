@@ -44,19 +44,23 @@ jobs:
     steps:
       - name: Skip if platform not requested
         id: skip_check
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          OS: ${{ matrix.os }}
         run: |
-          PLATFORMS="${{ inputs.platforms }}"
-          case "${{ matrix.os }}" in
+          case "$OS" in
             macos-latest)  WANT="macos" ;;
             windows-latest) WANT="windows" ;;
             ubuntu-22.04)  WANT="linux" ;;
           esac
-          if echo ",$PLATFORMS," | grep -q ",$WANT,"; then
+          # Tolerate spaces after the commas ("macos, linux").
+          REQUESTED=",${PLATFORMS// /},"
+          if [[ "$REQUESTED" == *",$WANT,"* ]]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Building $WANT (${{ matrix.os }})"
+            echo "::notice::Building $WANT ($OS)"
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Skipping $WANT (${{ matrix.os }}) -- not in platforms='$PLATFORMS'"
+            echo "::notice::Skipping $WANT ($OS) -- not in platforms='$PLATFORMS'"
           fi
         shell: bash
 
@@ -82,21 +86,9 @@ jobs:
 
       - name: Install Linux dependencies
         if: steps.skip_check.outputs.should_run == 'true' && matrix.os == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            file \
-            wget \
-            libssl-dev \
-            pkg-config \
-            libgtk-3-dev \
-            libwebkit2gtk-4.1-dev \
-            libjavascriptcoregtk-4.1-dev \
-            libsoup-3.0-dev \
-            librsvg2-dev \
-            libxdo-dev \
-            patchelf
+        uses: ./.github/actions/setup-linux-deps
+        with:
+          extra-packages: patchelf
 
       - name: Install frontend dependencies
         if: steps.skip_check.outputs.should_run == 'true'
@@ -139,11 +131,11 @@ jobs:
           # Decode the .p12 into a tempfile and create a temporary keychain
           # to hold it (rather than polluting the login keychain on the
           # ephemeral GitHub runner).
-           P12_FILE="$(mktemp -t collier-build).p12"
-           KEYCHAIN="$(mktemp -t collier-build).keychain-db"
-           echo "$MAC_SIGN_P12_BASE64" | base64 --decode > "$P12_FILE"
-           KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
-           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          P12_FILE="$(mktemp -t collier-build).p12"
+          KEYCHAIN="$(mktemp -t collier-build).keychain-db"
+          echo "$MAC_SIGN_P12_BASE64" | base64 --decode > "$P12_FILE"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
 
@@ -157,8 +149,14 @@ jobs:
             -T /usr/bin/security \
             -A
 
-          # Add the temp keychain to the search list so codesign finds it.
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # Prepend the temp keychain to the user search list so codesign
+          # finds it. `list-keychains` prints one quoted path per line;
+          # strip the indentation and quotes and keep each path one word.
+          KEYCHAINS=("$KEYCHAIN")
+          while IFS= read -r existing; do
+            KEYCHAINS+=("$existing")
+          done < <(security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//')
+          security list-keychains -d user -s "${KEYCHAINS[@]}"
 
           # Find the freshly-built .app, sign it (deep, with hardened runtime),
           # and verify.

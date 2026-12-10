@@ -167,12 +167,14 @@ Every PR and every push to `main` runs `.github/workflows/ci.yml`:
 
 - **`check`** — `bun run check:all` on `ubuntu-latest` (typecheck, lint,
   format, rustfmt, clippy, vitest, cargo test).
+- **`actionlint`** — actionlint + shellcheck on every workflow and the
+  composite-action scripts in `.github/actions/`.
 - **`e2e`** — the shared Xvfb + tauri-driver + WebdriverIO harness
   (`.github/workflows/e2e.yml`).
-- **`build-check`** — `bun run tauri:check` (full Rust compile +
-  frontend bundle, but no platform installer) on `macos-latest` and
-  `windows-latest`. Catches MSVC / universal-binary / webkit2gtk
-  surprises before merge.
+- **`build-check`** (PRs only) — `bun run tauri:check` (full Rust
+  compile + frontend bundle, but no platform installer) on
+  `macos-latest` and `windows-latest`. Catches MSVC / universal-binary /
+  webkit2gtk surprises before merge.
 - **`build-bundles`** — full `tauri-action` matrix on push to `main`
   only (`.dmg`, `.msi`, `.AppImage`). Bundles are uploaded as
   90-day workflow artifacts (`collier-macos`, `collier-windows`,

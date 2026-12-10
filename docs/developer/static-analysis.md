@@ -115,6 +115,16 @@ Use the `/cleanup` command for guided analysis and cleanup of both knip and jscp
 bun run check:all
 ```
 
+The `actionlint` CI job lints every workflow in `.github/workflows/` with
+[actionlint](https://github.com/rhysd/actionlint) (which runs shellcheck on
+each `run:` script) and shellchecks the scripts of the composite actions in
+`.github/actions/`. It is not part of `check:all`; after editing CI files,
+run it locally (`brew install actionlint shellcheck`):
+
+```bash
+actionlint && shellcheck .github/actions/*/*.sh
+```
+
 ## Adding New Rules
 
 **ESLint:** Add rules to `eslint.config.js`

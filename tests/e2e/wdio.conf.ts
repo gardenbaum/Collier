@@ -41,10 +41,10 @@ export const config: WebdriverIO.Config = {
   // `connectionRetryTimeout` / `connectionRetryCount` stay at the wdio
   // defaults (120s per request, 3 retries). The timeout is the
   // wall-clock budget for EVERY WebDriver request, including the
-  // POST /session that spawns the Tauri app; that takes ~2s on CI
-  // (~35s on the slower ubuntu-26.04 runner image 20261207), and the
-  // workflow's probe step has already proven the path before wdio
-  // starts.
+  // POST /session that spawns the Tauri app; that takes ~1-2s on CI
+  // (the workflow runs tauri-driver in a private D-Bus session, see
+  // e2e.yml), and the workflow's probe step has already proven the
+  // path before wdio starts.
 
   // No extra services — tauri-driver is a plain WebDriver server,
   // not a Selenium/Appium grid.
@@ -116,19 +116,6 @@ export const config: WebdriverIO.Config = {
   // wdio 9 renamed the per-worker env from `env` to `runnerEnv`.
   runnerEnv: {
     E2E: '1',
-  },
-
-  // Hook the worker lifecycle so CI logs have timestamps around
-  // the WebDriver session creation. `onWorkerStart` fires after
-  // the worker process is spawned but BEFORE the WebDriver
-  // session is created; `onWorkerEnd` fires after the worker
-  // exits. The gap to the spec's first log line is the session
-  // create + app start time.
-  onWorkerStart: (_cid, _caps, _specs) => {
-    console.log(`[e2e] onWorkerStart at ${new Date().toISOString()}`)
-  },
-  onWorkerEnd: (_cid, _exitCode) => {
-    console.log(`[e2e] onWorkerEnd at ${new Date().toISOString()}`)
   },
 
   // Capture a screenshot on any failed test, plus the wdio log
