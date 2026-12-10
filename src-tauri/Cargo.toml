@@ -73,14 +73,16 @@ notify = "9"
 notify-debouncer-mini = "0.8"
 
 # Type-safe Tauri command bindings
-# All three Specta crates must move together — specta-typescript 0.0.9 pins
-# specta =2.0.0-rc.22, and specta-typescript 0.0.12 (along with tauri-specta
-# 2.0.0-rc.25) pins specta =2.0.0-rc.25. Pinning only one half breaks
-# `cargo check`; the coordinated set below is the smallest compatible bump
-# that resolves both Renovate PRs (#147 + #148) at once.
-specta = { version = "=2.0.0-rc.25", features = ["derive", "serde_json", "chrono"] }
-tauri-specta = { version = "=2.0.0-rc.25", features = ["typescript"] }
-specta-typescript = "=0.0.12"
+# All three Specta crates must move together: tauri-specta 2.0.0-rc.26 and
+# specta-typescript 0.0.13 both pin specta =2.0.0-rc.26. Do not go back to
+# specta rc.25: it registers `serde_json::Value` as an *inline* type, so the
+# recursive `Value -> Vec<Value> -> Value` definition is expanded forever and
+# `export_bindings` overflows its stack. rc.26 makes it a named type again.
+# tauri-specta rc.28+ drops `#[specta::specta]` and renames specta's
+# features (`serde_json1`, `chrono04`); moving there is a separate migration.
+specta = { version = "=2.0.0-rc.26", features = ["derive", "serde_json", "chrono"] }
+tauri-specta = { version = "=2.0.0-rc.26", features = ["typescript"] }
+specta-typescript = "=0.0.13"
 
 # Transitive-dependency pin (NOT used directly in our code). `cookie 0.18.1` —
 # pulled in by Tauri core — fails to compile against `time` >= 0.3.48 due to an

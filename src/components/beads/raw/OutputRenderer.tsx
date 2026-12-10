@@ -1,7 +1,7 @@
 /**
  * OutputRenderer — polymorphic render of a `BdOutput` (T45).
  *
- * ponytail: `BdOutput` is `{ type: "json", value: JsonValue } | { type: "text", value: string }`.
+ * ponytail: `BdOutput` is `{ type: "json", value: Value } | { type: "text", value: string }`.
  * v1 branches on the value shape:
  *   - array of objects → table (first row's keys = header)
  *   - array of scalars → newline-joined `<pre>`

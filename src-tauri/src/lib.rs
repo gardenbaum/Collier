@@ -32,25 +32,14 @@ pub fn run() {
 
     // Export TypeScript bindings in debug builds. The generated
     // `src/lib/bindings.ts` is checked in to the repo and rebuilt
-    // via the ignored `cargo test export_bindings` (and
-    // `tauri-specta`'s CI), so re-exporting at every app start is
-    // only useful as a local-dev convenience. Two reasons to gate
-    // it behind an env var:
-    //
-    //   1. Specta v2.0.0-rc.25 made every Rust type a
-    //      `NamedDataType` (including `String` and builtins). The
-    //      `TypeMap` for our 49 commands is now large enough that
-    //      `.export(...)` dominates the cold-start path on a fresh
-    //      GitHub Actions runner. The previous 15s pre-warm kills
-    //      collier before the export finishes, so the first
-    //      wdio `/session` POST — which forces a fresh collier
-    //      spawn — pays the full cost and trips the 10-minute
-    //      `connectionRetryTimeout` in tests/e2e/wdio.conf.ts.
-    //   2. The default export path is the relative
-    //      `../src/lib/bindings.ts` (resolved from the spawned
-    //      collier's CWD). In CI that's `/tmp/e2e-workspace`, so
-    //      the path lands at `/tmp/src/lib/bindings.ts`, which is
-    //      never the file the frontend imports.
+    // via the ignored `cargo test export_bindings`, so re-exporting
+    // at every app start is only a local-dev convenience. It is gated
+    // behind an env var because the default export path is the
+    // relative `../src/lib/bindings.ts` (resolved from the spawned
+    // collier's CWD). In CI that's `/tmp/e2e-workspace`, so the path
+    // lands at `/tmp/src/lib/bindings.ts`, which is never the file the
+    // frontend imports. (With specta rc.25 the export also overflowed
+    // the stack, crashing every debug start that didn't set the var.)
     //
     // CI sets `E2E_SKIP_EXPORT_BINDINGS=1` to skip the export.
     // Local dev (no env var set) keeps the existing behaviour.

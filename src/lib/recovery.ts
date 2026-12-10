@@ -1,5 +1,5 @@
 import { logger } from '@/lib/logger'
-import { commands, type BdError, type JsonValue } from '@/lib/tauri-bindings'
+import { commands, type BdError, type Value } from '@/lib/tauri-bindings'
 
 /**
  * Format a `BdError` from the recovery backend as a human-readable
@@ -41,7 +41,7 @@ export interface RecoveryOptions {
 
 export async function saveEmergencyData(
   filename: string,
-  data: JsonValue,
+  data: Value,
   options: RecoveryOptions = {}
 ): Promise<void> {
   logger.debug('Saving emergency data', { filename, dataType: typeof data })
@@ -113,7 +113,7 @@ export async function cleanupOldFiles(): Promise<number> {
 }
 
 export async function saveCrashState(
-  state: JsonValue,
+  state: Value,
   crashInfo?: { error?: string; stack?: string; componentStack?: string }
 ): Promise<void> {
   // Append a UUID suffix to the filename so two `ErrorBoundary`
@@ -124,7 +124,7 @@ export async function saveCrashState(
   const random = crypto.randomUUID().slice(0, 8)
   const filename = `crash-${timestamp}-${random}`
 
-  const crashData: JsonValue = {
+  const crashData: Value = {
     timestamp,
     state,
     crashInfo: crashInfo ?? null,

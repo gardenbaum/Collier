@@ -175,15 +175,13 @@ pub enum IssueType {
 // Dependency
 // ============================================================================
 
+/// Serialized (and accepted from the frontend) in snake_case. bd's own
+/// JSON uses kebab-case (`parent-child`); that spelling is accepted only
+/// when parsing a [`Dependency`] from bd, see [`BdDependency`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum DependencyType {
     Blocks,
-    /// bd v1.0.4 emits this as `parent-child` (kebab-case) instead of
-    /// the snake_case the enum's `rename_all` would produce. The
-    /// alias keeps bd's output deserialisable; serialization stays
-    /// `parent_child` so the existing TS contract is unchanged.
-    #[serde(alias = "parent-child")]
     ParentChild,
     ConditionalBlocks,
     WaitsFor,
@@ -195,34 +193,66 @@ pub enum DependencyType {
     Supersedes,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+/// The frontend contract is exactly `{ dependency_id, dependency_type,
+/// blocked_by }`. Deserialization additionally accepts bd's own shapes
+/// via [`BdDependency`]; that lives in a separate, non-`Type` struct so
+/// the bd-only spellings don't leak into the generated TypeScript type
+/// (specta exports serde aliases as accepted alternatives).
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
 pub struct Dependency {
     /// The target issue id (the issue being depended on, i.e. the
-    /// "to" side of the relationship). The field is named
-    /// `dependency_id` in the Rust→TS contract (see
-    /// `DependencyTreeView.tsx`) but `bd show --json` emits the
-    /// nested issue object under the `id` key (the entry is a
-    /// full issue, not a `{dependency_id, dependency_type}`
-    /// pair), and `bd list --json` historically used
-    /// `depends_on_id`. The two aliases keep all three shapes
-    /// deserialisable; serialization stays `dependency_id` so the
-    /// frontend contract is unchanged. The `issue_id` bd also
-    /// emits is the source side — that's already on the
-    /// enclosing `Issue`, so we just ignore it on deserialize
-    /// (serde_json drops unknown fields).
-    #[serde(alias = "depends_on_id", alias = "id")]
+    /// "to" side of the relationship).
     pub dependency_id: String,
-    /// bd emits this as `type` (a reserved Rust keyword, hence the
-    /// Rust field rename). Alias keeps bd's output deserialisable;
-    /// serialization stays `dependency_type`.
-    #[serde(rename = "dependency_type", alias = "type")]
     pub dependency_type: DependencyType,
-    /// `#[serde(default)]` because bd v1.0.4 does NOT emit a
+    /// `None` when bd doesn't say: bd v1.0.4 does NOT emit a
     /// `blocked_by` flag in `bd list --json` — that direction is
     /// implicit from `type` (a `blocks` edge on a non-closed issue
-    /// means the source is blocked). Default = `None`.
+    /// means the source is blocked).
     #[serde(default)]
     pub blocked_by: Option<bool>,
+}
+
+/// Every JSON shape a [`Dependency`] is parsed from. `bd show --json`
+/// emits the nested issue object under the `id` key (the entry is a
+/// full issue, not a `{dependency_id, dependency_type}` pair), and
+/// `bd list --json` uses `depends_on_id` + `type`. The `issue_id` bd
+/// also emits is the source side — that's already on the enclosing
+/// `Issue`, so it is ignored (serde_json drops unknown fields).
+#[derive(Deserialize)]
+struct BdDependency {
+    #[serde(alias = "depends_on_id", alias = "id")]
+    dependency_id: String,
+    #[serde(alias = "type", deserialize_with = "deserialize_bd_dependency_type")]
+    dependency_type: DependencyType,
+    #[serde(default)]
+    blocked_by: Option<bool>,
+}
+
+/// bd spells dependency types in kebab-case (`parent-child`, the same
+/// vocabulary `bd dep add --type` takes); map them onto the snake_case
+/// variant names.
+fn deserialize_bd_dependency_type<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<DependencyType, D::Error> {
+    let raw = String::deserialize(deserializer)?;
+    let snake: de::value::StringDeserializer<D::Error> =
+        de::IntoDeserializer::into_deserializer(raw.replace('-', "_"));
+    DependencyType::deserialize(snake)
+}
+
+impl<'de> Deserialize<'de> for Dependency {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let BdDependency {
+            dependency_id,
+            dependency_type,
+            blocked_by,
+        } = BdDependency::deserialize(deserializer)?;
+        Ok(Self {
+            dependency_id,
+            dependency_type,
+            blocked_by,
+        })
+    }
 }
 
 // ============================================================================
@@ -1142,8 +1172,7 @@ mod tests {
     /// but the Rust `Dependency` struct (and the TS contract behind
     /// it — `DependencyTreeView.tsx`) uses
     /// `{ dependency_id, dependency_type, blocked_by }`. Without
-    /// the field aliases + `parent-child` enum alias added in this
-    /// file, parsing fails with
+    /// `BdDependency`, parsing fails with
     /// `missing field 'dependency_id'` /
     /// `unknown variant 'parent-child', expected 'parent_child'`.
     /// This test pins both shapes so neither can regress.
@@ -1176,6 +1205,15 @@ mod tests {
         let d: Dependency =
             serde_json::from_str(bd_parent_child).expect("parent-child should parse");
         assert_eq!(d.dependency_type, DependencyType::ParentChild);
+
+        // Every other kebab-case type bd knows maps the same way.
+        let d: Dependency =
+            serde_json::from_str(r#"{"depends_on_id": "fx-a", "type": "discovered-from"}"#)
+                .expect("discovered-from should parse");
+        assert_eq!(d.dependency_type, DependencyType::DiscoveredFrom);
+
+        // The kebab spelling is bd-only: frontend arguments stay snake_case.
+        assert!(serde_json::from_str::<DependencyType>(r#""parent-child""#).is_err());
 
         // Rust's shape (the one the frontend sends back) still works.
         let rust_shape = r#"{
