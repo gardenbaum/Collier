@@ -34,6 +34,20 @@ const { data, isLoading, error } = useQuery({
 
 See [error-handling.md](./error-handling.md) for retry configuration and error display patterns.
 
+#### bd queries: automatic vs. explicit
+
+Queries keyed under `['beads', …]` refetch on window focus, on watcher events and after a data reset (`invalidateQueries({ queryKey: ['beads'] })`). Keep those cheap and local. A bd command that goes to the network or holds the database lock for long (e.g. `bd federation status`, which fetches every Dolt remote) runs only on an explicit user action: key it outside the `beads` prefix and disable it, then call `refetch()` from the button.
+
+```typescript
+const remoteCheck = useQuery({
+  queryKey: ['sync-remote-check', cwd],
+  queryFn: async () => { … commands.bdSyncCheckRemotes(cwd) … },
+  enabled: false, // never on mount, focus or invalidation
+  retry: false, // a failed network check is shown, not repeated
+})
+// <Button onClick={() => void remoteCheck.refetch()}>
+```
+
 ### Layer 2: Zustand (Global UI State)
 
 Use for transient global state:

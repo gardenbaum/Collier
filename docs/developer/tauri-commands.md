@@ -313,6 +313,8 @@ Every command also accepts an optional trailing `options?: InvokeOptions` argume
 | `bdGateList`                  | `cwd: string, includeClosed: boolean \| null`                        | `Result<GateEntry[], BdError>`         |
 | `bdSwarmList`                 | `cwd: string`                                                        | `Result<SwarmSummary[], BdError>`      |
 | `bdSwarmStatus`               | `cwd: string, id: string`                                            | `Result<SwarmStatus, BdError>`         |
+| `bdSyncStatus`                | `cwd: string`                                                        | `Result<SyncStatus, BdError>`          |
+| `bdSyncCheckRemotes`          | `cwd: string`                                                        | `Result<RemoteCheck[], BdError>`       |
 | `attachWatchRepo`             | `repoPath: string`                                                   | `Result<null, string>`                 |
 | `bdWorktreeList`              | `cwd: string`                                                        | `Result<WorktreeEntry[], BdError>`     |
 

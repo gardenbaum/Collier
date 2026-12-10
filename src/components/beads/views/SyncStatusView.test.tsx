@@ -1,56 +1,286 @@
 /**
- * Tests for SyncStatusView — v1 read-only Dolt vs version-control sync status.
+ * Tests for SyncStatusView — read-only Dolt sync status.
  *
  * Contract:
- *   - Renders an `<EmptyState>` until v2 issues both `bd vc status`
- *     and `bd dolt status` in parallel and renders each as a card.
- *   - The outer container carries `data-testid="sync-view"` and
- *     the empty region carries `data-testid="sync-empty"`, both
- *     read by ViewsRouter's branch tests and the e2e suite.
- *   - The `cwd` prop is documented but unused in v1 — rendering
- *     must not depend on it.
+ *   - On open only the local `bdSyncStatus` runs: branch, short commit,
+ *     uncommitted issue changes, last auto-push, configured remotes
+ *     marked "not checked".
+ *   - The network-bound `bdSyncCheckRemotes` runs only from the "Check
+ *     remotes" button — never on mount, never on a `beads` invalidation
+ *     (window focus / watcher / data reset) — and then fills in
+ *     ahead / behind, conflicts and reachability per remote.
+ *   - No remote → empty state; bd failures → error states.
+ *   - Read-only: Refresh and Check remotes are the only actions.
  */
-import { describe, it, expect } from 'vitest'
-import { screen } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { render as rtlRender } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { I18nextProvider } from 'react-i18next'
+import i18n from '@/i18n/config'
 import { render } from '@/test/test-utils'
+import type { RemoteCheck, SyncRemote, SyncStatus } from '@/lib/bindings'
 import { SyncStatusView } from './SyncStatusView'
 
+const { mockBdSyncStatus, mockBdSyncCheckRemotes } = vi.hoisted(() => ({
+  mockBdSyncStatus: vi.fn(),
+  mockBdSyncCheckRemotes: vi.fn(),
+}))
+
+vi.mock('@/lib/tauri-bindings', () => ({
+  commands: {
+    bdSyncStatus: mockBdSyncStatus,
+    bdSyncCheckRemotes: mockBdSyncCheckRemotes,
+  },
+}))
+
+function remote(name: string): SyncRemote {
+  return { name, url: `https://dolt.example/${name}` }
+}
+
+function check(overrides: Partial<RemoteCheck> & { name: string }) {
+  return {
+    url: `https://dolt.example/${overrides.name}`,
+    ahead: 0,
+    behind: 0,
+    hasConflicts: false,
+    reachable: true,
+    reachError: null,
+    ...overrides,
+  } satisfies RemoteCheck
+}
+
+function status(overrides: Partial<SyncStatus> = {}) {
+  return {
+    branch: 'main',
+    commit: 'as6243rndcve2efl2t6oerl7ogqh1pj2',
+    uncommittedIssues: 0,
+    remotes: [remote('origin')],
+    lastPush: '2026-12-10T21:05:22Z',
+    ...overrides,
+  } satisfies SyncStatus
+}
+
 describe('SyncStatusView', () => {
-  it('renders the section with the documented sync testids', () => {
-    render(<SyncStatusView cwd="/fake" />)
-
-    const section = screen.getByTestId('sync-view')
-    expect(section.tagName).toBe('SECTION')
-
-    const empty = screen.getByTestId('sync-empty')
-    expect(empty.tagName).toBe('DIV')
-    // The empty region nests inside the section.
-    expect(section.contains(empty)).toBe(true)
+  beforeEach(() => {
+    mockBdSyncStatus.mockReset()
+    mockBdSyncCheckRemotes.mockReset()
   })
 
-  it('renders the v1 empty-state copy with the Cloud icon', () => {
-    render(<SyncStatusView cwd="/fake" />)
+  it('shows the local status on open without contacting remotes', async () => {
+    mockBdSyncStatus.mockResolvedValue({
+      status: 'ok',
+      data: status({ uncommittedIssues: 2 }),
+    })
 
-    // EmptyState renders title in an <h3> and body in a <p>.
-    expect(
-      screen.getByRole('heading', { level: 3, name: 'Not yet synced' })
-    ).toBeInTheDocument()
-    // The command renders as <code>, not as literal backticks.
-    expect(screen.getByText('bd sync').tagName).toBe('CODE')
-    expect(screen.getByText('bd sync').closest('p')).toHaveTextContent(
-      'Run bd sync to push local state.'
+    render(<SyncStatusView cwd="/repo" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-summary')).toBeInTheDocument()
+    })
+    expect(mockBdSyncStatus).toHaveBeenCalledWith('/repo')
+    expect(screen.getByTestId('sync-branch').textContent).toBe('main')
+    expect(screen.getByTestId('sync-commit').textContent).toBe('as6243rn')
+    expect(screen.getByTestId('sync-pending').textContent).toBe(
+      '2 issues changed'
+    )
+    const time = screen.getByTestId('sync-last-push').querySelector('time')
+    expect(time?.getAttribute('datetime')).toBe('2026-12-10T21:05:22Z')
+
+    const row = screen.getByTestId('sync-remote')
+    expect(row.getAttribute('data-checked')).toBe('false')
+    expect(row.textContent).toContain('Ahead / behind: not checked')
+    expect(row.textContent).not.toContain('In sync')
+    expect(mockBdSyncCheckRemotes).not.toHaveBeenCalled()
+  })
+
+  it('does not check remotes when the beads queries are invalidated', async () => {
+    mockBdSyncStatus.mockResolvedValue({ status: 'ok', data: status() })
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+
+    rtlRender(
+      <QueryClientProvider client={client}>
+        <I18nextProvider i18n={i18n}>
+          <SyncStatusView cwd="/repo" />
+        </I18nextProvider>
+      </QueryClientProvider>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-summary')).toBeInTheDocument()
+    })
+    // What window focus, the watcher and a data reset do.
+    await client.invalidateQueries({ queryKey: ['beads'] })
+    await waitFor(() => {
+      expect(mockBdSyncStatus).toHaveBeenCalledTimes(2)
+    })
+    await client.refetchQueries({ type: 'active' })
+    expect(mockBdSyncCheckRemotes).not.toHaveBeenCalled()
+  })
+
+  it('"Check remotes" runs the remote check once and shows ahead / behind', async () => {
+    mockBdSyncStatus.mockResolvedValue({
+      status: 'ok',
+      data: status({
+        remotes: [remote('origin'), remote('peer'), remote('mirror')],
+      }),
+    })
+    mockBdSyncCheckRemotes.mockResolvedValue({
+      status: 'ok',
+      data: [
+        check({ name: 'origin' }),
+        check({ name: 'peer', ahead: 3, behind: 1, hasConflicts: true }),
+        check({
+          name: 'mirror',
+          ahead: null,
+          behind: null,
+          reachable: false,
+          reachError: 'dial tcp: no such host',
+        }),
+      ],
+    })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    fireEvent.click(await screen.findByTestId('sync-check-remotes'))
+
+    await waitFor(() => {
+      expect(
+        screen
+          .getAllByTestId('sync-remote')
+          .every(r => r.getAttribute('data-checked') === 'true')
+      ).toBe(true)
+    })
+    expect(mockBdSyncCheckRemotes).toHaveBeenCalledTimes(1)
+    expect(mockBdSyncCheckRemotes).toHaveBeenCalledWith('/repo')
+
+    const [origin, peer, mirror] = screen.getAllByTestId('sync-remote')
+    expect(origin?.textContent).toContain('In sync')
+    expect(peer?.textContent).toContain('3 commits ahead')
+    expect(peer?.textContent).toContain('1 commit behind')
+    expect(peer?.textContent).toContain('Conflicts')
+    expect(peer?.textContent).not.toContain('In sync')
+    expect(mirror?.textContent).toContain('Ahead: unknown')
+    expect(mirror?.textContent).toContain('Behind: unknown')
+    expect(mirror?.textContent).toContain('Unreachable')
+    expect(mirror?.textContent).toContain('dial tcp: no such host')
+    expect(screen.getByTestId('sync-check-hint').textContent).toMatch(
+      /^Checked at /
     )
   })
 
-  it('does not depend on the cwd prop for v1 rendering', () => {
-    // v1 ignores `cwd`; rendering must succeed with any string.
-    // If a future PR couples rendering to cwd, this test catches
-    // it before the contract drifts from the documented shape.
-    const { rerender } = render(<SyncStatusView cwd="/repo/a" />)
-    expect(screen.getByTestId('sync-view')).toBeInTheDocument()
+  it('shows a failed remote check without retrying it', async () => {
+    mockBdSyncStatus.mockResolvedValue({ status: 'ok', data: status() })
+    mockBdSyncCheckRemotes.mockResolvedValue({
+      status: 'error',
+      error: { type: 'Timeout', seconds: 120 },
+    })
 
-    rerender(<SyncStatusView cwd="/repo/b" />)
-    expect(screen.getByTestId('sync-view')).toBeInTheDocument()
-    expect(screen.getByText('bd sync')).toBeInTheDocument()
+    // The app's client retries failed queries once; the remote check
+    // must opt out, so render with a client that would retry.
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+    })
+    rtlRender(
+      <QueryClientProvider client={client}>
+        <I18nextProvider i18n={i18n}>
+          <SyncStatusView cwd="/repo" />
+        </I18nextProvider>
+      </QueryClientProvider>
+    )
+
+    fireEvent.click(await screen.findByTestId('sync-check-remotes'))
+
+    const alert = await screen.findByTestId('sync-check-error')
+    expect(alert.textContent).toContain('Could not check the remotes')
+    expect(mockBdSyncCheckRemotes).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('sync-summary')).toBeInTheDocument()
+  })
+
+  it('says manual syncs are not counted when there was no auto-push', async () => {
+    mockBdSyncStatus.mockResolvedValue({
+      status: 'ok',
+      data: status({ lastPush: null }),
+    })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-last-push').textContent).toBe(
+        'Never from this clone (manual syncs are not counted)'
+      )
+    })
+    expect(screen.getByTestId('sync-pending').textContent).toBe('None')
+  })
+
+  it('renders the no-remote empty state without a check button', async () => {
+    mockBdSyncStatus.mockResolvedValue({
+      status: 'ok',
+      data: status({ remotes: [] }),
+    })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-no-remote')).toBeInTheDocument()
+    })
+    expect(screen.getByText('No Dolt remote')).toBeInTheDocument()
+    // Commands render as <code>, not as literal markup.
+    const command = screen.getByText('bd dolt remote add NAME URL')
+    expect(command.tagName).toBe('CODE')
+    expect(command.closest('p')).toHaveTextContent(
+      'This database has no Dolt remote to sync with. Add one with bd dolt remote add NAME URL.'
+    )
+    expect(screen.getByText('bd sync').tagName).toBe('CODE')
+    expect(screen.queryByTestId('sync-check-remotes')).not.toBeInTheDocument()
+  })
+
+  it('renders the error state with the bd stderr', async () => {
+    mockBdSyncStatus.mockResolvedValue({
+      status: 'error',
+      error: {
+        type: 'NonZeroExit',
+        code: 1,
+        stdout: '',
+        stderr: 'Error: no beads database found',
+      },
+    })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    const alert = await screen.findByTestId('sync-error', undefined, {
+      timeout: 3000,
+    })
+    expect(alert.textContent).toContain('Could not read the sync status')
+    expect(alert.textContent).toContain('no beads database found')
+  })
+
+  it('shows skeleton rows while bd runs', () => {
+    mockBdSyncStatus.mockReturnValue(new Promise(() => undefined))
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    expect(screen.getAllByTestId('sync-skeleton')).toHaveLength(3)
+  })
+
+  it('is read-only: Refresh and Check remotes are the only actions', async () => {
+    mockBdSyncStatus.mockResolvedValue({ status: 'ok', data: status() })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-summary')).toBeInTheDocument()
+    })
+    expect(
+      screen.getAllByRole('button').map(b => b.getAttribute('data-testid'))
+    ).toEqual(['sync-refresh', 'sync-check-remotes'])
+
+    fireEvent.click(screen.getByTestId('sync-refresh'))
+    await waitFor(() => {
+      expect(mockBdSyncStatus).toHaveBeenCalledTimes(2)
+    })
+    expect(mockBdSyncCheckRemotes).not.toHaveBeenCalled()
   })
 })

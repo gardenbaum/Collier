@@ -502,6 +502,20 @@ export const commands = {
 	 */
 	bdSwarmStatus: (cwd: string, id: string, options?: InvokeOptions) => typedError<SwarmStatus, BdError>(__TAURI_INVOKE("bd_swarm_status", { cwd, id }, options)),
 	/**
+	 * Collect the local sync status of the workspace at `cwd`. Every bd
+	 * call runs with `--readonly` and none of them contacts a remote. The
+	 * calls run one after another: in parallel they contend for the
+	 * embedded Dolt lock and take longer in total (measured ~0.8 s vs.
+	 * ~0.45 s).
+	 */
+	bdSyncStatus: (cwd: string, options?: InvokeOptions) => typedError<SyncStatus, BdError>(__TAURI_INVOKE("bd_sync_status", { cwd }, options)),
+	/**
+	 * Fetch every Dolt remote of `cwd` and compare histories (`bd
+	 * federation status --json`). Slow and network-bound: only on an
+	 * explicit user action.
+	 */
+	bdSyncCheckRemotes: (cwd: string, options?: InvokeOptions) => typedError<RemoteCheck[], BdError>(__TAURI_INVOKE("bd_sync_check_remotes", { cwd }, options)),
+	/**
 	 * Tauri command: replace the live beads watcher with one rooted
 	 * at `repo_path`. Called from the React side whenever the active
 	 * repo changes so `beads-issue-*` events carry the right
@@ -1128,6 +1142,23 @@ export type PropagationReport = {
 	errors: string[],
 };
 
+/**  Result of checking one remote with `bd federation status`. */
+export type RemoteCheck = {
+	name: string,
+	url: string,
+	/**
+	 *  Local commits not on the remote; null when bd could not compare
+	 *  (remote unreachable or without data).
+	 */
+	ahead?: number | null,
+	/**  Remote commits not merged locally; null when unknown. */
+	behind?: number | null,
+	hasConflicts: boolean,
+	reachable: boolean,
+	/**  Why the remote could not be reached, if bd says so. */
+	reachError?: string | null,
+};
+
 /**
  *  The merged catalog. `builtin` keeps the CLI's lifecycle order
  *  (open → in_progress → blocked → deferred → closed → pinned →
@@ -1216,6 +1247,29 @@ export type SwarmSummary = {
 	totalIssues: number,
 	completedIssues: number,
 	activeIssues: number,
+};
+
+/**  A configured Dolt remote. */
+export type SyncRemote = {
+	name: string,
+	url: string,
+};
+
+/**  The local, network-free part of the sync view. */
+export type SyncStatus = {
+	/**  Current Dolt branch. */
+	branch: string,
+	/**  Current Dolt commit hash. */
+	commit: string,
+	/**  Issues changed in the Dolt working set but not committed yet. */
+	uncommittedIssues: number,
+	remotes: SyncRemote[],
+	/**
+	 *  RFC 3339 time of the last successful Dolt *auto*-push from this
+	 *  clone (bd's push after a write); null when it never auto-pushed.
+	 *  A manual `bd sync` / `bd dolt push` does not update it.
+	 */
+	lastPush?: string | null,
 };
 
 /**

@@ -330,7 +330,7 @@ describe('ViewsRouter — prop identity', () => {
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
   })
 
-  it('forwards cwd by identity to a stub-only subview (sync)', () => {
+  it('forwards cwd by identity to a subview (sync)', () => {
     useWorkspaceStore.setState({ activeView: 'sync' })
     const cwd = '/identity/cwd/sync'
     render(<ViewsRouter cwd={cwd} onOpenIssue={noop} />)
