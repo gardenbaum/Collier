@@ -7,6 +7,7 @@
 //! `BdError` so the frontend can branch on the error type rather than
 //! parsing free-form strings.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -20,75 +21,189 @@ use tokio::time::timeout;
 
 use crate::beads::{envelope, BdError, BdResult};
 
+/// Last successfully resolved `bd` binary. Resolution may spawn the
+/// user's login shell (hundreds of ms with a heavy zsh config), so a
+/// hit is reused for the app's lifetime as long as the file still
+/// exists. Misses are never cached: the "Recheck" button in the
+/// `BdNotInPath` modal must pick up a `bd` installed after launch.
+static BD_PATH: tokio::sync::Mutex<Option<PathBuf>> = tokio::sync::Mutex::const_new(None);
+
+/// Upper bound for the login-shell probe. An rc file that blocks
+/// (prompts, slow network calls) must not stall every `bd` call.
+#[cfg(unix)]
+const SHELL_PROBE_TIMEOUT_SECS: u64 = 5;
+
+/// Printed right before `command -v bd` so banners and other output
+/// from the user's rc files can be told apart from the lookup result.
+#[cfg(unix)]
+const SHELL_PROBE_MARKER: &str = "__COLLIER_BD_PATH__";
+
+/// Inputs to `resolve_bd_path`, separated from the process environment
+/// so tests can simulate the sparse environment of a GUI launch
+/// without mutating process-global env vars.
+struct LookupEnv {
+    /// `COLLIER_BD_PATH`: explicit override, wins over everything.
+    override_path: Option<PathBuf>,
+    /// The process `PATH`.
+    path: Option<OsString>,
+    /// `HOME` (`USERPROFILE` on Windows).
+    home: Option<PathBuf>,
+    /// `SHELL`: the user's login shell (Unix only).
+    #[cfg_attr(not(unix), allow(dead_code))]
+    shell: Option<PathBuf>,
+    /// `LOCALAPPDATA`: target of the official Windows installer.
+    local_app_data: Option<PathBuf>,
+}
+
+impl LookupEnv {
+    fn from_process() -> Self {
+        let var = |key: &str| std::env::var_os(key).filter(|v| !v.is_empty());
+        Self {
+            override_path: var("COLLIER_BD_PATH").map(PathBuf::from),
+            path: var("PATH"),
+            home: var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from),
+            shell: var("SHELL").map(PathBuf::from),
+            local_app_data: var("LOCALAPPDATA").map(PathBuf::from),
+        }
+    }
+}
+
+/// Absolute path of the `bd` binary to spawn, or `BdNotInPath` when
+/// no install can be found.
+async fn bd_binary() -> BdResult<PathBuf> {
+    let mut cached = BD_PATH.lock().await;
+    if let Some(path) = cached.as_ref().filter(|p| p.is_file()) {
+        return Ok(path.clone());
+    }
+    let resolved = resolve_bd_path(&LookupEnv::from_process())
+        .await
+        .ok_or(BdError::BdNotInPath)?;
+    *cached = Some(resolved.clone());
+    Ok(resolved)
+}
+
 /// Resolve the absolute path to the `bd` binary on disk.
 ///
-/// Tauri's spawned child processes inherit a sparse PATH from
-/// `launchd` on macOS (typically `/usr/bin:/bin:/usr/sbin:/sbin` only)
-/// and from systemd on Linux, so a bare `Command::new("bd")` won't
-/// find user-installed binaries in Homebrew prefixes, `~/.local/bin`,
-/// `~/.cargo/bin`, or `~/.bun/bin`. We probe the common install
-/// locations explicitly so the GUI can find `bd` regardless of the
-/// user's shell PATH. The returned absolute path is passed to
-/// `Command::new(<path>)` in `build_bd_command`, so PATH lookup is
-/// bypassed entirely (and so the binary is locked to that exact
-/// install for the lifetime of the child).
-///
-/// Returns `None` if no `bd` is found in any probed location; the
-/// caller surfaces a `BdError::NotFound` with an actionable hint.
-fn resolve_bd_path() -> Option<PathBuf> {
-    use std::process::Command as StdCommand;
+/// A GUI launch does not see the user's shell PATH: macOS apps started
+/// from Finder/Dock inherit launchd's `/usr/bin:/bin:/usr/sbin:/sbin`,
+/// Linux desktop launchers often skip `~/.bashrc`/`~/.zshrc`. Lookup
+/// order:
+/// 1. `COLLIER_BD_PATH` override.
+/// 2. Process `PATH` — complete when launched from a terminal, and on
+///    Windows, where GUI apps inherit the user PATH (`which` applies
+///    `PATHEXT`, so `bd.exe`/`bd.cmd` are found).
+/// 3. The user's login shell (Unix), which applies the rc files that
+///    set up PATH for Homebrew, nvm/npm, mise, asdf, nix, custom dirs.
+/// 4. Well-known install locations.
+async fn resolve_bd_path(env: &LookupEnv) -> Option<PathBuf> {
+    if let Some(path) = env.override_path.as_ref().filter(|p| p.is_file()) {
+        return Some(path.clone());
+    }
 
-    // 1) Honor the user's explicit override if they set it.
-    if let Ok(custom) = std::env::var("COLLIER_BD_PATH") {
-        let p = PathBuf::from(&custom);
-        if p.is_file() {
-            return Some(p);
+    if let Some(path) = env.path.as_ref() {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        if let Ok(found) = which::which_in("bd", Some(path), cwd) {
+            return Some(found);
         }
     }
 
-    // 2) Ask the parent shell (which has the user's full PATH) what
-    //    `which bd` says. This is the most portable fallback because
-    //    it respects whatever the user has configured (asdf, nix,
-    //    fnm, mise, custom $PATH, etc.). We do this once per resolve
-    //    call -- it's a single fork+exec, cheap.
-    if let Ok(out) = StdCommand::new("/bin/sh")
-        .arg("-lc")
-        .arg("command -v bd 2>/dev/null || which bd 2>/dev/null")
-        .output()
-    {
-        if out.status.success() {
-            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !s.is_empty() {
-                let p = PathBuf::from(&s);
-                if p.is_file() {
-                    return Some(p);
-                }
-            }
-        }
+    #[cfg(unix)]
+    if let Some(found) = login_shell_lookup(env.shell.as_deref()).await {
+        return Some(found);
     }
 
-    // 3) Probe the well-known absolute paths across macOS + Linux.
-    //    Order matters: Homebrew on Apple Silicon (arm64) lives in
-    //    /opt/homebrew; Homebrew on Intel macs lives in /usr/local;
-    //    Linux user-local installs live in ~/.local/bin.
-    let home = std::env::var("HOME").unwrap_or_default();
-    let candidates: Vec<PathBuf> = {
-        let mut v = vec![];
-        if !home.is_empty() {
-            v.push(PathBuf::from(&home).join(".local/bin/bd"));
-            v.push(PathBuf::from(&home).join(".cargo/bin/bd"));
-            v.push(PathBuf::from(&home).join(".bun/bin/bd"));
-            v.push(PathBuf::from(&home).join("go/bin/bd"));
-        }
-        // Homebrew (macOS)
-        v.push(PathBuf::from("/opt/homebrew/bin/bd"));
-        v.push(PathBuf::from("/usr/local/bin/bd"));
-        // Linux distro packages (apt, dnf, pacman)
-        v.push(PathBuf::from("/usr/bin/bd"));
-        v.push(PathBuf::from("/snap/bin/bd"));
-        v
+    well_known_locations(env).into_iter().find(|p| p.is_file())
+}
+
+/// Ask the user's interactive login shell where `bd` lives. Both flags
+/// are needed, as in a terminal: zsh reads `.zshrc` only when
+/// interactive, bash reads `.bash_profile` only as a login shell.
+#[cfg(unix)]
+async fn login_shell_lookup(shell: Option<&Path>) -> Option<PathBuf> {
+    let default_shell = if cfg!(target_os = "macos") {
+        "/bin/zsh"
+    } else {
+        "/bin/sh"
     };
-    candidates.into_iter().find(|p| p.is_file())
+    let mut cmd = Command::new(shell.unwrap_or(Path::new(default_shell)));
+    cmd.args([
+        "-i",
+        "-l",
+        "-c",
+        &format!("echo {SHELL_PROBE_MARKER}; command -v bd"),
+    ])
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::null())
+    .kill_on_drop(true);
+    // Run in a new session without a controlling terminal. Otherwise an
+    // interactive shell takes over the terminal's foreground process
+    // group when Collier (or `cargo test`) was started from a terminal,
+    // stopping the parent with SIGTTIN/SIGTTOU.
+    // SAFETY: `setsid` is async-signal-safe and touches no parent state.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let output = timeout(Duration::from_secs(SHELL_PROBE_TIMEOUT_SECS), cmd.output())
+        .await
+        .ok()?
+        .ok()?;
+    parse_shell_probe(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Extract the `command -v bd` result printed after
+/// `SHELL_PROBE_MARKER`. Aliases and shell functions (`command -v`
+/// prints their definition, not a path) are rejected.
+#[cfg(unix)]
+fn parse_shell_probe(stdout: &str) -> Option<PathBuf> {
+    let (_, after_marker) = stdout.split_once(SHELL_PROBE_MARKER)?;
+    let line = after_marker
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())?;
+    let path = PathBuf::from(line);
+    (path.is_absolute() && path.is_file()).then_some(path)
+}
+
+/// Install locations of the documented `bd` install methods (Homebrew,
+/// install scripts, `go install`, cargo/bun/nix, distro packages, the
+/// Windows PowerShell installer). Last resort when neither PATH nor the
+/// login shell know about `bd`.
+fn well_known_locations(env: &LookupEnv) -> Vec<PathBuf> {
+    let exe = format!("bd{}", std::env::consts::EXE_SUFFIX);
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(home) = env.home.as_ref() {
+        for rel in [
+            ".local/bin",
+            ".cargo/bin",
+            ".bun/bin",
+            "go/bin",
+            ".nix-profile/bin",
+        ] {
+            dirs.push(home.join(rel));
+        }
+    }
+    if let Some(local_app_data) = env.local_app_data.as_ref() {
+        dirs.push(local_app_data.join("Programs").join("bd"));
+    }
+    if cfg!(unix) {
+        for dir in [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/home/linuxbrew/.linuxbrew/bin",
+            "/usr/bin",
+            "/snap/bin",
+            "/run/current-system/sw/bin",
+        ] {
+            dirs.push(PathBuf::from(dir));
+        }
+    }
+    dirs.into_iter().map(|dir| dir.join(&exe)).collect()
 }
 
 /// Hard ceiling on every `bd` invocation. Chosen to be large enough
@@ -123,14 +238,10 @@ pub enum BdOutput {
 /// — critical for the test suite (a hanging `sleep 999` would keep
 /// the test binary alive past the timeout) and for production
 /// (a stuck `bd` must not outlive the UI call that started it).
-fn build_bd_command(args: &[&str], cwd: &Path, stdin: bool) -> Command {
-    // Resolve to an absolute path. On macOS, Tauri-spawned children
-    // do NOT inherit the user's shell PATH (only the launchd PATH),
-    // so a bare `Command::new("bd")` fails on any Homebrew or
-    // user-local install. `resolve_bd_path` probes the well-known
-    // locations + the user's login shell PATH as a fallback.
-    let bd_bin = resolve_bd_path().unwrap_or_else(|| PathBuf::from("bd"));
-    let mut cmd = Command::new(&bd_bin);
+fn build_bd_command(bd: &Path, args: &[&str], cwd: &Path, stdin: bool) -> Command {
+    // `bd` is the absolute path from `bd_binary`: the GUI process PATH
+    // is too sparse for a bare `Command::new("bd")`.
+    let mut cmd = Command::new(bd);
     cmd.args(args)
         .current_dir(cwd)
         .env("BD_JSON_ENVELOPE", "1")
@@ -223,13 +334,12 @@ pub(crate) async fn spawn_and_collect(
 }
 
 /// Spawn `bd <args>` in `cwd` with the standard timeout and return
-/// the parsed output. The `which("bd")` pre-check fails fast with
-/// `BdError::BdNotInPath` so the frontend can show a clear "install
-/// beads" error instead of a confusing "no such file or directory"
-/// from the spawn.
+/// the parsed output. Fails fast with `BdError::BdNotInPath` when no
+/// `bd` install can be found, so the frontend can show a clear
+/// "install beads" error.
 pub async fn run_bd(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
-    which::which("bd").map_err(|_| BdError::BdNotInPath)?;
-    let mut cmd = build_bd_command(args, cwd, false);
+    let bd = bd_binary().await?;
+    let mut cmd = build_bd_command(&bd, args, cwd, false);
     spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS, None).await
 }
 
@@ -275,8 +385,8 @@ where
 // can wire it without touching the lib's public surface.
 #[allow(dead_code)]
 pub async fn run_bd_with_input(args: &[&str], cwd: &Path, input: &str) -> BdResult<BdOutput> {
-    which::which("bd").map_err(|_| BdError::BdNotInPath)?;
-    let mut cmd = build_bd_command(args, cwd, true);
+    let bd = bd_binary().await?;
+    let mut cmd = build_bd_command(&bd, args, cwd, true);
     spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS, Some(input.as_bytes())).await
 }
 
@@ -407,13 +517,13 @@ mod tests {
     use std::time::Instant;
     use tempfile::TempDir;
 
-    /// Skip a test if `bd` is not on PATH. Lets the test suite stay
-    /// green on machines (e.g. CI) that don't have the CLI installed;
-    /// the `test_bd_not_in_path` test covers the negative case
-    /// explicitly by overriding PATH.
-    fn skip_if_no_bd() -> bool {
-        if which::which("bd").is_err() {
-            eprintln!("SKIP: bd not in PATH");
+    /// Skip a test if the runner cannot find any `bd` install. Lets
+    /// the test suite stay green on machines (e.g. CI) that don't have
+    /// the CLI installed. Uses the runner's own resolution, so the
+    /// real-`bd` tests also run under a sparse GUI-launch PATH.
+    async fn skip_if_no_bd() -> bool {
+        if bd_binary().await.is_err() {
+            eprintln!("SKIP: bd not found");
             true
         } else {
             false
@@ -432,7 +542,7 @@ mod tests {
             .expect("git init");
         // Hermetic: never clone a cloud session's sync remote
         // (BD_SYNC_REMOTE) into the throwaway test workspace.
-        let status = StdCommand::new(resolve_bd_path().expect("bd on PATH"))
+        let status = StdCommand::new(bd_binary().await.expect("bd resolvable"))
             .args(["init", "--quiet"])
             .current_dir(cwd)
             .env_remove("BD_SYNC_REMOTE")
@@ -443,7 +553,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_run_bd_with_version() {
-        if skip_if_no_bd() {
+        if skip_if_no_bd().await {
             return;
         }
         let cwd = std::env::current_dir().unwrap();
@@ -459,18 +569,62 @@ mod tests {
         );
     }
 
+    /// Regression: a Finder/Dock launch on macOS only sees launchd's
+    /// PATH, and `bd` must still be found (it lives in Homebrew,
+    /// `~/.local/bin`, … — never in `/usr/bin`).
     #[tokio::test]
-    async fn test_bd_not_in_path() {
-        // Save the real PATH so we can restore it; the runner reads
-        // PATH via `which::which` which is a process-level lookup.
-        let saved = std::env::var("PATH").unwrap_or_default();
-        std::env::set_var("PATH", "/dev/null");
-        let result = run_bd(&["--version"], Path::new("/tmp")).await;
-        std::env::set_var("PATH", saved);
+    async fn test_resolves_bd_with_gui_launch_path() {
+        if skip_if_no_bd().await {
+            return;
+        }
+        let env = LookupEnv {
+            path: Some("/usr/bin:/bin:/usr/sbin:/sbin".into()),
+            ..LookupEnv::from_process()
+        };
+        let resolved = resolve_bd_path(&env).await.expect("bd resolved");
         assert!(
-            matches!(result, Err(BdError::BdNotInPath)),
-            "expected BdNotInPath, got {result:?}"
+            resolved.is_absolute(),
+            "expected absolute path, got {resolved:?}"
         );
+        assert!(
+            resolved.is_file(),
+            "resolved path is not a file: {resolved:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_override_wins_over_path() {
+        let tmp = TempDir::new().expect("create tempdir");
+        let custom = tmp.path().join("my-bd");
+        std::fs::write(&custom, "").expect("write fake bd");
+        let env = LookupEnv {
+            override_path: Some(custom.clone()),
+            ..LookupEnv::from_process()
+        };
+        assert_eq!(resolve_bd_path(&env).await, Some(custom));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_parse_shell_probe_skips_rc_file_noise() {
+        let tmp = TempDir::new().expect("create tempdir");
+        let bd = tmp.path().join("bd");
+        std::fs::write(&bd, "").expect("write fake bd");
+        let stdout = format!(
+            "Welcome back!\n/usr/bin/true\n{SHELL_PROBE_MARKER}\n{}\n",
+            bd.display()
+        );
+        assert_eq!(parse_shell_probe(&stdout), Some(bd));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_parse_shell_probe_rejects_alias_and_missing() {
+        let alias = format!("{SHELL_PROBE_MARKER}\nalias bd='bd --sandbox'\n");
+        assert_eq!(parse_shell_probe(&alias), None);
+        let missing = format!("{SHELL_PROBE_MARKER}\n");
+        assert_eq!(parse_shell_probe(&missing), None);
+        assert_eq!(parse_shell_probe("/usr/bin/true\n"), None);
     }
 
     #[tokio::test]
@@ -500,7 +654,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_non_zero_exit() {
-        if skip_if_no_bd() {
+        if skip_if_no_bd().await {
             return;
         }
         // `bd` with an unknown subcommand exits non-zero with a
@@ -521,7 +675,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_schema_version_eq_1() {
-        if skip_if_no_bd() {
+        if skip_if_no_bd().await {
             return;
         }
         let tmp = TempDir::new().expect("create tempdir");
@@ -534,7 +688,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_run_bd_with_input_pipes_stdin() {
-        if skip_if_no_bd() {
+        if skip_if_no_bd().await {
             return;
         }
         // The wrapper must accept a `Vec<u8>` stdin buffer and write
@@ -579,7 +733,7 @@ mod tests {
         // Confirms the `&[&str]` / `&Path` argument contract holds
         // for the public API: the runner must accept borrowed
         // arguments and return a typed `BdOutput`.
-        if skip_if_no_bd() {
+        if skip_if_no_bd().await {
             return;
         }
         let args: Vec<&str> = vec!["--version"];
@@ -592,7 +746,7 @@ mod tests {
     fn test_build_bd_command_sets_envelope_env() {
         // Snapshot-style: the command we hand to tokio must include
         // `BD_JSON_ENVELOPE=1` (envelope mode) and the caller's args.
-        let cmd = build_bd_command(&["list"], Path::new("/tmp"), false);
+        let cmd = build_bd_command(Path::new("bd"), &["list"], Path::new("/tmp"), false);
         let debug = format!("{cmd:?}");
         assert!(
             debug.contains("BD_JSON_ENVELOPE"),
