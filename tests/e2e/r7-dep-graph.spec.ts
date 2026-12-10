@@ -177,7 +177,7 @@ describe('Collier M3 R7 dependency graph', () => {
     // "renders a header dep badge" spec in r8 — see those
     // for the close-button selector + reverse waitForDisplayed
     // rationale.
-    const closeButton = await $('[data-testid="close-button"]')
+    const closeButton = await $('[data-testid="issue-detail-close"]')
     await closeButton.waitForDisplayed({ timeout: 5_000 })
     await closeButton.click()
     await drawer.waitForDisplayed({ timeout: 1_000, reverse: true })

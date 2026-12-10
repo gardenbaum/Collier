@@ -17,7 +17,7 @@
  *        status.custom "review_<marker>:wip"`
  *     and switches away from the list view + back,
  *      then the Sidebar renders a new chip for the custom status
- *          name (data-testid="sidebar-filter-status-review_<marker>"),
+ *          name (data-testid="sidebar-filter-status-chip-review_<marker>"),
  *       and clicking the chip filters the list to show only
  *          issues with that status (zero issues today since the
  *          fixture doesn't seed any — the empty-filter path is
@@ -39,7 +39,7 @@
  *
  * Selectors target the `data-testid` attributes baked into:
  *   - src/components/layout/Sidebar.tsx (chip
- *     `sidebar-filter-status-<name>`),
+ *     `sidebar-filter-status-chip-<name>`),
  *   - src/components/beads/issues/badges/StatusPill.tsx
  *     (data-status on the pill, data-testid="status-pill"),
  *   - src/components/beads/issues/IssueListView.tsx (the row
@@ -272,7 +272,7 @@ describe('M6 — custom status end-to-end', () => {
 
     // -- Then: the new chip is present in the sidebar. --
     const chip = await $(
-      `[data-testid="sidebar-filter-status-${customStatusName}"]`
+      `[data-testid="sidebar-filter-status-chip-${customStatusName}"]`
     )
     await chip.waitForDisplayed({ timeout: 5_000 })
     // -- And: the chip text reads the raw wire name (custom

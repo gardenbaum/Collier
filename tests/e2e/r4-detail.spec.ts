@@ -252,7 +252,7 @@ describe('Collier M1 R4 detail panel completeness', () => {
     )
 
     // Clean up: close the drawer so the next test starts fresh.
-    const closeButton = await $('[data-testid="close-button"]')
+    const closeButton = await $('[data-testid="issue-detail-close"]')
     await closeButton.waitForDisplayed({ timeout: 5_000 })
     await closeButton.click()
     await detail.waitForDisplayed({ timeout: 1_000, reverse: true })
@@ -317,7 +317,7 @@ describe('Collier M1 R4 detail panel completeness', () => {
     expect(targetIds.sort()).toEqual([taskRefacId, taskOauthId].sort())
 
     // Clean up: close the drawer.
-    const closeButton = await $('[data-testid="close-button"]')
+    const closeButton = await $('[data-testid="issue-detail-close"]')
     await closeButton.click()
     await detail.waitForDisplayed({ timeout: 1_000, reverse: true })
   })
@@ -400,7 +400,7 @@ describe('Collier M1 R4 detail panel completeness', () => {
     // -- And: the watcher tick reconciles against bd (bd persisted
     //    the change). Close + reopen the drawer; the new text
     //    must still be there.
-    const closeButton = await $('[data-testid="close-button"]')
+    const closeButton = await $('[data-testid="issue-detail-close"]')
     await closeButton.click()
     await detail.waitForDisplayed({ timeout: 1_000, reverse: true })
 
@@ -456,7 +456,7 @@ describe('Collier M1 R4 detail panel completeness', () => {
       { timeout: 5_000, interval: 100, timeoutMsg: 'cleanup save never landed' }
     )
 
-    const closeAgain = await $('[data-testid="close-button"]')
+    const closeAgain = await $('[data-testid="issue-detail-close"]')
     await closeAgain.click()
     await detailAgain.waitForDisplayed({ timeout: 1_000, reverse: true })
   })

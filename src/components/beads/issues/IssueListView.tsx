@@ -818,6 +818,7 @@ function IssueRow({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       data-testid="issue-row"
+      data-index={rowIndex}
       data-kbd-nav="row"
       data-row-id={issue.id}
       data-issue-id={issue.id}

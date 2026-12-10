@@ -14,7 +14,7 @@
  *     then every dimension is cleared and the full list returns.
  *
  * The "deterministic" assertion is satisfied by:
- *   1. After clicking `sidebar-filter-status-open`, the list
+ *   1. After clicking `sidebar-filter-status-chip-open`, the list
  *      footer's count equals the fixture's open count (10),
  *      and every rendered row carries `data-issue-status="open"`.
  *   2. After clicking `filter-clear-all`, the footer count
@@ -37,7 +37,7 @@
 
 import { browser, expect, $ } from '@wdio/globals'
 
-import { openFixtureWorkspace } from './helpers'
+import { getRenderedIssueRows, openFixtureWorkspace } from './helpers'
 
 // Fixture contract (from scripts/make-fixture.sh):
 //   open=10 in_progress=3 blocked=2 deferred=2 closed=8
@@ -73,7 +73,7 @@ describe('Collier M1 R2 filter sidebar', () => {
     expect(await initialFooter.getText()).toContain(`${TOTAL_FIXTURE} issues`)
 
     // -- When: click the "open" status chip in the sidebar --
-    const openChip = await $('[data-testid="sidebar-filter-status-open"]')
+    const openChip = await $('[data-testid="sidebar-filter-status-chip-open"]')
     await openChip.waitForDisplayed({ timeout: 5_000 })
     await openChip.click()
 
@@ -169,11 +169,11 @@ describe('Collier M1 R2 filter sidebar', () => {
     //   (a) the rendered slice is uniform on BOTH dimensions
     //   (b) the footer count is < the open-only count of 10
     //       (some open issues are P2-P4, not P1).
-    const openChip = await $('[data-testid="sidebar-filter-status-open"]')
+    const openChip = await $('[data-testid="sidebar-filter-status-chip-open"]')
     await openChip.waitForDisplayed({ timeout: 5_000 })
     await openChip.click()
 
-    const p1Chip = await $('[data-testid="sidebar-filter-priority-P1"]')
+    const p1Chip = await $('[data-testid="sidebar-filter-priority-chip-P1"]')
     await p1Chip.waitForDisplayed({ timeout: 5_000 })
     await p1Chip.click()
 
@@ -233,11 +233,9 @@ describe('Collier M1 R2 filter sidebar', () => {
  */
 async function readRenderedStatuses(n: number): Promise<string[]> {
   const out: string[] = []
-  for (let i = 0; i < n; i++) {
-    const row = await $(`[data-testid="issue-row"]:nth-of-type(${i + 1})`)
-    if (!(await row.isExisting())) {
-      break
-    }
+  // Windowed slice may be shorter than N.
+  const rows = (await getRenderedIssueRows()).slice(0, n)
+  for (const row of rows) {
     const s = await row.getAttribute('data-issue-status')
     if (s) out.push(s)
   }
@@ -254,11 +252,9 @@ interface RenderedRow {
  * prove both dimensions apply simultaneously. */
 async function readRenderedRows(n: number): Promise<RenderedRow[]> {
   const out: RenderedRow[] = []
-  for (let i = 0; i < n; i++) {
-    const row = await $(`[data-testid="issue-row"]:nth-of-type(${i + 1})`)
-    if (!(await row.isExisting())) {
-      break
-    }
+  // Windowed slice may be shorter than N.
+  const rows = (await getRenderedIssueRows()).slice(0, n)
+  for (const row of rows) {
     const status = await row.getAttribute('data-issue-status')
     const priority = await row.getAttribute('data-issue-priority')
     if (status && priority) {

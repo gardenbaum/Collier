@@ -52,8 +52,6 @@ export interface IssueDetailViewProps {
   cwd: string
   /** The issue id to display. */
   issueId: string
-  /** Fires when the user clicks the close button. */
-  onClose: () => void
   /**
    * Optional nav hook for dependency links. The Deps tab is a
    * placeholder for Wave 4 — when it lands, it will call this to
@@ -65,7 +63,6 @@ export interface IssueDetailViewProps {
 export function IssueDetailView({
   cwd,
   issueId,
-  onClose,
   onOpenIssue,
 }: IssueDetailViewProps) {
   const [activeTab, setActiveTab] = useState<Tab>('description')
@@ -134,23 +131,16 @@ export function IssueDetailView({
   // because the click was always on the inner overlay's background.
   // The wrapper is now a plain flex-column container; the parent
   // (IssueDetailDrawer's panel) supplies the backdrop, the close
-  // button, and the focus trap.
+  // button, and the focus trap. This view is only ever mounted inside
+  // that drawer, so it deliberately renders no close button of its own
+  // (a second one used to sit directly below the drawer's): the
+  // drawer's button is the one `useDialogA11y` focuses on open, and
+  // Escape is handled by the same hook.
   return (
     <div data-testid="issue-detail-view" style={detailViewContainerStyle}>
       <aside style={drawerStyle} role="dialog" aria-label="Issue detail">
-        <header style={headerStyle}>
-          <div style={headerTopRowStyle}>
-            <span style={idStyle}>{issueId}</span>
-            <button
-              type="button"
-              data-testid="close-button"
-              onClick={onClose}
-              aria-label="Close"
-              style={closeButtonStyle}
-            >
-              ×
-            </button>
-          </div>
+        <header data-testid="issue-detail-header" style={headerStyle}>
+          <span style={idStyle}>{issueId}</span>
 
           {showQuery.isLoading ? (
             <div style={titleStyle}>Loading…</div>
@@ -607,36 +597,10 @@ const headerStyle: CSSProperties = {
   borderBottom: `1px solid ${colors.mono7}`,
 }
 
-const headerTopRowStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: space[2],
-}
-
 const idStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
   color: colors.mono5,
-}
-
-const closeButtonStyle: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  width: 24,
-  height: 24,
-  padding: 0,
-  margin: 0,
-  backgroundColor: colors.mono8,
-  borderWidth: 1,
-  borderStyle: 'solid',
-  borderColor: colors.mono3,
-  color: colors.mono0,
-  fontFamily: type.fontFamily.sans,
-  fontSize: type.fontSize.base,
-  lineHeight: 1,
-  cursor: 'pointer',
 }
 
 const titleStyle: CSSProperties = {

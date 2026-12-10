@@ -9,8 +9,8 @@
  *   - `commands.bdAddComment(cwd, id, body)` on form submit
  *
  * The Deps tab is a placeholder per the plan (T27-T33 in Wave 4) and
- * must NOT invoke any bd command. Closing the drawer calls the
- * onClose prop.
+ * must NOT invoke any bd command. Closing is owned by the wrapping
+ * IssueDetailDrawer, so the view renders no close button itself.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
@@ -71,12 +71,6 @@ vi.mock('sonner', () => ({
 }))
 
 const importSut = () => import('./IssueDetailView')
-
-// ponytail: single shared noop for the onClose prop across tests —
-// satisfies `@typescript-eslint/no-empty-function` (the `() => {}`
-// form is rejected, `() => undefined` is fine). The close-button test
-// uses a dedicated `vi.fn()` so it can assert call counts.
-const noop = () => undefined
 
 const issueFixture = {
   id: 'beads-42',
@@ -146,7 +140,7 @@ beforeEach(() => {
 describe('IssueDetailView', () => {
   it('renders the title, badges, and id from the bdShow response', async () => {
     const { IssueDetailView } = await importSut()
-    render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+    render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
     // Title appears in the header (h1). `findByRole` waits for the
     // bdShow promise to resolve and the header to render.
@@ -173,7 +167,7 @@ describe('IssueDetailView', () => {
 
   it('clicking the Description tab shows the description body', async () => {
     const { IssueDetailView } = await importSut()
-    render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+    render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
     await waitFor(() => {
       expect(screen.getByTestId('description-body')).toBeInTheDocument()
@@ -187,7 +181,7 @@ describe('IssueDetailView', () => {
 
   it('clicking the Deps tab mounts the DependencyListView', async () => {
     const { IssueDetailView } = await importSut()
-    render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+    render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
     fireEvent.click(screen.getByTestId('tab-deps'))
 
@@ -206,7 +200,7 @@ describe('IssueDetailView', () => {
 
   it('clicking the Comments tab loads comments and renders them', async () => {
     const { IssueDetailView } = await importSut()
-    render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+    render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
     fireEvent.click(screen.getByTestId('tab-comments'))
 
@@ -254,7 +248,7 @@ describe('IssueDetailView', () => {
         ],
       })
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
 
@@ -297,7 +291,7 @@ describe('IssueDetailView', () => {
         ],
       })
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
 
@@ -327,7 +321,7 @@ describe('IssueDetailView', () => {
       const wireCopy = JSON.parse(JSON.stringify(wireData))
       mockBdComments.mockResolvedValue({ status: 'ok', data: wireData })
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
 
@@ -347,7 +341,7 @@ describe('IssueDetailView', () => {
 
   it('submitting a new comment fires bdAddComment and clears the form', async () => {
     const { IssueDetailView } = await importSut()
-    render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+    render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
     fireEvent.click(screen.getByTestId('tab-comments'))
 
@@ -379,7 +373,7 @@ describe('IssueDetailView', () => {
 
   it('clicking the History tab renders history entries', async () => {
     const { IssueDetailView } = await importSut()
-    render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+    render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
     fireEvent.click(screen.getByTestId('tab-history'))
 
@@ -399,20 +393,20 @@ describe('IssueDetailView', () => {
     expect(rows[1]?.textContent).toContain('bob')
   })
 
-  it('clicking the close button fires the onClose callback', async () => {
+  it('renders no close button of its own (the drawer owns closing)', async () => {
     const { IssueDetailView } = await importSut()
-    const onClose = vi.fn()
-    render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={onClose} />)
+    render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
-    fireEvent.click(screen.getByTestId('close-button'))
-
-    expect(onClose).toHaveBeenCalledTimes(1)
+    await waitFor(() => {
+      expect(screen.getByText('Fix the thing')).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('button', { name: /close/i })).toBeNull()
   })
 
   it('does not use the brand colour anywhere in the rendered output', async () => {
     const { IssueDetailView } = await importSut()
     const { container } = render(
-      <IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />
+      <IssueDetailView cwd="/repo" issueId="beads-42" />
     )
 
     await waitFor(() => {
@@ -439,7 +433,7 @@ describe('IssueDetailView', () => {
   describe('description edit (R4)', () => {
     it('exposes an Edit button next to the description text', async () => {
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-body')).toBeInTheDocument()
@@ -454,7 +448,7 @@ describe('IssueDetailView', () => {
 
     it('renders the metadata <dl> with type / priority / status / dates', async () => {
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-body')).toBeInTheDocument()
@@ -483,7 +477,7 @@ describe('IssueDetailView', () => {
         },
       })
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-body')).toBeInTheDocument()
@@ -508,7 +502,7 @@ describe('IssueDetailView', () => {
 
     it('clicking Cancel does not fire bdUpdate and dismisses the form', async () => {
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-body')).toBeInTheDocument()
@@ -551,7 +545,7 @@ describe('IssueDetailView', () => {
         <IssueDetailView
           cwd="/repo"
           issueId="beads-42"
-          onClose={noop}
+
           onOpenIssue={onOpenIssue}
         />
       )
@@ -582,7 +576,7 @@ describe('IssueDetailView', () => {
       }
       mockBdShow.mockResolvedValue({ status: 'ok', data: blockedIssue })
 
-      render(<IssueDetailView cwd="/repo" issueId="beads-99" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-99" />)
 
       // ponytail: the badge is inside the `issue ? ... : null`
       // branch, so it only mounts once `bdShow` resolves. Wait
@@ -600,7 +594,7 @@ describe('IssueDetailView', () => {
       const { IssueDetailView } = await importSut()
       mockBdShow.mockResolvedValue({ status: 'ok', data: issueFixture })
 
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       // Wait for the issue to load (title renders) before asserting
       // the badge is absent.
@@ -629,7 +623,7 @@ describe('IssueDetailView', () => {
       mockBdShow.mockReturnValue(new Promise<never>(() => undefined))
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       // The "Loading…" text is emitted in BOTH the header and
       // DescriptionTab while the query is pending — getAllByText
@@ -651,7 +645,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       // `formatBdError` is private; we assert on its formatted
       // output (`NotFound (id=beads-42)`) which is the only stable
@@ -670,7 +664,7 @@ describe('IssueDetailView', () => {
       mockBdShow.mockResolvedValue({ status: 'ok', data: null })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       // Wait for the query to settle: DescriptionTab's `!issue`
       // branch renders the `description-empty` element. Only
@@ -693,7 +687,7 @@ describe('IssueDetailView', () => {
       mockBdShow.mockReturnValue(new Promise<never>(() => undefined))
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-loading')).toBeInTheDocument()
@@ -708,7 +702,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-error')).toBeInTheDocument()
@@ -725,7 +719,7 @@ describe('IssueDetailView', () => {
       mockBdShow.mockResolvedValue({ status: 'ok', data: null })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-empty')).toBeInTheDocument()
@@ -750,7 +744,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByText(/^updated:/)).toBeInTheDocument()
@@ -768,7 +762,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByText(/^closed:/)).toBeInTheDocument()
@@ -782,7 +776,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByText('Fix the thing')).toBeInTheDocument()
@@ -809,7 +803,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       const badge = await waitFor(() => screen.getByTestId('dep-badge'))
       // Only the "blocks" half is rendered — the missing
@@ -834,7 +828,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       const badge = await waitFor(() => screen.getByTestId('dep-badge'))
       expect(badge.getAttribute('data-blocked-by')).toBe('2')
@@ -858,7 +852,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-body')).toBeInTheDocument()
@@ -874,7 +868,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-body')).toBeInTheDocument()
@@ -897,7 +891,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-body')).toBeInTheDocument()
@@ -914,7 +908,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(screen.getByTestId('description-body')).toBeInTheDocument()
@@ -935,7 +929,7 @@ describe('IssueDetailView', () => {
       mockBdComments.mockReturnValue(new Promise<never>(() => undefined))
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
 
@@ -952,7 +946,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
 
@@ -969,7 +963,7 @@ describe('IssueDetailView', () => {
       mockBdComments.mockResolvedValue({ status: 'ok', data: [] })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
 
@@ -986,7 +980,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
       await waitFor(() => {
@@ -1016,7 +1010,7 @@ describe('IssueDetailView', () => {
       mockBdAddComment.mockReturnValue(new Promise<never>(() => undefined))
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
       await waitFor(() => {
@@ -1046,7 +1040,7 @@ describe('IssueDetailView', () => {
 
     it('ignores submit when the draft is whitespace-only', async () => {
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
       await waitFor(() => {
@@ -1076,7 +1070,7 @@ describe('IssueDetailView', () => {
 
     it('keeps the submit button enabled when the draft is non-whitespace', async () => {
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
       await waitFor(() => {
@@ -1103,7 +1097,7 @@ describe('IssueDetailView', () => {
       mockBdAddComment.mockResolvedValue({ status: 'ok', data: null })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
       await waitFor(() => {
@@ -1138,7 +1132,7 @@ describe('IssueDetailView', () => {
       mockBdHistory.mockReturnValue(new Promise<never>(() => undefined))
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-history'))
 
@@ -1155,7 +1149,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-history'))
 
@@ -1171,7 +1165,7 @@ describe('IssueDetailView', () => {
       mockBdHistory.mockResolvedValue({ status: 'ok', data: [] })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-history'))
 
@@ -1197,7 +1191,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-history'))
 
@@ -1235,7 +1229,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       // No labels row rendered; no error thrown. The labels
       // array came back undefined and `?? []` fed `.length` and
@@ -1267,7 +1261,7 @@ describe('IssueDetailView', () => {
       mockBdComments.mockResolvedValue({ status: 'ok', data: null })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-comments'))
 
@@ -1284,7 +1278,7 @@ describe('IssueDetailView', () => {
       mockBdHistory.mockResolvedValue({ status: 'ok', data: null })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-history'))
 
@@ -1311,7 +1305,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(
@@ -1333,7 +1327,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(
@@ -1355,7 +1349,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(
@@ -1377,7 +1371,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       await waitFor(() => {
         expect(
@@ -1514,9 +1508,7 @@ describe('IssueDetailView', () => {
         mockBdShow.mockResolvedValue({ status: 'error', error: c.err })
 
         const { IssueDetailView } = await importSut()
-        render(
-          <IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />
-        )
+        render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
         // ponytail: `formatBdError`'s output is concatenated with
         // "Failed to load issue: " as a single text node in the
@@ -1553,7 +1545,7 @@ describe('IssueDetailView', () => {
       })
 
       const { IssueDetailView } = await importSut()
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       // `formatDate` is private; the "created:" label is rendered
       // in the header meta row and contains the formatted result.
@@ -1585,7 +1577,7 @@ describe('IssueDetailView', () => {
 
       const { IssueDetailView } = await importSut()
       // Note: onOpenIssue is intentionally omitted.
-      render(<IssueDetailView cwd="/repo" issueId="beads-42" onClose={noop} />)
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
 
       fireEvent.click(screen.getByTestId('tab-deps'))
       await waitFor(() => {
