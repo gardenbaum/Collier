@@ -47,7 +47,7 @@ function isSupportedVersion(version: [number, number, number] | null): boolean {
 type CheckState = 'checking' | 'unsupported' | 'supported'
 
 function interpretCheckResult(info: BdInfo): CheckState {
-  if (!isSupportedVersion(info.version)) {
+  if (!isSupportedVersion(info.version ?? null)) {
     return 'unsupported'
   }
   return 'supported'

@@ -97,7 +97,6 @@ fn open_log_file(app_local_data_dir: &Path) -> BdResult<File> {
 /// app, because this is the path the renderer takes when the app is
 /// already crashing.
 #[tauri::command]
-#[specta::specta]
 pub async fn write_log_line(app: tauri::AppHandle, line: LogLine) -> BdResult<()> {
     // Per-session toggle: when the user has not enabled diagnostic
     // logging, drop the line silently. The frontend may still log
@@ -240,7 +239,6 @@ mod tests {
 /// legitimate caller. Per-session: not persisted, resets to `false`
 /// on every app start.
 #[tauri::command]
-#[specta::specta]
 pub async fn set_diagnostic_logging(enabled: bool) -> BdResult<()> {
     DIAGNOSTIC_LOGGING_ENABLED.store(enabled, Ordering::Relaxed);
     Ok(())
@@ -251,7 +249,6 @@ pub async fn set_diagnostic_logging(enabled: bool) -> BdResult<()> {
 /// state on mount (e.g. after a window reload that would otherwise
 /// lose the local React state).
 #[tauri::command]
-#[specta::specta]
 pub async fn is_diagnostic_logging_enabled() -> BdResult<bool> {
     Ok(DIAGNOSTIC_LOGGING_ENABLED.load(Ordering::Relaxed))
 }

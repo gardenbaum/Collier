@@ -37,7 +37,6 @@ use crate::beads::{runner, BdError, BdResult, Graph, GraphEdge, GraphNode, Issue
 /// frontend reverses this for arrow rendering when it wants
 /// "X blocks Y" semantics.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_graph(cwd: String) -> BdResult<Graph> {
     let path = PathBuf::from(&cwd);
     let output = runner::run_bd(&["list", "--all", "--json"], &path).await?;

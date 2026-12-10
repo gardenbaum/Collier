@@ -44,7 +44,7 @@ export function SchemaCheck({ cwd, onPass }: SchemaCheckProps) {
   useEffect(() => {
     commands.detectBd(cwd).then(res => {
       if (res.status === 'ok') {
-        const { schema_version } = res.data
+        const schema_version = res.data.schema_version ?? null
         if (schema_version !== null && schema_version !== SUPPORTED_SCHEMA) {
           setSchemaVersion(schema_version)
         } else {

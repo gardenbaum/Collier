@@ -47,7 +47,6 @@ pub struct GateEntry {
 /// default); pass `include_closed: true` to opt into the full
 /// history view.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_gate_list(cwd: String, include_closed: Option<bool>) -> BdResult<Vec<GateEntry>> {
     let path = PathBuf::from(&cwd);
     let mut argv: Vec<&str> = vec!["gate", "list"];

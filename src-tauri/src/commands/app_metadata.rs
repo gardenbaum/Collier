@@ -65,7 +65,6 @@ pub struct AppMetadata {
 /// time, so the values returned here reflect exactly what was
 /// baked into the binary — not what's on disk at runtime.
 #[tauri::command]
-#[specta::specta]
 pub fn get_app_metadata(app: AppHandle) -> Result<AppMetadata, String> {
     let config: &TauriConfig = app.config();
     let package_info = app.package_info();

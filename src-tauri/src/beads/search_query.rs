@@ -10,14 +10,12 @@ use std::path::PathBuf;
 
 /// Run `bd search <query> --json` in `cwd` and return matching issues.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_search(cwd: String, query: String) -> BdResult<Vec<Issue>> {
     runner::run_bd_envelope(&["search", &query, "--json"], &PathBuf::from(&cwd)).await
 }
 
 /// Run `bd query <query> --json` in `cwd` and return matching issues.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_query(cwd: String, query: String) -> BdResult<Vec<Issue>> {
     runner::run_bd_envelope(&["query", &query, "--json"], &PathBuf::from(&cwd)).await
 }

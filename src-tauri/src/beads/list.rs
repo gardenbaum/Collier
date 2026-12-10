@@ -14,7 +14,6 @@ use crate::bindings::types::ListFilters;
 /// parsing kicks in because we append `--json`. The envelope is decoded
 /// into `Vec<Issue>` by `runner::run_bd_envelope`.
 #[tauri::command]
-#[specta::specta]
 pub async fn bd_list(cwd: String, filters: ListFilters) -> BdResult<Vec<Issue>> {
     // ponytail: pass `--all` so `bd list` returns every issue including
     // closed ones. Without it, `bd list` hides status=closed by default

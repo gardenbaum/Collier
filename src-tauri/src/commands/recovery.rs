@@ -37,7 +37,6 @@ fn get_recovery_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// Saves emergency data to a JSON file for later recovery.
 /// Validates filename and enforces a 10MB size limit.
 #[tauri::command]
-#[specta::specta]
 pub async fn save_emergency_data(app: AppHandle, filename: String, data: Value) -> BdResult<()> {
     log::info!("Saving emergency data to file: {filename}");
 
@@ -90,7 +89,6 @@ pub async fn save_emergency_data(app: AppHandle, filename: String, data: Value) 
 /// Loads emergency data from a previously saved JSON file.
 /// Returns `BdError::NotFound` if the file doesn't exist.
 #[tauri::command]
-#[specta::specta]
 pub async fn load_emergency_data(app: AppHandle, filename: String) -> BdResult<Value> {
     log::info!("Loading emergency data from file: {filename}");
 
@@ -127,7 +125,6 @@ pub async fn load_emergency_data(app: AppHandle, filename: String) -> BdResult<V
 /// Removes recovery files older than 7 days.
 /// Returns the count of removed files.
 #[tauri::command]
-#[specta::specta]
 pub async fn cleanup_old_recovery_files(app: AppHandle) -> BdResult<u32> {
     log::info!("Cleaning up old recovery files");
 

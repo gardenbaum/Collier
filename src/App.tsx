@@ -190,7 +190,7 @@ function App() {
       try {
         const result = await commands.loadPreferences()
         const savedLanguage =
-          result.status === 'ok' ? result.data.language : null
+          result.status === 'ok' ? (result.data.language ?? null) : null
         await initializeLanguage(savedLanguage)
         await buildAppMenu()
         logger.debug('Application menu built')

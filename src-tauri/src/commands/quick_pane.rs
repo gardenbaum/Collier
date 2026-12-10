@@ -230,7 +230,6 @@ fn is_quick_pane_visible(app: &AppHandle) -> bool {
 
 /// Shows the quick pane window and makes it the key window (for keyboard input).
 #[tauri::command]
-#[specta::specta]
 pub fn show_quick_pane(app: AppHandle) -> Result<(), String> {
     log::info!("Showing quick pane window");
 
@@ -265,7 +264,6 @@ pub fn show_quick_pane(app: AppHandle) -> Result<(), String> {
 /// Dismisses the quick pane window.
 /// On macOS, resigns key window status before hiding to avoid activating main window.
 #[tauri::command]
-#[specta::specta]
 pub fn dismiss_quick_pane(app: AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -304,7 +302,6 @@ pub fn dismiss_quick_pane(app: AppHandle) -> Result<(), String> {
 
 /// Toggles the quick pane window visibility.
 #[tauri::command]
-#[specta::specta]
 pub fn toggle_quick_pane(app: AppHandle) -> Result<(), String> {
     log::info!("Toggling quick pane window");
 
@@ -373,7 +370,6 @@ pub fn register_quick_pane_shortcut(app: &AppHandle, shortcut: &str) -> Result<(
 
 /// Returns the default shortcut constant for frontend use.
 #[tauri::command]
-#[specta::specta]
 pub fn get_default_quick_pane_shortcut() -> String {
     DEFAULT_QUICK_PANE_SHORTCUT.to_string()
 }
@@ -381,7 +377,6 @@ pub fn get_default_quick_pane_shortcut() -> String {
 /// Updates the global shortcut for the quick pane.
 /// Pass None to reset to default.
 #[tauri::command]
-#[specta::specta]
 pub fn update_quick_pane_shortcut(app: AppHandle, shortcut: Option<String>) -> Result<(), String> {
     #[cfg(desktop)]
     {

@@ -115,7 +115,6 @@ fn parse_jsonl_content(content: &str) -> BdResult<JsonlResult> {
 // ============================================================================
 
 #[tauri::command]
-#[specta::specta]
 pub async fn read_issues_jsonl(cwd: String) -> Result<JsonlResult, BdError> {
     read_jsonl(Path::new(&cwd)).await
 }

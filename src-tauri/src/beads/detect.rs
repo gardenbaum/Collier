@@ -177,7 +177,6 @@ fn detect_backend(cwd: &Path, has_jsonl: bool) -> Backend {
 /// surfaces as `BdError::BdNotInPath` and triggers the
 /// "install beads" message in the modal.
 #[tauri::command]
-#[specta::specta]
 pub async fn detect_bd(cwd: String) -> Result<BdInfo, BdError> {
     let path = PathBuf::from(&cwd);
     detect(&path).await
