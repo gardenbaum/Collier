@@ -31,7 +31,7 @@ const iconWrapStyle: CSSProperties = {
   justifyContent: 'center',
   background: palette.accentMuted,
   borderRadius: 12,
-  color: palette.accent,
+  color: palette.accentText,
 }
 
 const titleStyle: CSSProperties = {

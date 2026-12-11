@@ -20,14 +20,14 @@
  *   - `./IssueSummarySkeleton` — the 3-row loading skeleton.
  */
 import type { CSSProperties } from 'react'
-import { colors, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 
 export const containerStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: space[3],
   padding: space[4],
-  color: colors.mono0,
+  color: palette.textPrimary,
   fontFamily: type.fontFamily.sans,
 }
 
@@ -43,30 +43,30 @@ export const rowStyle: CSSProperties = {
   alignItems: 'center',
   gap: space[3],
   padding: space[3],
-  backgroundColor: colors.mono9,
-  borderTop: `1px solid ${colors.mono7}`,
+  backgroundColor: palette.bg,
+  borderTop: `1px solid ${palette.border}`,
   fontSize: type.fontSize.sm,
   lineHeight: type.lineHeight.normal,
 }
 
 export const titleStyle: CSSProperties = {
   fontWeight: type.fontWeight.medium,
-  color: colors.mono0,
+  color: palette.textPrimary,
 }
 
 export const idStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
   marginInlineStart: 'auto',
 }
 
 export const errorStyle: CSSProperties = {
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
+  color: palette.textPrimary,
   padding: space[4],
-  backgroundColor: colors.mono9,
-  borderTop: `1px solid ${colors.mono7}`,
+  backgroundColor: palette.bg,
+  borderTop: `1px solid ${palette.border}`,
 }
 
 export const skeletonStyle: CSSProperties = {
@@ -74,18 +74,18 @@ export const skeletonStyle: CSSProperties = {
   alignItems: 'center',
   gap: space[3],
   padding: space[3],
-  backgroundColor: colors.mono9,
-  borderTop: `1px solid ${colors.mono7}`,
+  backgroundColor: palette.bg,
+  borderTop: `1px solid ${palette.border}`,
 }
 
 export const skeletonBarStyle: CSSProperties = {
   height: 12,
-  backgroundColor: colors.mono7,
+  backgroundColor: palette.surfaceHigh,
 }
 
 // ponytail: M5 keyboard cursor indicator — matches the rest of the
 // app's selected-row visual.
 export const rowSelectedStyle: CSSProperties = {
-  backgroundColor: 'rgba(94, 106, 210, 0.18)',
-  boxShadow: 'inset 2px 0 0 0 rgb(94, 106, 210)',
+  backgroundColor: palette.accentMuted,
+  boxShadow: `inset 2px 0 0 0 ${palette.accent}`,
 }

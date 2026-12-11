@@ -220,7 +220,7 @@ Apply `data-tauri-drag-region` to elements that should drag the window (like tit
 ```
 src/
 ├── lib/
-│   ├── design-tokens.ts   # TS design tokens (palette, radius, motion, vibrancy, shadow)
+│   ├── design-tokens.ts   # TS design tokens (palette, space, type, radius, motion)
 │   └── ...
 ├── theme-variables.css    # CSS custom properties (consumed by Tailwind v4 + shadcn)
 ├── components/
@@ -248,17 +248,41 @@ The design system has three layers. Read top-to-bottom; each layer feeds the one
 
 ### 1. TypeScript tokens — `src/lib/design-tokens.ts`
 
-The canonical source for design decisions that JS/TS code needs at runtime (inline styles, computed values, exports for tests). Five exports:
+The canonical source for design decisions that JS/TS code needs at runtime (inline styles, computed values, exports for tests):
 
-| Export     | Purpose                                                                   |
-| ---------- | ------------------------------------------------------------------------- |
-| `palette`  | Surface/text/brand/semantic colors. Dark-first (`bg: '#0a0a0a'`).         |
-| `radius`   | Corner radii in px (`xs: 4` → `2xl: 16`, plus `full: 9999`).              |
-| `motion`   | `duration` (fast/normal/slow/sheet) and `easing` (standard/decel/accel).  |
-| `vibrancy` | Translucent surfaces for sidebar/popover/modal/titleBar/drawer.           |
-| `shadow`   | sm/md/lg/xl + a `focus` ring (mirrors `--ring` for inline-style callers). |
+| Export    | Purpose                                                                  |
+| --------- | ------------------------------------------------------------------------ |
+| `palette` | Theme-aware colours. Every value is a `var(--…)` reference (see below).  |
+| `space`   | 4px spacing scale.                                                       |
+| `grid`    | 8-column layout grid (`columns`, `base`, `gutter`).                      |
+| `type`    | Font families, weights, sizes, line heights, letter spacing.             |
+| `radius`  | Corner radii in px (`xs: 4` → `2xl: 16`, plus `full: 9999`).             |
+| `motion`  | `duration` (fast/normal/slow/sheet) and `easing` (standard/decel/accel). |
 
-A legacy `colors` export is kept as a compatibility shim for the old Bauhaus mono-only scale; the canonical names are `palette.*`. New code should use `palette.*` and not the legacy alias.
+#### Theme-aware colours in inline styles
+
+Inline styles cannot use Tailwind's `dark:` variant, so a literal hex in `style={{ … }}` stays the same in both themes (a dark-only `#fafafa` title is invisible on the light background). Therefore:
+
+- **Every inline colour comes from `palette.*`.** Each key is a `var(--…)` string, so the browser resolves it against the active `.dark` / `.light` class at paint time. Never write a hex/`rgb()` literal in an inline style or pass one to an SVG/Lucide `color`/`stroke` prop.
+- **SVG / Lucide icons:** a `var(--…)` in an SVG presentation attribute (`stroke=`, `fill=`, Lucide's `color=`) is not resolved consistently across engines (Chromium rejects it for length attributes) — put the colour into `style` (`style={{ stroke: palette.border }}`, `style={{ color: palette.textMuted }}`) or let the icon inherit `currentColor` from its parent.
+- **Pick by role, not by shade:**
+
+| Role                                        | Token                                                                               |
+| ------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Page / panel / alternate surface            | `bg`, `surface`, `surfaceAlt`                                                       |
+| Track, skeleton bar, translucent chip/sheet | `surfaceHigh`, `chip`, `drawer`                                                     |
+| Hairline divider / control outline          | `border` / `borderStrong`                                                           |
+| Body text → secondary → labels/meta         | `textPrimary` → `textSecondary` → `textMuted`                                       |
+| Dimmed (disabled) text                      | `textDisabled`                                                                      |
+| Accent fill, selection bar, focus           | `accent`; tints `accentMuted` (selected), `accentSubtle` (hover)                    |
+| Accent-coloured text / icon                 | `accentText`                                                                        |
+| Error / warning / success                   | `danger`, `warning` (+ `warningMuted`, `warningBorder`), `success`                  |
+| Issue status dots                           | `statusOpen`, `statusInProgress`, `statusBlocked`, `statusClosed`, `statusDeferred` |
+
+- **Contrast is tested.** `src/lib/design-tokens.test.ts` parses `theme-variables.css` and fails if a palette variable is missing in either theme, if a text token drops below 4.5:1 on `bg` / `surface` / `surfaceAlt` / the selected-row tint, or if an indicator (accent, status dots) drops below 3:1. Changing a value or adding a token means adding the variable to **both** the `:root, .dark` and the `.light` block.
+- **Adding a colour:** add `--my-token` to both theme blocks in `theme-variables.css`, add `myToken: 'var(--my-token)'` to `palette`, and add it to the contrast test if it is used for text.
+
+Tailwind class names keep using the shadcn variables directly (`text-[color:var(--muted-foreground)]`, `bg-[color:var(--card)]`); both paths read the same variables.
 
 ### 2. CSS variables — `src/theme-variables.css`
 
@@ -266,7 +290,7 @@ The bridge between the JS tokens and the CSS world. Tailwind v4 reads these via 
 
 Three rules:
 
-1. **Dark is the default.** `:root, .dark { --background: #0a0a0a; … }`. Light is opt-in via a `.light` class on `<html>` (driven by `useTheme()`).
+1. **Dark is the default.** `:root, .dark { --background: #0a0a0a; … }`. Light is opt-in via a `.light` class on `<html>` (driven by `useTheme()`). `.light` overrides every colour variable it needs; anything it omits inherits the dark value from `:root`.
 2. **Vibrancy is conditional.** `@supports (backdrop-filter: blur(20px))` overrides the sidebar/popover variables to translucent values. Platforms without backdrop-filter (some Windows / Linux configs) get solid surfaces automatically.
 3. **R radii are derived.** `--radius-sm` / `-md` / `-lg` / `-xl` are computed from a single `--radius` base so changing the base cascades.
 

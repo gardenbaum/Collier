@@ -12,15 +12,15 @@
  * component calls `onPass()` silently and renders nothing.
  *
  * Styled per the Bauhaus + Swiss system: hard edges (`radius: 0`),
- * `space[4]` (16px) padding, mono scale colors. Accent (`#c2410c`) is
- * used only on the destructive "Quit" button.
+ * `space[4]` (16px) padding, theme palette colors; `palette.danger` is
+ * used only on the destructive Quit button.
  */
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { commands } from '@/lib/tauri-bindings'
 import type { BdInfo } from '@/lib/bindings'
-import { colors, themeColors } from '@/lib/design-tokens'
+import { palette } from '@/lib/design-tokens'
 import { cn } from '@/lib/utils'
 import { logger } from '@/lib/logger'
 import { BootstrapDialog } from './BootstrapDialog'
@@ -117,13 +117,12 @@ export function VersionCheck({ cwd, onPass }: VersionCheckProps) {
             data-testid="update-beads-link"
             className={cn(
               'inline-flex items-center gap-2 border-2 px-4 py-2 text-sm font-medium transition-colors',
-              'hover:bg-mono-8',
+              'bg-[color:var(--background)] hover:bg-[color:var(--card)]',
               'no-underline'
             )}
             style={{
-              backgroundColor: colors.mono9,
-              color: colors.mono0,
-              borderColor: colors.mono0,
+              color: palette.textPrimary,
+              borderColor: palette.textPrimary,
               borderRadius: 0,
             }}
           >
@@ -137,7 +136,7 @@ export function VersionCheck({ cwd, onPass }: VersionCheckProps) {
       <div
         data-testid="version-check-body"
         className="text-sm"
-        style={{ color: themeColors.mutedForeground }}
+        style={{ color: palette.textMuted }}
       />
     </BootstrapDialog>
   )

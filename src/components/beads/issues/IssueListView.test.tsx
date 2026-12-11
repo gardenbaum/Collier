@@ -15,6 +15,7 @@ import { render } from '@/test/test-utils'
 import i18n from '@/i18n/config'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import type { Issue, ListFilters } from '@/lib/bindings'
+import { palette } from '@/lib/design-tokens'
 import type * as ReactVirtual from '@tanstack/react-virtual'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fn.
@@ -1563,11 +1564,11 @@ describe('IssueListView coverage follow-up', () => {
     // ponytail: IssueRow carries a `hovered` boolean (line 782) that
     // is true between onMouseEnter and onMouseLeave (lines 814-815)
     // and toggles the `rowHoverStyle` overlay. Both event handlers
-    // were uncovered. The hover style is the rgba blue
-    // (rgba(94, 106, 210, 0.08)) on top of the base `rowStyle`'s
+    // were uncovered. The hover style is the accent tint
+    // (`palette.accentSubtle`) on top of the base `rowStyle`'s
     // transparent background — we detect it by reading the row's
     // computed style attribute. The selection-overlay style
-    // (`rowSelectedStyle`) is a different rgba and would also flip
+    // (`rowSelectedStyle`) is a different token and would also flip
     // on hover; the test keeps the row un-selected to isolate the
     // hover-only behaviour.
     it('applies the hover style on mouseenter and removes it on mouseleave', async () => {
@@ -1590,20 +1591,20 @@ describe('IssueListView coverage follow-up', () => {
       const row = screen.getByTestId('issue-row')
       // Baseline: no hover style. The base row style sets
       // backgroundColor: 'transparent' — the hover overlay is
-      // rgba(94, 106, 210, 0.08). We assert the rgba is NOT in the
+      // `palette.accentSubtle`. We assert the token is NOT in the
       // row's own style attribute.
       const baseline = (row.getAttribute('style') ?? '').toLowerCase()
-      expect(baseline).not.toContain('94, 106, 210, 0.08')
+      expect(baseline).not.toContain(palette.accentSubtle)
 
       // mouseenter → setHovered(true) → rowHoverStyle applied.
       fireEvent.mouseEnter(row)
       const hoveredStyle = (row.getAttribute('style') ?? '').toLowerCase()
-      expect(hoveredStyle).toContain('94, 106, 210, 0.08')
+      expect(hoveredStyle).toContain(palette.accentSubtle)
 
       // mouseleave → setHovered(false) → overlay removed.
       fireEvent.mouseLeave(row)
       const leftStyle = (row.getAttribute('style') ?? '').toLowerCase()
-      expect(leftStyle).not.toContain('94, 106, 210, 0.08')
+      expect(leftStyle).not.toContain(palette.accentSubtle)
     })
   })
 

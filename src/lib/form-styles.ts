@@ -19,7 +19,7 @@
  * Two of the five are *not* byte-for-byte identical (QuickPane's
  * `inputStyle` adds top/bottom borders + lineHeight for the command
  * palette; InlineDescriptionEdit's `submitButtonStyle` highlights the
- * primary action with `borderColor: colors.mono0`). Those overrides
+ * primary action with `borderColor: palette.textPrimary`). Those overrides
  * stay local — they are semantically distinct — but the shared base
  * lives here.
  *
@@ -32,20 +32,20 @@
  * file.
  */
 import type { CSSProperties } from 'react'
-import { colors, palette, space, type } from './design-tokens'
+import { palette, space, type } from './design-tokens'
 
 // --- Form-field base -------------------------------------------------------
-// Sans font, sm size, mono9 background, mono3 border, space[2] padding,
+// Sans font, sm size, bg background, borderStrong border, space[2] padding,
 // no outline. Used as the seed for inputStyle, selectStyle, textareaStyle.
 
 const fieldBase: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
-  backgroundColor: colors.mono9,
+  color: palette.textPrimary,
+  backgroundColor: palette.bg,
   borderWidth: 1,
   borderStyle: 'solid',
-  borderColor: colors.mono3,
+  borderColor: palette.borderStrong,
   paddingInline: space[2],
   paddingBlock: space[2],
   outline: 'none',
@@ -82,18 +82,18 @@ export const textareaStyle: CSSProperties = {
 }
 
 // --- Button base -----------------------------------------------------------
-// Sans / sm / medium-weight / mono0 text on mono8 / mono3 border /
+// Sans / sm / medium-weight / textPrimary text on surface / borderStrong border /
 // paddingInline space[3] / paddingBlock space[2] / cursor pointer.
 
 const buttonBase: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
   fontWeight: type.fontWeight.medium,
-  color: colors.mono0,
-  backgroundColor: colors.mono8,
+  color: palette.textPrimary,
+  backgroundColor: palette.surface,
   borderWidth: 1,
   borderStyle: 'solid',
-  borderColor: colors.mono3,
+  borderColor: palette.borderStrong,
   paddingInline: space[3],
   paddingBlock: space[2],
   cursor: 'pointer',
@@ -121,9 +121,9 @@ export const actionButtonStyle: CSSProperties = {
 /**
  * Wide button — `paddingInline: space[4]` for primary actions in
  * forms where the longer hit target reads better (e.g. inline issue
- * edit "Save" / "Cancel"). The border stays mono3; callers that want
+ * edit "Save" / "Cancel"). The border stays borderStrong; callers that want
  * a stronger primary-action highlight can spread
- * `{ ...primaryButtonStyle, borderColor: colors.mono0 }`.
+ * `{ ...primaryButtonStyle, borderColor: palette.textPrimary }`.
  */
 export const primaryButtonStyle: CSSProperties = {
   ...buttonBase,
@@ -133,13 +133,13 @@ export const primaryButtonStyle: CSSProperties = {
 /**
  * Disabled state — pairs with {@link buttonStyle},
  * {@link actionButtonStyle}, or {@link primaryButtonStyle} via
- * spread when the underlying mutation is pending. Uses mono5 text +
- * mono7 border + `not-allowed` cursor to signal non-interactivity.
+ * spread when the underlying mutation is pending. Uses textMuted text +
+ * border border + `not-allowed` cursor to signal non-interactivity.
  */
 export const buttonDisabledStyle: CSSProperties = {
   ...buttonBase,
-  color: colors.mono5,
-  borderColor: colors.mono7,
+  color: palette.textMuted,
+  borderColor: palette.border,
   cursor: 'not-allowed',
 }
 
@@ -160,23 +160,23 @@ export const iconButtonStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.base,
   lineHeight: 1,
-  color: colors.mono0,
-  backgroundColor: colors.mono8,
+  color: palette.textPrimary,
+  backgroundColor: palette.surface,
   borderWidth: 1,
   borderStyle: 'solid',
-  borderColor: colors.mono3,
+  borderColor: palette.borderStrong,
   cursor: 'pointer',
 }
 
 // --- View container ---------------------------------------------------------
-// Flex column that fills the parent slot, sans/mono0 on palette.bg. The
+// Flex column that fills the parent slot, sans/textPrimary on palette.bg. The
 // shared base used by every full-window view (DepGraphView, GatesView, …);
 // callers that need a different surface tint can spread
 // `{ ...viewContainerStyle, backgroundColor: ... }`.
 
 /**
  * Standard view container — flex column that fills the parent slot,
- * sans / mono0 on `palette.bg`. The shared base for every full-window
+ * sans / textPrimary on `palette.bg`. The shared base for every full-window
  * view (DepGraphView, GatesView, …); callers that need a different
  * surface tint can spread `{ ...viewContainerStyle, backgroundColor: ... }`.
  */
@@ -185,7 +185,7 @@ export const viewContainerStyle: CSSProperties = {
   flexDirection: 'column',
   flex: 1,
   minHeight: 0,
-  color: colors.mono0,
+  color: palette.textPrimary,
   fontFamily: type.fontFamily.sans,
   backgroundColor: palette.bg,
 }

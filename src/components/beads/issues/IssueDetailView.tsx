@@ -25,7 +25,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
 import type { Comment, HistoryEntry, Issue } from '@/lib/bindings'
-import { colors, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 import { primaryButtonStyle, textareaStyle } from '@/lib/form-styles'
 import { formatError } from '@/lib/error-format'
 import { TypeIcon } from './badges/TypeIcon'
@@ -152,18 +152,8 @@ export function IssueDetailView({
   // Escape is handled by the same hook. For the same reason the inner
   // surface is a plain container, not a second `role="dialog"`: the
   // drawer panel is the one modal dialog screen readers announce.
-  //
-  // The surface below is painted with the static (dark) mono palette in
-  // both themes, so it opts into the `.dark` theme scope: theme-aware
-  // children (e.g. InlineAssigneeEdit's `var(--muted-foreground)`) then
-  // resolve to colours that contrast with this dark background even
-  // when the app runs in the light theme.
   return (
-    <div
-      data-testid="issue-detail-view"
-      className="dark"
-      style={detailViewContainerStyle}
-    >
+    <div data-testid="issue-detail-view" style={detailViewContainerStyle}>
       <div style={drawerStyle}>
         <header data-testid="issue-detail-header" style={headerStyle}>
           <span style={idStyle}>{issueId}</span>
@@ -636,11 +626,11 @@ const drawerStyle: CSSProperties = {
   width: 600,
   maxWidth: '100%',
   height: '100%',
-  backgroundColor: colors.mono9,
-  borderLeft: `1px solid ${colors.mono7}`,
+  backgroundColor: palette.bg,
+  borderLeft: `1px solid ${palette.border}`,
   display: 'flex',
   flexDirection: 'column',
-  color: colors.mono0,
+  color: palette.textPrimary,
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
   lineHeight: type.lineHeight.normal,
@@ -652,13 +642,13 @@ const headerStyle: CSSProperties = {
   flexDirection: 'column',
   gap: space[2],
   padding: space[4],
-  borderBottom: `1px solid ${colors.mono7}`,
+  borderBottom: `1px solid ${palette.border}`,
 }
 
 const idStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
 }
 
 const titleStyle: CSSProperties = {
@@ -666,7 +656,7 @@ const titleStyle: CSSProperties = {
   fontWeight: type.fontWeight.bold,
   lineHeight: type.lineHeight.tight,
   margin: 0,
-  color: colors.mono0,
+  color: palette.textPrimary,
 }
 
 const badgesRowStyle: CSSProperties = {
@@ -679,7 +669,7 @@ const badgesRowStyle: CSSProperties = {
 const metaStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
 }
 
 const labelsRowStyle: CSSProperties = {
@@ -691,20 +681,20 @@ const labelsRowStyle: CSSProperties = {
 const tabsRowStyle: CSSProperties = {
   display: 'flex',
   gap: 0,
-  borderBottom: `1px solid ${colors.mono7}`,
-  backgroundColor: colors.mono9,
+  borderBottom: `1px solid ${palette.border}`,
+  backgroundColor: palette.bg,
 }
 
 const tabStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
   fontWeight: type.fontWeight.regular,
-  color: colors.mono3,
-  backgroundColor: colors.mono8,
+  color: palette.textMuted,
+  backgroundColor: palette.surface,
   borderWidth: 0,
   borderBottomWidth: 1,
   borderStyle: 'solid',
-  borderBottomColor: colors.mono7,
+  borderBottomColor: palette.border,
   paddingInline: space[4],
   paddingBlock: space[3],
   cursor: 'pointer',
@@ -714,12 +704,12 @@ const tabSelectedStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
   fontWeight: type.fontWeight.bold,
-  color: colors.mono0,
-  backgroundColor: colors.mono9,
+  color: palette.textPrimary,
+  backgroundColor: palette.bg,
   borderWidth: 0,
   borderBottomWidth: 2,
   borderStyle: 'solid',
-  borderBottomColor: colors.mono0,
+  borderBottomColor: palette.textPrimary,
   paddingInline: space[4],
   paddingBlock: space[3],
   cursor: 'pointer',
@@ -734,7 +724,7 @@ const tabBodyStyle: CSSProperties = {
 const messageStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
-  color: colors.mono3,
+  color: palette.textMuted,
   padding: space[2],
 }
 
@@ -761,14 +751,14 @@ const descriptionMetaStyle: CSSProperties = {
 
 const descriptionMetaLabelStyle: CSSProperties = {
   fontWeight: type.fontWeight.bold,
-  color: colors.mono3,
+  color: palette.textMuted,
   textTransform: 'uppercase',
   letterSpacing: 0.4,
 }
 
 const descriptionMetaValueStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
-  color: colors.mono0,
+  color: palette.textPrimary,
   margin: 0,
 }
 
@@ -791,8 +781,8 @@ const commentRowStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: space[1],
-  backgroundColor: colors.mono8,
-  border: `1px solid ${colors.mono7}`,
+  backgroundColor: palette.surface,
+  border: `1px solid ${palette.border}`,
   padding: space[3],
 }
 
@@ -806,20 +796,20 @@ const commentAuthorStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
   fontWeight: type.fontWeight.medium,
-  color: colors.mono0,
+  color: palette.textPrimary,
 }
 
 const commentDateStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
   marginInlineStart: 'auto',
 }
 
 const commentBodyStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
+  color: palette.textPrimary,
   whiteSpace: 'pre-wrap',
   margin: 0,
 }
@@ -840,17 +830,17 @@ const submitButtonStyle: CSSProperties = {
 const submitButtonDisabledStyle: CSSProperties = {
   ...primaryButtonStyle,
   alignSelf: 'flex-start',
-  color: colors.mono5,
-  borderColor: colors.mono7,
+  color: palette.textMuted,
+  borderColor: palette.border,
   cursor: 'not-allowed',
 }
 
 const mutationErrorStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: colors.mono0,
-  backgroundColor: colors.mono8,
-  border: `1px solid ${colors.mono3}`,
+  color: palette.textPrimary,
+  backgroundColor: palette.surface,
+  border: `1px solid ${palette.borderStrong}`,
   padding: space[2],
 }
 
@@ -867,7 +857,7 @@ const historyRowStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: space[1],
-  borderLeft: `2px solid ${colors.mono3}`,
+  borderLeft: `2px solid ${palette.borderStrong}`,
   paddingInline: space[3],
   paddingBlock: space[2],
 }
@@ -882,26 +872,26 @@ const historyHeaderStyle: CSSProperties = {
 const historyTimestampStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
 }
 
 const historyActionStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
   fontWeight: type.fontWeight.medium,
-  color: colors.mono0,
+  color: palette.textPrimary,
 }
 
 const historyActorStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
-  color: colors.mono3,
+  color: palette.textMuted,
 }
 
 const historyDetailsStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: colors.mono3,
+  color: palette.textMuted,
   whiteSpace: 'pre-wrap',
   margin: 0,
 }

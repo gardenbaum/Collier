@@ -39,7 +39,7 @@ import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ChevronDown, ChevronRight, Layers } from 'lucide-react'
 import type { Issue } from '@/lib/bindings'
-import { colors, palette, radius, space, type } from '@/lib/design-tokens'
+import { palette, radius, space, type } from '@/lib/design-tokens'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useBeadList } from '@/hooks/useBeadList'
 import { formatError } from '@/lib/error-format'
@@ -75,7 +75,7 @@ const containerStyle: CSSProperties = {
   flexDirection: 'column',
   flex: 1,
   minHeight: 0,
-  color: colors.mono0,
+  color: palette.textPrimary,
   fontFamily: type.fontFamily.sans,
 }
 
@@ -93,7 +93,7 @@ const epicRowStyle: CSSProperties = {
   flexDirection: 'column',
   gap: space[2],
   padding: `${space[3]}px ${space[4]}px`,
-  borderBottom: `1px solid ${colors.mono3}`,
+  borderBottom: `1px solid ${palette.borderStrong}`,
   backgroundColor: palette.surface,
 }
 
@@ -113,7 +113,7 @@ const chevronButtonStyle: CSSProperties = {
   padding: 0,
   background: 'transparent',
   border: 'none',
-  color: colors.mono5,
+  color: palette.textMuted,
   cursor: 'pointer',
   borderRadius: radius.sm,
   flexShrink: 0,
@@ -128,7 +128,7 @@ const epicTitleButtonStyle: CSSProperties = {
   padding: 0,
   background: 'transparent',
   border: 'none',
-  color: colors.mono0,
+  color: palette.textPrimary,
   fontFamily: 'inherit',
   fontSize: type.fontSize.base,
   fontWeight: type.fontWeight.medium,
@@ -147,7 +147,7 @@ const epicTitleStyle: CSSProperties = {
 const epicIdStyle: CSSProperties = {
   fontFamily: type.fontFamily.mono,
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
   flexShrink: 0,
 }
 
@@ -156,7 +156,7 @@ const progressLabelStyle: CSSProperties = {
   alignItems: 'center',
   gap: space[2],
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
   fontFamily: type.fontFamily.mono,
   flexShrink: 0,
 }
@@ -165,7 +165,7 @@ const progressTrackStyle: CSSProperties = {
   position: 'relative',
   height: 6,
   width: 96,
-  backgroundColor: colors.mono3,
+  backgroundColor: palette.surfaceHigh,
   borderRadius: radius.sm,
   overflow: 'hidden',
   flexShrink: 0,
@@ -199,11 +199,11 @@ const childRowStyle: CSSProperties = {
   padding: `${space[2]}px ${space[3]}px`,
   backgroundColor: palette.surfaceAlt,
   borderRadius: radius.sm,
-  border: `1px solid ${colors.mono3}`,
+  border: `1px solid ${palette.borderStrong}`,
   width: '100%',
   fontFamily: 'inherit',
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
+  color: palette.textPrimary,
   cursor: 'pointer',
   textAlign: 'start',
 }
@@ -212,14 +212,14 @@ const childRowStyle: CSSProperties = {
 // background + a 2px left-edge ring keep the active row visible
 // without the brand blue (reserved for destructive + P0 per AC-14).
 const childRowSelectedStyle: CSSProperties = {
-  backgroundColor: 'rgba(94, 106, 210, 0.18)',
-  borderColor: 'rgb(94, 106, 210)',
-  boxShadow: 'inset 2px 0 0 0 rgb(94, 106, 210)',
+  backgroundColor: palette.accentMuted,
+  borderColor: palette.accent,
+  boxShadow: `inset 2px 0 0 0 ${palette.accent}`,
 }
 
 const epicRowSelectedStyle: CSSProperties = {
-  backgroundColor: 'rgba(94, 106, 210, 0.10)',
-  boxShadow: 'inset 2px 0 0 0 rgb(94, 106, 210)',
+  backgroundColor: palette.accentSubtle,
+  boxShadow: `inset 2px 0 0 0 ${palette.accent}`,
 }
 
 const childTitleStyle: CSSProperties = {
@@ -233,14 +233,14 @@ const childTitleStyle: CSSProperties = {
 const childIdStyle: CSSProperties = {
   fontFamily: type.fontFamily.mono,
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
   flexShrink: 0,
 }
 
 const noChildrenStyle: CSSProperties = {
   padding: `${space[2]}px ${space[3]}px`,
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
+  color: palette.textMuted,
   fontStyle: 'italic',
 }
 
@@ -259,7 +259,7 @@ const loadingRowStyle: CSSProperties = {
 
 const skeletonBarStyle: CSSProperties = {
   height: 12,
-  backgroundColor: colors.mono3,
+  backgroundColor: palette.surfaceHigh,
   borderRadius: radius.sm,
 }
 

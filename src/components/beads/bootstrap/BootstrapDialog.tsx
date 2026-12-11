@@ -28,7 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { colors, space } from '@/lib/design-tokens'
+import { palette, space } from '@/lib/design-tokens'
 import { QuitButton } from './QuitButton'
 
 export interface BootstrapDialogProps {
@@ -77,7 +77,7 @@ export function BootstrapDialog({
         onInteractOutside={event => event.preventDefault()}
         className={cn('max-w-2xl gap-6 p-8', 'border-2', 'rounded-none')}
         style={{
-          borderColor: colors.mono0,
+          borderColor: palette.textPrimary,
           padding: space[8],
           borderRadius: 0,
         }}
@@ -85,14 +85,14 @@ export function BootstrapDialog({
         <DialogHeader className="gap-3">
           <DialogTitle
             className="text-2xl font-bold"
-            style={{ color: colors.mono0 }}
+            style={{ color: palette.textPrimary }}
             data-testid={titleTestid}
           >
             {title}
           </DialogTitle>
           <DialogDescription
             className="text-sm"
-            style={{ color: colors.mono3 }}
+            style={{ color: palette.textMuted }}
           >
             {description}
           </DialogDescription>

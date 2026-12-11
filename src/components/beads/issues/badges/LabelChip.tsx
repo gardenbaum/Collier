@@ -1,6 +1,6 @@
 import type { CSSProperties, MouseEvent } from 'react'
 import { X } from 'lucide-react'
-import { space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 
 export interface LabelChipProps {
   /** Label text shown in the chip. Rendered verbatim — caller passes an already-i18n'd string. */
@@ -25,14 +25,14 @@ export function LabelChip({ label, onRemove }: LabelChipProps) {
     gap: space[1],
     height: 20,
     paddingInline: space[2],
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    border: '1px solid rgba(255, 255, 255, 0.08)',
+    backgroundColor: palette.chip,
+    border: `1px solid ${palette.border}`,
     borderRadius: 4,
     fontFamily: type.fontFamily.sans,
     fontSize: type.fontSize.xs,
     fontWeight: type.fontWeight.medium,
     lineHeight: type.lineHeight.tight,
-    color: '#fafafa',
+    color: palette.textPrimary,
   }
 
   const buttonStyle: CSSProperties = {
@@ -45,7 +45,7 @@ export function LabelChip({ label, onRemove }: LabelChipProps) {
     margin: 0,
     background: 'transparent',
     border: 0,
-    color: '#fafafa',
+    color: palette.textPrimary,
     cursor: 'pointer',
   }
 

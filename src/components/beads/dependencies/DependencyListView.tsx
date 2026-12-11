@@ -40,7 +40,7 @@ import { useState, type CSSProperties, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
 import type { Dependency, DependencyType } from '@/lib/bindings'
-import { colors, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 import {
   actionButtonStyle,
   buttonStyle,
@@ -356,7 +356,7 @@ const containerStyle: CSSProperties = {
 const messageStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.sm,
-  color: colors.mono3,
+  color: palette.textMuted,
   padding: space[2],
 }
 
@@ -372,7 +372,7 @@ const sectionHeadingStyle: CSSProperties = {
   fontWeight: type.fontWeight.bold,
   textTransform: 'uppercase',
   letterSpacing: 0.4,
-  color: colors.mono3,
+  color: palette.textMuted,
   margin: 0,
   padding: 0,
 }
@@ -390,10 +390,10 @@ const rowStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: space[2],
-  backgroundColor: colors.mono8,
+  backgroundColor: palette.surface,
   borderWidth: 1,
   borderStyle: 'solid',
-  borderColor: colors.mono7,
+  borderColor: palette.border,
   paddingInline: space[2],
   paddingBlock: space[1],
 }
@@ -401,11 +401,11 @@ const rowStyle: CSSProperties = {
 const targetButtonStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
-  backgroundColor: colors.mono9,
+  color: palette.textPrimary,
+  backgroundColor: palette.bg,
   borderWidth: 1,
   borderStyle: 'solid',
-  borderColor: colors.mono3,
+  borderColor: palette.borderStrong,
   paddingInline: space[2],
   paddingBlock: space[1],
   cursor: 'pointer',
@@ -417,7 +417,7 @@ const removeButtonStyle = iconButtonStyle
 
 const dividerStyle: CSSProperties = {
   border: 'none',
-  borderTop: `1px solid ${colors.mono7}`,
+  borderTop: `1px solid ${palette.border}`,
   margin: 0,
 }
 
@@ -430,10 +430,10 @@ const addFormStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: space[2],
-  backgroundColor: colors.mono8,
+  backgroundColor: palette.surface,
   borderWidth: 1,
   borderStyle: 'solid',
-  borderColor: colors.mono3,
+  borderColor: palette.borderStrong,
   padding: space[3],
 }
 
@@ -446,7 +446,7 @@ const addLabelStyle: CSSProperties = {
   fontWeight: type.fontWeight.medium,
   textTransform: 'uppercase',
   letterSpacing: 0.4,
-  color: colors.mono3,
+  color: palette.textMuted,
 }
 
 const addActionsStyle: CSSProperties = {
@@ -459,19 +459,19 @@ const submitButtonStyle = actionButtonStyle
 
 const submitButtonDisabledStyle: CSSProperties = {
   ...actionButtonStyle,
-  color: colors.mono5,
-  borderColor: colors.mono7,
+  color: palette.textMuted,
+  borderColor: palette.border,
   cursor: 'not-allowed',
 }
 
 const errorBoxStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
-  color: colors.mono0,
-  backgroundColor: colors.mono8,
+  color: palette.textPrimary,
+  backgroundColor: palette.surface,
   borderWidth: 1,
   borderStyle: 'solid',
-  borderColor: colors.mono3,
+  borderColor: palette.borderStrong,
   paddingInline: space[3],
   paddingBlock: space[2],
 }

@@ -40,7 +40,7 @@ import { useTranslation } from 'react-i18next'
 import { Network } from 'lucide-react'
 import { commands } from '@/lib/tauri-bindings'
 import type { Graph, GraphNode } from '@/lib/bindings'
-import { colors, palette, radius, space, type } from '@/lib/design-tokens'
+import { palette, radius, space, type } from '@/lib/design-tokens'
 import { formatError } from '@/lib/error-format'
 import { viewContainerStyle } from '@/lib/form-styles'
 import { EmptyState } from '@/components/atoms'
@@ -94,8 +94,8 @@ const headerStyle: CSSProperties = {
   padding: `${space[2]}px ${space[4]}px`,
   fontFamily: type.fontFamily.mono,
   fontSize: type.fontSize.xs,
-  color: colors.mono5,
-  borderBottom: `1px solid ${colors.mono3}`,
+  color: palette.textMuted,
+  borderBottom: `1px solid ${palette.borderStrong}`,
   backgroundColor: palette.surface,
 }
 
@@ -110,7 +110,7 @@ const loadingStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  color: colors.mono5,
+  color: palette.textMuted,
   fontFamily: type.fontFamily.mono,
   fontSize: type.fontSize.sm,
 }
@@ -139,14 +139,14 @@ function nodeRectStyle(node: GraphNode): CSSProperties {
   if (node.status === 'closed') {
     return {
       fill: palette.surfaceAlt,
-      stroke: colors.mono3,
+      stroke: palette.borderStrong,
       strokeWidth: 1,
       opacity: 0.7,
     }
   }
   return {
     fill: palette.surface,
-    stroke: colors.mono5,
+    stroke: palette.textMuted,
     strokeWidth: 1,
   }
 }
@@ -181,13 +181,13 @@ function edgeStrokeStyle(kind: 'blocker' | 'parent' | 'related'): {
       }
     case 'parent':
       return {
-        stroke: colors.mono7,
+        stroke: palette.textSecondary,
         strokeWidth: 1.5,
         strokeDasharray: undefined,
       }
     case 'related':
       return {
-        stroke: colors.mono5,
+        stroke: palette.textMuted,
         strokeWidth: 1,
         strokeDasharray: '4 3',
       }
@@ -312,14 +312,14 @@ function GraphCanvas({
               <path
                 d={polylinePath(edge.points)}
                 fill="none"
-                stroke={style.stroke}
+                style={{ stroke: style.stroke }}
                 strokeWidth={style.strokeWidth}
                 strokeDasharray={style.strokeDasharray}
               />
               <path
                 d={arrowHeadPath(edge.points)}
                 fill="none"
-                stroke={style.stroke}
+                style={{ stroke: style.stroke }}
                 strokeWidth={style.strokeWidth}
                 strokeDasharray={style.strokeDasharray}
               />
@@ -367,7 +367,7 @@ function GraphCanvas({
                 style={{
                   fontFamily: type.fontFamily.mono,
                   fontSize: type.fontSize.xs,
-                  fill: colors.mono5,
+                  fill: palette.textMuted,
                   pointerEvents: 'none',
                 }}
               >
@@ -379,7 +379,7 @@ function GraphCanvas({
                 style={{
                   fontFamily: type.fontFamily.sans,
                   fontSize: type.fontSize.sm,
-                  fill: colors.mono0,
+                  fill: palette.textPrimary,
                   pointerEvents: 'none',
                 }}
               >

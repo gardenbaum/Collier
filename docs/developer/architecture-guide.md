@@ -125,7 +125,7 @@ src/
 ├── i18n/                # Internationalization config
 ├── lib/
 │   ├── commands/        # Command system implementation
-│   ├── design-tokens.ts # TS design tokens (palette, radius, motion, vibrancy, shadow)
+│   ├── design-tokens.ts # TS design tokens (theme-aware palette, space, type, radius, motion)
 │   └── menu.ts          # Native menu builder with i18n
 ├── services/            # TanStack Query + Tauri integration
 ├── store/               # Zustand stores

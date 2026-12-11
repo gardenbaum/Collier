@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Button } from '@/components/ui/button'
-import { colors } from '@/lib/design-tokens'
+import { palette } from '@/lib/design-tokens'
 import { logger } from '@/lib/logger'
 
 export function QuitButton() {
@@ -36,9 +36,9 @@ export function QuitButton() {
       onClick={handleClick}
       className="border-2"
       style={{
-        backgroundColor: colors.accent,
-        color: colors.mono9,
-        borderColor: colors.accent,
+        backgroundColor: palette.danger,
+        color: palette.bg,
+        borderColor: palette.danger,
         borderRadius: 0,
       }}
     >

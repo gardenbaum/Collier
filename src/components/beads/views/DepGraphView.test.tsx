@@ -495,7 +495,7 @@ describe('DepGraphView', () => {
     // edgeStrokeStyle returns `strokeDasharray: '4 3'` for the
     // 'related' kind. The two previous dep_type tests cover
     // 'blocker' (solid, statusBlocked) and 'parent' (solid,
-    // mono7); 'related' is the third arm and the dashed stroke
+    // textSecondary); 'related' is the third arm and the dashed stroke
     // path was previously uncovered.
     const graph: Graph = {
       nodes: [makeNode({ id: 'a' }), makeNode({ id: 'b' })],

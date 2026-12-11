@@ -207,7 +207,7 @@ export function Sidebar() {
                   className={cn(
                     'flex w-full items-center justify-between h-7 px-2 rounded-[var(--radius)] text-[12px] transition-colors',
                     isActive
-                      ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent)] font-medium'
+                      ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
                       : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
                   )}
                 >
@@ -339,7 +339,7 @@ export function Sidebar() {
                       className={cn(
                         'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-[12px]',
                         isActive
-                          ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent)] font-medium'
+                          ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
                           : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
                       )}
                     >
@@ -408,7 +408,7 @@ export function Sidebar() {
                       className={cn(
                         'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-[12px]',
                         isActive
-                          ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent)] font-medium'
+                          ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
                           : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
                       )}
                     >
@@ -535,7 +535,7 @@ function ToggleChip({
       className={cn(
         'inline-flex items-center h-6 px-2 rounded-[var(--radius)] text-[11px] border',
         isActive
-          ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent)] border-[color:var(--accent)]/40 font-medium'
+          ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] border-[color:var(--accent)]/40 font-medium'
           : 'bg-transparent text-[color:var(--foreground)] border-[color:var(--border)] hover:bg-[color:var(--sidebar-accent)]'
       )}
     >

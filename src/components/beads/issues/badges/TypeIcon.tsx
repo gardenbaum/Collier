@@ -11,7 +11,7 @@ import {
   SquareCheck,
   Wrench,
 } from 'lucide-react'
-import { colors } from '@/lib/design-tokens'
+import { palette } from '@/lib/design-tokens'
 
 export interface TypeIconProps {
   /** One of the 7 IssueType variants from bindings.ts. */
@@ -60,7 +60,7 @@ export function TypeIcon({ type, size = 14 }: TypeIconProps) {
     alignItems: 'center',
     gap: 0,
     lineHeight: 1,
-    color: colors.mono0,
+    color: palette.textPrimary,
   }
 
   return (

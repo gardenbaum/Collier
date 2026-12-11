@@ -9,8 +9,8 @@
  *
  * The button is a Bauhaus/Swiss-styled `<Button>` (hard edges, accent
  * color) with an X icon, a translated `Quit` label, `type="button"`,
- * `border-2`, and an inline style built from `colors.accent` /
- * `colors.mono9` (background/foreground) plus `borderRadius: 0`.
+ * `border-2`, and an inline style built from `palette.danger` /
+ * `palette.bg` (background/foreground) plus `borderRadius: 0`.
  *
  * Mocks replicate the pattern already proven in
  * `BdNotInPath.test.tsx` and `SchemaCheck.test.tsx` — `getCurrentWindow`
@@ -20,21 +20,7 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { render, screen } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
-import { colors } from '@/lib/design-tokens'
-
-// JSDOM normalises inline-style colour values to `rgb(r, g, b)` form
-// regardless of how they were specified (hex / named / rgb() input).
-// Convert the design-token hex literals to that format so the inline
-// assertion compares apples to apples regardless of the underlying
-// palette representation.
-const hexToRgb = (hex: string): string => {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex)
-  if (!m || m[1] === undefined) {
-    throw new Error(`hexToRgb: unexpected hex value ${hex}`)
-  }
-  const n = parseInt(m[1], 16)
-  return `rgb(${(n >> 16) & 0xff}, ${(n >> 8) & 0xff}, ${n & 0xff})`
-}
+import { palette } from '@/lib/design-tokens'
 
 // React 19 + Vitest: silence "act() not configured" warnings.
 ;(
@@ -123,24 +109,20 @@ describe('QuitButton', () => {
       expect(btn.className).toContain('border-2')
     })
 
-    it('applies the Bauhaus-styled inline style (accent bg + mono9 fg + square corners)', async () => {
+    it('applies the Bauhaus-styled inline style (danger bg + bg-coloured fg + square corners)', async () => {
       const { QuitButton } = await importSut()
       render(<QuitButton />)
 
       const btn = screen.getByRole('button', {
         name: /quit/i,
       }) as HTMLButtonElement
-      // `colors.accent` is `palette.danger` (`#ef4444`) and
-      // `colors.mono9` is `palette.bg` (`#0a0a0a`). These are the
-      // inline values pinned by the component — assert against the
-      // canonical design tokens (converted to JSDOM's `rgb(...)`
-      // serialisation) so future palette tweaks stay in sync.
-      expect(btn.style.backgroundColor).toBe(hexToRgb(colors.accent))
-      expect(btn.style.color).toBe(hexToRgb(colors.mono9))
+      // Theme-aware tokens: `var(--danger)` / `var(--background)`.
+      expect(btn.style.backgroundColor).toBe(palette.danger)
+      expect(btn.style.color).toBe(palette.bg)
       // The accent doubles as the border colour so the band reads as
       // a single block; `borderRadius: 0` enforces the hard-edged
       // Bauhaus look.
-      expect(btn.style.borderColor).toBe(hexToRgb(colors.accent))
+      expect(btn.style.borderColor).toBe(palette.danger)
       expect(btn.style.borderRadius).toBe('0px')
     })
   })
@@ -251,9 +233,9 @@ describe('QuitButton', () => {
       expect(btn.getAttribute('type')).toBe('button')
       expect(btn.className).toContain('border-2')
       expect(btn.style.borderRadius).toBe('0px')
-      expect(btn.style.backgroundColor).toBe(hexToRgb(colors.accent))
-      expect(btn.style.color).toBe(hexToRgb(colors.mono9))
-      expect(btn.style.borderColor).toBe(hexToRgb(colors.accent))
+      expect(btn.style.backgroundColor).toBe(palette.danger)
+      expect(btn.style.color).toBe(palette.bg)
+      expect(btn.style.borderColor).toBe(palette.danger)
     })
   })
 })

@@ -605,7 +605,7 @@ describe('EpicView', () => {
       expect(selected).toHaveAttribute('tabindex', '0')
       expect(selected).toHaveAttribute('aria-selected', 'true')
       // childRowSelectedStyle contributes a 2px left-edge ring
-      // (`boxShadow: inset 2px 0 0 0 rgb(94, 106, 210)`) — the
+      // (`boxShadow: inset 2px 0 0 0 ${palette.accent}`) — the
       // only observable visual signal the cursor highlight
       // ships, so assert it directly on the inline style.
       expect((selected as HTMLElement).style.boxShadow).toContain(

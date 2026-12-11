@@ -20,7 +20,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { commands } from '@/lib/tauri-bindings'
 import { logger } from '@/lib/logger'
-import { colors, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 import { Button } from '@/components/ui/button'
 
 export interface BdInitFlowProps {
@@ -103,8 +103,8 @@ export function BdInitFlow({
       style={{
         gap: space[4],
         padding: space[4],
-        backgroundColor: colors.mono9,
-        color: colors.mono0,
+        backgroundColor: palette.bg,
+        color: palette.textPrimary,
         borderRadius: 0,
       }}
     >

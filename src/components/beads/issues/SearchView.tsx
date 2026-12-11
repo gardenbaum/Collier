@@ -22,7 +22,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import { commands } from '@/lib/tauri-bindings'
 import type { Issue } from '@/lib/bindings'
-import { colors, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 import { buttonStyle } from '@/lib/form-styles'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { formatError } from '@/lib/error-format'
@@ -74,7 +74,7 @@ const containerStyle: CSSProperties = {
   flexDirection: 'column',
   gap: space[3],
   padding: space[4],
-  color: colors.mono0,
+  color: palette.textPrimary,
   fontFamily: type.fontFamily.sans,
 }
 
@@ -88,7 +88,7 @@ const recentToggleStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   fontSize: type.fontSize.xs,
   fontWeight: type.fontWeight.medium,
-  color: colors.mono3,
+  color: palette.textMuted,
   backgroundColor: 'transparent',
   borderWidth: 0,
   paddingInline: 0,
@@ -101,17 +101,17 @@ const recentPanelStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: space[1],
-  backgroundColor: colors.mono9,
+  backgroundColor: palette.bg,
   borderWidth: 1,
   borderStyle: 'solid',
-  borderColor: colors.mono7,
+  borderColor: palette.border,
   padding: space[2],
 }
 
 const recentItemStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
-  color: colors.mono0,
+  color: palette.textPrimary,
   backgroundColor: 'transparent',
   borderWidth: 0,
   paddingInline: 0,
@@ -129,10 +129,10 @@ const headingStyle: CSSProperties = {
 
 const errorStyle: CSSProperties = {
   fontSize: type.fontSize.sm,
-  color: colors.mono0,
+  color: palette.textPrimary,
   padding: space[4],
-  backgroundColor: colors.mono9,
-  borderTop: `1px solid ${colors.mono7}`,
+  backgroundColor: palette.bg,
+  borderTop: `1px solid ${palette.border}`,
 }
 
 export interface SearchViewProps {
@@ -344,7 +344,7 @@ function SearchRow({
           borderWidth: 0,
           paddingInline: 0,
           paddingBlock: 0,
-          color: colors.mono0,
+          color: palette.textPrimary,
           fontFamily: type.fontFamily.sans,
           fontSize: type.fontSize.sm,
           cursor: 'pointer',

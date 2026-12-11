@@ -44,7 +44,6 @@ export function IssueDetailDrawer({
         ref={panelRef}
         className="h-full w-full max-w-[480px] overflow-y-auto border-l border-[color:var(--border)] bg-[color:var(--drawer)] text-[color:var(--foreground)]"
         style={{
-          backgroundColor: 'rgba(20, 20, 20, 0.92)',
           backdropFilter: 'blur(24px)',
         }}
         onClick={e => e.stopPropagation()}

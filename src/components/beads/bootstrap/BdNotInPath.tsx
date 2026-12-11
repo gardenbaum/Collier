@@ -10,8 +10,8 @@
  *   - Click "Quit" to close the app
  *
  * Styled per the Bauhaus + Swiss system: hard edges (`radius: 0`),
- * `space[4]` (16px) padding, mono scale colors. Accent (`#c2410c`) is
- * used only on the destructive "Quit" button.
+ * `space[4]` (16px) padding, theme palette colors; `palette.danger` is
+ * used only on the destructive Quit button.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,7 +21,7 @@ import { commands } from '@/lib/tauri-bindings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { usePreferences, useSavePreferences } from '@/services/preferences'
-import { colors } from '@/lib/design-tokens'
+import { palette } from '@/lib/design-tokens'
 import { logger } from '@/lib/logger'
 import { BootstrapDialog } from './BootstrapDialog'
 import { QuitButton } from './QuitButton'
@@ -128,9 +128,9 @@ export function BdNotInPath() {
             disabled={isRechecking}
             className="border-2"
             style={{
-              backgroundColor: colors.mono9,
-              color: colors.mono0,
-              borderColor: colors.mono0,
+              backgroundColor: palette.bg,
+              color: palette.textPrimary,
+              borderColor: palette.textPrimary,
               borderRadius: 0,
             }}
           >
@@ -146,8 +146,8 @@ export function BdNotInPath() {
         data-testid="install-command-block"
         className="flex items-stretch gap-0 border-2"
         style={{
-          backgroundColor: colors.mono9,
-          borderColor: colors.mono0,
+          backgroundColor: palette.bg,
+          borderColor: palette.textPrimary,
           borderRadius: 0,
         }}
       >
@@ -155,8 +155,8 @@ export function BdNotInPath() {
           data-testid="install-command"
           className="m-0 flex-1 overflow-x-auto p-4 font-mono text-sm"
           style={{
-            backgroundColor: colors.mono9,
-            color: colors.mono0,
+            backgroundColor: palette.bg,
+            color: palette.textPrimary,
             borderRadius: 0,
           }}
         >
@@ -169,9 +169,9 @@ export function BdNotInPath() {
           aria-label="Copy install command"
           className="border-0 border-l-2 px-4"
           style={{
-            backgroundColor: colors.mono9,
-            color: colors.mono0,
-            borderLeftColor: colors.mono0,
+            backgroundColor: palette.bg,
+            color: palette.textPrimary,
+            borderLeftColor: palette.textPrimary,
             borderRadius: 0,
           }}
         >
@@ -197,7 +197,7 @@ export function BdNotInPath() {
             autoCapitalize="off"
             autoCorrect="off"
             className="h-auto flex-1 border-2 font-mono"
-            style={{ borderColor: colors.mono0, borderRadius: 0 }}
+            style={{ borderColor: palette.textPrimary, borderRadius: 0 }}
           />
           <Button
             type="submit"
@@ -210,9 +210,9 @@ export function BdNotInPath() {
             }
             className="h-auto border-2 border-l-0 px-4"
             style={{
-              backgroundColor: colors.mono9,
-              color: colors.mono0,
-              borderColor: colors.mono0,
+              backgroundColor: palette.bg,
+              color: palette.textPrimary,
+              borderColor: palette.textPrimary,
               borderRadius: 0,
             }}
           >

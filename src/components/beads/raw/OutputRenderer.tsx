@@ -9,7 +9,7 @@
  *   - string → `<pre>`
  *   - scalar → `<pre>` with the coerced string
  *   - null/undefined → empty-state message
- *   - error prop → red-equivalent mono9 panel with the error string
+ *   - error prop → red-equivalent bg panel with the error string
  *
  * The plan called for a sticky toolbar (Copy / Clear / Format toggle).
  * v1 omits the toolbar — adding a clipboard listener and a format
@@ -22,7 +22,7 @@
  * no radius.
  */
 import type { CSSProperties } from 'react'
-import { colors, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
 import { formatError } from '@/lib/error-format'
 
 export interface OutputRendererProps {
@@ -37,16 +37,16 @@ const containerStyle: CSSProperties = {
   flexDirection: 'column',
   gap: space[2],
   fontFamily: type.fontFamily.sans,
-  color: colors.mono0,
+  color: palette.textPrimary,
 }
 
 const preStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.sm,
   lineHeight: type.lineHeight.normal,
-  color: colors.mono0,
-  backgroundColor: colors.mono9,
-  borderTop: `1px solid ${colors.mono7}`,
+  color: palette.textPrimary,
+  backgroundColor: palette.bg,
+  borderTop: `1px solid ${palette.border}`,
   padding: space[3],
   margin: 0,
   whiteSpace: 'pre-wrap',
@@ -55,7 +55,7 @@ const preStyle: CSSProperties = {
 
 const emptyStyle: CSSProperties = {
   fontSize: type.fontSize.sm,
-  color: colors.mono3,
+  color: palette.textMuted,
   padding: space[4],
 }
 
@@ -64,20 +64,20 @@ const tableStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.sm,
   lineHeight: type.lineHeight.normal,
-  color: colors.mono0,
+  color: palette.textPrimary,
 }
 
 const thStyle: CSSProperties = {
-  borderTop: `1px solid ${colors.mono7}`,
-  borderBottom: `1px solid ${colors.mono7}`,
+  borderTop: `1px solid ${palette.border}`,
+  borderBottom: `1px solid ${palette.border}`,
   padding: space[2],
   textAlign: 'start',
-  backgroundColor: colors.mono9,
+  backgroundColor: palette.bg,
   fontWeight: type.fontWeight.bold,
 }
 
 const tdStyle: CSSProperties = {
-  borderTop: `1px solid ${colors.mono7}`,
+  borderTop: `1px solid ${palette.border}`,
   padding: space[2],
   textAlign: 'start',
 }
