@@ -364,6 +364,15 @@ pub(crate) async fn spawn_and_collect(
 
     if !output.status.success() {
         let code = output.status.code().unwrap_or(-1);
+        // With `--json`, some bd commands (`bd swarm status`, `bd dep
+        // tree`, …) report a failure only as `{ "data": { "error": "…" } }`
+        // on stdout and leave stderr empty. Surface that reason in
+        // `stderr`, where every error renderer looks for the CLI's message.
+        let stderr = if stderr.trim().is_empty() {
+            json_error_message(&stdout).unwrap_or(stderr)
+        } else {
+            stderr
+        };
         return Err(BdError::NonZeroExit {
             code,
             stdout,
@@ -377,6 +386,14 @@ pub(crate) async fn spawn_and_collect(
         Ok(value) => Ok(BdOutput::Json { value }),
         Err(_) => Ok(BdOutput::Text { value: stdout }),
     }
+}
+
+/// The `error` message of a bd `--json` failure on stdout, enveloped
+/// (`{ "data": { "error": … } }`) or bare (`{ "error": … }`).
+fn json_error_message(stdout: &str) -> Option<String> {
+    let value = serde_json::from_str::<Value>(stdout).ok()?;
+    let error = value.get("data").unwrap_or(&value).get("error")?;
+    error.as_str().map(str::to_owned)
 }
 
 /// Spawn `bd <args>` in `cwd` with the standard timeout and return
@@ -729,6 +746,45 @@ mod tests {
             elapsed < Duration::from_millis(3500),
             "timeout fired late after {elapsed:?}"
         );
+    }
+
+    /// `bd swarm status nope --json` / `bd dep tree nope --json` (bd
+    /// 1.3.4, envelope mode) exit 1 with the reason only on stdout.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_non_zero_exit_surfaces_stdout_json_error() {
+        let mut cmd = Command::new("sh");
+        cmd.args([
+            "-c",
+            r#"printf '{"data":{"error":"issue nope not found"},"schema_version":1}'; exit 1"#,
+        ]);
+        cmd.stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        match spawn_and_collect(&mut cmd, 5, None).await {
+            Err(BdError::NonZeroExit { code, stderr, .. }) => {
+                assert_eq!(code, 1);
+                assert_eq!(stderr, "issue nope not found");
+            }
+            other => panic!("expected NonZeroExit, got {other:?}"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_non_zero_exit_keeps_real_stderr() {
+        let mut cmd = Command::new("sh");
+        cmd.args([
+            "-c",
+            r#"printf '{"data":{"error":"json"}}'; echo 'Error: no beads database found' >&2; exit 1"#,
+        ]);
+        cmd.stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        match spawn_and_collect(&mut cmd, 5, None).await {
+            Err(BdError::NonZeroExit { stderr, .. }) => {
+                assert_eq!(stderr.trim(), "Error: no beads database found");
+            }
+            other => panic!("expected NonZeroExit, got {other:?}"),
+        }
     }
 
     #[tokio::test]

@@ -11,6 +11,7 @@ pub mod runner;
 pub mod search_query;
 pub mod show_history;
 pub mod statuses;
+pub mod swarm;
 pub mod types;
 pub mod watcher;
 pub mod worktree;
