@@ -26,17 +26,9 @@ jobs:
           workspaces: src-tauri -> target
 
       - name: Install system deps (Tauri v2 on Linux)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            libsoup-3.0-dev \
-            libjavascriptcoregtk-4.1-dev \
-            build-essential \
-            pkg-config
+        uses: ./.github/actions/setup-linux-deps
+        with:
+          extra-packages: libayatana-appindicator3-dev
 
       - name: cargo check (no default features to skip dev-deps)
         working-directory: src-tauri

@@ -44,29 +44,19 @@ jobs:
           workspaces: './src-tauri -> target'
 
       # Tauri v2 build deps + Xvfb + WebKitWebDriver (the native
-      # W3C driver tauri-driver spawns on Linux). The package name
-      # differs per Ubuntu release: 24.04 ships `webkit2gtk-driver`,
-      # 26.04+ (current ubuntu-latest) only `webkitgtk-webdriver`.
-      # Install whichever the runner image offers.
+      # W3C driver tauri-driver spawns on Linux). The driver's
+      # package name differs per Ubuntu release: 24.04 ships
+      # `webkit2gtk-driver`, 26.04+ (current ubuntu-latest) only
+      # `webkitgtk-webdriver`. Install whichever the image offers.
       - name: Install Linux Tauri v2 + E2E runtime dependencies
+        uses: ./.github/actions/setup-linux-deps
+        with:
+          extra-packages: libayatana-appindicator3-dev xvfb
+
+      - name: Install WebKitWebDriver
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            file \
-            wget \
-            libssl-dev \
-            pkg-config \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            libwebkit2gtk-4.1-dev \
-            libjavascriptcoregtk-4.1-dev \
-            libsoup-3.0-dev \
-            librsvg2-dev \
-            libxdo-dev \
-            xvfb
-          sudo apt-get install -y webkitgtk-webdriver \
-            || sudo apt-get install -y webkit2gtk-driver
+          sudo apt-get -o Acquire::Retries=5 install -y webkitgtk-webdriver \
+            || sudo apt-get -o Acquire::Retries=5 install -y webkit2gtk-driver
           command -v WebKitWebDriver
 
       # Beads is the runtime backing the Tauri app. Pull a pinned
@@ -183,9 +173,18 @@ jobs:
       # xvfb-run supplies the display for the Tauri webview; the
       # driver itself does not need a display.
       #
+      # dbus-run-session gives the driver, the app and WebKit a
+      # private D-Bus session bus. Without it they use the runner's
+      # systemd user bus (/run/user/1001/bus), where every app start
+      # asks D-Bus to activate org.freedesktop.portal.Desktop; that
+      # systemd-managed activation never completes on a headless
+      # runner, so each WebDriver session waited for the 25 s D-Bus
+      # timeout (~35 s per session instead of ~1 s, Collier-d22).
+      # On the private bus a session starts in ~1 s.
+      #
       # The WebKit env vars below reduce cold-start latency and
       # flakiness on a fresh GitHub runner (no font cache, no
-      # compositor, no D-Bus session, no GPU). tauri-driver
+      # compositor, no GPU). tauri-driver
       # inherits its env from xvfb-run which inherits from the
       # step env, so every one of these reaches the spawned
       # WebKitWebDriver + Tauri app.
@@ -205,7 +204,7 @@ jobs:
           export WEBKIT_DISABLE_DMABUF_RENDERER=1
           export GIO_USE_VFS=local
           export NO_AT_BRIDGE=1
-          nohup xvfb-run -a tauri-driver --port 4444 \
+          nohup dbus-run-session -- xvfb-run -a tauri-driver --port 4444 \
             > /tmp/tauri-driver.log 2>&1 &
           echo $! > /tmp/tauri-driver.pid
           # Wait for the W3C status endpoint to come up.
@@ -261,8 +260,8 @@ jobs:
       # the cold OS file cache, and it fails fast with a clean error
       # (and the driver log) instead of letting every spec burn
       # wdio's request budget. The printed duration is the number
-      # to compare across runners: ~1-2s on ubuntu-26.04 image
-      # 20261129, ~35s on 20261207 (every spec pays the same).
+      # to compare across runners: ~1-2s; ~35s means the app is
+      # waiting on a D-Bus timeout again (see the driver step).
       - name: Probe session create + delete
         run: |
           set -euo pipefail
@@ -318,6 +317,8 @@ jobs:
           if [ -f /tmp/tauri-driver.pid ]; then
             kill "$(cat /tmp/tauri-driver.pid)" 2>/dev/null || true
           fi
+          # dbus-run-session does not forward the signal to its child.
+          pkill -f 'tauri-driver --port 4444' 2>/dev/null || true
           # Clean up any orphan Collier or webview children
           pkill -f target/debug/collier 2>/dev/null || true
           pkill -f WebKitWebProcess 2>/dev/null || true

@@ -67,8 +67,10 @@ budget for every WebDriver request, including that handshake, is wdio's
   first boot.
 - `connectionRetryTimeout` / `connectionRetryCount` — wdio defaults
   (120 s, 3 retries). A session create (tauri-driver -> WebKitWebDriver
-  -> Tauri app) takes ~2 s on the ubuntu-26.04 runner image 20261129 and
-  ~35 s on image 20261207.
+  -> Tauri app) takes ~1-2 s. The workflow runs tauri-driver under
+  `dbus-run-session`: on runners with a systemd user session bus the app
+  otherwise waits for a 25 s D-Bus timeout (activation of
+  `org.freedesktop.portal.Desktop`) and every session takes ~35 s.
 - `mochaOpts.timeout: 120_000` — per-test cap; `openFixtureWorkspace`'s
   own waits add up to ~95 s in the worst case.
 
@@ -89,9 +91,10 @@ session-create duration, the number to compare across runner images.
   WebKitWebDriver's `stdout` is set to `Stdio::null()` by tauri-driver
   to keep the relay's own stdout clean. Anything you see in the log is
   from the WebKitWebDriver's `stderr`.
-- The wdio worker prints the session-handshake start time via the
-  `onWorkerStart` hook (see `tests/e2e/wdio.conf.ts`). The wdio "RUNNING
-  in wry" / "FAILED in wry" lines bracket the whole handshake.
+- The wdio worker prints `RUNNING in …` before it creates the session;
+  the GitHub log timestamp of the spec's first own log line minus that of
+  `RUNNING` is the session-handshake time. "PASSED in …" / "FAILED in …"
+  close the spec.
 - On a test failure, the `afterTest` hook drops a screenshot into
   `tests/e2e/.artifacts/`, and the workflow uploads that directory as
   the `e2e-diagnostics` artifact.
@@ -100,13 +103,13 @@ session-create duration, the number to compare across runner images.
 
 - **"aborted due to timeout" on `POST /session`** — the session
   handshake exceeded wdio's 120 s `connectionRetryTimeout`. Healthy
-  handshakes take 2-35 s (see above), so this is a hang, not a slow
+  handshakes take ~1-2 s (see above), so this is a hang, not a slow
   runner: check whether the probe step passed and read
   `tauri-driver.log` and the app log in the `e2e-diagnostics` artifact.
 - **`tests/e2e/.artifacts` is empty** — the test never reached
   `afterTest`. The session handshake itself failed. Check the
-  `tauri-driver.log` and the wdio worker output (look for the
-  `onWorkerStart` timestamp).
+  `tauri-driver.log` and the wdio worker output (the spec's `RUNNING`
+  line and what follows it).
 - **"tauri-driver is up" never appears** — Xvfb can't start, or
   tauri-driver's port is already taken. The healthcheck polls
   `:4444/status`; failure is reported with the last 50 lines of

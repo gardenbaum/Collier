@@ -1,0 +1,21 @@
+name: Install Tauri Linux dependencies
+description: >-
+  Installs the apt packages Tauri v2 needs to build on Ubuntu runners.
+  Restores the Ubuntu archive sources when the runner image ships without
+  them, retries flaky mirrors, and fails loudly when the archive stays
+  unreachable instead of letting `apt-get install` report missing packages.
+
+inputs:
+  extra-packages:
+    description: Additional apt packages (whitespace-separated) on top of the Tauri build set.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Install Tauri Linux dependencies
+      shell: bash
+      env:
+        EXTRA_PACKAGES: ${{ inputs.extra-packages }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh"

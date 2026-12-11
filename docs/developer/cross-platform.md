@@ -297,12 +297,14 @@ a helper that reruns jobs GitHub never gave a runner:
 | Job             | Trigger             | Runner(s)                        | Purpose                                                                               |
 | --------------- | ------------------- | -------------------------------- | ------------------------------------------------------------------------------------- |
 | `check`         | PR + push           | `ubuntu-latest`                  | `bun run check:all` (typecheck, lint, format, rustfmt, clippy, tests)                 |
+| `actionlint`    | PR + push           | `ubuntu-latest`                  | actionlint + shellcheck on all workflows and composite-action scripts                 |
 | `e2e`           | PR + push           | (reusable `e2e.yml`)             | Xvfb + tauri-driver + WebdriverIO smoke suite                                         |
-| `build-check`   | PR + push           | `macos-latest`, `windows-latest` | `bun run tauri:check` (compile + link, no bundle)                                     |
+| `build-check`   | PR only             | `macos-latest`, `windows-latest` | `bun run tauri:check` (compile + link, no bundle)                                     |
 | `build-bundles` | push to `main` only | macOS / Windows / Linux matrix   | Full `tauri-action` builds; uploads `.dmg` / `.msi` / `.AppImage` as 90-day artifacts |
 
 PRs pay the cheap cost (`build-check` only, ~5 min per platform).
-Main pushes pay the full matrix (`build-bundles`, ~15-20 min per platform
+Main pushes skip `build-check` (`build-bundles` compiles the same code) and
+pay the full matrix (`build-bundles`, ~15-20 min per platform
 when the cache is cold) and get the bundles as downloadable workflow
 artifacts.
 
@@ -352,6 +354,13 @@ sudo apt-get install -y \
   librsvg2-dev \
   patchelf
 ```
+
+In CI every Linux job installs them through the composite action
+`.github/actions/setup-linux-deps` (Tauri build set plus an
+`extra-packages` input). It retries flaky mirrors, restores the Ubuntu
+archive sources when a runner image boots without them, and fails with an
+explicit error if the archive is still unreachable. Add new Linux packages
+there instead of a separate `apt-get` step.
 
 ## CSS Considerations
 
