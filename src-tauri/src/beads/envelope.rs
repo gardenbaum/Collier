@@ -1,50 +1,67 @@
 //! bd JSON envelope helpers.
 //!
 //! `bd --json` returns `{ schema_version: number, data: T }`.
-//! All tauri commands that wrap a list-style `bd` command (list,
-//! ready, blocked, search, query) extract `data` the same way;
-//! this module owns that extraction so the per-command files
-//! can stay focused on argv construction and filter semantics.
+//! [`extract`] parses `data` into any `T`; list-style commands use
+//! [`extract_list`] / [`parse_list`] so all of them agree on what an
+//! empty list looks like. The per-command files stay focused on argv
+//! construction and filter semantics.
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::beads::{BdError, BdResult, Issue};
 
-/// Extract the `data` field from a `bd` JSON envelope and deserialise
-/// it into `T`.
+/// Deserialise a bd list payload into `Vec<T>`.
 ///
-/// `bd` returns `{ schema_version, data: T }` on success. `data` may
-/// be missing (CLI drift, race with a delete, malformed response) or
-/// not match `T`'s shape (a `bd` bug, a serde-version mismatch); both
-/// surface as `BdError::ParseError` with a message that names the
-/// offending field.
-///
-/// Used by [`runner::run_bd_envelope`](crate::beads::runner::run_bd_envelope)
-/// for the list-style commands and directly by tests. The non-Issue
-/// callers in `show_history.rs` continue to use their own
-/// `extract_data_vec<T>` because `bd show` needs a friendlier
-/// empty-array error after the generic deserialise — keeping the
-/// generic here means the show-specific path can stay spelled out
-/// there without ceremony.
-pub(super) fn extract<T: DeserializeOwned>(output: Value) -> BdResult<T> {
-    let data = output.get("data").ok_or_else(|| BdError::ParseError {
+/// bd prints `null` instead of `[]` for some empty lists (bd 1.3.4:
+/// `bd gate list --json` with no gates gives `"data": null`), so
+/// `null` is an empty list. Any other shape that isn't a `T` array
+/// is a `ParseError` naming `what`.
+pub(super) fn parse_list<T: DeserializeOwned>(raw: Value, what: &str) -> BdResult<Vec<T>> {
+    if raw.is_null() {
+        return Ok(Vec::new());
+    }
+    serde_json::from_value(raw).map_err(|e| BdError::ParseError {
+        message: format!("failed to parse {what}: {e}"),
+    })
+}
+
+/// Move the `data` field out of a bd JSON envelope (`None` when the
+/// value is not an object or has no `data`).
+pub(super) fn take_data(output: Value) -> Option<Value> {
+    match output {
+        Value::Object(mut map) => map.remove("data"),
+        _ => None,
+    }
+}
+
+/// [`take_data`], with a missing `data` field (CLI drift, malformed
+/// response) as a `ParseError`.
+fn require_data(output: Value) -> BdResult<Value> {
+    take_data(output).ok_or_else(|| BdError::ParseError {
         message: "missing 'data' field in JSON envelope".to_string(),
-    })?;
-    serde_json::from_value(data.clone()).map_err(|e| BdError::ParseError {
+    })
+}
+
+/// Take the `data` field out of a bd JSON envelope and deserialise it
+/// into `T`. A missing `data` field or a `data` that doesn't match
+/// `T` is a `ParseError`.
+pub(super) fn extract<T: DeserializeOwned>(output: Value) -> BdResult<T> {
+    serde_json::from_value(require_data(output)?).map_err(|e| BdError::ParseError {
         message: format!("failed to parse from 'data' field: {e}"),
     })
 }
 
-/// Extract the `data: Vec<Issue>` array from a bd JSON envelope.
-///
-/// Thin convenience wrapper around [`extract`] that pins `T` to
-/// `Vec<Issue>` so the existing test fixtures and call sites can
-/// stay spelled out. New list-style commands should reach for
-/// [`runner::run_bd_envelope`](crate::beads::runner::run_bd_envelope)
-/// or, for raw `Value`s, [`extract::<Vec<Issue>>`](extract).
+/// Take the `data` field out of a bd JSON envelope and parse it with
+/// [`parse_list`]. A missing `data` field is a `ParseError`.
+pub(super) fn extract_list<T: DeserializeOwned>(output: Value, what: &str) -> BdResult<Vec<T>> {
+    parse_list(require_data(output)?, what)
+}
+
+/// Extract the `data: Vec<Issue>` array from a bd JSON envelope
+/// (`data: null` is an empty list).
 pub(super) fn extract_issues(output: Value) -> BdResult<Vec<Issue>> {
-    extract(output)
+    Ok(extract::<Option<Vec<Issue>>>(output)?.unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -56,7 +73,7 @@ mod tests {
     // in `ready_blocked.rs` (lines 54-83) and `search_query.rs` (lines
     // 35-64). Moved here so the helper's own definition site owns its
     // tests; caller modules exercise it indirectly through the public
-    // `runner::run_bd_envelope` pipeline (covered by frontend e2e).
+    // `runner::run_bd_issues` pipeline (covered by frontend e2e).
 
     #[test]
     fn test_extract_issues_parses_valid_envelope() {
@@ -85,5 +102,14 @@ mod tests {
 
         let result = extract_issues(envelope);
         assert!(result.is_err());
+    }
+
+    /// bd prints `"data": null` for some empty lists (bd 1.3.4
+    /// `bd gate list --json`); every list parser reads it as empty.
+    #[test]
+    fn test_extract_list_treats_null_data_as_empty() {
+        let envelope = serde_json::json!({ "schema_version": 1, "data": null });
+        let issues = extract_issues(envelope).expect("null data is an empty list");
+        assert!(issues.is_empty());
     }
 }

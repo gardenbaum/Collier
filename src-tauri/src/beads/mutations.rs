@@ -37,7 +37,7 @@
 use std::path::PathBuf;
 
 use crate::beads::{
-    runner, AssigneeWithCount, BdError, BdResult, Dependency, DependencyType, Issue,
+    envelope, runner, AssigneeWithCount, BdError, BdResult, Dependency, DependencyType, Issue,
     LabelWithCount, PropagationReport,
 };
 use crate::bindings::types::{CreateInput, ListFilters, UpdateInput};
@@ -411,7 +411,7 @@ pub async fn bd_label_list_all(cwd: String) -> BdResult<Vec<LabelWithCount>> {
 /// unwrap the envelope and carry the underlying bd error message
 /// through on the failure path.
 fn parse_label_list_all(value: serde_json::Value) -> BdResult<Vec<LabelWithCount>> {
-    let data = value.get("data").ok_or_else(|| BdError::ParseError {
+    let data = envelope::take_data(value).ok_or_else(|| BdError::ParseError {
         message: "bd label list-all: missing 'data' field in JSON envelope".to_string(),
     })?;
     if let Some(err) = data.get("error").and_then(|v| v.as_str()) {
@@ -419,9 +419,7 @@ fn parse_label_list_all(value: serde_json::Value) -> BdResult<Vec<LabelWithCount
             message: format!("bd label list-all: {err}"),
         });
     }
-    serde_json::from_value(data.clone()).map_err(|e| BdError::ParseError {
-        message: format!("bd label list-all failed to parse rows: {e}"),
-    })
+    envelope::parse_list(data, "bd label list-all rows")
 }
 
 /// Run `bd list --json` (no filters) in `cwd` and return the sorted
@@ -445,7 +443,7 @@ fn parse_label_list_all(value: serde_json::Value) -> BdResult<Vec<LabelWithCount
 /// frontend renders in a stable order without re-sorting
 /// (same convention as `bd_label_list_all`).
 ///
-/// Folded onto [`runner::run_bd_envelope`] so the list-style
+/// Folded onto [`runner::run_bd_issues`] so the list-style
 /// envelope pipeline (run_bd → match → extract) lives in one
 /// place rather than being hand-rolled in every command.
 #[tauri::command]
@@ -460,7 +458,7 @@ pub async fn bd_assignee_list_all(cwd: String) -> BdResult<Vec<AssigneeWithCount
     argv.extend(ListFilters::default().to_args());
     argv.push("--json".to_string());
     let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let issues: Vec<Issue> = runner::run_bd_envelope(&arg_refs, &path).await?;
+    let issues: Vec<Issue> = runner::run_bd_issues(&arg_refs, &path).await?;
     Ok(aggregate_assignees(&issues))
 }
 
@@ -550,7 +548,7 @@ pub async fn bd_label_propagate(
 /// `{ error }` on mid-command failure (e.g. parent has no
 /// children with `--ignore-missing` off).
 fn parse_label_propagate_rows(value: serde_json::Value) -> BdResult<Vec<serde_json::Value>> {
-    let data = value.get("data").ok_or_else(|| BdError::ParseError {
+    let data = envelope::take_data(value).ok_or_else(|| BdError::ParseError {
         message: "bd label propagate: missing 'data' field in JSON envelope".to_string(),
     })?;
     if let Some(err) = data.get("error").and_then(|v| v.as_str()) {
@@ -558,9 +556,7 @@ fn parse_label_propagate_rows(value: serde_json::Value) -> BdResult<Vec<serde_js
             message: format!("bd label propagate: {err}"),
         });
     }
-    serde_json::from_value(data.clone()).map_err(|e| BdError::ParseError {
-        message: format!("bd label propagate failed to parse rows: {e}"),
-    })
+    envelope::parse_list(data, "bd label propagate rows")
 }
 
 // ============================================================================
@@ -628,28 +624,19 @@ fn parse_issue_or_array(value: Value, cmd_name: &str) -> BdResult<Issue> {
 // ponytail: bd_dep_tree's payload is a flat `Vec<Dependency>` (or
 // a bare JSON array, per the CLI variant). We accept both the
 // envelope shape `{ data: [...] }` and a bare array. An empty
-// `data: []` is a valid "no dependencies" tree, NOT a `ParseError`.
-// A missing `data` field is a `ParseError` (defensive — the CLI
-// never omits it in 1.0.5, but a malformed envelope must surface
-// as a typed signal rather than an empty vec that callers forget
-// to handle).
+// `data: []` (or `null`, see `envelope::parse_list`) is a valid
+// "no dependencies" tree, NOT a `ParseError`. A missing `data`
+// field is a `ParseError` (defensive — the CLI never omits it in
+// 1.0.5, but a malformed envelope must surface as a typed signal
+// rather than an empty vec that callers forget to handle).
 fn parse_dep_vec(value: Value, cmd_name: &str) -> BdResult<Vec<Dependency>> {
-    if let Some(arr) = value.as_array() {
-        return serde_json::from_value::<Vec<Dependency>>(Value::Array(arr.clone())).map_err(|e| {
-            BdError::ParseError {
-                message: format!("{cmd_name} failed to parse deps: {e}"),
-            }
-        });
+    if value.is_array() || value.is_null() {
+        return envelope::parse_list(value, cmd_name);
     }
-    let raw: Value = value
-        .get("data")
-        .cloned()
-        .ok_or_else(|| BdError::ParseError {
-            message: format!("{cmd_name} missing 'data' field in JSON envelope"),
-        })?;
-    serde_json::from_value::<Vec<Dependency>>(raw).map_err(|e| BdError::ParseError {
-        message: format!("{cmd_name} failed to parse deps: {e}"),
-    })
+    let raw = envelope::take_data(value).ok_or_else(|| BdError::ParseError {
+        message: format!("{cmd_name} missing 'data' field in JSON envelope"),
+    })?;
+    envelope::parse_list(raw, cmd_name)
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@
 //! - `{ schema_version: 1, data: {Issue} }` — a defensive bare-object
 //!   variant that some `bd` versions emit for single-issue commands.
 //! - `{ schema_version: 1, data: [] }` — empty list (errors as
-//!   `ParseError` from `envelope::extract`).
+//!   `ParseError` from `bd_show`).
 //!
 //! `SampleIssue` exposes every Issue field as an overridable
 //! `pub` field; `SampleIssue::new(id, title)` provides a default that

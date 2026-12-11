@@ -534,7 +534,7 @@ pub struct Issue {
     /// "failed to parse from 'data' field: missing field
     /// `labels`" and the r10 real-time sync smoke spec timed out on
     /// the post-switch reload. Surfaced as a `ParseError` from
-    /// `bd_list` (`envelope::extract` in `beads/envelope.rs`).
+    /// `bd_list` (`envelope::extract_issues` in `beads/envelope.rs`).
     #[serde(default)]
     pub labels: Vec<Label>,
     /// `#[serde(default)]` because bd v1.0.4's `bd list --json`
@@ -1345,7 +1345,7 @@ mod tests {
 
         // Step 1: the envelope must parse as a Value with a `data`
         // array — this is the same shape the runner hands to
-        // `envelope::extract`.
+        // `envelope::extract_issues`.
         let envelope: serde_json::Value =
             serde_json::from_str(envelope_json).expect("envelope is valid JSON");
         let data = envelope
@@ -1461,7 +1461,7 @@ mod tests {
   "schema_version": 1
 }"#;
 
-        // Same envelope shape the runner hands to `envelope::extract`.
+        // Same envelope shape the runner hands to `envelope::extract_issues`.
         let envelope: serde_json::Value =
             serde_json::from_str(envelope_json).expect("envelope is valid JSON");
         let data = envelope

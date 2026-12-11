@@ -1,9 +1,9 @@
 //! `bd list --json` with structured filters.
 //!
-//! Thin wrapper over `runner::run_bd_envelope` that builds the argv
+//! Thin wrapper over `runner::run_bd_issues` that builds the argv
 //! (`bd list --all <filters> --json`) from the frontend's
 //! `ListFilters` struct. The envelope JSON parsing is folded into
-//! `run_bd_envelope`, so `bd_list` only owns argv construction.
+//! `run_bd_issues`, so `bd_list` only owns argv construction.
 
 use crate::beads::{runner, BdResult, Issue};
 use crate::bindings::types::ListFilters;
@@ -12,7 +12,7 @@ use crate::bindings::types::ListFilters;
 ///
 /// `ListFilters::to_args` produces the flag argv; the runner's envelope
 /// parsing kicks in because we append `--json`. The envelope is decoded
-/// into `Vec<Issue>` by `runner::run_bd_envelope`.
+/// into `Vec<Issue>` by `runner::run_bd_issues`.
 #[tauri::command]
 pub async fn bd_list(cwd: String, filters: ListFilters) -> BdResult<Vec<Issue>> {
     // ponytail: pass `--all` so `bd list` returns every issue including
@@ -28,7 +28,7 @@ pub async fn bd_list(cwd: String, filters: ListFilters) -> BdResult<Vec<Issue>> 
     argv.extend(filters.to_args());
     argv.push("--json".to_string());
     let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-    runner::run_bd_envelope(&arg_refs, &std::path::PathBuf::from(&cwd)).await
+    runner::run_bd_issues(&arg_refs, &std::path::PathBuf::from(&cwd)).await
 }
 
 #[cfg(test)]
