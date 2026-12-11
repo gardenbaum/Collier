@@ -200,11 +200,10 @@ export function useIssueFieldUpdate<V>({
       toast.error(formatError(err, errorFallback))
     },
     onSuccess: updated => {
-      // ponytail: the watcher will fire beads-data-changed
-      // within ~1s and TanStack will refetch every list
-      // variant. We also patch them with the
-      // freshly-returned issue here so the UI is instantly
-      // correct even if the watcher is slow.
+      // Patch the list/show caches with the returned issue so the
+      // UI is instantly correct; the watcher's targeted
+      // `beads-issue-updated` event (handled by
+      // `useBeadsRealtimeSync`) confirms it.
       queryClient.setQueriesData<Issue[]>(
         { queryKey: ['beads', 'list', cwd] },
         prev =>

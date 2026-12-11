@@ -243,8 +243,12 @@ describe('InlineAssigneeEdit', () => {
         issue={{ ...baseIssue, owner: '25006255+dev@users.noreply.github.com' }}
       />
     )
+    // The owner is also listed as an <option> (it is not in the
+    // catalog); assert on the visible text span.
     expect(
-      screen.getByText('25006255+dev@users.noreply.github.com')
+      screen.getByText('25006255+dev@users.noreply.github.com', {
+        selector: 'span',
+      })
     ).toHaveAttribute('dir', 'auto')
   })
 
@@ -290,7 +294,7 @@ describe('InlineAssigneeEdit', () => {
       'inline-assignee-select'
     ) as HTMLSelectElement
     await waitFor(() => {
-      expect(select.options.length).toBeGreaterThan(1)
+      expect(select.disabled).toBe(false)
     })
     act(() => {
       setNativeSelect(select, 'bob')
@@ -315,7 +319,7 @@ describe('InlineAssigneeEdit', () => {
       'inline-assignee-select'
     ) as HTMLSelectElement
     await waitFor(() => {
-      expect(select.options.length).toBeGreaterThan(1)
+      expect(select.disabled).toBe(false)
     })
     act(() => {
       setNativeSelect(select, '__unassigned__')
@@ -328,6 +332,31 @@ describe('InlineAssigneeEdit', () => {
     })
   })
 
+  it('keeps an owner missing from the assignee catalog selected, so a no-op save does not unassign', async () => {
+    // Regression (Collier-9c4): the catalog only covers open issues,
+    // so the owner of e.g. a closed issue is absent. The select used
+    // to fall back to "(unassigned)" in that case.
+    const { InlineAssigneeEdit } = await importSut()
+    render(
+      <InlineAssigneeEdit
+        cwd="/fake"
+        issue={{ ...baseIssue, owner: 'carol' }}
+      />
+    )
+    const select = screen.getByTestId(
+      'inline-assignee-select'
+    ) as HTMLSelectElement
+    await waitFor(() => {
+      expect(Array.from(select.options).map(o => o.value)).toContain('bob')
+    })
+    expect(select.value).toBe('carol')
+    act(() => {
+      setNativeSelect(select, 'carol')
+    })
+    await new Promise(r => setTimeout(r, 30))
+    expect(mockBdUpdate).not.toHaveBeenCalled()
+  })
+
   it('shows a mutation error toast when bdUpdate rejects', async () => {
     const { InlineAssigneeEdit } = await importSut()
     const { toast } = await import('sonner')
@@ -338,7 +367,7 @@ describe('InlineAssigneeEdit', () => {
       'inline-assignee-select'
     ) as HTMLSelectElement
     await waitFor(() => {
-      expect(select.options.length).toBeGreaterThan(1)
+      expect(select.disabled).toBe(false)
     })
     act(() => {
       setNativeSelect(select, 'bob')
@@ -659,7 +688,7 @@ describe('InlineIssueEdit — hover + pending state', () => {
       'inline-assignee-select'
     ) as HTMLSelectElement
     await waitFor(() => {
-      expect(select.options.length).toBeGreaterThan(1)
+      expect(select.disabled).toBe(false)
     })
     expect(
       screen.queryByTestId('inline-assignee-pending')
@@ -718,7 +747,7 @@ describe('InlineIssueEdit — no-op guards', () => {
       'inline-assignee-select'
     ) as HTMLSelectElement
     await waitFor(() => {
-      expect(select.options.length).toBeGreaterThan(1)
+      expect(select.disabled).toBe(false)
     })
     // baseIssue.owner is 'alice' and the default mock puts 'alice'
     // in the assignees list — selecting alice again should hit
@@ -835,7 +864,7 @@ describe('InlineIssueEdit — no-op guards', () => {
       'inline-assignee-select'
     ) as HTMLSelectElement
     await waitFor(() => {
-      expect(select.options.length).toBeGreaterThan(1)
+      expect(select.disabled).toBe(false)
     })
     act(() => {
       setNativeSelect(select, 'bob')
@@ -887,7 +916,7 @@ describe('InlineAssigneeEdit — assignees query error path', () => {
   // unassigned option (the `(assigneesQuery.data ?? [])` fallback
   // is an empty array on error). The test mounts the cell with
   // an error Result and asserts the option list still renders.
-  it('throws the bdAssigneeListAll error and renders the unassigned-only fallback', async () => {
+  it('throws the bdAssigneeListAll error and still offers (unassigned) plus the current owner', async () => {
     // The query error is logged by React Query to console.error —
     // suppress it so the test output stays clean.
     const consoleErrorSpy = vi
@@ -906,10 +935,13 @@ describe('InlineAssigneeEdit — assignees query error path', () => {
     const select = screen.getByTestId(
       'inline-assignee-select'
     ) as HTMLSelectElement
-    // The select must still render with the (unassigned) option
-    // even though the assignees query failed.
-    expect(select.options.length).toBe(1)
-    expect(select.options[0]?.value).toBe('__unassigned__')
+    // The select must still offer (unassigned) and keep the current
+    // owner selected even though the assignees query failed.
+    expect(Array.from(select.options).map(o => o.value)).toEqual([
+      '__unassigned__',
+      'alice',
+    ])
+    expect(select.value).toBe('alice')
     consoleErrorSpy.mockRestore()
   })
 })

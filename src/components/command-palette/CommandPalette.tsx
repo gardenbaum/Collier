@@ -85,6 +85,10 @@ export function CommandPalette() {
       onOpenChange={handleOpenChange}
       title={t('commandPalette.title')}
       description={t('commandPalette.placeholder')}
+      // getAllCommands already filters by the translated label and
+      // description; cmdk's own filter would re-filter by `value`
+      // (the command id) and hide matches in every non-English locale.
+      shouldFilter={false}
     >
       <div className="flex items-center gap-2 px-3 py-2 border-b border-[color:var(--border)]">
         <Monogram size={18} />

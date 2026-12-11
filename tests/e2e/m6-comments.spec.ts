@@ -235,7 +235,7 @@ describe('Collier M6 comments UI on issue detail', () => {
     // ponytail: the mutation already calls `commentsQuery.refetch()`
     // in onSuccess, so this isn't strictly waiting for the
     // watcher — but the race between the mutation's refetch
-    // and the watcher's `beads-data-changed` toast-driven path
+    // and the watcher's per-issue cache patch
     // can still surface, so a small interval (200ms) keeps the
     // assertion stable under CI.
     await browser.waitUntil(

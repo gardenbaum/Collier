@@ -23,9 +23,10 @@
  *      show caches, snapshot both, then patch both with the new
  *      description. The UI re-renders with the new text instantly.
  *   2. The `bd update` Tauri command runs in the background. On
- *      success, the watcher fires `beads-data-changed` and the
- *      next refetch confirms the optimistic value. On error, we
- *      revert the cache patches and toast a message.
+ *      success, `onSuccess` patches the list/show caches with the
+ *      returned issue; the watcher's targeted `beads-issue-updated`
+ *      event (handled by `useBeadsRealtimeSync`) confirms it. On
+ *      error, we revert the cache patches and toast a message.
  *
  * State onion (per AGENTS.md):
  *   - Local "editing / draft" state → `useState` (component-local)

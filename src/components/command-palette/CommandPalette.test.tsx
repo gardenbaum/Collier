@@ -198,6 +198,23 @@ describe('CommandPalette', () => {
       const firstCall = mockGetAllCommands.mock.calls[0]
       expect(firstCall?.[1]).toBe('')
     })
+
+    it('shows every command getAllCommands returns for the query, even when it does not match the command id', async () => {
+      // Regression (Collier-lq7): cmdk re-filtered the app's
+      // label-based results by `value` (the command id), so a query
+      // matching only the translated label emptied the list.
+      mockGetAllCommands.mockReturnValue(
+        fixtureCommands.filter(c => c.id === 'settings.open')
+      )
+      const user = await renderOpen()
+      await user.type(
+        screen.getByPlaceholderText('Type a command or search...'),
+        'Preferences'
+      )
+      expect(
+        screen.getByRole('option', { name: /Open Preferences/ })
+      ).toBeVisible()
+    })
   })
 
   describe('grouping', () => {

@@ -15,7 +15,6 @@
 //!
 //! | Event                  | Payload                                | When                                |
 //! | ---------------------- | -------------------------------------- | ----------------------------------- |
-//! | `beads-data-changed`   | `{ repo_path, timestamp }`             | Every change tick (legacy + toast). |
 //! | `beads-data-reset`     | `{ repo_path, count }`                 | First time we see this repo.        |
 //! | `beads-issue-created`  | `{ repo_path, issue }`                 | New ID in JSONL.                    |
 //! | `beads-issue-updated`  | `{ repo_path, issue }`                 | Existing ID with a changed payload. |
@@ -32,7 +31,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEventBatch, Debouncer};
@@ -40,16 +39,6 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use crate::beads::Issue;
-
-/// Event payload emitted to the React layer on any change to the
-/// `.beads/*.jsonl` files. The frontend uses this only as a signal
-/// for the "Data refreshed" toast — the actual data updates flow
-/// through the targeted `beads-issue-*` events below.
-#[derive(Debug, Clone, Serialize)]
-pub struct BeadsDataChangedPayload {
-    pub repo_path: String,
-    pub timestamp: i64,
-}
 
 /// Emitted once per repo, the first time the watcher observes it
 /// (no baseline yet). The React side falls back to a broad
@@ -600,9 +589,9 @@ fn is_remote_dolt_workspace(repo_path: &Path) -> bool {
 }
 
 /// Periodically re-read a server-mode workspace and emit the same
-/// targeted events as a local change. Silent when nothing changed (no
-/// toast spam every tick). Exits once the owning `WatcherHandle` is
-/// dropped (repo switch or app exit).
+/// targeted events as a local change. Silent when nothing changed.
+/// Exits once the owning `WatcherHandle` is dropped (repo switch or
+/// app exit).
 fn spawn_remote_poll(
     app: AppHandle,
     repo_path: PathBuf,
@@ -638,13 +627,6 @@ fn spawn_remote_poll(
             if changes.is_empty() {
                 continue;
             }
-            let legacy = BeadsDataChangedPayload {
-                repo_path: repo_path_str.clone(),
-                timestamp: now_millis(),
-            };
-            if let Err(e) = app.emit("beads-data-changed", legacy) {
-                log::warn!("Failed to emit beads-data-changed: {e}");
-            }
             emit_issue_changes(&app, &repo_path_str, changes);
         }
     });
@@ -652,8 +634,7 @@ fn spawn_remote_poll(
 
 /// Async task spawned by the debouncer callback: re-read the
 /// `.beads/*.jsonl`, diff against the baseline, and emit the
-/// per-issue targeted events. Always emits `beads-data-changed`
-/// for the legacy toast path.
+/// per-issue targeted events.
 ///
 /// This is split out from the debouncer callback so the sync
 /// `notify` callback can fire-and-forget onto Tauri's async
@@ -664,19 +645,6 @@ fn handle_change(
     repo_path_str: String,
     snapshot: WatcherSnapshot,
 ) {
-    // Legacy event — fires for every JSONL touch so the existing
-    // "Data refreshed" toast (in `useBeadsInvalidation`) keeps
-    // working. The React side has been updated to no longer
-    // trigger a broad query invalidation off this event.
-    let legacy = BeadsDataChangedPayload {
-        repo_path: repo_path_str.clone(),
-        timestamp: now_millis(),
-    };
-    if let Err(e) = app.emit("beads-data-changed", legacy) {
-        log::warn!("Failed to emit beads-data-changed: {e}");
-    }
-
-    let app_for_task = app.clone();
     tauri::async_runtime::spawn(async move {
         // Source of truth: `bd list --all --json`. See the comment
         // in `spawn_watcher` for why we don't trust `.beads/issues.jsonl`
@@ -704,7 +672,7 @@ fn handle_change(
                 repo_path: repo_path_str.clone(),
                 count: issues.len(),
             };
-            if let Err(e) = app_for_task.emit("beads-data-reset", reset) {
+            if let Err(e) = app.emit("beads-data-reset", reset) {
                 log::warn!("Failed to emit beads-data-reset: {e}");
             }
             return;
@@ -721,7 +689,7 @@ fn handle_change(
                 repo_path: repo_path_str.clone(),
                 count: issues.len(),
             };
-            if let Err(e) = app_for_task.emit("beads-data-reset", reset) {
+            if let Err(e) = app.emit("beads-data-reset", reset) {
                 log::warn!("Failed to emit beads-data-reset: {e}");
             }
             return;
@@ -735,7 +703,7 @@ fn handle_change(
                 issues.len()
             );
         }
-        emit_issue_changes(&app_for_task, &repo_path_str, changes);
+        emit_issue_changes(&app, &repo_path_str, changes);
     });
 }
 
@@ -974,13 +942,6 @@ fn is_beads_change_event(events: &[notify_debouncer_mini::DebouncedEvent]) -> bo
         }
         false
     })
-}
-
-fn now_millis() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 /// Build a debouncer that never observes any path. Used as the
@@ -1423,7 +1384,7 @@ mod tests {
 
         assert!(
             received.is_ok(),
-            "expected beads-data-changed event within 500ms, got timeout after {elapsed:?}"
+            "expected a watcher callback within 500ms, got timeout after {elapsed:?}"
         );
         assert!(
             elapsed < Duration::from_millis(500),

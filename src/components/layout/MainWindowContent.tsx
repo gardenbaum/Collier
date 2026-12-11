@@ -53,8 +53,8 @@ export function MainWindowContent() {
   // R10 split the broadcast event into targeted per-issue events:
   //   - useBeadsRealtimeSync handles beads-issue-* + beads-data-reset
   //     (patches the matching TanStack Query cache in-place)
-  //   - useBeadsInvalidation keeps the "Data refreshed" toast + the
-  //     window-focus broad-invalidation safety net
+  //   - useBeadsInvalidation is the silent window-focus
+  //     broad-invalidation safety net
   useBeadsRealtimeSync()
   useBeadsInvalidation()
   // M5 keyboard navigation: j/k/Enter/Escape/h/l/`/` wired up
