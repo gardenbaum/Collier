@@ -261,9 +261,16 @@ describe('useBeadsRealtimeSync', () => {
     )
   })
 
-  it('invalidates the broad beads key on beads-data-reset', async () => {
+  it('writes the baseline from beads-data-reset into unfiltered list caches', async () => {
     const qc = makeQueryClient()
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
+    const unfilteredKey = ['beads', 'list', REPO, {}]
+    const filteredKey = ['beads', 'list', REPO, { status: ['open'] }]
+    const showKey = ['beads', 'show', REPO, 'beads-1']
+    const stale = makeIssue({ id: 'beads-1', status: 'open' })
+    const fresh = makeIssue({ id: 'beads-1', status: 'closed' })
+    qc.setQueryData<Issue[]>(unfilteredKey, [stale])
+    qc.setQueryData<Issue[]>(filteredKey, [stale])
+    qc.setQueryData<Issue>(showKey, stale)
     useWorkspaceStore.setState({ repoPath: REPO })
 
     renderWithClient(qc)
@@ -272,15 +279,62 @@ describe('useBeadsRealtimeSync', () => {
     })
 
     await act(async () => {
-      emit('beads-data-reset', { repo_path: REPO, count: 25 })
+      emit('beads-data-reset', { repo_path: REPO, issues: [fresh] })
     })
 
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['beads'] })
+    await vi.waitFor(() => {
+      expect(qc.getQueryData<Issue[]>(unfilteredKey)).toEqual([fresh])
+    })
+    // Filter membership and detail-only fields can't be derived from
+    // the list read, so those caches refetch instead.
+    expect(qc.getQueryState(filteredKey)?.isInvalidated).toBe(true)
+    expect(qc.getQueryState(showKey)?.isInvalidated).toBe(true)
   })
 
-  it('does NOT invalidate on beads-data-reset for a different repo', async () => {
+  it('does not let an in-flight list fetch overwrite the baseline', async () => {
+    // The fetch read before the baseline; if its result landed after
+    // the baseline, the watcher's next diff would miss the change in
+    // between for good.
     const qc = makeQueryClient()
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
+    const key = ['beads', 'list', REPO, {}]
+    const stale = makeIssue({ id: 'beads-1', status: 'open' })
+    const fresh = makeIssue({ id: 'beads-1', status: 'closed' })
+    let resolveStale: (issues: Issue[]) => void = () => undefined
+    void qc
+      .fetchQuery({
+        queryKey: key,
+        queryFn: () =>
+          new Promise<Issue[]>(resolve => {
+            resolveStale = resolve
+          }),
+      })
+      .catch(() => undefined)
+    useWorkspaceStore.setState({ repoPath: REPO })
+
+    renderWithClient(qc)
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    await act(async () => {
+      emit('beads-data-reset', { repo_path: REPO, issues: [fresh] })
+    })
+    await vi.waitFor(() => {
+      expect(qc.getQueryData<Issue[]>(key)).toEqual([fresh])
+    })
+
+    await act(async () => {
+      resolveStale([stale])
+      await Promise.resolve()
+    })
+    expect(qc.getQueryData<Issue[]>(key)).toEqual([fresh])
+  })
+
+  it('ignores beads-data-reset for a different repo', async () => {
+    const qc = makeQueryClient()
+    const key = ['beads', 'list', REPO, {}]
+    const mine = makeIssue({ id: 'beads-1', status: 'open' })
+    qc.setQueryData<Issue[]>(key, [mine])
     useWorkspaceStore.setState({ repoPath: REPO })
 
     renderWithClient(qc)
@@ -291,11 +345,11 @@ describe('useBeadsRealtimeSync', () => {
     await act(async () => {
       emit('beads-data-reset', {
         repo_path: '/tmp/other-workspace',
-        count: 25,
+        issues: [makeIssue({ id: 'other-1' })],
       })
     })
 
-    expect(invalidateSpy).not.toHaveBeenCalled()
+    expect(qc.getQueryData<Issue[]>(key)).toEqual([mine])
   })
 
   it('cancels every listener on unmount', async () => {
@@ -435,7 +489,10 @@ describe('useBeadsRealtimeSync', () => {
     // exercise both bump('dataReset') AND bump('droppedRepoMismatch')
     // — the two bump sites inside the data-reset handler.
     await act(async () => {
-      emit('beads-data-reset', { repo_path: '/tmp/other-workspace', count: 25 })
+      emit('beads-data-reset', {
+        repo_path: '/tmp/other-workspace',
+        issues: [],
+      })
     })
 
     const diag = (globalThis as { __collierDiag__?: Record<string, number> })

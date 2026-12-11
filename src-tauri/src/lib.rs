@@ -186,19 +186,15 @@ pub fn run() {
                 // Non-fatal: app can still run without quick pane
             }
 
-            // Start the Beads `.beads/` fs-watcher. The handle is held
-            // inside a `WatcherState` (managed below) so the active
-            // repo can be swapped at runtime via
-            // `attach_watch_repo` from the React side — and so a
-            // missing `.beads/` directory is followed by a 2s poll
-            // that re-attaches once `bd init` lands.
-            let watcher_state = beads::watcher::WatcherState::new();
-            if let Err(e) =
-                watcher_state.attach(app.handle().clone(), std::path::PathBuf::from("."))
-            {
-                log::error!("Failed to start beads watcher: {e}");
-            }
-            app.manage(watcher_state);
+            // Beads `.beads/` fs-watcher state. The frontend attaches
+            // the active repo via `attach_watch_repo` (and swaps it on
+            // every workspace change); a missing `.beads/` directory is
+            // followed by a 2s poll that re-attaches once `bd init`
+            // lands. Nothing is watched before that: events carry the
+            // attached path verbatim and the frontend drops any that
+            // don't match its absolute repo path, so a startup watch on
+            // "." would only cost an extra `bd list` while the app boots.
+            app.manage(beads::watcher::WatcherState::new());
 
             // Per-repo write lock. The `WriteLock` is itself an
             // `Arc<Mutex<HashMap<...>>>` internally, so a single

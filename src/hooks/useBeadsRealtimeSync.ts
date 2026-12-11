@@ -10,9 +10,9 @@
  * query.
  *
  * Events consumed:
- *   - `beads-data-reset`     — broad `['beads']` invalidation
- *                              (first observation of a repo, no
- *                              baseline yet on the Rust side)
+ *   - `beads-data-reset`     — the watcher's baseline read (sent
+ *                              once per attach); written into the
+ *                              list caches, see `applyBaseline`
  *   - `beads-issue-created`  — patch the new issue into every
  *                              cached list variant + show cache
  *   - `beads-issue-updated`  — replace the matching issue in
@@ -26,7 +26,7 @@
  * without each one re-subscribing.
  */
 import { useEffect } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { listen } from '@tauri-apps/api/event'
 import type { Issue } from '@/lib/bindings'
 import { logger } from '@/lib/logger'
@@ -44,7 +44,50 @@ interface BeadsIssueDeletedPayload {
 
 interface BeadsDataResetPayload {
   repo_path: string
-  count: number
+  issues: Issue[]
+}
+
+/**
+ * True for a list query without filters, i.e. one that holds exactly
+ * what the watcher reads (`bd list --all`). Unset filter dimensions
+ * stay `undefined` in the key (see `IssueListView`).
+ */
+function isUnfilteredList(queryKey: readonly unknown[]): boolean {
+  const filters = queryKey[3]
+  return (
+    typeof filters === 'object' &&
+    filters !== null &&
+    Object.values(filters).every(value => value === undefined)
+  )
+}
+
+/**
+ * Write the watcher's baseline read into the caches. The Rust side
+ * diffs every later read against exactly this list, so a change the
+ * caches lack now would never arrive as a targeted event
+ * (Collier-dc0). Unfiltered list variants take it verbatim; filtered
+ * variants and issue details refetch, because filter membership and
+ * detail-only fields can't be derived from it.
+ */
+async function applyBaseline(
+  queryClient: QueryClient,
+  cwd: string,
+  issues: Issue[]
+): Promise<void> {
+  const unfiltered = {
+    queryKey: ['beads', 'list', cwd],
+    predicate: (query: { queryKey: readonly unknown[] }) =>
+      isUnfilteredList(query.queryKey),
+  }
+  // A list fetch still in flight may have read before the baseline;
+  // its result must not overwrite it.
+  await queryClient.cancelQueries(unfiltered)
+  queryClient.setQueriesData<Issue[]>(unfiltered, issues)
+  void queryClient.invalidateQueries({
+    queryKey: ['beads', 'list', cwd],
+    predicate: query => !isUnfilteredList(query.queryKey),
+  })
+  void queryClient.invalidateQueries({ queryKey: ['beads', 'show', cwd] })
 }
 
 /**
@@ -65,7 +108,7 @@ interface BeadsDataResetPayload {
  * change instantly.
  */
 function patchIssueIntoLists(
-  queryClient: ReturnType<typeof useQueryClient>,
+  queryClient: QueryClient,
   cwd: string,
   issue: Issue
 ): void {
@@ -91,7 +134,7 @@ function patchIssueIntoLists(
  * cache entry so a re-mount refetches from disk.
  */
 function removeIssueFromCaches(
-  queryClient: ReturnType<typeof useQueryClient>,
+  queryClient: QueryClient,
   cwd: string,
   issueId: string
 ): void {
@@ -157,9 +200,9 @@ export function useBeadsRealtimeSync(): void {
         return
       }
       logger.debug('beads-data-reset event received', {
-        count: payload.count,
+        count: payload.issues.length,
       })
-      queryClient.invalidateQueries({ queryKey: ['beads'] })
+      void applyBaseline(queryClient, payload.repo_path, payload.issues)
     })
 
     // -- beads-issue-created --

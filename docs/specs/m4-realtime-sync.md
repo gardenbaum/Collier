@@ -33,10 +33,9 @@ generic invalidation with per-issue cache patches.
 ### R10 — Per-issue real-time sync
 
 - **Snapshot diff on the Rust side.** The watcher keeps an in-memory
-  baseline of every issue ID it has seen (populated lazily on the
-  first event for a repo). On every JSONL change after that, it
-  re-reads `.beads/*.jsonl`, diffs against the baseline, and emits
-  one or more of:
+  baseline of every issue it has seen, read right after attach. On
+  every change after that, it re-reads the issues, diffs against the
+  baseline, and emits one or more of:
   - `beads-issue-created` — payload `{ repo_path, issue }` (full
     `Issue` so the React side can populate list + show caches
     without an extra round trip).
@@ -45,13 +44,17 @@ generic invalidation with per-issue cache patches.
   - `beads-issue-deleted` — payload `{ repo_path, issue_id }` (the
     React side removes the row from list caches and drops the
     matching `['beads','show',cwd,id]` query).
-  - `beads-data-reset` — payload `{ repo_path, count }`. Emitted
-    once when the watcher first sees a repo (no baseline yet); the
-    React side falls back to a broad `['beads']` invalidation for
-    that single event so the existing queries settle without us
-    having to back-fill every cache variant. After the first
-    baseline, this event is **never** re-emitted unless the repo
-    changes.
+  - `beads-data-reset` — payload `{ repo_path, issues }`. Emitted
+    once per attach by the read that establishes the baseline. The
+    React side writes `issues` into its unfiltered list caches
+    (cancelling any list fetch still in flight) and refetches
+    filtered list variants and issue details. The baseline must
+    never be newer than the React cache: a write that lands between
+    the frontend's own `bd list` and the baseline read would
+    otherwise diff as "no change" and never arrive (Collier-dc0).
+  - Re-reads of one watcher run one at a time (a trigger during a
+    read queues exactly one more), so they fold into the baseline in
+    the order they were taken.
 - **The existing `beads-data-changed` event keeps firing** for
   backward compatibility (R3 / inline-edit code paths still rely
   on it for the "Data refreshed" toast), but the React side no

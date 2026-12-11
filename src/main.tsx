@@ -68,7 +68,6 @@ if (import.meta.env.VITE_E2E === '1') {
     issueCreated: 0,
     issueDeleted: 0,
     dataReset: 0,
-    dataChanged: 0,
     droppedRepoMismatch: 0,
   }
   // ponytail: release-hardening handle — expose the build-time

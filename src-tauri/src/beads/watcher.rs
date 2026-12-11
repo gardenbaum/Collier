@@ -15,23 +15,30 @@
 //!
 //! | Event                  | Payload                                | When                                |
 //! | ---------------------- | -------------------------------------- | ----------------------------------- |
-//! | `beads-data-reset`     | `{ repo_path, count }`                 | First time we see this repo.        |
+//! | `beads-data-reset`     | `{ repo_path, issues }`                | Baseline established (attach).      |
 //! | `beads-issue-created`  | `{ repo_path, issue }`                 | New ID in JSONL.                    |
 //! | `beads-issue-updated`  | `{ repo_path, issue }`                 | Existing ID with a changed payload. |
 //! | `beads-issue-deleted`  | `{ repo_path, issue_id }`              | ID vanished from JSONL.             |
 //!
-//! The first event for a given repo is always `beads-data-reset` —
-//! the watcher has no baseline yet, so we can't emit per-issue
-//! diffs without back-filling the React cache anyway. The React
-//! side responds to `beads-data-reset` with a single broad
-//! invalidation, then switches to the targeted cache patches for
-//! every subsequent event.
+//! Baseline invariant: the diff baseline is never newer than what the
+//! React cache holds, otherwise a write that lands between the
+//! frontend's own `bd list` and the baseline read diffs as "no
+//! change" and is lost for good (the r10 E2E flake, Collier-dc0).
+//! The baseline therefore only ever comes from a read whose result
+//! is pushed to the frontend: the first read after attach ships the
+//! whole list as `beads-data-reset` (the React side writes it into
+//! its list caches), every later read ships its diff as targeted
+//! `beads-issue-*` events. All reads of one watcher run strictly one
+//! after another ([`Refresher`]), so they fold into the baseline in
+//! the order they were taken.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEventBatch, Debouncer};
@@ -40,15 +47,14 @@ use tauri::{AppHandle, Emitter};
 
 use crate::beads::Issue;
 
-/// Emitted once per repo, the first time the watcher observes it
-/// (no baseline yet). The React side falls back to a broad
-/// `['beads']` invalidation for this single event so the existing
-/// queries settle without us having to back-fill every cache
-/// variant.
+/// Emitted once per watcher, by the read that establishes its
+/// baseline. Carries the full issue list so the React side can
+/// overwrite its list caches with exactly the state the next diff
+/// is computed against (see the module docs for why).
 #[derive(Debug, Clone, Serialize)]
 pub struct BeadsDataResetPayload {
     pub repo_path: String,
-    pub count: usize,
+    pub issues: Vec<Issue>,
 }
 
 /// Per-issue targeted event payload. `issue` carries the full
@@ -88,51 +94,13 @@ pub enum IssueChange {
 #[derive(Debug, Clone)]
 pub struct WatcherSnapshot {
     inner: Arc<Mutex<HashMap<String, Issue>>>,
-    /// When the baseline was last seeded wholesale. A change tick
-    /// that lands shortly after seeding cannot tell whether the seed
-    /// read already contained the change it is reacting to (see
-    /// [`SEED_RACE_WINDOW`]).
-    seeded_at: Arc<Mutex<Option<Instant>>>,
 }
-
-/// How long after a wholesale seed an empty diff is treated as
-/// ambiguous. The attach-time seed reads `bd list` asynchronously, so
-/// a `bd update` that lands just before that read is already in the
-/// baseline when its (debounced, 250 ms) change tick arrives: the
-/// diff is empty and the targeted event would be lost for good. Inside
-/// this window the watcher falls back to one `beads-data-reset`
-/// instead. Covers the debounce plus a cold `bd list` on CI.
-const SEED_RACE_WINDOW: Duration = Duration::from_millis(2_000);
 
 impl WatcherSnapshot {
     pub fn new() -> Self {
         Self {
             inner: Arc::new(Mutex::new(HashMap::new())),
-            seeded_at: Arc::new(Mutex::new(None)),
         }
-    }
-
-    /// True iff the baseline was seeded wholesale less than `window`
-    /// ago. See [`SEED_RACE_WINDOW`].
-    pub fn seeded_within(&self, window: Duration) -> bool {
-        self.seeded_at
-            .lock()
-            .ok()
-            .and_then(|g| *g)
-            .is_some_and(|at| at.elapsed() < window)
-    }
-
-    /// Seed the baseline only if nothing has seeded it yet. The
-    /// attach-time seed task uses this so a slow initial `bd list`
-    /// cannot overwrite a newer baseline that a change tick already
-    /// established (which would replay stale data on the next diff).
-    /// Returns true if this call seeded the baseline.
-    pub fn seed_if_unseeded(&self, issues: &[Issue]) -> bool {
-        if self.is_seeded() {
-            return false;
-        }
-        self.seed(issues);
-        true
     }
 
     /// True iff we have ever seeded the baseline with at least one
@@ -158,10 +126,6 @@ impl WatcherSnapshot {
         g.insert("__seeded__".to_string(), empty_seed_issue());
         for issue in issues {
             g.insert(issue.id.clone(), issue.clone());
-        }
-        drop(g);
-        if let Ok(mut at) = self.seeded_at.lock() {
-            *at = Some(Instant::now());
         }
     }
 
@@ -283,7 +247,7 @@ pub struct WatcherHandle {
     _debouncer: Debouncer<RecommendedWatcher>,
     snapshot: WatcherSnapshot,
     repo_path: PathBuf,
-    /// Set on drop so the server-mode poll task (if any) exits.
+    /// Set on drop so pending re-reads and the server-mode poll stop.
     stopped: Arc<AtomicBool>,
     /// False for the placeholder handle returned while `.beads/` is
     /// missing; the retry task must be able to replace it.
@@ -432,13 +396,16 @@ pub fn spawn_watcher(
         });
     }
 
-    let repo_path_str = repo_path.to_string_lossy().to_string();
     let snapshot = WatcherSnapshot::new();
-    let snapshot_for_task = snapshot.clone();
-    let repo_path_for_task = repo_path.clone();
-    // Clone `app` once so the debouncer closure can hold its own
-    // handle without moving the function parameter.
-    let app_for_debouncer = app.clone();
+    let stopped = Arc::new(AtomicBool::new(false));
+    let refresher = Refresher::new(
+        app.clone(),
+        repo_path.clone(),
+        snapshot.clone(),
+        Arc::clone(&stopped),
+        read_via_bd(),
+    );
+    let refresher_for_events = refresher.clone();
 
     let mut debouncer = new_debouncer(
         Duration::from_millis(250),
@@ -447,12 +414,7 @@ pub fn spawn_watcher(
                 if !batch_needs_refresh(&events) {
                     return;
                 }
-                handle_change(
-                    app_for_debouncer.clone(),
-                    repo_path_for_task.clone(),
-                    repo_path_str.clone(),
-                    snapshot_for_task.clone(),
-                );
+                refresher_for_events.request();
             }
             Err(e) => log::error!("beads watcher error: {e:?}"),
         },
@@ -466,61 +428,14 @@ pub fn spawn_watcher(
 
     log::info!("Watching beads directory: {}", watch_dir.display());
 
-    // Seed the snapshot asynchronously at attach time so the FIRST
-    // `bd update …` after attach emits a targeted
-    // `beads-issue-updated` event instead of `beads-data-reset` +
-    // broad cache invalidation. Without this, the very first
-    // external mutation after a workspace switch triggers a full
-    // list refetch (which races the 1 s end-to-end target under
-    // CI cold-start and flakes the r10 spec).
-    //
-    // Source of truth: `bd list --all --json`, NOT `.beads/issues.jsonl`.
-    // bd 1.0.x with the Dolt backend (default since 1.0) does NOT rewrite
-    // `.beads/issues.jsonl` on every update — the JSONL is exported
-    // lazily (often only at `bd create` or explicit `bd export`) and
-    // stays stale otherwise. We discovered this empirically while
-    // debugging r10 flakiness: `bd update --status=closed` mutates the
-    // Dolt store but the JSONL file's mtime and content stay frozen,
-    // so `read_jsonl` returned the pre-update payload and the diff
-    // against the baseline was empty. Going through `bd list` on
-    // every change adds ~100 ms vs the JSONL fast path, but that's
-    // well within the 1 s end-to-end budget and the diff is now
-    // actually correct on Dolt workspaces. The same call is what the
-    // React list query already runs, so the subprocess overhead is
-    // already paid on the page (we just double as a warm-up for the
-    // first user query). The diff_snapshot path is a no-op when the
-    // baseline isn't seeded yet, so this is safe to do
-    // unconditionally.
-    let snapshot_for_seed = snapshot.clone();
-    let repo_path_for_seed = repo_path.clone();
-    let app_for_seed = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let Some(issues) = read_issues_via_bd(&repo_path_for_seed).await else {
-            // Leave the baseline unseeded; the first change tick
-            // (or poll) seeds it and emits `beads-data-reset`.
-            return;
-        };
-        let count = issues.len();
-        if snapshot_for_seed.seed_if_unseeded(&issues) {
-            log::info!(
-                "Seeded beads watcher baseline with {count} issues from {}",
-                repo_path_for_seed.display()
-            );
-        }
-        // Drop the app handle once seeding is done so the
-        // closure doesn't keep a ref-counted handle alive past
-        // its useful scope.
-        drop(app_for_seed);
-    });
+    // Establish the baseline now rather than on the first change, so
+    // that change already takes the targeted path. The watch is live
+    // before this read starts, so a write that lands meanwhile still
+    // produces a change tick, which the refresher runs after this read.
+    refresher.request();
 
-    let stopped = Arc::new(AtomicBool::new(false));
     if is_remote_dolt_workspace(&repo_path) {
-        spawn_remote_poll(
-            app,
-            repo_path.clone(),
-            snapshot.clone(),
-            Arc::clone(&stopped),
-        );
+        spawn_remote_poll(refresher);
     }
 
     Ok(WatcherHandle {
@@ -588,153 +503,203 @@ fn is_remote_dolt_workspace(repo_path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Periodically re-read a server-mode workspace and emit the same
-/// targeted events as a local change. Silent when nothing changed.
-/// Exits once the owning `WatcherHandle` is dropped (repo switch or
-/// app exit).
-fn spawn_remote_poll(
-    app: AppHandle,
-    repo_path: PathBuf,
-    snapshot: WatcherSnapshot,
-    stopped: Arc<AtomicBool>,
-) {
+/// Periodically re-read a server-mode workspace. The reads go through
+/// the watcher's [`Refresher`], so a remote change produces the same
+/// targeted events as a local one, and a tick that finds nothing new
+/// stays silent. Exits once the
+/// owning `WatcherHandle` is dropped (repo switch or app exit).
+fn spawn_remote_poll<S: EventSink>(refresher: Refresher<S>) {
     log::info!(
         "Dolt server workspace detected, polling every {}s: {}",
         REMOTE_POLL_INTERVAL.as_secs(),
-        repo_path.display()
+        refresher.inner.repo_path_str
     );
-    let repo_path_str = repo_path.to_string_lossy().to_string();
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(REMOTE_POLL_INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        interval.tick().await; // first tick is immediate; the seed task covers it
+        interval.tick().await; // first tick is immediate; the attach-time read covers it
         loop {
             interval.tick().await;
-            if stopped.load(Ordering::SeqCst) {
+            if refresher.is_stopped() {
                 return;
             }
-            let Some(issues) = read_issues_via_bd(&repo_path).await else {
-                continue;
-            };
-            if stopped.load(Ordering::SeqCst) {
-                return;
-            }
-            if !snapshot.is_seeded() {
-                let _ = diff_snapshot(&snapshot, &issues);
-                continue;
-            }
-            let changes = diff_snapshot(&snapshot, &issues);
-            if changes.is_empty() {
-                continue;
-            }
-            emit_issue_changes(&app, &repo_path_str, changes);
+            refresher.request();
         }
     });
 }
 
-/// Async task spawned by the debouncer callback: re-read the
-/// `.beads/*.jsonl`, diff against the baseline, and emit the
-/// per-issue targeted events.
-///
-/// This is split out from the debouncer callback so the sync
-/// `notify` callback can fire-and-forget onto Tauri's async
-/// runtime without blocking the watcher thread on a JSONL read.
-fn handle_change(
-    app: AppHandle,
+/// Destination of the watcher's events: the app's event bus in
+/// production, a recorder in tests.
+trait EventSink: Clone + Send + Sync + 'static {
+    fn send<P: Serialize + Clone>(&self, event: &str, payload: P);
+}
+
+impl EventSink for AppHandle {
+    fn send<P: Serialize + Clone>(&self, event: &str, payload: P) {
+        if let Err(e) = self.emit(event, payload) {
+            log::warn!("Failed to emit {event}: {e}");
+        }
+    }
+}
+
+/// Runs a watcher's re-reads (`bd list`) strictly one at a time. A
+/// request that arrives while a read is in flight schedules exactly one
+/// more read after it, so a burst of change ticks costs at most two
+/// reads. Overlapping reads could finish out of order and roll the
+/// baseline, and the frontend with it, back to the older state.
+#[derive(Clone)]
+struct Refresher<S: EventSink> {
+    inner: Arc<RefresherInner<S>>,
+}
+
+/// One full read of a workspace's issues; `None` when it failed.
+type IssueRead = Pin<Box<dyn Future<Output = Option<Vec<Issue>>> + Send>>;
+
+/// How a [`Refresher`] reads the workspace: [`read_via_bd`] in
+/// production, a scripted reader in tests.
+type ReadFn = Box<dyn Fn(PathBuf) -> IssueRead + Send + Sync>;
+
+fn read_via_bd() -> ReadFn {
+    Box::new(|repo_path| Box::pin(async move { read_issues_via_bd(&repo_path).await }))
+}
+
+struct RefresherInner<S: EventSink> {
+    sink: S,
+    read: ReadFn,
     repo_path: PathBuf,
     repo_path_str: String,
     snapshot: WatcherSnapshot,
-) {
-    tauri::async_runtime::spawn(async move {
-        // Source of truth: `bd list --all --json`. See the comment
-        // in `spawn_watcher` for why we don't trust `.beads/issues.jsonl`
-        // on Dolt-backed workspaces — bd 1.0.x doesn't rewrite it
-        // on every update, so `read_jsonl` returns stale data and
-        // the diff comes up empty. The subprocess call is the same
-        // one the React list query already runs, so the OS page
-        // cache is warm by the time we get here.
-        let Some(issues) = read_issues_via_bd(&repo_path).await else {
-            // A failed read must not be diffed as "every issue was
-            // deleted" — keep the baseline and wait for the next tick.
-            return;
-        };
-        let was_seeded = snapshot.is_seeded();
-        let changes = diff_snapshot(&snapshot, &issues);
-        if !was_seeded {
-            // First observation of this repo — let the
-            // React side invalidate the broad cache once so
-            // its existing queries settle. The targeted
-            // events skip this tick intentionally; the
-            // baseline is seeded but no per-issue events
-            // fire (we just observed what's already on
-            // disk).
-            let reset = BeadsDataResetPayload {
-                repo_path: repo_path_str.clone(),
-                count: issues.len(),
-            };
-            if let Err(e) = app.emit("beads-data-reset", reset) {
-                log::warn!("Failed to emit beads-data-reset: {e}");
-            }
-            return;
-        }
-        if changes.is_empty() && snapshot.seeded_within(SEED_RACE_WINDOW) {
-            // Collier-8pe: the attach-time seed may already contain
-            // the write this tick reacts to, so the diff is empty even
-            // though the React cache is stale. Fall back to one broad
-            // invalidation rather than dropping the change.
-            log::info!(
-                "beads watcher tick for {repo_path_str}: empty diff right after seeding, emitting beads-data-reset"
-            );
-            let reset = BeadsDataResetPayload {
-                repo_path: repo_path_str.clone(),
-                count: issues.len(),
-            };
-            if let Err(e) = app.emit("beads-data-reset", reset) {
-                log::warn!("Failed to emit beads-data-reset: {e}");
-            }
-            return;
-        }
-        if changes.is_empty() {
-            // Diagnostics for the r10 E2E flake (Collier-8pe): a tick
-            // that sees no diff drops the change for good, so make it
-            // visible in the app log.
-            log::debug!(
-                "beads watcher tick for {repo_path_str}: bd list returned {} issues, no diff against baseline",
-                issues.len()
-            );
-        }
-        emit_issue_changes(&app, &repo_path_str, changes);
-    });
+    /// Set when the owning `WatcherHandle` is dropped.
+    stopped: Arc<AtomicBool>,
+    queue: Mutex<RefreshQueue>,
 }
 
-/// Emit one targeted Tauri event per issue change.
-fn emit_issue_changes(app: &AppHandle, repo_path_str: &str, changes: Vec<IssueChange>) {
+#[derive(Default)]
+struct RefreshQueue {
+    running: bool,
+    pending: bool,
+}
+
+impl<S: EventSink> Refresher<S> {
+    fn new(
+        sink: S,
+        repo_path: PathBuf,
+        snapshot: WatcherSnapshot,
+        stopped: Arc<AtomicBool>,
+        read: ReadFn,
+    ) -> Self {
+        let repo_path_str = repo_path.to_string_lossy().to_string();
+        Self {
+            inner: Arc::new(RefresherInner {
+                sink,
+                read,
+                repo_path,
+                repo_path_str,
+                snapshot,
+                stopped,
+                queue: Mutex::new(RefreshQueue::default()),
+            }),
+        }
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.inner.stopped.load(Ordering::SeqCst)
+    }
+
+    /// Re-read the workspace as soon as no other read is in flight.
+    fn request(&self) {
+        if self.is_stopped() {
+            return;
+        }
+        let mut queue = self.inner.lock_queue();
+        if queue.running {
+            queue.pending = true;
+            return;
+        }
+        queue.running = true;
+        drop(queue);
+        let inner = Arc::clone(&self.inner);
+        tauri::async_runtime::spawn(async move { inner.run().await });
+    }
+}
+
+impl<S: EventSink> RefresherInner<S> {
+    fn lock_queue(&self) -> std::sync::MutexGuard<'_, RefreshQueue> {
+        self.queue.lock().expect("refresh queue poisoned")
+    }
+
+    async fn run(&self) {
+        loop {
+            // A failed read must not be diffed as "every issue was
+            // deleted"; keep the baseline and wait for the next request.
+            if let Some(issues) = (self.read)(self.repo_path.clone()).await {
+                if !self.stopped.load(Ordering::SeqCst) {
+                    self.fold(issues);
+                }
+            }
+            let mut queue = self.lock_queue();
+            if !queue.pending || self.stopped.load(Ordering::SeqCst) {
+                queue.running = false;
+                return;
+            }
+            queue.pending = false;
+        }
+    }
+
+    /// Fold one full read into the baseline and push it to the
+    /// frontend: the whole list when it establishes the baseline, the
+    /// per-issue diff afterwards (see the module docs for why).
+    fn fold(&self, issues: Vec<Issue>) {
+        let repo_path = &self.repo_path_str;
+        if !self.snapshot.is_seeded() {
+            self.snapshot.seed(&issues);
+            log::info!(
+                "beads watcher baseline for {repo_path}: {} issues",
+                issues.len()
+            );
+            self.sink.send(
+                "beads-data-reset",
+                BeadsDataResetPayload {
+                    repo_path: repo_path.clone(),
+                    issues,
+                },
+            );
+            return;
+        }
+        let changes = diff_snapshot(&self.snapshot, &issues);
+        if changes.is_empty() {
+            log::debug!("beads watcher read for {repo_path}: no change against the baseline");
+            return;
+        }
+        emit_issue_changes(&self.sink, repo_path, changes);
+    }
+}
+
+/// Emit one targeted event per issue change.
+fn emit_issue_changes<S: EventSink>(sink: &S, repo_path_str: &str, changes: Vec<IssueChange>) {
     for change in changes {
-        let result = match change {
-            IssueChange::Created(issue) => app.emit(
+        match change {
+            IssueChange::Created(issue) => sink.send(
                 "beads-issue-created",
                 BeadsIssuePayload {
                     repo_path: repo_path_str.to_string(),
                     issue,
                 },
             ),
-            IssueChange::Updated(issue) => app.emit(
+            IssueChange::Updated(issue) => sink.send(
                 "beads-issue-updated",
                 BeadsIssuePayload {
                     repo_path: repo_path_str.to_string(),
                     issue,
                 },
             ),
-            IssueChange::Deleted(issue) => app.emit(
+            IssueChange::Deleted(issue) => sink.send(
                 "beads-issue-deleted",
                 BeadsIssueDeletedPayload {
                     repo_path: repo_path_str.to_string(),
                     issue_id: issue.id,
                 },
             ),
-        };
-        if let Err(e) = result {
-            log::warn!("Failed to emit beads issue event: {e}");
         }
     }
 }
@@ -1127,34 +1092,155 @@ mod tests {
         assert!(baseline.is_seeded());
     }
 
-    #[test]
-    fn seed_if_unseeded_does_not_overwrite_newer_baseline() {
-        let baseline = WatcherSnapshot::new();
-        let newer = vec![make_issue(
-            "beads-1",
-            "New",
-            ISSUE_STATUS_CLOSED.to_string(),
-        )];
-        assert!(baseline.seed_if_unseeded(&newer));
-        let stale = vec![make_issue("beads-1", "New", ISSUE_STATUS_OPEN.to_string())];
-        assert!(!baseline.seed_if_unseeded(&stale));
-        // The baseline still holds the newer read, so the stale one
-        // shows up as a change instead of being silently adopted.
-        let changes = diff_snapshot(&baseline, &newer);
-        assert!(changes.is_empty(), "baseline was overwritten: {changes:?}");
+    /// Records what the watcher would emit, in order.
+    #[derive(Clone, Default)]
+    struct Recorder(Arc<Mutex<Vec<(String, serde_json::Value)>>>);
+
+    impl EventSink for Recorder {
+        fn send<P: Serialize + Clone>(&self, event: &str, payload: P) {
+            let value = serde_json::to_value(payload).expect("serialize payload");
+            self.0.lock().unwrap().push((event.to_string(), value));
+        }
+    }
+
+    impl Recorder {
+        fn take(&self) -> Vec<(String, serde_json::Value)> {
+            std::mem::take(&mut *self.0.lock().unwrap())
+        }
+    }
+
+    fn recording_refresher(repo_path: &Path) -> (Refresher<Recorder>, Recorder) {
+        recording_refresher_with(repo_path, read_via_bd())
+    }
+
+    fn recording_refresher_with(repo_path: &Path, read: ReadFn) -> (Refresher<Recorder>, Recorder) {
+        let sink = Recorder::default();
+        let refresher = Refresher::new(
+            sink.clone(),
+            repo_path.to_path_buf(),
+            WatcherSnapshot::new(),
+            Arc::new(AtomicBool::new(false)),
+            read,
+        );
+        (refresher, sink)
+    }
+
+    /// Poll `cond` every 10 ms until it holds or `timeout` passes.
+    fn wait_until(timeout: Duration, cond: impl Fn() -> bool) -> bool {
+        let deadline = Instant::now() + timeout;
+        while !cond() {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        true
     }
 
     #[test]
-    fn seeded_within_tracks_the_last_seed() {
-        let baseline = WatcherSnapshot::new();
-        assert!(!baseline.seeded_within(SEED_RACE_WINDOW));
-        let _ = diff_snapshot(&baseline, &[]);
-        assert!(baseline.seeded_within(SEED_RACE_WINDOW));
-        assert!(!baseline.seeded_within(Duration::ZERO));
-        // A regular diff does not refresh the seed time.
-        std::thread::sleep(Duration::from_millis(20));
-        let _ = diff_snapshot(&baseline, &[]);
-        assert!(!baseline.seeded_within(Duration::from_millis(10)));
+    fn requests_during_a_read_queue_exactly_one_more_read() {
+        use std::sync::atomic::AtomicUsize;
+        use tokio::sync::Semaphore;
+
+        let open = vec![make_issue("beads-1", "Flip", ISSUE_STATUS_OPEN.to_string())];
+        let closed = vec![make_issue(
+            "beads-1",
+            "Flip",
+            ISSUE_STATUS_CLOSED.to_string(),
+        )];
+        // Read 1 started before the write (unchanged list) and blocks
+        // until released; read 2 sees the write.
+        let reads = Arc::new(AtomicUsize::new(0));
+        let gate = Arc::new(Semaphore::new(0));
+        let read: ReadFn = {
+            let (reads, gate) = (Arc::clone(&reads), Arc::clone(&gate));
+            let (open, closed) = (open.clone(), closed.clone());
+            Box::new(move |_| {
+                let n = reads.fetch_add(1, Ordering::SeqCst);
+                let gate = Arc::clone(&gate);
+                let result = if n == 0 { open.clone() } else { closed.clone() };
+                Box::pin(async move {
+                    if n == 0 {
+                        let _permit = gate.acquire().await.expect("gate open");
+                    }
+                    Some(result)
+                })
+            })
+        };
+        let (refresher, sink) = recording_refresher_with(Path::new("/repo"), read);
+        refresher.inner.fold(open);
+        sink.take();
+
+        refresher.request();
+        assert!(wait_until(Duration::from_secs(5), || reads
+            .load(Ordering::SeqCst)
+            == 1));
+        for _ in 0..3 {
+            refresher.request();
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(reads.load(Ordering::SeqCst), 1, "reads must not overlap");
+
+        gate.add_permits(1);
+        assert!(wait_until(Duration::from_secs(5), || !refresher
+            .inner
+            .lock_queue()
+            .running));
+        assert_eq!(
+            reads.load(Ordering::SeqCst),
+            2,
+            "three requests, one queued read"
+        );
+        let events = sink.take();
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0].0, "beads-issue-updated");
+        assert_eq!(events[0].1["issue"]["status"], ISSUE_STATUS_CLOSED);
+    }
+
+    #[test]
+    fn first_read_ships_the_whole_list_as_the_baseline() {
+        // The baseline must never be newer than the React cache: the
+        // read that establishes it goes to the frontend in full, so a
+        // write it already contains cannot be lost (Collier-dc0).
+        let (refresher, sink) = recording_refresher(Path::new("/repo"));
+        let issues = vec![
+            make_issue("beads-1", "First", ISSUE_STATUS_CLOSED.to_string()),
+            make_issue("beads-2", "Second", ISSUE_STATUS_OPEN.to_string()),
+        ];
+        refresher.inner.fold(issues.clone());
+
+        let events = sink.take();
+        assert_eq!(events.len(), 1, "{events:?}");
+        let (event, payload) = &events[0];
+        assert_eq!(event, "beads-data-reset");
+        assert_eq!(payload["repo_path"], "/repo");
+        assert_eq!(payload["issues"][0]["id"], "beads-1");
+        assert_eq!(payload["issues"][0]["status"], ISSUE_STATUS_CLOSED);
+        assert_eq!(payload["issues"].as_array().map(Vec::len), Some(2));
+
+        refresher.inner.fold(issues);
+        assert!(sink.take().is_empty(), "an unchanged read must stay silent");
+    }
+
+    #[test]
+    fn later_reads_ship_only_the_diff() {
+        let (refresher, sink) = recording_refresher(Path::new("/repo"));
+        refresher.inner.fold(vec![make_issue(
+            "beads-1",
+            "Flip",
+            ISSUE_STATUS_OPEN.to_string(),
+        )]);
+        sink.take();
+
+        refresher.inner.fold(vec![make_issue(
+            "beads-1",
+            "Flip",
+            ISSUE_STATUS_CLOSED.to_string(),
+        )]);
+        let events = sink.take();
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0].0, "beads-issue-updated");
+        assert_eq!(events[0].1["issue"]["status"], ISSUE_STATUS_CLOSED);
     }
 
     #[test]
@@ -1419,5 +1505,179 @@ mod tests {
         // assertion would still pass but a leaked-thread test
         // would catch it on cleanup.
         std::thread::sleep(Duration::from_millis(300));
+    }
+
+    // ================================================================
+    // Dolt server mode against a real `dolt sql-server` (Collier-34s)
+    // ================================================================
+
+    /// A `dolt sql-server` on a free loopback port, killed on drop.
+    struct DoltServer(std::process::Child);
+
+    impl Drop for DoltServer {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn run_ok(cmd: &mut std::process::Command) -> String {
+        let out = cmd
+            .output()
+            .unwrap_or_else(|e| panic!("spawn {cmd:?}: {e}"));
+        assert!(
+            out.status.success(),
+            "{cmd:?} failed:\n{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// Block until `sink` has recorded an event matching `pred`.
+    fn wait_for_event(
+        sink: &Recorder,
+        timeout: Duration,
+        pred: impl Fn(&str, &serde_json::Value) -> bool,
+    ) {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            if sink.0.lock().unwrap().iter().any(|(e, p)| pred(e, p)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        panic!(
+            "no matching event within {timeout:?}; got {:?}",
+            sink.0.lock().unwrap()
+        );
+    }
+
+    /// Two bd clients share one database on a real Dolt SQL server:
+    /// `local` is the workspace Collier watches, `remote` stands in for
+    /// another machine. A write through `remote` never touches
+    /// `local/.beads/`, so only the server-mode poll can report it.
+    /// Ignored by default (needs `dolt` + `bd`, ~20 s); see
+    /// docs/developer/testing.md for how to run it.
+    #[test]
+    #[ignore = "needs dolt and bd on PATH; see docs/developer/testing.md"]
+    fn server_mode_poll_reports_a_remote_write() {
+        use std::process::{Command, Stdio};
+        let Ok(dolt) = which::which("dolt") else {
+            eprintln!("SKIP: dolt not on PATH");
+            return;
+        };
+        if which::which("bd").is_err() {
+            eprintln!("SKIP: bd not on PATH");
+            return;
+        }
+
+        let tmp = TempDir::new().expect("tempdir");
+        // Private dolt home: never touch the developer's ~/.dolt config.
+        let dolt_home = tmp.path().join("dolt-home");
+        let data_dir = tmp.path().join("server");
+        fs::create_dir_all(&dolt_home).expect("mkdir dolt home");
+        fs::create_dir_all(&data_dir).expect("mkdir data dir");
+        let dolt_cmd = |args: &[&str]| {
+            let mut cmd = Command::new(&dolt);
+            cmd.args(args).env("DOLT_ROOT_PATH", &dolt_home);
+            cmd
+        };
+        for (key, value) in [
+            ("user.name", "collier-test"),
+            ("user.email", "collier-test@example.invalid"),
+            ("versioncheck.disabled", "true"),
+        ] {
+            run_ok(&mut dolt_cmd(&["config", "--global", "--add", key, value]));
+        }
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|l| l.local_addr())
+            .expect("free port")
+            .port()
+            .to_string();
+        let data_dir_arg = data_dir.to_string_lossy().to_string();
+        let _server = DoltServer(
+            dolt_cmd(&[
+                "sql-server",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                &port,
+                "--data-dir",
+                &data_dir_arg,
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start dolt sql-server"),
+        );
+        let addr = format!("127.0.0.1:{port}");
+        let up_by = Instant::now() + Duration::from_secs(30);
+        while std::net::TcpStream::connect(&addr).is_err() {
+            assert!(
+                Instant::now() < up_by,
+                "dolt sql-server never listened on {addr}"
+            );
+            std::thread::sleep(Duration::from_millis(200));
+        }
+
+        let bd_in = |dir: &Path| {
+            let mut cmd = Command::new("bd");
+            cmd.current_dir(dir).env_remove("BD_SYNC_REMOTE");
+            cmd
+        };
+        let init = |name: &str, extra: &[&str]| -> PathBuf {
+            let dir = tmp.path().join(name);
+            fs::create_dir_all(&dir).expect("mkdir workspace");
+            run_ok(Command::new("git").args(["init", "-q"]).current_dir(&dir));
+            run_ok(
+                bd_in(&dir)
+                    .args([
+                        "init",
+                        "--server",
+                        "--external",
+                        "--server-host",
+                        "127.0.0.1",
+                    ])
+                    .args(["--server-port", &port, "-p", "polled"])
+                    .args(["--non-interactive", "--quiet"])
+                    .args(extra),
+            );
+            dir
+        };
+        let local = init("local", &[]);
+        let remote = init("remote", &["--database", "polled"]);
+        let id = run_ok(bd_in(&local).args(["create", "Polled issue", "--silent"]));
+        assert!(
+            is_remote_dolt_workspace(&local),
+            "bd's own server-mode metadata must switch polling on"
+        );
+
+        let (refresher, sink) = recording_refresher(&local);
+        refresher.request();
+        spawn_remote_poll(refresher.clone());
+        wait_for_event(&sink, Duration::from_secs(30), |event, p| {
+            event == "beads-data-reset" && p["issues"][0]["status"] == ISSUE_STATUS_OPEN
+        });
+        sink.take();
+
+        run_ok(bd_in(&remote).args(["update", "--quiet", "--status=in_progress", &id]));
+        // One poll interval plus a generous allowance for the `bd list`.
+        wait_for_event(
+            &sink,
+            REMOTE_POLL_INTERVAL + Duration::from_secs(10),
+            |event, p| {
+                event == "beads-issue-updated"
+                    && p["issue"]["id"] == id.as_str()
+                    && p["issue"]["status"] == "in_progress"
+            },
+        );
+        let names: Vec<String> = sink.take().into_iter().map(|(e, _)| e).collect();
+        assert_eq!(names, ["beads-issue-updated"]);
+
+        // Polls that find nothing new stay silent.
+        std::thread::sleep(REMOTE_POLL_INTERVAL + Duration::from_secs(1));
+        assert!(sink.take().is_empty(), "an idle poll emitted events");
+        refresher.inner.stopped.store(true, Ordering::SeqCst);
     }
 }
