@@ -229,7 +229,9 @@ describe('StatusListView', () => {
     await waitFor(() => {
       expect(screen.getByTestId('test-error')).toBeInTheDocument()
     })
-    expect(screen.getByTestId('test-error').textContent).toContain('NotARepo')
+    expect(screen.getByTestId('test-error').textContent).toContain(
+      'Not a Beads repository: /fake'
+    )
     expect(screen.queryByTestId('test-list')).not.toBeInTheDocument()
     expect(screen.queryByTestId('test-empty')).not.toBeInTheDocument()
   })

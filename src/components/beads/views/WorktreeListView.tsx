@@ -5,7 +5,7 @@
  * v2 will render `git worktree list` style info once `bd worktree` ships.
  */
 import { GitBranch } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { EmptyState } from '@/components/atoms'
 
 export interface WorktreeListViewProps {
@@ -28,7 +28,12 @@ export function WorktreeListView({ cwd: _cwd }: WorktreeListViewProps) {
         <EmptyState
           icon={GitBranch}
           title={t('beads.views.worktree.empty.title')}
-          body={t('beads.views.worktree.empty.body')}
+          body={
+            <Trans
+              i18nKey="beads.views.worktree.empty.body"
+              components={{ code: <code className="font-mono" /> }}
+            />
+          }
         />
       </div>
     </section>

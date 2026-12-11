@@ -10,17 +10,10 @@
  *     then refetches `detectBd(repoPath)`. If both succeed and the
  *     second reports a `jsonl_path`, the beads query namespace is
  *     invalidated and `onInitialized()` is called. Any failure (error
- *     return value, missing jsonl, thrown exception) routes through
- *     `formatBdError` and surfaces as a Sonner toast.
+ *     return value, missing jsonl, thrown exception) surfaces as a
+ *     translated Sonner toast (bd errors via the shared `formatBdError`).
  *   - Cancel:     invokes `onCancel()` and does not touch the Tauri
  *     command layer.
- *
- * `formatBdError` is the pure helper at the top of the file. Every
- * branch is exercised through the component by passing different
- * `BdError` shapes (NonZeroExit with/without stderr, with/without
- * `code`, type-only errors, plain Error throws). Tests assert on the
- * resulting toast message rather than re-exporting the helper, so
- * the public surface stays minimal.
  *
  * Mocks follow the same hoisted `vi.fn()` pattern proven in
  * `SchemaCheck.test.tsx` / `QuitButton.test.tsx` / `BdNotInPath.test.tsx`.
@@ -181,12 +174,11 @@ describe('BdInitFlow', () => {
     })
   })
 
-  describe('Initialize — formatBdError branches', () => {
-    // The helper itself isn't exported; we exercise every branch by
-    // returning a different `BdError` shape from `runBdCommand` and
-    // asserting on the toast message that gets rendered.
+  describe('Initialize — failure toasts', () => {
+    // Per-variant wording lives in `formatBdError` (error-format.test.ts);
+    // here we only check that both failure paths surface it.
 
-    it('NonZeroExit with non-empty stderr surfaces trimmed stderr', async () => {
+    it('surfaces the translated bd error when runBdCommand fails', async () => {
       const err: BdError = {
         type: 'NonZeroExit',
         code: 1,
@@ -217,148 +209,14 @@ describe('BdInitFlow', () => {
         expect(mockToastError).toHaveBeenCalledTimes(1)
       })
       expect(mockToastError).toHaveBeenCalledWith(
-        'bd init failed: cannot init: not a git repo'
+        'bd init failed: bd exited with code 1: cannot init: not a git repo'
       )
       expect(onInitialized).not.toHaveBeenCalled()
       // detectBd must NOT be called when runBdCommand already errored
       expect(mockDetectBd).not.toHaveBeenCalled()
     })
 
-    it('NonZeroExit with empty stderr falls back to the exit code', async () => {
-      const err: BdError = {
-        type: 'NonZeroExit',
-        code: 42,
-        stdout: '',
-        stderr: '',
-      }
-      mockRunBdCommand.mockResolvedValue({ status: 'error', error: err })
-      mockDetectBd.mockResolvedValue({ status: 'ok', data: okBdInfo })
-
-      const onInitialized = vi.fn()
-      const { BdInitFlow } = await importSut()
-      const user = userEvent.setup()
-
-      render(
-        <BdInitFlow
-          repoPath={REPO_PATH}
-          onInitialized={onInitialized}
-          onCancel={vi.fn()}
-        />
-      )
-
-      await user.click(
-        screen.getByRole('button', { name: /initialize beads/i })
-      )
-
-      await waitFor(() => {
-        expect(mockToastError).toHaveBeenCalledWith(
-          'bd init failed: bd exited with code 42'
-        )
-      })
-      expect(onInitialized).not.toHaveBeenCalled()
-      expect(mockDetectBd).not.toHaveBeenCalled()
-    })
-
-    it('NonZeroExit with empty stderr and unknown code falls back to "?"', async () => {
-      // Cast to BdError — the strict type forbids missing `code`, but
-      // the helper's runtime behaviour for `code === undefined` is
-      // exactly the fallback under test, so we simulate the
-      // worst-case shape the helper might receive.
-      const err = {
-        type: 'NonZeroExit',
-        stdout: '',
-        stderr: '',
-        // intentionally no `code` field
-      } as unknown as BdError
-      mockRunBdCommand.mockResolvedValue({ status: 'error', error: err })
-      mockDetectBd.mockResolvedValue({ status: 'ok', data: okBdInfo })
-
-      const onInitialized = vi.fn()
-      const { BdInitFlow } = await importSut()
-      const user = userEvent.setup()
-
-      render(
-        <BdInitFlow
-          repoPath={REPO_PATH}
-          onInitialized={onInitialized}
-          onCancel={vi.fn()}
-        />
-      )
-
-      await user.click(
-        screen.getByRole('button', { name: /initialize beads/i })
-      )
-
-      await waitFor(() => {
-        expect(mockToastError).toHaveBeenCalledWith(
-          'bd init failed: bd exited with code ?'
-        )
-      })
-      expect(onInitialized).not.toHaveBeenCalled()
-    })
-
-    it('errors with a message field surface that message verbatim', async () => {
-      const err: BdError = {
-        type: 'SchemaMismatch',
-        message: 'expected schema 1, got 2',
-      }
-      mockRunBdCommand.mockResolvedValue({ status: 'error', error: err })
-      mockDetectBd.mockResolvedValue({ status: 'ok', data: okBdInfo })
-
-      const onInitialized = vi.fn()
-      const { BdInitFlow } = await importSut()
-      const user = userEvent.setup()
-
-      render(
-        <BdInitFlow
-          repoPath={REPO_PATH}
-          onInitialized={onInitialized}
-          onCancel={vi.fn()}
-        />
-      )
-
-      await user.click(
-        screen.getByRole('button', { name: /initialize beads/i })
-      )
-
-      await waitFor(() => {
-        expect(mockToastError).toHaveBeenCalledWith(
-          'bd init failed: expected schema 1, got 2'
-        )
-      })
-      expect(onInitialized).not.toHaveBeenCalled()
-    })
-
-    it('type-only errors (e.g. BdNotInPath) fall back to the type name', async () => {
-      const err: BdError = { type: 'BdNotInPath' }
-      mockRunBdCommand.mockResolvedValue({ status: 'error', error: err })
-      mockDetectBd.mockResolvedValue({ status: 'ok', data: okBdInfo })
-
-      const onInitialized = vi.fn()
-      const { BdInitFlow } = await importSut()
-      const user = userEvent.setup()
-
-      render(
-        <BdInitFlow
-          repoPath={REPO_PATH}
-          onInitialized={onInitialized}
-          onCancel={vi.fn()}
-        />
-      )
-
-      await user.click(
-        screen.getByRole('button', { name: /initialize beads/i })
-      )
-
-      await waitFor(() => {
-        expect(mockToastError).toHaveBeenCalledWith(
-          'bd init failed: BdNotInPath'
-        )
-      })
-      expect(onInitialized).not.toHaveBeenCalled()
-    })
-
-    it('non-typed throws (plain Error) hit the String(error) fallback', async () => {
+    it('surfaces the message of a thrown Error', async () => {
       // A plain Error has no `type` property, so formatBdError takes
       // the outer `if`-else's else branch: `return String(error)`.
       mockRunBdCommand.mockRejectedValue(new Error('boom'))
@@ -383,8 +241,7 @@ describe('BdInitFlow', () => {
       await waitFor(() => {
         expect(mockToastError).toHaveBeenCalledTimes(1)
       })
-      // String(new Error('boom')) === 'Error: boom'
-      expect(mockToastError).toHaveBeenCalledWith('bd init failed: Error: boom')
+      expect(mockToastError).toHaveBeenCalledWith('bd init failed: boom')
       expect(mockLoggerError).toHaveBeenCalledTimes(1)
       expect(mockLoggerError).toHaveBeenCalledWith('bd init crashed', {
         err: expect.any(Error),
@@ -430,7 +287,7 @@ describe('BdInitFlow', () => {
 
         await waitFor(() => {
           expect(mockToastError).toHaveBeenCalledWith(
-            'bd init succeeded but workspace is still empty'
+            'bd init succeeded but the workspace is still empty'
           )
         })
         expect(onInitialized).not.toHaveBeenCalled()
@@ -497,7 +354,7 @@ describe('BdInitFlow', () => {
 
       await waitFor(() => {
         expect(mockToastError).toHaveBeenCalledWith(
-          'bd init succeeded but workspace is still empty'
+          'bd init succeeded but the workspace is still empty'
         )
       })
       expect(onInitialized).not.toHaveBeenCalled()

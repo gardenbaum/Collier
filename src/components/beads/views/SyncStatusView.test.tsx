@@ -35,9 +35,11 @@ describe('SyncStatusView', () => {
     expect(
       screen.getByRole('heading', { level: 3, name: 'Not yet synced' })
     ).toBeInTheDocument()
-    expect(
-      screen.getByText('Run `bd sync` to push local state.')
-    ).toBeInTheDocument()
+    // The command renders as <code>, not as literal backticks.
+    expect(screen.getByText('bd sync').tagName).toBe('CODE')
+    expect(screen.getByText('bd sync').closest('p')).toHaveTextContent(
+      'Run bd sync to push local state.'
+    )
   })
 
   it('does not depend on the cwd prop for v1 rendering', () => {
@@ -49,8 +51,6 @@ describe('SyncStatusView', () => {
 
     rerender(<SyncStatusView cwd="/repo/b" />)
     expect(screen.getByTestId('sync-view')).toBeInTheDocument()
-    expect(
-      screen.getByText('Run `bd sync` to push local state.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('bd sync')).toBeInTheDocument()
   })
 })

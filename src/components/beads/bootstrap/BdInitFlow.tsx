@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { commands } from '@/lib/tauri-bindings'
+import { formatBdError } from '@/lib/error-format'
 import { logger } from '@/lib/logger'
 import { palette, space, type } from '@/lib/design-tokens'
 import { Button } from '@/components/ui/button'
@@ -30,27 +31,6 @@ export interface BdInitFlowProps {
   onInitialized: () => void
   /** Called when the user wants to abort and return to repo selection. */
   onCancel: () => void
-}
-
-/**
- * Extracts a human-readable error message from a `BdError`.
- * Falls back to the type name so we never show `undefined` to the user.
- */
-function formatBdError(error: unknown): string {
-  if (error && typeof error === 'object' && 'type' in error) {
-    const e = error as { type: string; stderr?: string; message?: string }
-    if (e.type === 'NonZeroExit' && typeof e.stderr === 'string') {
-      return (
-        e.stderr.trim() ||
-        `bd exited with code ${(error as { code?: number }).code ?? '?'}`
-      )
-    }
-    if (typeof e.message === 'string') {
-      return e.message
-    }
-    return e.type
-  }
-  return String(error)
 }
 
 export function BdInitFlow({
@@ -67,7 +47,11 @@ export function BdInitFlow({
     try {
       const result = await commands.runBdCommand(['init'], repoPath)
       if (result.status === 'error') {
-        toast.error(`bd init failed: ${formatBdError(result.error)}`)
+        toast.error(
+          t('beads.bootstrap.initFailed', {
+            error: formatBdError(result.error),
+          })
+        )
         return
       }
 
@@ -81,7 +65,7 @@ export function BdInitFlow({
         (detect.data.jsonl_path != null || detect.data.backend !== 'unknown')
 
       if (!isInitialized) {
-        toast.error('bd init succeeded but workspace is still empty')
+        toast.error(t('beads.bootstrap.initEmpty'))
         return
       }
 
@@ -90,7 +74,9 @@ export function BdInitFlow({
       onInitialized()
     } catch (err) {
       logger.error('bd init crashed', { err })
-      toast.error(`bd init failed: ${formatBdError(err)}`)
+      toast.error(
+        t('beads.bootstrap.initFailed', { error: formatBdError(err) })
+      )
     } finally {
       setIsRunning(false)
     }

@@ -51,7 +51,7 @@ export function useBeadsInvalidation(): void {
     const showRefreshToast = () => {
       const now = Date.now()
       const elapsed = now - lastToastAtRef.current
-      const message = t('beads.dataRefreshed', 'Data refreshed')
+      const message = t('beads.dataRefreshed')
       if (elapsed >= 1000) {
         // Outside the debounce window — fire immediately
         lastToastAtRef.current = now

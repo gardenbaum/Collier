@@ -60,7 +60,17 @@ function MyComponent() {
 
 ### Step 3: Add to Other Languages
 
-Add the same keys to all other language files (e.g., `/locales/ar.json`).
+Add the same keys, with real translations, to every other language file (`de.json`, `fr.json`, `ar.json`). Do not rely on a `defaultValue` (`t('key', 'English text')`): it hides a missing key and shows English in every language.
+
+### Guard Test
+
+`src/i18n/locale-keys.test.ts` (part of `bun run test`) fails when:
+
+- a literal key in `t('…')`, `i18n.t('…')`, `<Trans i18nKey="…">` or any key-shaped string literal (e.g. a `labelKey: 'beads.issueDetail.tabs.deps'` table) under `src/` is missing from `locales/en.json`;
+- the static prefix of a template-literal lookup (``t(`beads.type.${type}`)``) matches no key — the full dynamic key cannot be checked, so keep such lookups backed by a typed map or a closed union;
+- `de`/`fr`/`ar` do not have the same keys as `en`. Plural keys may use any CLDR category of the language (Arabic: `_zero` … `_other`), but each plural needs `_other`, which i18next uses as the fallback;
+- a translation's `{{placeholders}}` or `<tags>` differ from the English text;
+- a translation containing markup is rendered with `t()` instead of `<Trans>`.
 
 ## Key Naming Conventions
 
@@ -124,6 +134,34 @@ i18next supports pluralization with `_one`, `_other` suffixes:
 t('items.count', { count: 1 }) // "1 item"
 t('items.count', { count: 5 }) // "5 items"
 ```
+
+## Markup in Translations
+
+Do not put Markdown (`` `code` ``) in translations — it renders literally. Use a tag in the translation and render it with `<Trans>`:
+
+```json
+{
+  "beads.views.sync.empty.body": "Run <code>bd sync</code> to push local state."
+}
+```
+
+```tsx
+import { Trans } from 'react-i18next'
+
+;<Trans
+  i18nKey="beads.views.sync.empty.body"
+  components={{ code: <code className="font-mono" /> }}
+/>
+```
+
+Every locale must keep the same tags (checked by the guard test).
+
+## Error Messages
+
+Format `BdError` values from Tauri commands with the helpers in `src/lib/error-format.ts`; both translate through `i18n.t`:
+
+- `formatBdError(err)` — a full sentence per variant (`errors.bd.*`), for places where the error is the main content (failed load, recovery).
+- `formatError(err, fallback)` — prefers the CLI's own message (`bd failed: <stderr>`, or the variant's `message`) and otherwise uses the `formatBdError` sentence; for inline mutation errors and toasts. Pass a translated `fallback` (used for non-bd errors).
 
 ## Adding a New Language
 
@@ -196,6 +234,32 @@ Use CSS logical properties instead of physical properties for automatic RTL supp
 // ✅ GOOD: Logical properties work in both LTR and RTL
 <div className="text-start ps-4 me-2">
 ```
+
+### User Content: `dir="auto"`
+
+Logical properties mirror the layout, but the text itself still follows the page direction. User-entered values that are usually Latin — issue titles, assignees (often e-mail addresses), authors, actors, external refs — get their runs reordered by the bidi algorithm in an RTL UI, and an ellipsis clips the wrong end (an e-mail assignee showed up as `…ithub.com+25006255`).
+
+Isolate such a value so its direction comes from its own first strong character:
+
+- **Truncating, full-width element** (flex child with `overflow: hidden; text-overflow: ellipsis`): `dir="auto"` on the element, so it truncates at its own end. `dir` also changes `text-align: start`, so a Latin title would jump to the left edge of an RTL row — add `textAlign: 'match-parent'` (Tailwind: `[text-align:match-parent]`) to keep the row's alignment.
+- **Anywhere else** (inline text, block headings, `<dd>`): wrap the value in `<bdi>`. It isolates the text without changing the surrounding element's alignment.
+
+```tsx
+// ✅ GOOD: truncating title keeps its own direction, the row's alignment,
+// and clips at its own end
+<span dir="auto" style={{ ...titleTextStyle, textAlign: 'match-parent' }}>
+  {issue.title}
+</span>
+
+// ✅ GOOD: non-truncating value
+<h1 style={titleStyle}>
+  <bdi>{issue.title}</bdi>
+</h1>
+```
+
+Apply it to the innermost element holding only the value (not to a row or label that also contains translated text).
+
+Interpolated values in translated messages (CLI output, paths in `errors.bd.*`) are wrapped in Unicode isolates (U+2068 … U+2069) by `src/lib/error-format.ts` when the UI is RTL.
 
 ## Native Menus
 
@@ -276,15 +340,7 @@ function LanguageSelector() {
 
 ## TypeScript Support
 
-The `i18n.d.ts` file provides type-safe translation keys:
-
-```typescript
-// Type errors if key doesn't exist in en.json
-t('nonexistent.key') // TypeScript error
-
-// Autocomplete works for valid keys
-t('preferences.title') // ✅ Works
-```
+`i18n.d.ts` registers `en.json` as the resource type. Because the locale files use flat dotted keys (`"preferences.title"`), the compiler does **not** reliably reject unknown keys — the guard test above is what catches them.
 
 ## Using Translations Outside React
 

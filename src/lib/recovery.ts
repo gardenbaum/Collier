@@ -1,38 +1,6 @@
+import { formatBdError } from '@/lib/error-format'
 import { logger } from '@/lib/logger'
-import { commands, type BdError, type Value } from '@/lib/tauri-bindings'
-
-/**
- * Format a `BdError` from the recovery backend as a human-readable
- * message. Kept as a single switch so the exhaustive nature of the
- * type is preserved — adding a new `BdError` variant causes a TS error
- * here, which is the canary we want.
- */
-function formatBdError(error: BdError): string {
-  switch (error.type) {
-    case 'NotFound':
-      return `File not found: ${error.id}`
-    case 'IoError':
-      return `IO error: ${error.message}`
-    case 'ParseError':
-      return `Parse error: ${error.message}`
-    case 'PermissionDenied':
-      return `Permission denied: ${error.path}`
-    case 'NotARepo':
-      return `Not a Beads repo: ${error.path}`
-    case 'Timeout':
-      return `Operation timed out after ${error.seconds}s`
-    case 'AlreadyLocked':
-      return `Repo is locked: ${error.repo_path}`
-    case 'BdNotInPath':
-      return 'bd CLI not found in PATH'
-    case 'SchemaMismatch':
-      return `Schema mismatch: ${error.message}`
-    case 'DoltOnly':
-      return `Dolt-only operation unsupported: ${error.message}`
-    case 'NonZeroExit':
-      return `bd exited with code ${error.code}: ${error.stderr.trim() || error.stdout.trim()}`
-  }
-}
+import { commands, type Value } from '@/lib/tauri-bindings'
 
 export interface RecoveryOptions {
   /** Suppress error notifications (useful for background saves) */

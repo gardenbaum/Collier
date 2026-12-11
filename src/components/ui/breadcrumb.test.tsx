@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import type { ComponentType, HTMLAttributes, ReactNode } from 'react'
 import { describe, it, expect } from 'vitest'
+import '@/i18n/config'
 
 import { Button } from './button'
 import {
@@ -122,7 +123,7 @@ describe('Breadcrumb wrappers', () => {
     }
   )
 
-  it('Breadcrumb: sets aria-label="breadcrumb" on the underlying <nav>', () => {
+  it('Breadcrumb: sets a translated aria-label on the underlying <nav>', () => {
     render(
       <Breadcrumb data-testid="root">
         <BreadcrumbList>
@@ -135,7 +136,7 @@ describe('Breadcrumb wrappers', () => {
 
     const nav = screen.getByTestId('root')
     expect(nav.tagName).toBe('NAV')
-    expect(nav).toHaveAttribute('aria-label', 'breadcrumb')
+    expect(nav).toHaveAttribute('aria-label', 'Breadcrumb')
   })
 
   it('BreadcrumbList: renders an <ol> with the layout utility classes', () => {

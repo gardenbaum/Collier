@@ -343,12 +343,7 @@ describe('GeneralPane', () => {
         ...stablePreferences,
         quick_pane_shortcut: 'CommandOrControl+Alt+K',
       })
-      // 'toast.success.shortcutUpdated' is missing from en.json so
-      // react-i18next returns the key as-is - that's the value the
-      // pane hands to toast.success().
-      expect(mockToast.success).toHaveBeenCalledWith(
-        'toast.success.shortcutUpdated'
-      )
+      expect(mockToast.success).toHaveBeenCalledWith('Shortcut updated')
       expect(mockToast.error).not.toHaveBeenCalled()
     })
 
@@ -402,9 +397,7 @@ describe('GeneralPane', () => {
       const calls = mockCommands.updateQuickPaneShortcut.mock.calls
       expect(calls[0]?.[0]).toBe('CommandOrControl+Alt+K')
       expect(calls[1]?.[0]).toBe('CommandOrControl+Shift+P')
-      expect(mockToast.error).toHaveBeenCalledWith(
-        'toast.error.shortcutSaveFailed'
-      )
+      expect(mockToast.error).toHaveBeenCalledWith('Failed to save shortcut')
       expect(mockLogger.error).toHaveBeenCalledWith(
         'Save failed after registration, rolling back',
         expect.objectContaining({ error: saveError })

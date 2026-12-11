@@ -183,7 +183,7 @@ describe('useSavePreferences', () => {
     )
   })
 
-  it('falls back to the error variant when no message field is present', async () => {
+  it('describes message-less errors with the translated variant sentence', async () => {
     mockCommands.savePreferences.mockResolvedValue({
       status: 'error',
       error: { type: 'NotFound', id: 'whatever' },
@@ -201,7 +201,7 @@ describe('useSavePreferences', () => {
     })
     expect(mockToast.error).toHaveBeenCalledWith(
       'Failed to save preferences',
-      expect.objectContaining({ description: 'NotFound' })
+      expect.objectContaining({ description: 'Not found: whatever' })
     )
   })
 })

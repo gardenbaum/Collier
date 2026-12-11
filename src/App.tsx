@@ -63,13 +63,9 @@ async function runUpdateCheck(
     logger.error(`Update check failed: ${String(checkError)}`)
     if (surfaceErrors) {
       await message(
-        t(
-          'updater.checkErrorDescription',
-          'Could not reach the update server.\n\n{{error}}',
-          { error: String(checkError) }
-        ),
+        t('updater.checkErrorDescription', { error: String(checkError) }),
         {
-          title: t('updater.checkErrorTitle', 'Update check failed'),
+          title: t('updater.checkErrorTitle'),
           kind: 'error',
         } satisfies MessageDialogOptions
       )
@@ -78,29 +74,22 @@ async function runUpdateCheck(
   }
   if (!update) {
     if (surfaceErrors) {
-      await message(
-        t('updater.upToDate', 'You are running the latest version.'),
-        {
-          title: t('updater.upToDateTitle', 'No updates available'),
-          kind: 'info',
-        }
-      )
+      await message(t('updater.upToDate'), {
+        title: t('updater.upToDateTitle'),
+        kind: 'info',
+      })
     }
     return
   }
   logger.info(`Update available: ${update.version}`)
 
   const shouldUpdate = await ask(
-    t(
-      'updater.prompt',
-      'Update available: {{version}}\n\nWould you like to install this update now?',
-      { version: update.version }
-    ),
+    t('updater.prompt', { version: update.version }),
     {
-      title: t('updater.promptTitle', 'Update available'),
+      title: t('updater.promptTitle'),
       kind: 'info',
-      okLabel: t('updater.install', 'Install'),
-      cancelLabel: t('updater.later', 'Later'),
+      okLabel: t('updater.install'),
+      cancelLabel: t('updater.later'),
     }
   )
   if (!shouldUpdate) return
@@ -120,31 +109,21 @@ async function runUpdateCheck(
       }
     })
 
-    const shouldRestart = await ask(
-      t(
-        'updater.restartPrompt',
-        'Update completed successfully!\n\nWould you like to restart the app now to use the new version?'
-      ),
-      {
-        title: t('updater.restartTitle', 'Restart required'),
-        kind: 'info',
-        okLabel: t('updater.restart', 'Restart'),
-        cancelLabel: t('updater.later', 'Later'),
-      }
-    )
+    const shouldRestart = await ask(t('updater.restartPrompt'), {
+      title: t('updater.restartTitle'),
+      kind: 'info',
+      okLabel: t('updater.restart'),
+      cancelLabel: t('updater.later'),
+    })
     if (shouldRestart) {
       await relaunch()
     }
   } catch (updateError) {
     logger.error(`Update installation failed: ${String(updateError)}`)
     await message(
-      t(
-        'updater.errorDescription',
-        'Update failed: There was a problem with the automatic download.\n\n{{error}}',
-        { error: String(updateError) }
-      ),
+      t('updater.errorDescription', { error: String(updateError) }),
       {
-        title: t('updater.errorTitle', 'Update failed'),
+        title: t('updater.errorTitle'),
         kind: 'error',
       } satisfies MessageDialogOptions
     )

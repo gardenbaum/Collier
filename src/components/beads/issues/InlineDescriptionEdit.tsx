@@ -118,7 +118,7 @@ export function InlineDescriptionEdit({
     buildInput: buildDescriptionInput,
     applyToIssue: applyDescriptionToIssue,
     errorLogMessage: 'description update failed',
-    errorFallback: 'Failed to update description.',
+    errorFallback: t('beads.descriptionEdit.saveFailed'),
   })
 
   const [editing, setEditing] = useState(false)
@@ -151,11 +151,7 @@ export function InlineDescriptionEdit({
       onSuccess: () => {
         setEditing(false)
         setDraft('')
-        toast.success(
-          t('beads.descriptionEdit.saved', {
-            defaultValue: 'Description updated.',
-          })
-        )
+        toast.success(t('beads.descriptionEdit.saved'))
       },
     })
   }
@@ -171,14 +167,8 @@ export function InlineDescriptionEdit({
           autoFocus
           disabled={mutation.isPending}
           style={textareaStyle}
-          aria-label={t(
-            'beads.descriptionEdit.editDescription',
-            'Edit description'
-          )}
-          placeholder={t(
-            'beads.descriptionEdit.placeholder',
-            'Describe this issue…'
-          )}
+          aria-label={t('beads.descriptionEdit.editDescription')}
+          placeholder={t('beads.descriptionEdit.placeholder')}
         />
         {mutation.isError ? (
           <div
@@ -197,7 +187,7 @@ export function InlineDescriptionEdit({
             disabled={mutation.isPending}
             style={primaryButtonStyle}
           >
-            {t('beads.descriptionEdit.cancel', 'Cancel')}
+            {t('beads.descriptionEdit.cancel')}
           </button>
           <button
             type="button"
@@ -209,8 +199,8 @@ export function InlineDescriptionEdit({
             }
           >
             {mutation.isPending
-              ? t('beads.descriptionEdit.saving', 'Saving…')
-              : t('beads.descriptionEdit.save', 'Save')}
+              ? t('beads.descriptionEdit.saving')
+              : t('beads.descriptionEdit.save')}
           </button>
         </div>
       </div>
@@ -227,7 +217,7 @@ export function InlineDescriptionEdit({
         </p>
       ) : (
         <p data-testid="description-empty-text" style={emptyStyle}>
-          {t('beads.descriptionEdit.empty', 'No description.')}
+          {t('beads.descriptionEdit.empty')}
         </p>
       )}
       <button
@@ -237,8 +227,8 @@ export function InlineDescriptionEdit({
         style={editButtonStyle}
       >
         {hasDescription
-          ? t('beads.descriptionEdit.edit', 'Edit')
-          : t('beads.descriptionEdit.add', 'Add description')}
+          ? t('beads.descriptionEdit.edit')
+          : t('beads.descriptionEdit.add')}
       </button>
     </div>
   )

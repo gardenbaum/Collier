@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect } from 'vitest'
+import i18n from '@/i18n/config'
 
 import {
   Dialog,
@@ -415,6 +416,25 @@ describe('Dialog wrappers (Radix)', () => {
   })
 
   describe('DialogContent', () => {
+    it('labels the built-in close button in the active UI language', async () => {
+      await i18n.changeLanguage('de')
+      try {
+        render(
+          <Dialog open={true}>
+            <DialogContent>
+              <DialogTitle>t</DialogTitle>
+              <DialogDescription>d</DialogDescription>
+            </DialogContent>
+          </Dialog>
+        )
+        expect(
+          screen.getByRole('button', { name: 'Schließen' })
+        ).toHaveAttribute('data-slot', 'dialog-close')
+      } finally {
+        await i18n.changeLanguage('en')
+      }
+    })
+
     it('renders into a Radix Portal with data-slot="dialog-content"', () => {
       render(
         <Dialog open={true}>

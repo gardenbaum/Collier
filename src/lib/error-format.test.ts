@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { formatError } from './error-format'
+import { afterEach, describe, it, expect } from 'vitest'
+import i18n from '@/i18n/config'
+import { formatBdError, formatError } from './error-format'
 
 describe('formatError', () => {
   describe('Tauri / bd tagged-union errors', () => {
@@ -15,8 +16,8 @@ describe('formatError', () => {
 
     it('falls through when NonZeroExit has no stderr', () => {
       const err = { type: 'NonZeroExit', code: 1, stdout: '', stderr: '' }
-      // No `message` on the variant either — falls back to type discriminator.
-      expect(formatError(err)).toBe('NonZeroExit')
+      // No `message` either — falls back to the translated variant sentence.
+      expect(formatError(err)).toBe('bd exited with code 1')
     })
 
     it('returns e.message for tagged variants with a message', () => {
@@ -36,9 +37,13 @@ describe('formatError', () => {
       expect(formatError(err)).toBe('fallback message')
     })
 
-    it('returns the type discriminator when no message and no stderr', () => {
-      const err = { type: 'PermissionDenied' }
-      expect(formatError(err)).toBe('PermissionDenied')
+    it('returns the translated variant sentence when no message and no stderr', () => {
+      const err = { type: 'PermissionDenied', path: '/etc' }
+      expect(formatError(err)).toBe('Permission denied: /etc')
+    })
+
+    it('returns the type discriminator for unknown variants', () => {
+      expect(formatError({ type: 'SomethingNew' })).toBe('SomethingNew')
     })
   })
 
@@ -159,5 +164,83 @@ describe('formatError', () => {
         'render failed'
       )
     })
+  })
+})
+
+describe('formatBdError', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en')
+  })
+
+  it.each([
+    [{ type: 'NotFound', id: 'beads-9' }, 'Not found: beads-9'],
+    [{ type: 'IoError', message: 'disk full' }, 'I/O error: disk full'],
+    [
+      { type: 'ParseError', message: 'bad json' },
+      'Could not parse bd output: bad json',
+    ],
+    [{ type: 'PermissionDenied', path: '/etc' }, 'Permission denied: /etc'],
+    [{ type: 'NotARepo', path: '/tmp' }, 'Not a Beads repository: /tmp'],
+    [{ type: 'Timeout', seconds: 30 }, 'Operation timed out after 30 s'],
+    [{ type: 'AlreadyLocked', repo_path: '/r' }, 'Repository is locked: /r'],
+    [{ type: 'BdNotInPath' }, 'bd CLI not found in PATH'],
+    [{ type: 'SchemaMismatch', message: 'v9' }, 'Schema mismatch: v9'],
+    [
+      { type: 'DoltOnly', message: 'vc log' },
+      'Only supported with the Dolt backend: vc log',
+    ],
+    [
+      { type: 'NonZeroExit', code: 2, stdout: '', stderr: '  boom \n' },
+      'bd exited with code 2: boom',
+    ],
+    [
+      { type: 'NonZeroExit', code: 2, stdout: 'from stdout', stderr: ' ' },
+      'bd exited with code 2: from stdout',
+    ],
+    [
+      { type: 'NonZeroExit', code: 1, stdout: '', stderr: '' },
+      'bd exited with code 1',
+    ],
+  ])('formats %o', (err, expected) => {
+    expect(formatBdError(err)).toBe(expected)
+  })
+
+  it('never renders undefined for half-formed variants', () => {
+    expect(formatBdError({ type: 'NotFound' })).toBe('Not found: ?')
+    expect(formatBdError({ type: 'Timeout' })).toBe(
+      'Operation timed out after ? s'
+    )
+    expect(formatBdError({ type: 'NonZeroExit' })).toBe('bd exited with code ?')
+  })
+
+  it('serialises unknown variants so they stay diagnosable', () => {
+    expect(formatBdError({ type: 'SomethingNew', payload: 42 })).toBe(
+      '{"type":"SomethingNew","payload":42}'
+    )
+  })
+
+  it('falls back to Error.message and String() for non-bd errors', () => {
+    expect(formatBdError(new Error('disk on fire'))).toBe('disk on fire')
+    expect(formatBdError('plain')).toBe('plain')
+    expect(formatBdError(null)).toBe('null')
+  })
+
+  it('follows the active UI language', async () => {
+    await i18n.changeLanguage('de')
+    expect(formatBdError({ type: 'PermissionDenied', path: '/etc' })).toBe(
+      'Zugriff verweigert: /etc'
+    )
+    expect(
+      formatError({ type: 'NonZeroExit', code: 1, stdout: '', stderr: 'x' })
+    ).toBe('bd fehlgeschlagen: x')
+  })
+
+  it('isolates Latin CLI output inside an RTL sentence', async () => {
+    // Without FSI/PDI the bidi algorithm reorders `code 1: Issue x` runs
+    // and mirrors punctuation inside the Arabic message.
+    await i18n.changeLanguage('ar')
+    expect(
+      formatBdError({ type: 'NonZeroExit', code: 1, stdout: '', stderr: 'x y' })
+    ).toBe('انتهى bd بالرمز 1: \u2068x y\u2069')
   })
 })

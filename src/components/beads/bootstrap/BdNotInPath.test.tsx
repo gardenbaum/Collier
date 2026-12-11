@@ -104,9 +104,10 @@ describe('BdNotInPath modal', () => {
 
     // Title and body
     expect(screen.getByText('bd CLI not found in PATH')).toBeInTheDocument()
+    // The command renders as <code>, not with literal backticks.
     expect(
-      screen.getByText('Install with: `brew install beads`')
-    ).toBeInTheDocument()
+      screen.getByText('brew install beads', { selector: 'code' }).parentElement
+    ).toHaveTextContent('Install with: brew install beads')
 
     // Action buttons
     expect(screen.getByRole('button', { name: /recheck/i })).toBeInTheDocument()

@@ -183,20 +183,13 @@ export function GeneralPane() {
         bd_path: null,
       })
       await refreshBdExecutablePath()
-      toast.success(
-        t('preferences.common.resetToDefaultsSuccess', 'Reset to defaults')
-      )
+      toast.success(t('preferences.common.resetToDefaultsSuccess'))
     } catch (error) {
       // Best-effort rollback: re-register the old OS shortcut so the
       // user's "back to my custom shortcut" mental model holds.
       await commands.updateQuickPaneShortcut(oldShortcut)
       logger.error('Failed to reset preferences', { error })
-      toast.error(
-        t(
-          'preferences.common.resetToDefaultsError',
-          'Failed to reset preferences'
-        )
-      )
+      toast.error(t('preferences.common.resetToDefaultsError'))
     }
   }
 
@@ -231,15 +224,10 @@ export function GeneralPane() {
         </SettingsField>
       </SettingsSection>
 
-      <SettingsSection
-        title={t('preferences.common.dangerZone', 'Danger zone')}
-      >
+      <SettingsSection title={t('preferences.common.dangerZone')}>
         <SettingsField
-          label={t('preferences.common.resetToDefaults', 'Reset to defaults')}
-          description={t(
-            'preferences.common.resetToDefaultsDescription',
-            'Reset theme, language, shortcuts, and bd path to defaults.'
-          )}
+          label={t('preferences.common.resetToDefaults')}
+          description={t('preferences.common.resetToDefaultsDescription')}
         >
           <Button
             type="button"
@@ -248,7 +236,7 @@ export function GeneralPane() {
             disabled={!preferences || savePreferences.isPending}
             data-testid="reset-to-defaults"
           >
-            {t('preferences.common.resetToDefaults', 'Reset to defaults')}
+            {t('preferences.common.resetToDefaults')}
           </Button>
         </SettingsField>
       </SettingsSection>

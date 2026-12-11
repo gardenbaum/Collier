@@ -243,9 +243,9 @@ describe('IssueListView', () => {
     await waitFor(() => {
       expect(screen.getByTestId('list-error')).toBeInTheDocument()
     })
-    // The error message surfaces so the user sees the underlying reason.
-    expect(screen.getByTestId('list-error').textContent).toContain(
-      'Failed to load'
+    // The translated bd error surfaces so the user sees the reason.
+    expect(screen.getByTestId('list-error')).toHaveTextContent(
+      'Failed to load: bd exited with code 1: no workspace'
     )
     // No rows / no empty state when errored.
     expect(screen.queryByTestId('issue-row')).not.toBeInTheDocument()
@@ -1649,95 +1649,6 @@ describe('IssueListView coverage follow-up', () => {
           expect.stringContaining('urgent'),
           expect.stringContaining('frontend'),
         ])
-      )
-    })
-  })
-
-  describe('errorMessage variants', () => {
-    // ponytail: the error IIFE (lines 282-297) is a discriminated
-    // reader on the thrown error. The existing test only throws the
-    // `BdError` discriminated-union shape (which lacks both .message
-    // and .error), so it falls through to JSON.stringify. The four
-    // shapes below exercise the message / error field extraction
-    // paths and the string fallback. `result.error` is typed as
-    // `BdError`; we bypass via `as never` so the harness accepts
-    // the untyped payload (this is purely a test-time concern — the
-    // bridge is a closed union in production, but the IIFE must
-    // handle a thrown JS Error too, which is what these shapes
-    // simulate).
-
-    it('renders a string error verbatim', async () => {
-      mockBdList.mockResolvedValue({
-        status: 'error',
-        error: 'string failure' as never,
-      })
-
-      const { IssueListView } = await importSut()
-      render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('list-error')).toBeInTheDocument()
-      })
-      // ponytail: thrown string reaches the IIFE on line 285 and is
-      // returned as-is; the user-visible "Failed to load:" prefix
-      // (line 531) is prepended by the JSX wrapper.
-      expect(screen.getByTestId('list-error').textContent).toContain(
-        'string failure'
-      )
-    })
-
-    it('extracts the .message field from an object error', async () => {
-      mockBdList.mockResolvedValue({
-        status: 'error',
-        error: { message: 'from message' } as never,
-      })
-
-      const { IssueListView } = await importSut()
-      render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('list-error')).toBeInTheDocument()
-      })
-      // Hits line 288 (typeof obj.message === 'string').
-      expect(screen.getByTestId('list-error').textContent).toContain(
-        'from message'
-      )
-    })
-
-    it('extracts the .error field from an object error', async () => {
-      mockBdList.mockResolvedValue({
-        status: 'error',
-        error: { error: 'from error field' } as never,
-      })
-
-      const { IssueListView } = await importSut()
-      render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('list-error')).toBeInTheDocument()
-      })
-      // Hits line 289 (typeof obj.error === 'string').
-      expect(screen.getByTestId('list-error').textContent).toContain(
-        'from error field'
-      )
-    })
-
-    it('falls back to JSON.stringify for unrecognised object shapes', async () => {
-      mockBdList.mockResolvedValue({
-        status: 'error',
-        error: { something: 'unrecognised' } as never,
-      })
-
-      const { IssueListView } = await importSut()
-      render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('list-error')).toBeInTheDocument()
-      })
-      // Hits lines 290-291 (the JSON.stringify branch). The
-      // stringify output is the user-visible fallback.
-      expect(screen.getByTestId('list-error').textContent).toContain(
-        '{"something":"unrecognised"}'
       )
     })
   })

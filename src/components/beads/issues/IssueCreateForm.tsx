@@ -124,9 +124,7 @@ export function IssueCreateForm({
     e.preventDefault()
     const trimmedTitle = title.trim()
     if (trimmedTitle.length === 0) {
-      setTitleError(
-        t('beads.issueCreateForm.titleRequired', 'Title is required')
-      )
+      setTitleError(t('beads.issueCreateForm.titleRequired'))
       return
     }
     setTitleError(null)
@@ -152,19 +150,19 @@ export function IssueCreateForm({
         data-testid="create-form"
         role="dialog"
         aria-modal="true"
-        aria-label={t('beads.issueCreateForm.newIssue', 'New issue')}
+        aria-label={t('beads.issueCreateForm.newIssue')}
         tabIndex={-1}
         className="flex max-h-[90vh] w-[560px] max-w-[90vw] flex-col overflow-y-auto rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--card)] font-sans text-sm leading-normal text-[color:var(--card-foreground)] shadow-lg"
       >
         <header className="flex items-center justify-between border-b border-[color:var(--border)] px-4 py-3">
           <h1 className="m-0 text-lg font-bold leading-tight text-[color:var(--foreground)]">
-            {t('beads.issueCreateForm.newIssue', 'New Issue')}
+            {t('beads.issueCreateForm.newIssue')}
           </h1>
           <button
             type="button"
             data-testid="create-close"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('beads.common.close')}
             className="m-0 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--secondary)] p-0 font-sans text-base leading-none text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"
           >
             ×
@@ -177,7 +175,7 @@ export function IssueCreateForm({
           noValidate
         >
           <Field
-            label={t('beads.issueCreateForm.title', 'Title')}
+            label={t('beads.issueCreateForm.title')}
             required
             error={titleError}
           >
@@ -195,7 +193,7 @@ export function IssueCreateForm({
             />
           </Field>
 
-          <Field label={t('beads.issueCreateForm.description', 'Description')}>
+          <Field label={t('beads.issueCreateForm.description')}>
             <textarea
               data-testid="create-description"
               value={description}
@@ -205,7 +203,7 @@ export function IssueCreateForm({
             />
           </Field>
 
-          <Field label={t('beads.issueCreateForm.type', 'Type')}>
+          <Field label={t('beads.issueCreateForm.type')}>
             <IssueTypeField
               value={issueType}
               onChange={setIssueType}
@@ -214,18 +212,18 @@ export function IssueCreateForm({
             />
           </Field>
 
-          <Field label={t('beads.issueCreateForm.priority', 'Priority')}>
+          <Field label={t('beads.issueCreateForm.priority')}>
             <IssuePriorityField
               value={priority}
               onChange={setPriority}
               testIdPrefix="create-priority"
-              ariaLabel={t('beads.issueCreateForm.priority', 'Priority')}
+              ariaLabel={t('beads.issueCreateForm.priority')}
               buttonClassName={priorityButtonClass}
               buttonSelectedClassName={priorityButtonSelectedClass}
             />
           </Field>
 
-          <Field label={t('beads.issueCreateForm.assignee', 'Assignee')}>
+          <Field label={t('beads.issueCreateForm.assignee')}>
             <input
               type="text"
               data-testid="create-assignee"
@@ -235,14 +233,14 @@ export function IssueCreateForm({
             />
           </Field>
 
-          <Field label={t('beads.issueCreateForm.labels', 'Labels')}>
+          <Field label={t('beads.issueCreateForm.labels')}>
             <input
               type="text"
               data-testid="create-labels-input"
               value={labelInput}
               onChange={e => setLabelInput(e.target.value)}
               onKeyDown={handleLabelKeyDown}
-              placeholder="Type a label and press Enter"
+              placeholder={t('beads.issueCreateForm.labelsPlaceholder')}
               className={inputClass}
             />
             {labels.length > 0 ? (
@@ -272,7 +270,7 @@ export function IssueCreateForm({
             ) : null}
           </Field>
 
-          <Field label={t('beads.issueCreateForm.externalRef', 'External ref')}>
+          <Field label={t('beads.issueCreateForm.externalRef')}>
             <input
               type="text"
               data-testid="create-external-ref"
@@ -289,7 +287,10 @@ export function IssueCreateForm({
               className="flex items-center justify-between gap-2 rounded-[var(--radius)] border border-[color:var(--destructive)]/40 bg-[color:var(--destructive)]/10 px-3 py-2 font-sans text-xs text-[color:var(--foreground)]"
             >
               <span>
-                {formatError(createMutation.error, 'Failed to create issue.')}
+                {formatError(
+                  createMutation.error,
+                  t('beads.issueCreateForm.createFailed')
+                )}
               </span>
               <button
                 type="button"
@@ -334,8 +335,8 @@ export function IssueCreateForm({
               }
             >
               {createMutation.isPending
-                ? t('beads.issueCreateForm.creating', 'Creating…')
-                : t('beads.issueCreateForm.create', 'Create')}
+                ? t('beads.issueCreateForm.creating')
+                : t('beads.issueCreateForm.create')}
             </button>
           </footer>
         </form>

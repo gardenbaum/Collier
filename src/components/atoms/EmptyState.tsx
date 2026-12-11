@@ -5,7 +5,7 @@ import { palette } from '@/lib/design-tokens'
 export interface EmptyStateProps {
   icon: ComponentType<LucideProps>
   title: string
-  body: string
+  body: ReactNode
   cta?: ReactNode
   className?: string
   'data-testid'?: string
