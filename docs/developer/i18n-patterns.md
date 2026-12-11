@@ -137,11 +137,11 @@ t('items.count', { count: 5 }) // "5 items"
 
 ## Markup in Translations
 
-Do not put Markdown (`` `code` ``) in translations — it renders literally. Use a tag in the translation and render it with `<Trans>`:
+Do not put Markdown (`` `code` ``) in translations — it renders literally. Angle-bracket placeholders like `<name>` are parsed as tags too; write them as plain words (`NAME`). Use a tag in the translation and render it with `<Trans>`:
 
 ```json
 {
-  "beads.views.sync.empty.body": "Run <code>bd sync</code> to push local state."
+  "beads.views.sync.readOnly": "Read-only — sync with <code>bd sync</code> in the terminal"
 }
 ```
 
@@ -149,12 +149,12 @@ Do not put Markdown (`` `code` ``) in translations — it renders literally. Use
 import { Trans } from 'react-i18next'
 
 ;<Trans
-  i18nKey="beads.views.sync.empty.body"
-  components={{ code: <code className="font-mono" /> }}
+  i18nKey="beads.views.sync.readOnly"
+  components={{ code: <code dir="ltr" className="font-mono" /> }}
 />
 ```
 
-Every locale must keep the same tags (checked by the guard test).
+`dir="ltr"` keeps the command in order inside RTL text. Every locale must keep the same tags (checked by the guard test).
 
 ## Error Messages
 
