@@ -94,6 +94,28 @@ function readFixtureIds(): FixtureIds {
   return JSON.parse(raw) as FixtureIds
 }
 
+/**
+ * Wait until the open drawer shows `expected` as the saved
+ * description. `description-text` only renders in display mode, i.e.
+ * after the save succeeded and the editor closed.
+ */
+async function waitForDescriptionText(
+  expected: string,
+  timeoutMsg: string
+): Promise<void> {
+  await browser.waitUntil(
+    async () => {
+      const text = await browser.execute(
+        () =>
+          document.querySelector('[data-testid="description-text"]')
+            ?.textContent ?? ''
+      )
+      return text.includes(expected)
+    },
+    { timeout: 10_000, interval: 100, timeoutMsg }
+  )
+}
+
 describe('Collier M1 R4 detail panel completeness', () => {
   let taskLoginId = ''
   let taskBug1Id = ''
@@ -380,23 +402,21 @@ describe('Collier M1 R4 detail panel completeness', () => {
     const saveButton = await $('[data-testid="inline-description-save"]')
     await saveButton.click()
 
-    // -- Then: the optimistic patch + onSuccess replaces the
-    //    description text in the drawer --
-    await browser.waitUntil(
-      async () => {
-        const text = await detail.getText()
-        return text.includes('E2E R4 — edited via the description drawer')
-      },
-      {
-        timeout: 10_000,
-        interval: 200,
-        timeoutMsg: 'edited description never replaced the old text',
-      }
+    // -- Then: the save lands and the drawer shows the new text in
+    //    display mode. Read `description-text` (rendered once the
+    //    save has succeeded and the editor closed), not the whole
+    //    drawer: the drawer text also contains the textarea's own
+    //    value, which matched while `bd update` was still running,
+    //    so the test went on to close the drawer mid-save and, in
+    //    the cleanup below, could end the session before the
+    //    restoring save landed (Collier-0it).
+    await waitForDescriptionText(
+      'E2E R4 — edited via the description drawer',
+      'edited description never replaced the old text'
     )
 
-    // -- And: the watcher tick reconciles against bd (bd persisted
-    //    the change). Close + reopen the drawer; the new text
-    //    must still be there.
+    // -- And: bd persisted the change. Close + reopen the drawer;
+    //    the new text must still be there.
     await closeIssueDetail()
 
     const rowAgain = await $(
@@ -443,12 +463,9 @@ describe('Collier M1 R4 detail panel completeness', () => {
     )
     const saveAgain = await $('[data-testid="inline-description-save"]')
     await saveAgain.click()
-    await browser.waitUntil(
-      async () => {
-        const text = await detailAgain.getText()
-        return text.includes('Reproduce the cache-invalidation bug')
-      },
-      { timeout: 5_000, interval: 100, timeoutMsg: 'cleanup save never landed' }
+    await waitForDescriptionText(
+      'Reproduce the cache-invalidation bug',
+      'cleanup save never landed'
     )
 
     await closeIssueDetail()

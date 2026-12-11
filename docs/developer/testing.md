@@ -194,6 +194,33 @@ fn test_file_operations() {
 }
 ```
 
+### Tests Against External Tools (Ignored by Default)
+
+Tests that need tools beyond `bd` (which the fixture tests skip without)
+are `#[ignore]`d so `check:all` stays fast and hermetic, and still return
+early with `SKIP:` when the tool is missing. Run them explicitly:
+
+```bash
+cd src-tauri
+cargo test --lib server_mode_poll -- --ignored --nocapture
+```
+
+`server_mode_poll_reports_a_remote_write` (`src/beads/watcher.rs`) needs
+`dolt` and `bd` on `PATH` and takes about 20 s. It starts a throwaway
+`dolt sql-server` on a free loopback port (private `DOLT_ROOT_PATH`,
+data in a temp dir), creates two bd workspaces in server mode on the same
+database, and checks that a write through the second one reaches the
+first one's watcher through the 5 s server poll alone: a
+`beads-issue-updated` within the poll interval, and nothing from polls
+that find no change. Run it after touching the watcher's poll,
+`read_issues_via_bd` or server-mode detection.
+
+To check the same path in the running app: start a `dolt sql-server` the
+same way, `bd init --server --external --server-host 127.0.0.1
+--server-port <port>` in a scratch directory, open that directory in
+Collier, then `bd update` the issue from a second workspace initialized
+with `--database <name>`. The list follows within about 5 s.
+
 ## Adding New Command Mocks
 
 When adding new Tauri commands, update `src/test/setup.ts`:

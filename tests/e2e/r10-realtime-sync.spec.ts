@@ -249,9 +249,12 @@ describe('Collier M4 R10 targeted real-time sync', () => {
     const elapsedMs = Date.now() - startedAt
     // ponytail: E2E diagnostics — log the watcher event
     // counters so a future timeout points at the layer that
-    // dropped the event (issueUpdated=0 = watcher never fired,
-    // issueUpdated>0 but droppedRepoMismatch=issueUpdated =
-    // repo_path mismatch, otherwise = patch logic issue).
+    // dropped the event. dataReset=1 is the watcher's baseline
+    // (sent once per attach); when it was read after the update it
+    // already carries the new status and issueUpdated stays 0.
+    // Otherwise issueUpdated=0 = watcher never fired,
+    // droppedRepoMismatch=issueUpdated = repo_path mismatch, and
+    // anything else = patch logic issue.
     const diagAfter = await browser.execute(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const d = (globalThis as any).__collierDiag__ ?? null
