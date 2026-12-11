@@ -5,7 +5,7 @@ pub mod types;
 pub fn generate_bindings() -> Builder<tauri::Wry> {
     use crate::beads::{
         detect, gates, graph, jsonl, list, mutations, ready_blocked, runner, search_query,
-        show_history, statuses, watcher,
+        show_history, statuses, watcher, worktree,
     };
     use crate::commands::{
         app_metadata, diagnostic_log, notifications, preferences, quick_pane, recent_repos,
@@ -66,6 +66,7 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         statuses::bd_statuses,
         gates::bd_gate_list,
         watcher::attach_watch_repo,
+        worktree::bd_worktree_list,
     ])
 }
 

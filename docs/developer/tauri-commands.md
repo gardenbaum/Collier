@@ -312,6 +312,7 @@ Every command also accepts an optional trailing `options?: InvokeOptions` argume
 | `bdStatuses`                  | `cwd: string`                                                        | `Result<StatusCatalog, BdError>`       |
 | `bdGateList`                  | `cwd: string, includeClosed: boolean \| null`                        | `Result<GateEntry[], BdError>`         |
 | `attachWatchRepo`             | `repoPath: string`                                                   | `Result<null, string>`                 |
+| `bdWorktreeList`              | `cwd: string`                                                        | `Result<WorktreeEntry[], BdError>`     |
 
 ## Dependencies
 
