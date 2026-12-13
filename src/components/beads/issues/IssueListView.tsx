@@ -37,6 +37,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ArrowUpDown, X } from 'lucide-react'
 import { formatBdError } from '@/lib/error-format'
+import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { commands } from '@/lib/tauri-bindings'
 import type { Issue, ListFilters } from '@/lib/bindings'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
@@ -792,9 +793,9 @@ function IssueRow({
   const rowLabelValues = {
     id: issue.id,
     title: issue.title,
-    status: issue.status,
+    status: statusLabel(t, issue.status),
     priority: issue.priority,
-    type: issue.issue_type,
+    type: typeLabel(t, issue.issue_type),
     assignee: issue.owner,
   }
   const rowLabel =

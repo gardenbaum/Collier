@@ -14,7 +14,9 @@
 import { useState, useRef, type FormEvent } from 'react'
 import { Terminal } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import i18n from '@/i18n/config'
 import { commands } from '@/lib/tauri-bindings'
 import { logger } from '@/lib/logger'
 import { EmptyState } from '@/components/atoms'
@@ -56,8 +58,10 @@ function bdErrorToMessage(error: unknown): string {
       stdout?: string
       stderr?: string
     }
-    if (e.type === 'NonZeroExit' && e.stderr) return `bd failed: ${e.stderr}`
-    if (e.type === 'NonZeroExit' && e.stdout) return `bd failed: ${e.stdout}`
+    if (e.type === 'NonZeroExit' && e.stderr)
+      return i18n.t('errors.bdFailed', { stderr: e.stderr })
+    if (e.type === 'NonZeroExit' && e.stdout)
+      return i18n.t('errors.bdFailed', { stderr: e.stdout })
     if (e.message) return e.message
     return e.type
   }
@@ -66,6 +70,7 @@ function bdErrorToMessage(error: unknown): string {
 }
 
 export function RawCommandPanel({ cwd, initialCommand }: RawCommandPanelProps) {
+  const { t } = useTranslation()
   const [input, setInput] = useState(initialCommand ?? '')
   const [history, setHistory] = useState<string[]>([])
 
@@ -80,7 +85,7 @@ export function RawCommandPanel({ cwd, initialCommand }: RawCommandPanelProps) {
     onError: error => {
       const message = bdErrorToMessage(error)
       logger.error('RawCommandPanel mutation failed', { error: message })
-      toast.error('bd command failed', { description: message })
+      toast.error(t('beads.raw.failedToast'), { description: message })
     },
   })
 
@@ -102,7 +107,7 @@ export function RawCommandPanel({ cwd, initialCommand }: RawCommandPanelProps) {
       <form
         onSubmit={handleSubmit}
         className={formClass}
-        aria-label="Run bd command"
+        aria-label={t('beads.raw.formLabel')}
       >
         <input
           data-testid="raw-command-input"
@@ -110,7 +115,7 @@ export function RawCommandPanel({ cwd, initialCommand }: RawCommandPanelProps) {
           type="text"
           value={input}
           onChange={e => setInput(e.target.value)}
-          placeholder="bd args (e.g. list --priority 0)"
+          placeholder={t('beads.raw.placeholder')}
           autoComplete="off"
           spellCheck={false}
         />
@@ -120,20 +125,20 @@ export function RawCommandPanel({ cwd, initialCommand }: RawCommandPanelProps) {
           disabled={runMutation.isPending || input.trim().length === 0}
           className={submitClass}
         >
-          {runMutation.isPending ? 'Running…' : 'Run'}
+          {runMutation.isPending ? t('beads.raw.running') : t('beads.raw.run')}
         </button>
       </form>
 
       <div data-testid="raw-command-history" className={hintClass}>
-        History: {history.length}
+        {t('beads.raw.history', { count: history.length })}
       </div>
 
       <div data-testid="raw-command-output" className={outputClass}>
         {showEmpty ? (
           <EmptyState
             icon={Terminal}
-            title="No command run"
-            body="Type a `bd` command above to start."
+            title={t('beads.raw.empty.title')}
+            body={t('beads.raw.empty.body')}
           />
         ) : (
           <OutputRenderer

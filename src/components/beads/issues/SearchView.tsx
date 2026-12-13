@@ -19,6 +19,7 @@
 import { useState, type CSSProperties } from 'react'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
 import { commands } from '@/lib/tauri-bindings'
 import type { Issue } from '@/lib/bindings'
@@ -143,6 +144,7 @@ export interface SearchViewProps {
 }
 
 export function SearchView({ cwd, onOpenIssue }: SearchViewProps) {
+  const { t } = useTranslation()
   const [input, setInput] = useState('')
   const [submittedQuery, setSubmittedQuery] = useState('')
   const [recent, setRecent] = useState<string[]>(() => readRecent())
@@ -212,11 +214,11 @@ export function SearchView({ cwd, onOpenIssue }: SearchViewProps) {
   return (
     <section data-testid="search-view" style={containerStyle}>
       <h2 style={headingStyle}>
-        Search{' '}
+        {t('beads.views.search.title')}{' '}
         {hasQueryOperator(submittedQuery) && submittedQuery
-          ? `(Query: ${submittedQuery})`
+          ? t('beads.search.headingQuery', { query: submittedQuery })
           : submittedQuery
-            ? `(Search: ${submittedQuery})`
+            ? t('beads.search.headingSearch', { query: submittedQuery })
             : ''}
       </h2>
 
@@ -225,18 +227,18 @@ export function SearchView({ cwd, onOpenIssue }: SearchViewProps) {
           ref={inputRef}
           type="search"
           data-testid="search-input"
-          placeholder="Search issues..."
+          placeholder={t('beads.search.placeholder')}
           value={input}
           onChange={e => setInput(e.target.value)}
           className={searchInputClass}
-          aria-label="Search issues"
+          aria-label={t('beads.search.inputLabel')}
         />
         <button
           type="submit"
           data-testid="search-submit-button"
           style={buttonStyle}
         >
-          Search
+          {t('beads.search.submit')}
         </button>
       </form>
 
@@ -246,7 +248,9 @@ export function SearchView({ cwd, onOpenIssue }: SearchViewProps) {
           style={recentToggleStyle}
           onClick={() => setShowRecent((s: boolean) => !s)}
         >
-          {showRecent ? 'Hide recent' : `Recent (${recent.length})`}
+          {showRecent
+            ? t('beads.search.hideRecent')
+            : t('beads.search.showRecent', { count: recent.length })}
         </button>
       ) : null}
       {showRecent && recent.length > 0 && (
@@ -271,22 +275,22 @@ export function SearchView({ cwd, onOpenIssue }: SearchViewProps) {
           <div data-testid="search-prompt">
             <EmptyState
               icon={Search}
-              title="Search for issues"
-              body="Type a query above to find issues."
+              title={t('beads.search.prompt.title')}
+              body={t('beads.search.prompt.body')}
             />
           </div>
         ) : isLoading ? (
           <IssueSummarySkeleton testidPrefix="search" />
         ) : error ? (
           <div data-testid="search-error" style={errorStyle} role="alert">
-            Search failed: {formatError(error, '')}
+            {t('beads.search.failed', { error: formatError(error, '') })}
           </div>
         ) : issues.length === 0 ? (
           <div data-testid="search-empty">
             <EmptyState
               icon={Search}
-              title="No matches"
-              body="Try a different query or check your operators."
+              title={t('beads.search.empty.title')}
+              body={t('beads.search.empty.body')}
             />
           </div>
         ) : (

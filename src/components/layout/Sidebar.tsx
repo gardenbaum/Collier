@@ -23,6 +23,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { statusLabel } from '@/lib/issue-labels'
 import { SectionLabel } from '@/components/atoms'
 import {
   useWorkspaceStore,
@@ -53,22 +54,6 @@ const VIEW_LABEL_KEYS: Record<WorkspaceView, string> = {
   worktree: 'beads.tabs.worktree',
   status: 'beads.tabs.status',
   raw: 'beads.tabs.raw',
-}
-
-/**
- * i18n keys for the built-in statuses (`beads.status.*`). Custom
- * statuses fall back to their raw `bd`-emitted name — no translation
- * exists for them. The `useStatusCatalog` hook drives the chip
- * list (built-ins first, customs appended alphabetically) so a
- * workspace with `bd config set status.custom "review:wip"` gets
- * a "review" chip without code changes.
- */
-const BUILTIN_STATUS_LABEL_KEYS: Record<string, string> = {
-  open: 'beads.status.open',
-  in_progress: 'beads.status.inProgress',
-  blocked: 'beads.status.blocked',
-  deferred: 'beads.status.deferred',
-  closed: 'beads.status.closed',
 }
 
 /** All priorities P0..P4. Closed enum per the constitution. */
@@ -242,11 +227,7 @@ export function Sidebar() {
               <ToggleChip
                 key={s}
                 value={s}
-                label={
-                  BUILTIN_STATUS_LABEL_KEYS[s]
-                    ? t(BUILTIN_STATUS_LABEL_KEYS[s])
-                    : s
-                }
+                label={statusLabel(t, s)}
                 isActive={status.includes(s)}
                 onToggle={() => toggleStatus(s)}
                 testidPrefix="sidebar-filter-status"

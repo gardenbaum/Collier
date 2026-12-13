@@ -12,6 +12,7 @@
  * the loading / error / empty / populated branch.
  */
 import { Inbox } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { commands } from '@/lib/tauri-bindings'
 import { StatusListView } from './StatusListView'
 
@@ -24,17 +25,18 @@ export interface ReadyViewProps {
  * List view for `bd ready`. Skeleton → error → empty → populated.
  */
 export function ReadyView({ cwd }: ReadyViewProps) {
+  const { t } = useTranslation()
   return (
     <StatusListView
       cwd={cwd}
       queryKey={['beads', 'ready']}
       queryFn={commands.bdReady}
-      heading="Ready"
+      heading={t('beads.views.ready.title')}
       testidPrefix="ready"
       emptyIcon={Inbox}
-      emptyTitle="No ready work"
-      emptyBody="When issues are unblocked, they'll show up here."
-      errorFallback="Failed to load ready issues."
+      emptyTitle={t('beads.views.ready.empty.title')}
+      emptyBody={t('beads.views.ready.empty.body')}
+      errorFallback={t('beads.views.ready.loadFailed')}
     />
   )
 }

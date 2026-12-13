@@ -60,6 +60,7 @@ import { commands } from '@/lib/tauri-bindings'
 import type { Issue, UpdateInput } from '@/lib/bindings'
 import { logger } from '@/lib/logger'
 import { formatError } from '@/lib/error-format'
+import i18n from '@/i18n/config'
 
 /**
  * Snapshot returned from `onMutate` and replayed in `onError`
@@ -103,10 +104,8 @@ export interface UseIssueFieldUpdateArgs<V> {
    *  update failed") can set it. */
   errorLogMessage?: string
   /** Optional fallback string for the toast when `formatError`
-   *  can't extract a human message. Defaults to a generic
-   *  "Failed to update issue."; callers that want to brand the
-   *  fallback (e.g. "Failed to update description.") can set
-   *  it. */
+   *  can't extract a human message. Defaults to the translated
+   *  `beads.common.updateFailed`. */
   errorFallback?: string
 }
 
@@ -123,7 +122,7 @@ export function useIssueFieldUpdate<V>({
   buildInput,
   applyToIssue,
   errorLogMessage = 'issue field update failed',
-  errorFallback = 'Failed to update issue.',
+  errorFallback = i18n.t('beads.common.updateFailed'),
 }: UseIssueFieldUpdateArgs<V>) {
   const queryClient = useQueryClient()
 
