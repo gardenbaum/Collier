@@ -15,10 +15,12 @@
  *     (`TAURI_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`)
  *     and maps them to the env-var names `tauri-action`
  *     consumes.
- *  3. `package.json`, `Cargo.toml`, and `tauri.conf.json` carry
- *     the same version (a drift between these breaks the bundle
- *     metadata that the auto-updater uses to detect new
- *     versions).
+ *  3. `package.json`, `Cargo.toml`, `Cargo.lock` and
+ *     `tauri.conf.json` carry the same version (a drift between
+ *     these breaks the bundle metadata that the auto-updater uses
+ *     to detect new versions). `bun run release vX.Y.Z`
+ *     (`scripts/release.ts`) bumps all four with the readers used
+ *     here; its helpers are tested in `release-script.test.ts`.
  *  4. `tauri.conf.json::plugins.updater` is shaped correctly:
  *     `active: true`, at least one endpoint, and a non-empty
  *     `pubkey` (otherwise existing users get "Invalid
@@ -41,6 +43,10 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import {
+  readCargoLockVersion,
+  readCargoPackageField,
+} from '../../scripts/release-lib'
 
 const REPO_ROOT = resolve(__dirname, '..', '..')
 
@@ -64,19 +70,6 @@ function readJson<T>(relativePath: string, opts: JsonReadOptions = {}): T {
       .replace(/\/\*[\s\S]*?\*\//g, '')
   }
   return JSON.parse(raw) as T
-}
-
-/**
- * Extract the top-level `version = "X.Y.Z"` value from a
- * Cargo.toml file. Hand-rolled because we don't want a TOML
- * parser as a direct dep just for this test. Matches the
- * standard `version = "..."` shape produced by `cargo new`.
- * Returns null when not found.
- */
-function readCargoVersion(relativePath: string): string {
-  const raw = readRepoFile(relativePath)
-  const m = raw.match(/^\s*version\s*=\s*"([^"]+)"\s*$/m)
-  return m === null ? '' : (m[1] ?? '')
 }
 
 // ---------------------------------------------------------------------------
@@ -320,13 +313,22 @@ describe('release pipeline — version sync', () => {
   }
 
   const pkg = readJson<PkgJson>('package.json')
-  const cargoVersion = readCargoVersion('src-tauri/Cargo.toml')
+  const cargoToml = readRepoFile('src-tauri/Cargo.toml')
+  const cargoVersion = readCargoPackageField(cargoToml, 'version')
+  const cargoLockVersion = readCargoLockVersion(
+    readRepoFile('src-tauri/Cargo.lock'),
+    readCargoPackageField(cargoToml, 'name')
+  )
   const tauri = readJson<TauriConfig>('src-tauri/tauri.conf.json', {
     stripComments: true,
   })
 
   it('package.json and Cargo.toml share the same version', () => {
     expect(pkg.version).toBe(cargoVersion)
+  })
+
+  it('Cargo.lock records the same version for the app crate', () => {
+    expect(cargoLockVersion).toBe(cargoVersion)
   })
 
   it('package.json and tauri.conf.json share the same version', () => {
