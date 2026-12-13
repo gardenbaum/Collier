@@ -500,5 +500,14 @@
   "beads.views.blocked.empty.body": "Les tickets bloqués par des dépendances apparaîtront ici.",
   "beads.views.blocked.loadFailed": "Impossible de charger les tickets bloqués.",
   "preferences.navigation": "Navigation des préférences",
-  "quickPane.placeholder": "Saisir du texte…"
+  "quickPane.placeholder": "Saisir du texte…",
+  "beads.status.pinned": "Épinglé",
+  "beads.status.hooked": "Accroché",
+  "beads.depBadge.blockedBy": "bloqué par {{count}}",
+  "beads.depBadge.blocks": "bloque {{count}}",
+  "beads.depBadge.blockedByAria_one": "Bloqué par {{count}} ticket",
+  "beads.depBadge.blockedByAria_other": "Bloqué par {{count}} tickets",
+  "beads.depBadge.blocksAria_one": "Bloque {{count}} ticket",
+  "beads.depBadge.blocksAria_other": "Bloque {{count}} tickets",
+  "beads.raw.emptyList": "(liste vide)"
 }

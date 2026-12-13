@@ -27,11 +27,12 @@
  *     distinguishes the row / header sizing.
  *   - Returns `null` when both counts are 0 — callers don't have
  *     to gate.
- *   - Singular / plural is computed for the *visible* number, the
- *     aria-label uses the same form for screen readers.
+ *   - Text and aria-label are i18n plurals (`beads.depBadge.*`) of
+ *     the visible number.
  */
 import type { CSSProperties } from 'react'
 import { Link2, ArrowRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 
 export interface DependencyBadgeProps {
@@ -61,6 +62,7 @@ export function DependencyBadge({
   blocks,
   variant = 'row',
 }: DependencyBadgeProps) {
+  const { t } = useTranslation()
   const hasIncoming = blockedBy > 0
   const hasOutgoing = blocks > 0
   if (!hasIncoming && !hasOutgoing) return null
@@ -76,29 +78,29 @@ export function DependencyBadge({
       {hasIncoming ? (
         <span
           data-testid="dep-badge-blocked-by"
-          aria-label={`Blocked by ${blockedBy} ${pluralize('issue', blockedBy)}`}
+          aria-label={t('beads.depBadge.blockedByAria', { count: blockedBy })}
           style={incomingPillStyle}
         >
           <Link2 size={iconSize(variant)} aria-hidden="true" />
-          <span style={incomingTextStyle}>blocked by {blockedBy}</span>
+          <span style={incomingTextStyle}>
+            {t('beads.depBadge.blockedBy', { count: blockedBy })}
+          </span>
         </span>
       ) : null}
       {hasOutgoing ? (
         <span
           data-testid="dep-badge-blocks"
-          aria-label={`Blocks ${blocks} ${pluralize('issue', blocks)}`}
+          aria-label={t('beads.depBadge.blocksAria', { count: blocks })}
           style={outgoingPillStyle}
         >
           <ArrowRight size={iconSize(variant)} aria-hidden="true" />
-          <span style={outgoingTextStyle}>blocks {blocks}</span>
+          <span style={outgoingTextStyle}>
+            {t('beads.depBadge.blocks', { count: blocks })}
+          </span>
         </span>
       ) : null}
     </span>
   )
-}
-
-function pluralize(noun: string, count: number): string {
-  return count === 1 ? noun : `${noun}s`
 }
 
 function iconSize(variant: 'row' | 'header'): number {

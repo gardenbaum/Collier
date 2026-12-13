@@ -122,16 +122,31 @@ describe('initializeLanguage', () => {
     )
   })
 
-  it('falls back to English and logs when locale() throws', async () => {
+  it('uses navigator.language when locale() throws', async () => {
     mockLocale.mockRejectedValueOnce(new Error('os plugin gone'))
+    const spy = vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-CH')
+
+    await initializeLanguage(null)
+
+    expect(i18n.language).toBe('de')
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'OS locale unavailable, using navigator.language',
+      { error: expect.any(Error) }
+    )
+    spy.mockRestore()
+  })
+
+  it('falls back to English when locale() throws and navigator.language is empty', async () => {
+    mockLocale.mockRejectedValueOnce(new Error('os plugin gone'))
+    const spy = vi.spyOn(navigator, 'language', 'get').mockReturnValue('')
 
     await initializeLanguage(null)
 
     expect(i18n.language).toBe('en')
-    expect(mockLogger.error).toHaveBeenCalledWith(
-      'Failed to initialize language',
-      { error: expect.any(Error) }
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      'Language set to English (fallback)'
     )
+    spy.mockRestore()
   })
 
   it('falls back to English when changeLanguage throws inside the saved branch', async () => {

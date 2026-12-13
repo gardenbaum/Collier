@@ -81,18 +81,21 @@ export function TitleBar({ className, title, forcePlatform }: TitleBarProps) {
     )
   }
 
-  // macOS (default): traffic lights on the left
+  // macOS (default): traffic lights stay physically on the left, also in
+  // RTL; the rest of the bar mirrors. `pl-[76px]` reserves their width
+  // (px-3 + 3 × 12px buttons + 2 × gap-2).
   return (
     <div
       data-tauri-drag-region
       className={cn(
-        'relative flex h-[38px] w-full shrink-0 items-center justify-between border-b border-[color:var(--border)] bg-[color:var(--sidebar)] backdrop-blur-xl',
+        'relative flex h-[38px] w-full shrink-0 items-center justify-between border-b border-[color:var(--border)] bg-[color:var(--sidebar)] backdrop-blur-xl pl-[76px]',
         className
       )}
     >
-      {/* Left side - Window Controls + Actions */}
+      <MacOSWindowControls className="absolute inset-y-0 left-0" />
+
+      {/* Start side - Actions */}
       <div className="flex items-center">
-        <MacOSWindowControls />
         <TitleBarLeftActions />
       </div>
 

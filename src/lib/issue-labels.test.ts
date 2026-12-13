@@ -14,6 +14,7 @@ describe('issue labels', () => {
     )
     expect(statusLabel(i18n.t, 'in_progress')).not.toBe('in_progress')
     expect(typeLabel(i18n.t, 'task')).toBe(i18n.t('beads.type.task'))
+    expect(statusLabel(i18n.t, 'pinned')).toBe('Angeheftet')
   })
 
   it('keeps custom statuses and unknown types as their raw bd name', () => {

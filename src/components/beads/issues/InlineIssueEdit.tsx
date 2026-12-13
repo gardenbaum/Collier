@@ -56,6 +56,7 @@ import type { Issue, IssuePriority, UpdateInput } from '@/lib/bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useIssueFieldUpdate } from '@/hooks/useIssueFieldUpdate'
 import { palette, radius, space, type } from '@/lib/design-tokens'
+import { statusLabel } from '@/lib/issue-labels'
 import { PriorityDot } from './badges/PriorityDot'
 import { StatusPill } from './badges/StatusPill'
 import { priorityToLabel } from './priority-label'
@@ -250,7 +251,10 @@ export function InlineStatusEdit({
     if (next === issue.status) return
     mutation.mutate({ kind: 'status', value: next })
     toast.success(
-      t('beads.inlineEdit.statusChanged', { id: issue.id, status: next })
+      t('beads.inlineEdit.statusChanged', {
+        id: issue.id,
+        status: statusLabel(t, next),
+      })
     )
   }
 
@@ -278,7 +282,7 @@ export function InlineStatusEdit({
       >
         {statusCatalog.statusNames.map(s => (
           <option key={s} value={s}>
-            {s}
+            {statusLabel(t, s)}
           </option>
         ))}
       </select>

@@ -500,5 +500,14 @@
   "beads.views.blocked.empty.body": "Issues blocked by dependencies will appear here.",
   "beads.views.blocked.loadFailed": "Failed to load blocked issues.",
   "preferences.navigation": "Preferences navigation",
-  "quickPane.placeholder": "Enter text…"
+  "quickPane.placeholder": "Enter text…",
+  "beads.status.pinned": "Pinned",
+  "beads.status.hooked": "Hooked",
+  "beads.depBadge.blockedBy": "blocked by {{count}}",
+  "beads.depBadge.blocks": "blocks {{count}}",
+  "beads.depBadge.blockedByAria_one": "Blocked by {{count}} issue",
+  "beads.depBadge.blockedByAria_other": "Blocked by {{count}} issues",
+  "beads.depBadge.blocksAria_one": "Blocks {{count}} issue",
+  "beads.depBadge.blocksAria_other": "Blocks {{count}} issues",
+  "beads.raw.emptyList": "(empty list)"
 }

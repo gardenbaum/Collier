@@ -500,5 +500,14 @@
   "beads.views.blocked.empty.body": "ستظهر هنا التذاكر المحظورة بسبب التبعيات.",
   "beads.views.blocked.loadFailed": "تعذّر تحميل التذاكر المحظورة.",
   "preferences.navigation": "التنقل في التفضيلات",
-  "quickPane.placeholder": "أدخل نصًا…"
+  "quickPane.placeholder": "أدخل نصًا…",
+  "beads.status.pinned": "مثبّت",
+  "beads.status.hooked": "معلّق بخطاف",
+  "beads.depBadge.blockedBy": "محظورة بـ {{count}}",
+  "beads.depBadge.blocks": "تحظر {{count}}",
+  "beads.depBadge.blockedByAria_one": "محظورة بواسطة {{count}} تذكرة",
+  "beads.depBadge.blockedByAria_other": "محظورة بواسطة {{count}} تذاكر",
+  "beads.depBadge.blocksAria_one": "تحظر {{count}} تذكرة",
+  "beads.depBadge.blocksAria_other": "تحظر {{count}} تذاكر",
+  "beads.raw.emptyList": "(قائمة فارغة)"
 }

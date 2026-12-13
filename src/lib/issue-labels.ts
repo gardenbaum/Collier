@@ -11,6 +11,8 @@ const BUILTIN_STATUS_LABEL_KEYS: Readonly<Record<string, string>> = {
   blocked: 'beads.status.blocked',
   deferred: 'beads.status.deferred',
   closed: 'beads.status.closed',
+  pinned: 'beads.status.pinned',
+  hooked: 'beads.status.hooked',
 }
 
 /** i18n keys for the built-in bd issue types. */

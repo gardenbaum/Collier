@@ -470,7 +470,7 @@
   "beads.deps.adding": "Wird hinzugefügt…",
   "beads.deps.addToggle": "+ Abhängigkeit hinzufügen",
   "beads.deps.actionFailed": "Aktion fehlgeschlagen.",
-  "beads.deps.type.blocks": "Blockiert",
+  "beads.deps.type.blocks": "Blockt",
   "beads.deps.type.parentChild": "Eltern-Kind",
   "beads.deps.type.conditionalBlocks": "Blockiert bedingt",
   "beads.deps.type.waitsFor": "Wartet auf",
@@ -500,5 +500,14 @@
   "beads.views.blocked.empty.body": "Durch Abhängigkeiten blockierte Issues erscheinen hier.",
   "beads.views.blocked.loadFailed": "Blockierte Issues konnten nicht geladen werden.",
   "preferences.navigation": "Navigation der Einstellungen",
-  "quickPane.placeholder": "Text eingeben…"
+  "quickPane.placeholder": "Text eingeben…",
+  "beads.status.pinned": "Angeheftet",
+  "beads.status.hooked": "Eingehakt",
+  "beads.depBadge.blockedBy": "blockiert durch {{count}}",
+  "beads.depBadge.blocks": "blockt {{count}}",
+  "beads.depBadge.blockedByAria_one": "Blockiert durch {{count}} Issue",
+  "beads.depBadge.blockedByAria_other": "Blockiert durch {{count}} Issues",
+  "beads.depBadge.blocksAria_one": "Blockt {{count}} Issue",
+  "beads.depBadge.blocksAria_other": "Blockt {{count}} Issues",
+  "beads.raw.emptyList": "(leere Liste)"
 }

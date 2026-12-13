@@ -1159,13 +1159,12 @@ const labelsStyle: CSSProperties = {
   whiteSpace: 'nowrap',
 }
 
-// The dependency badge shrinks with the title (default flex-shrink 1)
-// and clips instead of pushing the title below its minimum: a row with
-// both "blocked by" and "blocks" is wider than a narrow title track.
+// The dependency badge keeps its width; the title (min 6ch) and the
+// labels shrink first. Only when even that does not fit does the title
+// cell's overflow clip the badge.
 const depBadgeSlotStyle: CSSProperties = {
   display: 'flex',
-  minWidth: 0,
-  overflow: 'hidden',
+  flexShrink: 0,
 }
 
 const badgeCellStyle: CSSProperties = {
