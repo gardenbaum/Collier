@@ -108,6 +108,17 @@ so the bulk of the logic is unit-testable without spinning up a
   mounted view once. Only mounted views refetch, silently (no toast);
   the rest refetch on their next mount.
 
+### Addendum (2026-12): writes that skip `last-touched` (Collier-0zf)
+
+- `bd comments add` (bd 1.4, embedded mode) commits to Dolt without
+  touching `.beads/last-touched`. The watcher therefore also reacts to
+  the embedded Dolt manifest (`.beads/embeddeddolt/**/manifest`), but
+  only when its content changed: it names the database root, which
+  every commit replaces, while reads (the watcher's own `bd list`
+  included) rewrite it byte for byte. The re-read reports the new
+  `comment_count` as `beads-issue-updated`, whose dependent-view
+  invalidation refetches the open Comments/History tab.
+
 ### Out of scope (for this card)
 
 - **Comments / history / dep-graph reactivity.** The targeted

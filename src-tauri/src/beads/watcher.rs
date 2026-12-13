@@ -1,7 +1,8 @@
 //! Beads directory filesystem watcher.
 //!
-//! Watches `<repo>/.beads/` for bd's change marker (`last-touched`,
-//! plus any `*.jsonl` export), re-reads the issues via
+//! Watches `<repo>/.beads/` for bd's change signals (`last-touched`,
+//! any `*.jsonl` export, a new root in an embedded Dolt manifest),
+//! re-reads the issues via
 //! `bd list --all --json`, diffs them against a baseline and emits
 //! targeted Tauri events so the React layer can patch its TanStack
 //! Query cache in-place (no broad `['beads']` invalidation, no
@@ -41,7 +42,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEventBatch, Debouncer};
+use notify_debouncer_mini::{
+    new_debouncer, DebounceEventResult, DebouncedEvent, DebouncedEventBatch, Debouncer,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -405,26 +408,7 @@ pub fn spawn_watcher(
         Arc::clone(&stopped),
         read_via_bd(),
     );
-    let refresher_for_events = refresher.clone();
-
-    let mut debouncer = new_debouncer(
-        Duration::from_millis(250),
-        move |result: DebounceEventResult| match result {
-            Ok(events) => {
-                if !batch_needs_refresh(&events) {
-                    return;
-                }
-                refresher_for_events.request();
-            }
-            Err(e) => log::error!("beads watcher error: {e:?}"),
-        },
-    )
-    .map_err(|e| format!("failed to create beads watcher: {e}"))?;
-
-    debouncer
-        .watcher()
-        .watch(&watch_dir, RecursiveMode::Recursive)
-        .map_err(|e| format!("failed to watch {}: {e}", watch_dir.display()))?;
+    let debouncer = watch_beads_dir(&watch_dir, refresher.clone())?;
 
     log::info!("Watching beads directory: {}", watch_dir.display());
 
@@ -445,6 +429,33 @@ pub fn spawn_watcher(
         stopped,
         live: true,
     })
+}
+
+/// Watch `watch_dir` (a workspace's `.beads/`) and run `refresher`
+/// for every debounced batch that carries a bd change signal.
+fn watch_beads_dir<S: EventSink>(
+    watch_dir: &Path,
+    refresher: Refresher<S>,
+) -> Result<Debouncer<RecommendedWatcher>, String> {
+    let mut manifests = ManifestCache::new();
+    let mut debouncer = new_debouncer(
+        Duration::from_millis(250),
+        move |result: DebounceEventResult| match result {
+            Ok(events) => {
+                if batch_needs_refresh(&events, &mut manifests) {
+                    refresher.request();
+                }
+            }
+            Err(e) => log::error!("beads watcher error: {e:?}"),
+        },
+    )
+    .map_err(|e| format!("failed to create beads watcher: {e}"))?;
+
+    debouncer
+        .watcher()
+        .watch(watch_dir, RecursiveMode::Recursive)
+        .map_err(|e| format!("failed to watch {}: {e}", watch_dir.display()))?;
+    Ok(debouncer)
 }
 
 /// How often a server-mode workspace is re-read. Remote writes (other
@@ -823,10 +834,14 @@ pub async fn attach_watch_repo(
     state.attach(app, PathBuf::from(repo_path))
 }
 
+/// Last seen content of each embedded Dolt manifest under a watched
+/// `.beads/`, keyed by the path `notify` reports.
+type ManifestCache = HashMap<PathBuf, Vec<u8>>;
+
 /// Whether a debounced batch should trigger a re-read of the workspace.
-fn batch_needs_refresh(batch: &DebouncedEventBatch) -> bool {
+fn batch_needs_refresh(batch: &DebouncedEventBatch, manifests: &mut ManifestCache) -> bool {
     match batch {
-        DebouncedEventBatch::Events(events) => is_beads_change_event(events),
+        DebouncedEventBatch::Events(events) => is_beads_change_event(events, manifests),
         // The backend dropped events (e.g. inotify queue overflow), so
         // a bd write may be among them: re-read instead of guessing.
         DebouncedEventBatch::Rescan => {
@@ -839,74 +854,68 @@ fn batch_needs_refresh(batch: &DebouncedEventBatch) -> bool {
     }
 }
 
-/// Returns true if any event in `events` targets a file whose
-/// change is meaningful for the watcher.
+/// Returns true if any event in `events` is a bd change signal.
 ///
 /// The watcher's data source is `bd list --all --json`, not
 /// `.beads/issues.jsonl` (see `read_issues_via_bd` for why — bd
 /// 1.0.x's Dolt backend rewrites the JSONL lazily, so a bare
 /// `bd update` only touches `.beads/last-touched` +
-/// `.beads/embeddeddolt/...`). We DO react to events on
-/// `.beads/last-touched` (the canonical "something changed"
-/// marker bd updates after every command) and on any `.jsonl`
-/// in `.beads/` (in case the user has a JSONL-only workspace or
-/// bd eventually flushes), but we SKIP the embedded Dolt store
-/// (`.beads/embeddeddolt/**`). The embedded Dolt directory is
-/// chatty — Dolt touches a dozen internal files (manifest,
-/// journal.idx, vvvvvvvvvvvv, temptf/...) on every commit, so
-/// reacting to each one fires the watcher 5-10 times per bd
-/// command, each fire triggering a `bd list` subprocess
-/// (~500 ms cold). That cascading storm — observed on CI run
-/// 28197764540 (`diag={"issueUpdated":3,"dataReset":1,
-/// "dataChanged":0}` with the cache update landing at
-/// 43321 ms instead of the 3000 ms budget) — is the exact
-/// regression this filter prevents. `last-touched` is touched
-/// exactly once per bd command, so it's the canonical signal.
-/// The watcher is already scoped to the `.beads/` directory, so
-/// we don't re-check the path prefix here — on platforms that
-/// resolve symlinks (e.g. macOS `/tmp` → `/private/tmp`) `notify`
-/// reports the resolved path while the caller passed the
-/// unresolved one, and a string comparison would miss every
-/// event.
-fn is_beads_change_event(events: &[notify_debouncer_mini::DebouncedEvent]) -> bool {
-    events.iter().any(|e| {
-        if !e.path.is_file() {
-            return false;
-        }
-        let name = match e.path.file_name().and_then(|n| n.to_str()) {
-            Some(n) => n,
-            None => return false,
-        };
-        // Skip the embedded Dolt store entirely — see the
-        // function-level doc for why (chatty internal files
-        // would otherwise cascade the watcher into a `bd list`
-        // subprocess storm).
-        if e.path.components().any(|c| c.as_os_str() == "embeddeddolt") {
-            return false;
-        }
-        // Accept the canonical signal files only: the bd-touched
-        // marker (`last-touched`) and any `*.jsonl` in the
-        // `.beads/` root (covers both the standard
-        // `issues.jsonl` export and any Dolt-disabled workspace
-        // that still keeps a JSONL file).
-        if name == "last-touched" {
-            return true;
-        }
-        if name.ends_with(".jsonl") {
-            return true;
-        }
-        // Skip editor swap/temp artefacts so saving the JSONL in
-        // vim or VS Code doesn't double-fire the watcher.
-        if name.ends_with(".swp")
-            || name.ends_with(".swo")
-            || name.ends_with('~')
-            || name.ends_with(".tmp")
-            || name.starts_with(".#")
-        {
-            return false;
-        }
-        false
-    })
+/// `.beads/embeddeddolt/...`). Signals:
+///
+/// - `.beads/last-touched`, which most bd commands rewrite (reads
+///   like `bd show` included, writes like `bd comments add` not);
+/// - any `*.jsonl` in `.beads/` (JSONL-only workspaces, exports);
+/// - a changed embedded Dolt manifest (`embeddeddolt/**/manifest`).
+///   It names the database root, so its content changes on every
+///   commit, i.e. on every bd write, and on nothing else: reads
+///   (including the watcher's own `bd list`) rewrite it with the same
+///   bytes. Comparing content, not timestamps, is what keeps the
+///   watcher from re-triggering itself. Every other embedded Dolt
+///   file stays ignored: Dolt touches a dozen of them (journal,
+///   journal.idx, temptf/...) on reads and writes alike, which once
+///   fired a `bd list` storm (CI run 28197764540, cache update at
+///   43321 ms instead of the 3000 ms budget).
+///
+/// Every manifest event updates `manifests`, so the batch is not
+/// short-circuited. The watcher is already scoped to `.beads/`, so
+/// the path prefix isn't re-checked: on platforms that resolve
+/// symlinks (e.g. macOS `/tmp` → `/private/tmp`) `notify` reports
+/// the resolved path, and a string comparison would miss every event.
+fn is_beads_change_event(events: &[DebouncedEvent], manifests: &mut ManifestCache) -> bool {
+    let mut changed = false;
+    for e in events {
+        changed |= is_change_signal(&e.path, manifests);
+    }
+    changed
+}
+
+fn is_change_signal(path: &Path, manifests: &mut ManifestCache) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if path.components().any(|c| c.as_os_str() == "embeddeddolt") {
+        return name == "manifest" && dolt_manifest_changed(path, manifests);
+    }
+    name == "last-touched" || name.ends_with(".jsonl")
+}
+
+/// True when the manifest at `path` differs from its last seen
+/// content. A manifest seen for the first time counts as changed: one
+/// redundant (silent) re-read is cheaper than missing a write.
+fn dolt_manifest_changed(path: &Path, manifests: &mut ManifestCache) -> bool {
+    // A failed read is a manifest being replaced; its replacement
+    // fires its own event.
+    let Ok(content) = std::fs::read(path) else {
+        return false;
+    };
+    if manifests.get(path) == Some(&content) {
+        return false;
+    }
+    manifests.insert(path.to_path_buf(), content);
+    true
 }
 
 /// Build a debouncer that never observes any path. Used as the
@@ -963,10 +972,62 @@ mod tests {
 
     #[test]
     fn rescan_batch_triggers_refresh() {
-        assert!(batch_needs_refresh(&DebouncedEventBatch::Rescan));
-        assert!(!batch_needs_refresh(&DebouncedEventBatch::Events(
-            Vec::new()
-        )));
+        let mut manifests = ManifestCache::new();
+        assert!(batch_needs_refresh(
+            &DebouncedEventBatch::Rescan,
+            &mut manifests
+        ));
+        assert!(!batch_needs_refresh(
+            &DebouncedEventBatch::Events(Vec::new()),
+            &mut manifests
+        ));
+    }
+
+    /// `bd comments add` leaves `last-touched` alone; only the embedded
+    /// Dolt manifest records the write (Collier-0zf).
+    #[test]
+    fn dolt_manifest_signals_content_changes_only() {
+        use notify_debouncer_mini::DebouncedEventKind;
+        let tmp = TempDir::new().expect("tempdir");
+        let beads = tmp.path().join(".beads");
+        let noms = beads.join("embeddeddolt/db/.dolt/noms");
+        fs::create_dir_all(&noms).expect("mkdir noms");
+        let manifest = noms.join("manifest");
+        let journal = noms.join("vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv");
+        fs::write(&journal, "chunks").expect("write journal");
+        let mut manifests = ManifestCache::new();
+        let mut fires = |paths: &[&Path]| {
+            let events: Vec<DebouncedEvent> = paths
+                .iter()
+                .map(|p| DebouncedEvent::new(p.to_path_buf(), DebouncedEventKind::Any))
+                .collect();
+            is_beads_change_event(&events, &mut manifests)
+        };
+
+        fs::write(&manifest, "5:__DOLT__:root-a").expect("write manifest");
+        assert!(fires(&[&manifest]), "first sight of a manifest");
+        // A read rewrites the manifest with the same root.
+        fs::write(&manifest, "5:__DOLT__:root-a").expect("rewrite manifest");
+        assert!(!fires(&[&manifest, &journal]), "unchanged root");
+        fs::write(&manifest, "5:__DOLT__:root-b").expect("commit");
+        assert!(fires(&[&manifest]), "new root");
+        assert!(!fires(&[&manifest]), "root already seen");
+
+        // A batch whose first event already matches still records the
+        // manifest, so the next unchanged rewrite stays silent.
+        let touched = beads.join("last-touched");
+        fs::write(&touched, "id").expect("write last-touched");
+        fs::write(&manifest, "5:__DOLT__:root-c").expect("commit");
+        assert!(fires(&[&touched, &manifest]));
+        assert!(!fires(&[&manifest]), "root-c recorded with last-touched");
+
+        let jsonl = beads.join("issues.jsonl");
+        let swap = beads.join("issues.jsonl.swp");
+        fs::write(&jsonl, "").expect("write jsonl");
+        fs::write(&swap, "").expect("write swap");
+        assert!(fires(&[&jsonl]));
+        assert!(!fires(&[&swap, &journal]));
+        assert!(!fires(&[&beads.join("gone.jsonl")]), "vanished file");
     }
 
     #[test]
@@ -1054,11 +1115,12 @@ mod tests {
     where
         F: FnMut() + Send + 'static,
     {
+        let mut manifests = ManifestCache::new();
         let mut debouncer = new_debouncer(
             Duration::from_millis(250),
             move |result: DebounceEventResult| {
                 if let Ok(events) = result {
-                    if batch_needs_refresh(&events) {
+                    if batch_needs_refresh(&events, &mut manifests) {
                         on_event();
                     }
                 }
@@ -1678,6 +1740,73 @@ mod tests {
         // Polls that find nothing new stay silent.
         std::thread::sleep(REMOTE_POLL_INTERVAL + Duration::from_secs(1));
         assert!(sink.take().is_empty(), "an idle poll emitted events");
+        refresher.inner.stopped.store(true, Ordering::SeqCst);
+    }
+
+    /// `bd comments add` in an embedded workspace leaves `last-touched`
+    /// alone; the watcher must still report it (as `beads-issue-updated`
+    /// with the new `comment_count`) without its own `bd list` reads
+    /// re-triggering it (Collier-0zf). Ignored by default (needs `bd`,
+    /// ~20 s); see docs/developer/testing.md for how to run it.
+    #[test]
+    #[ignore = "needs bd on PATH; see docs/developer/testing.md"]
+    fn embedded_comment_add_is_reported() {
+        use std::process::Command;
+        use std::sync::atomic::AtomicUsize;
+        if which::which("bd").is_err() {
+            eprintln!("SKIP: bd not on PATH");
+            return;
+        }
+
+        let tmp = TempDir::new().expect("tempdir");
+        let repo = tmp.path().to_path_buf();
+        let bd = || {
+            let mut cmd = Command::new("bd");
+            cmd.current_dir(&repo).env_remove("BD_SYNC_REMOTE");
+            cmd
+        };
+        run_ok(Command::new("git").args(["init", "-q"]).current_dir(&repo));
+        run_ok(bd().args(["init", "-p", "embedded", "--non-interactive", "--quiet"]));
+        let id = run_ok(bd().args(["create", "Commented issue", "--silent"]));
+
+        let reads = Arc::new(AtomicUsize::new(0));
+        let read: ReadFn = {
+            let reads = Arc::clone(&reads);
+            let read_bd = read_via_bd();
+            Box::new(move |path| {
+                reads.fetch_add(1, Ordering::SeqCst);
+                read_bd(path)
+            })
+        };
+        let (refresher, sink) = recording_refresher_with(&repo, read);
+        let _debouncer =
+            watch_beads_dir(&repo.join(".beads"), refresher.clone()).expect("watch .beads");
+        refresher.request();
+        wait_for_event(&sink, Duration::from_secs(30), |event, _| {
+            event == "beads-data-reset"
+        });
+        // The baseline read rewrites the manifest it hasn't seen yet,
+        // which costs one more (silent) read; let it pass.
+        std::thread::sleep(Duration::from_secs(3));
+        sink.take();
+
+        run_ok(bd().args(["comments", "add", &id, "added outside Collier"]));
+        wait_for_event(&sink, Duration::from_secs(15), |event, p| {
+            event == "beads-issue-updated"
+                && p["issue"]["id"] == id.as_str()
+                && p["issue"]["comment_count"] == 1
+        });
+
+        // Reads rewrite the manifest without changing it: no read loop.
+        let settled = reads.load(Ordering::SeqCst);
+        std::thread::sleep(Duration::from_secs(3));
+        assert!(
+            reads.load(Ordering::SeqCst) <= settled + 1,
+            "the watcher kept re-reading: {} reads after {settled}",
+            reads.load(Ordering::SeqCst)
+        );
+        let names: Vec<String> = sink.take().into_iter().map(|(e, _)| e).collect();
+        assert_eq!(names, ["beads-issue-updated"]);
         refresher.inner.stopped.store(true, Ordering::SeqCst);
     }
 }

@@ -221,6 +221,19 @@ same way, `bd init --server --external --server-host 127.0.0.1
 Collier, then `bd update` the issue from a second workspace initialized
 with `--database <name>`. The list follows within about 5 s.
 
+`embedded_comment_add_is_reported` (`src/beads/watcher.rs`) needs `bd`
+on `PATH` and takes about 20 s. It initializes an embedded bd workspace in
+a temp dir, adds a comment with `bd comments add` (which leaves
+`.beads/last-touched` alone) and checks that the watcher reports it
+through the Dolt manifest signal as a `beads-issue-updated` with the new
+`comment_count`, without its own `bd list` reads re-triggering it. Run it
+after touching the watcher's change signals:
+
+```bash
+cd src-tauri
+cargo test --lib embedded_comment_add -- --ignored --nocapture
+```
+
 ## Adding New Command Mocks
 
 When adding new Tauri commands, update `src/test/setup.ts`:
