@@ -23,7 +23,7 @@
 //! preferences file is **not** an error — the dropdown must still
 //! render whatever we can find (the active workspace at minimum).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -95,36 +95,42 @@ pub async fn list_workspaces(
 // Helpers (public for tests)
 // ============================================================================
 
-/// Path to the user-level Beads registry. Defaults to
-/// `$HOME/.beads/registry.json`. On Linux/macOS `HOME` is set in
-/// every normal shell; on Windows it falls back to `USERPROFILE`.
-/// If neither is set we return `None` and the caller treats the
-/// registry as empty (no error — discovery is best-effort).
-pub fn registry_path() -> Option<std::path::PathBuf> {
-    let home = std::env::var("HOME")
-        .ok()
-        .or_else(|| std::env::var("USERPROFILE").ok())?;
-    Some(
-        std::path::PathBuf::from(home)
-            .join(".beads")
-            .join("registry.json"),
-    )
+/// The user's home directory: `HOME`, falling back to `USERPROFILE`
+/// on Windows. On Linux/macOS `HOME` is set in every normal shell.
+/// Returns `None` when neither is set; callers treat the registry as
+/// empty (no error — discovery is best-effort).
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
+/// Path to the user-level Beads registry inside `home`:
+/// `<home>/.beads/registry.json`.
+pub fn registry_path(home: &Path) -> PathBuf {
+    home.join(".beads").join("registry.json")
 }
 
 /// Read `~/.beads/registry.json` and return the listed paths.
+/// Resolves the home directory once from the process environment and
+/// delegates to [`load_registry_paths_from`].
+pub fn load_registry_paths() -> Vec<String> {
+    home_dir()
+        .map(|home| load_registry_paths_from(&home))
+        .unwrap_or_default()
+}
+
+/// Read `<home>/.beads/registry.json` and return the listed paths.
+/// Taking `home` explicitly keeps tests off the process-global `HOME`.
 ///
 /// Tolerates:
 /// - missing file        → `vec![]`
 /// - unreadable file     → `vec![]` (logged, not propagated)
 /// - malformed JSON      → `vec![]`
 /// - all three shapes:   nested `workspaces[]`, bare array, etc.
-pub fn load_registry_paths() -> Vec<String> {
-    let Some(path) = registry_path() else {
+pub fn load_registry_paths_from(home: &Path) -> Vec<String> {
+    let Ok(contents) = std::fs::read_to_string(registry_path(home)) else {
         return Vec::new();
-    };
-    let contents = match std::fs::read_to_string(&path) {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
     };
     parse_registry_paths(&contents).unwrap_or_default()
 }
@@ -446,20 +452,15 @@ mod tests {
         assert!(!workspace_exists("/this/path/should/not/exist/xyz"));
     }
 
-    // ----- end-to-end: load_registry_paths against a temp file -----
+    // ----- end-to-end: load_registry_paths_from against a temp home -----
+    //
+    // These pass the home directory explicitly instead of overriding
+    // `HOME`: cargo runs tests in parallel threads of one process, so
+    // mutating the process environment would race with other tests.
 
     #[test]
     fn load_registry_reads_real_file() {
-        // Override HOME via env, write a registry.json in the new
-        // home, then verify `load_registry_paths` returns its paths.
-        // SAFETY: the test is single-threaded and we restore the
-        // original HOME before returning.
-        let original_home = std::env::var("HOME").ok();
         let tmp = tempfile::TempDir::new().expect("tempdir");
-        // SAFETY: setting an env var in a single-threaded test is
-        // safe; concurrent tests in the same process would race.
-        unsafe { std::env::set_var("HOME", tmp.path()) };
-
         let beads_home = tmp.path().join(".beads");
         fs::create_dir_all(&beads_home).expect("mkdir .beads");
         let registry = beads_home.join("registry.json");
@@ -469,30 +470,27 @@ mod tests {
         )
         .expect("write registry");
 
-        let paths = load_registry_paths();
+        let paths = load_registry_paths_from(tmp.path());
         assert_eq!(paths, vec!["/r1", "/r2"]);
-
-        // Restore.
-        match original_home {
-            Some(v) => unsafe { std::env::set_var("HOME", v) },
-            None => unsafe { std::env::remove_var("HOME") },
-        }
     }
 
     #[test]
     fn load_registry_missing_file_returns_empty() {
-        let original_home = std::env::var("HOME").ok();
         let tmp = tempfile::TempDir::new().expect("tempdir");
-        unsafe { std::env::set_var("HOME", tmp.path()) };
 
-        // No ~/.beads/registry.json — must not error.
-        let paths = load_registry_paths();
+        // No <home>/.beads/registry.json — must not error.
+        let paths = load_registry_paths_from(tmp.path());
         assert!(paths.is_empty());
+    }
 
-        match original_home {
-            Some(v) => unsafe { std::env::set_var("HOME", v) },
-            None => unsafe { std::env::remove_var("HOME") },
-        }
+    #[test]
+    fn load_registry_malformed_file_returns_empty() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let beads_home = tmp.path().join(".beads");
+        fs::create_dir_all(&beads_home).expect("mkdir .beads");
+        fs::write(beads_home.join("registry.json"), "{ not json").expect("write registry");
+
+        assert!(load_registry_paths_from(tmp.path()).is_empty());
     }
 
     // ----- end-to-end: list_workspaces via the merge helper -----
