@@ -95,13 +95,27 @@ so the bulk of the logic is unit-testable without spinning up a
   unreachable) leaves the baseline untouched instead of being diffed as
   "every issue was deleted".
 
+### Addendum (2026-12): dependent views (Collier-7yt)
+
+- Every targeted event and `beads-data-reset` also invalidates the
+  workspace's other `['beads', kind, cwd, …]` queries (gates, graph,
+  ready, blocked, dependency list/tree, labels, assignees, search,
+  swarms, sync status, worktrees, statuses, comments, history). They
+  derive from the same store but can't be patched from one issue
+  payload. List and show caches stay patched in place.
+- One invalidation per burst: the first event schedules it 100 ms
+  later, so a watcher read reporting many issues refetches each
+  mounted view once. Only mounted views refetch, silently (no toast);
+  the rest refetch on their next mount.
+
 ### Out of scope (for this card)
 
 - **Comments / history / dep-graph reactivity.** The targeted
   events cover the list + show queries because that's the surface
   an external `bd update` lands on. Comments / history / dep-graph
   are refetched lazily by TanStack on the next mount or window
-  focus; that's the same contract as before R10.
+  focus; that's the same contract as before R10. Superseded by the
+  dependent-views addendum above (Collier-7yt).
 - **Optimistic UI for external mutations.** If a user runs `bd
 update` from a sibling shell, the GUI catches up via R10 — but
   this card does NOT add an "unsaved local change" warning. Out of

@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from '@tanstack/react-query'
 import { listen } from '@tauri-apps/api/event'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import type { Issue } from '@/lib/bindings'
@@ -15,7 +19,10 @@ vi.mock('@/lib/logger', () => ({
 }))
 
 import { logger } from '@/lib/logger'
-import { useBeadsRealtimeSync } from './useBeadsRealtimeSync'
+import {
+  DEPENDENT_VIEWS_DELAY_MS,
+  useBeadsRealtimeSync,
+} from './useBeadsRealtimeSync'
 
 // Capture every (eventName, handler) pair registered via
 // listen(), keyed by event name so multiple listeners can be
@@ -697,5 +704,170 @@ describe('useBeadsRealtimeSync', () => {
     // And the unlistenFns set must be empty — every parked promise
     // got the discard branch, none went into the cleanup loop.
     expect(unlistenFns.size).toBe(0)
+  })
+
+  describe('dependent views (Collier-7yt)', () => {
+    const OTHER = '/tmp/other-workspace'
+    const dependentKeys = [
+      ['beads', 'gates', REPO, true],
+      ['beads', 'graph', REPO],
+      ['beads', 'ready', REPO],
+      ['beads', 'blocked', REPO],
+      ['beads', 'depList', REPO, 'beads-1'],
+      ['beads', 'depTree', REPO, 'beads-1'],
+      ['beads', 'labels', REPO],
+      ['beads', 'search', REPO, 'login', 'search'],
+      ['beads', 'swarms', REPO, 'status', 'beads-9'],
+      ['beads', 'sync-status', REPO],
+      ['beads', 'comments', REPO, 'beads-1'],
+      ['beads', 'history', REPO, 'beads-1'],
+    ]
+    const patchedKeys = [
+      ['beads', 'list', REPO, {}],
+      ['beads', 'show', REPO, 'beads-1'],
+    ]
+    const otherRepoKey = ['beads', 'graph', OTHER]
+
+    function seed(qc: QueryClient): void {
+      for (const key of [...dependentKeys, ...patchedKeys, otherRepoKey]) {
+        qc.setQueryData(key, [])
+      }
+    }
+
+    async function attach(qc: QueryClient) {
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
+      useWorkspaceStore.setState({ repoPath: REPO })
+      const gatesFn = vi.fn(() => Promise.resolve([]))
+      const view = renderHook(
+        () => {
+          useBeadsRealtimeSync()
+          useQuery({
+            queryKey: ['beads', 'gates', REPO, false],
+            queryFn: gatesFn,
+          })
+        },
+        {
+          wrapper: ({ children }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+          ),
+        }
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      return { gatesFn, unmount: view.unmount }
+    }
+
+    async function elapse(ms: number): Promise<void> {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms)
+      })
+    }
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it.each([
+      ['beads-issue-created', { repo_path: REPO, issue: makeIssue() }],
+      ['beads-issue-updated', { repo_path: REPO, issue: makeIssue() }],
+      ['beads-issue-deleted', { repo_path: REPO, issue_id: 'beads-1' }],
+      ['beads-data-reset', { repo_path: REPO, issues: [makeIssue()] }],
+    ])(
+      'invalidates the dependent views of the workspace on %s',
+      async (eventName, payload) => {
+        const qc = makeQueryClient()
+        seed(qc)
+        await attach(qc)
+
+        await act(async () => {
+          emit(eventName, payload)
+        })
+        await elapse(DEPENDENT_VIEWS_DELAY_MS)
+
+        for (const key of dependentKeys) {
+          expect(qc.getQueryState(key)?.isInvalidated, String(key)).toBe(true)
+        }
+        expect(qc.getQueryState(otherRepoKey)?.isInvalidated).toBe(false)
+      }
+    )
+
+    it('refetches a mounted view once per burst of watcher events', async () => {
+      const qc = makeQueryClient()
+      const { gatesFn } = await attach(qc)
+      expect(gatesFn).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        for (const id of ['beads-1', 'beads-2', 'beads-3']) {
+          emit('beads-issue-updated', {
+            repo_path: REPO,
+            issue: makeIssue({ id }),
+          })
+        }
+        emit('beads-issue-created', {
+          repo_path: REPO,
+          issue: makeIssue({ id: 'beads-4', issue_type: 'gate' }),
+        })
+      })
+      await elapse(DEPENDENT_VIEWS_DELAY_MS - 1)
+      expect(gatesFn).toHaveBeenCalledTimes(1)
+
+      await elapse(1)
+      expect(gatesFn).toHaveBeenCalledTimes(2)
+
+      // The next burst schedules a fresh refetch.
+      await act(async () => {
+        emit('beads-issue-deleted', { repo_path: REPO, issue_id: 'beads-4' })
+      })
+      await elapse(DEPENDENT_VIEWS_DELAY_MS)
+      expect(gatesFn).toHaveBeenCalledTimes(3)
+    })
+
+    it('leaves the patched list/show caches alone', async () => {
+      const qc = makeQueryClient()
+      seed(qc)
+      await attach(qc)
+
+      await act(async () => {
+        emit('beads-issue-updated', { repo_path: REPO, issue: makeIssue() })
+      })
+      await elapse(DEPENDENT_VIEWS_DELAY_MS)
+
+      for (const key of patchedKeys) {
+        expect(qc.getQueryState(key)?.isInvalidated, String(key)).toBe(false)
+      }
+    })
+
+    it('ignores events from another workspace', async () => {
+      const qc = makeQueryClient()
+      seed(qc)
+      await attach(qc)
+
+      await act(async () => {
+        emit('beads-issue-updated', { repo_path: OTHER, issue: makeIssue() })
+      })
+      await elapse(DEPENDENT_VIEWS_DELAY_MS)
+
+      expect(qc.getQueryState(otherRepoKey)?.isInvalidated).toBe(false)
+      expect(qc.getQueryState(['beads', 'graph', REPO])?.isInvalidated).toBe(
+        false
+      )
+    })
+
+    it('drops a pending invalidation when the hook unmounts', async () => {
+      const qc = makeQueryClient()
+      seed(qc)
+      const { unmount } = await attach(qc)
+
+      await act(async () => {
+        emit('beads-issue-updated', { repo_path: REPO, issue: makeIssue() })
+      })
+      unmount()
+      await elapse(DEPENDENT_VIEWS_DELAY_MS)
+
+      expect(qc.getQueryState(['beads', 'graph', REPO])?.isInvalidated).toBe(
+        false
+      )
+    })
   })
 })

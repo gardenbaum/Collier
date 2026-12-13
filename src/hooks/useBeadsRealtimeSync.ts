@@ -21,6 +21,11 @@
  *   - `beads-issue-deleted`  — remove the issue from every cached
  *                              list variant + drop its show cache
  *
+ * Every event also marks the workspace's other `['beads', …]`
+ * queries stale (gates, graph, ready/blocked, …), because they
+ * derive from the same store but can't be patched from one issue
+ * payload; see `flushDependentViews`.
+ *
  * Sibling to `useBeadsInvalidation` and mounted alongside it
  * inside `MainWindowContent` so every view / drawer benefits
  * without each one re-subscribing.
@@ -46,6 +51,14 @@ interface BeadsDataResetPayload {
   repo_path: string
   issues: Issue[]
 }
+
+/**
+ * One watcher read emits one event per changed issue. The dependent
+ * views are invalidated once per burst, this long after its first
+ * event, so a bulk change costs one refetch per mounted view
+ * instead of one per issue.
+ */
+export const DEPENDENT_VIEWS_DELAY_MS = 100
 
 /**
  * True for a list query without filters, i.e. one that holds exactly
@@ -152,6 +165,35 @@ export function useBeadsRealtimeSync(): void {
     let isMounted = true
     const unlistenFns: (() => void)[] = []
 
+    // Dependent views: every `['beads', kind, cwd, …]` query except
+    // the list/show caches the events patch in place, i.e. gates,
+    // graph, ready, blocked, depList, depTree, labels, assignees,
+    // search, swarms, sync-status, worktrees, statuses, comments and
+    // history (epics and the status overview read the list cache).
+    // The refetch is silent (no toast, see `useBeadsInvalidation`);
+    // only mounted views refetch, the rest on their next mount.
+    const staleRepos = new Set<string>()
+    let flushScheduled = false
+    const flushDependentViews = (): void => {
+      flushScheduled = false
+      if (!isMounted) return
+      for (const cwd of staleRepos) {
+        void queryClient.invalidateQueries({
+          queryKey: ['beads'],
+          predicate: ({ queryKey: [, kind, repo] }) =>
+            repo === cwd && kind !== 'list' && kind !== 'show',
+        })
+      }
+      staleRepos.clear()
+    }
+    const invalidateDependentViews = (cwd: string): void => {
+      staleRepos.add(cwd)
+      if (!flushScheduled) {
+        flushScheduled = true
+        setTimeout(flushDependentViews, DEPENDENT_VIEWS_DELAY_MS)
+      }
+    }
+
     const setupListener = async <T>(
       eventName: string,
       handler: (payload: T) => void
@@ -203,6 +245,7 @@ export function useBeadsRealtimeSync(): void {
         count: payload.issues.length,
       })
       void applyBaseline(queryClient, payload.repo_path, payload.issues)
+      invalidateDependentViews(payload.repo_path)
     })
 
     // -- beads-issue-created --
@@ -213,6 +256,7 @@ export function useBeadsRealtimeSync(): void {
         return
       }
       patchIssueIntoLists(queryClient, payload.repo_path, payload.issue)
+      invalidateDependentViews(payload.repo_path)
     })
 
     // -- beads-issue-updated --
@@ -224,6 +268,7 @@ export function useBeadsRealtimeSync(): void {
       }
       logger.debug('beads-issue-updated', { id: payload.issue.id })
       patchIssueIntoLists(queryClient, payload.repo_path, payload.issue)
+      invalidateDependentViews(payload.repo_path)
     })
 
     // -- beads-issue-deleted --
@@ -237,6 +282,7 @@ export function useBeadsRealtimeSync(): void {
         }
         logger.debug('beads-issue-deleted', { id: payload.issue_id })
         removeIssueFromCaches(queryClient, payload.repo_path, payload.issue_id)
+        invalidateDependentViews(payload.repo_path)
       }
     )
 
