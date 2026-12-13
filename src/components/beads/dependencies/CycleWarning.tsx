@@ -6,9 +6,9 @@
  * surfaces that to the user).
  *
  * ponytail: the warning is INFORMATIONAL, not destructive. The
- * destructive styling reserved for AC-14 stays on the Delete
- * button in `IssueActions`. This banner uses the high-contrast
- * mono pairing (`textPrimary` text on `bg` background, `borderStrong`
+ * destructive styling stays reserved for destructive actions
+ * (AC-14). This banner uses the high-contrast mono pairing
+ * (`textPrimary` text on `bg` background, `borderStrong`
  * border) — same surface as every other informational strip in
  * the deps module.
  *
