@@ -228,8 +228,8 @@
   "beads.views.sync.checking": "جارٍ فحص المستودعات البعيدة…",
   "beads.views.sync.checkedAt": "فُحص في {{time}}",
   "beads.views.sync.checkError": "تعذّر فحص المستودعات البعيدة",
-  "beads.views.worktree.title": "مساحات العمل",
-  "beads.views.worktree.empty.title": "لا توجد مساحات عمل",
+  "beads.views.worktree.title": "أشجار العمل",
+  "beads.views.worktree.empty.title": "لا توجد أشجار عمل",
   "beads.views.worktree.empty.body": "شغّل <code>git worktree add</code> لإنشاء واحدة.",
   "beads.filters.status": "الحالة",
   "beads.filters.priority": "الأولوية",
@@ -246,10 +246,10 @@
   "beads.inlineEdit.assigneeChanged": "{{id}}: المسند إليه ← {{assignee}}",
   "beads.inlineEdit.unassigned": "غير مسند",
   "beads.inlineEdit.unassignedOption": "(غير مسند)",
-  "beads.views.worktree.count_one": "مساحة عمل واحدة ({{count}})",
-  "beads.views.worktree.count_other": "{{count}} مساحات عمل",
+  "beads.views.worktree.count_one": "شجرة عمل واحدة ({{count}})",
+  "beads.views.worktree.count_other": "{{count}} أشجار عمل",
   "beads.views.worktree.refresh": "تحديث",
-  "beads.views.worktree.error": "تعذّر عرض مساحات العمل",
+  "beads.views.worktree.error": "تعذّر عرض أشجار العمل",
   "beads.views.worktree.main": "الرئيسية",
   "beads.views.worktree.current": "مساحة العمل المفتوحة",
   "beads.views.worktree.detached": "HEAD منفصل",
@@ -509,5 +509,7 @@
   "beads.depBadge.blockedByAria_other": "محظورة بواسطة {{count}} تذاكر",
   "beads.depBadge.blocksAria_one": "تحظر {{count}} تذكرة",
   "beads.depBadge.blocksAria_other": "تحظر {{count}} تذاكر",
-  "beads.raw.emptyList": "(قائمة فارغة)"
+  "beads.raw.emptyList": "(قائمة فارغة)",
+  "beads.issueList.footer_one": "{{count}} تذكرة",
+  "beads.issueList.footer_other": "{{count}} تذاكر"
 }

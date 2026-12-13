@@ -131,7 +131,7 @@
   "beads.tabs.search": "Suche",
   "beads.tabs.status": "Status",
   "beads.tabs.swarm": "Schwarm",
-  "beads.tabs.sync": "Sync",
+  "beads.tabs.sync": "Synchronisierung",
   "beads.tabs.worktree": "Worktree",
   "beads.type.bug": "Fehler",
   "beads.type.chore": "Routine",
@@ -509,5 +509,7 @@
   "beads.depBadge.blockedByAria_other": "Blockiert durch {{count}} Issues",
   "beads.depBadge.blocksAria_one": "Blockt {{count}} Issue",
   "beads.depBadge.blocksAria_other": "Blockt {{count}} Issues",
-  "beads.raw.emptyList": "(leere Liste)"
+  "beads.raw.emptyList": "(leere Liste)",
+  "beads.issueList.footer_one": "{{count}} Issue",
+  "beads.issueList.footer_other": "{{count}} Issues"
 }

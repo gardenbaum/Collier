@@ -509,5 +509,7 @@
   "beads.depBadge.blockedByAria_other": "Blocked by {{count}} issues",
   "beads.depBadge.blocksAria_one": "Blocks {{count}} issue",
   "beads.depBadge.blocksAria_other": "Blocks {{count}} issues",
-  "beads.raw.emptyList": "(empty list)"
+  "beads.raw.emptyList": "(empty list)",
+  "beads.issueList.footer_one": "{{count}} issue",
+  "beads.issueList.footer_other": "{{count}} issues"
 }

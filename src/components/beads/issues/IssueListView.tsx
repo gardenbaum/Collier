@@ -561,7 +561,7 @@ export function IssueListView({
       </div>
 
       <footer data-testid="list-footer" style={footerStyle}>
-        {total} {total === 1 ? 'issue' : 'issues'}
+        {t('beads.issueList.footer', { count: total })}
       </footer>
     </section>
   )

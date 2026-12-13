@@ -123,8 +123,11 @@ export function MacOSWindowControls({
     }
   }
 
+  // dir="ltr": macOS keeps close / minimize / zoom in this order, also
+  // when the UI is RTL.
   return (
     <div
+      dir="ltr"
       className={cn(
         'flex items-center gap-2 px-3 text-black active:text-black dark:text-black',
         className

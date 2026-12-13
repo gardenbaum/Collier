@@ -131,7 +131,7 @@
   "beads.tabs.search": "Recherche",
   "beads.tabs.status": "Statut",
   "beads.tabs.swarm": "Essaim",
-  "beads.tabs.sync": "Sync",
+  "beads.tabs.sync": "Synchronisation",
   "beads.tabs.worktree": "Worktree",
   "beads.type.bug": "Bug",
   "beads.type.chore": "Tâche diverse",
@@ -509,5 +509,7 @@
   "beads.depBadge.blockedByAria_other": "Bloqué par {{count}} tickets",
   "beads.depBadge.blocksAria_one": "Bloque {{count}} ticket",
   "beads.depBadge.blocksAria_other": "Bloque {{count}} tickets",
-  "beads.raw.emptyList": "(liste vide)"
+  "beads.raw.emptyList": "(liste vide)",
+  "beads.issueList.footer_one": "{{count}} ticket",
+  "beads.issueList.footer_other": "{{count}} tickets"
 }
