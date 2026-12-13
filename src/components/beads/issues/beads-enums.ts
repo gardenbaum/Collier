@@ -5,7 +5,7 @@
  * ---------------
  * `IssueTypeField` and `IssuePriorityField` both map over a
  * closed enum that was previously re-declared in two parents
- * (`IssueCreateForm` and `IssueUpdatePanel`). To avoid
+ * (`IssueCreateForm` and a former issue-edit panel). To avoid
  * `react-refresh/only-export-components` (which forbids mixing
  * component exports with non-component exports in the same file)
  * the constants live here in a sibling file and are imported by

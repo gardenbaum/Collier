@@ -686,8 +686,8 @@ describe('DependencyListView', () => {
     // submit button disables (L317-319). React drops synthetic
     // clicks on disabled form controls, so we drive the latest
     // handleAddSubmit closure directly via a React-fiber test
-    // seam. Same pattern documented in IssueActions.test.tsx
-    // (`latestOnClick`) — adapted for the form's `onSubmit`.
+    // seam. Same pattern as `latestOnClick` (bottom of this file)
+    // — adapted for the form's `onSubmit`.
     mockBdDepList.mockResolvedValue({ status: 'ok', data: [] })
     mockBdDepAdd.mockReturnValue(new Promise<never>(() => undefined))
 
@@ -780,11 +780,10 @@ describe('DependencyListView', () => {
 })
 
 // ponytail: React-fiber test seam for invoking the latest
-// `onSubmit` / `onClick` closure after a rerender. Documented in
-// IssueActions.test.tsx (PR #189); reused here for the
-// handleAddSubmit / handleRemove guards that React would
-// otherwise filter out via the synthetic-event system when the
-// triggering button is disabled.
+// `onSubmit` / `onClick` closure after a rerender. Introduced in
+// PR #189; used here for the handleAddSubmit / handleRemove
+// guards that React would otherwise filter out via the
+// synthetic-event system when the triggering button is disabled.
 function latestFormOnSubmit(form: HTMLFormElement): (e: FormEvent) => void {
   const fiberKey = Object.keys(form).find(k => k.startsWith('__reactFiber'))
   if (!fiberKey) throw new Error('No React fiber found on form')

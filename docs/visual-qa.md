@@ -39,10 +39,6 @@ quietly breaks the system.
 ### Mutations
 
 - `IssueCreateForm` (T21)
-- `IssueUpdatePanel` (T22)
-- `IssueActions` (T23) — open issue
-- `IssueActions` (T23) — closed issue (Reopen button visible)
-- `IssueActions` (T23) — delete confirmation panel expanded
 - `CycleWarning` (T32)
 
 ### Dependencies
