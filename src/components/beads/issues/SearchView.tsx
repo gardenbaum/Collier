@@ -2,7 +2,7 @@
  * SearchView — single-input search over the Beads workspace.
  *
  * ponytail: state-onion splits the surface cleanly.
- *   - server data → TanStack Query, key `['beads', 'search', q]`
+ *   - server data → TanStack Query, key `['beads', 'search', cwd, q, mode]`
  *   - UI state (input text, recent searches panel) → `useState`
  *   - persistent recent searches → `localStorage` (no Zustand store needed for v1)
  *
@@ -178,6 +178,7 @@ export function SearchView({ cwd, onOpenIssue }: SearchViewProps) {
     queryKey: [
       'beads',
       'search',
+      cwd,
       submittedQuery,
       hasQueryOperator(submittedQuery) ? 'query' : 'search',
     ],
