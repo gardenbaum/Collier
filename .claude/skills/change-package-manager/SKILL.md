@@ -93,7 +93,7 @@ Key files to check:
 - `SECURITY.md`
 - `docs/tasks.md`
 - All files under `docs/developer/`
-- `scripts/prepare-release.js` (help text)
+- `scripts/release-lib.ts` (usage text)
 
 ## Step 5: Verify
 

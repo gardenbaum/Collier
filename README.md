@@ -188,29 +188,28 @@ For ad-hoc cross-platform smoke tests between tags, dispatch
 
 ### Release Process
 
-Releases are tag-driven: pushing a `v*` tag (or running the workflow
-via `workflow_dispatch`) triggers `.github/workflows/release.yml`,
-which first runs `bun run check:all` and then builds per-platform
-bundles with [`tauri-action`](https://github.com/tauri-apps/tauri-action),
-publishing a **draft** GitHub Release.
+`.github/workflows/release.yml` (started by `bun run release`, a pushed
+`v*` tag or `workflow_dispatch`) first runs `bun run check:all` and the
+E2E suite, then builds per-platform bundles with
+[`tauri-action`](https://github.com/tauri-apps/tauri-action) into a
+draft GitHub Release that is published once every platform succeeded.
 
 1. **One-time repository setup** — add the secrets listed below under
    _Required GitHub Actions secrets_.
-2. **Bump the version** in three places (the `release:prepare` script
-   does this for you):
-   - `package.json` → `"version"`
-   - `src-tauri/Cargo.toml` → `version`
-   - `src-tauri/tauri.conf.json` → `version`
-3. **Commit, tag, push**:
+2. **Release** from an up-to-date `main` with one command:
 
    ```bash
-   bun run release:prepare 0.x.y   # updates versions, runs check:all
-   git push origin main --tags      # after the PR with the version bump is merged
+   bun run release v0.x.y   # add --dry-run to only print the plan
    ```
 
-4. **Publish the draft** — once the workflow finishes, open the draft
-   release on GitHub and click _Publish_. Existing users receive the
-   new version via the Tauri updater on their next launch.
+   It bumps `package.json`, `src-tauri/tauri.conf.json`,
+   `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, commits them as
+   `chore: release v0.x.y`, pushes `main` and starts the release
+   workflow with `gh workflow run`. Untracked files do not block it.
+
+3. **Wait for the workflow** — once every platform build succeeded it
+   publishes the release. Existing users receive the new version via
+   the Tauri updater on their next launch.
 
 #### Required GitHub Actions secrets
 
@@ -258,16 +257,8 @@ emits `latest.json` next to the platform bundles). For a fork, update
 both the endpoint URL and the bundle `publisher`/`identifier` fields
 to match the new repository.
 
-#### Manual release (no `release:prepare` script)
-
-```bash
-# 1. bump versions in package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json
-bun run check:all
-git add .
-git commit -m "chore: release 0.x.y"
-git tag 0.x.y
-git push origin main --tags
-```
+See [docs/developer/releases.md](docs/developer/releases.md#release-process)
+for what the command checks and how to recover from a failed step.
 
 ### Auto-Update System
 
