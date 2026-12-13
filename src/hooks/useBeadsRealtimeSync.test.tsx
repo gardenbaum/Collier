@@ -121,7 +121,7 @@ afterEach(() => {
 const REPO = '/tmp/e2e-workspace'
 
 describe('useBeadsRealtimeSync', () => {
-  it('registers listeners for all four targeted events', async () => {
+  it('registers listeners for every watcher event', async () => {
     const qc = makeQueryClient()
     renderWithClient(qc)
 
@@ -134,6 +134,7 @@ describe('useBeadsRealtimeSync', () => {
     expect(listeners.has('beads-issue-created')).toBe(true)
     expect(listeners.has('beads-issue-updated')).toBe(true)
     expect(listeners.has('beads-issue-deleted')).toBe(true)
+    expect(listeners.has('beads-store-changed')).toBe(true)
   })
 
   it('patches the matching issue into the list cache on beads-issue-updated', async () => {
@@ -367,12 +368,12 @@ describe('useBeadsRealtimeSync', () => {
       await Promise.resolve()
     })
 
-    expect(listeners.size).toBe(4)
-    expect(unlistenFns.size).toBe(4)
+    expect(listeners.size).toBe(5)
+    expect(unlistenFns.size).toBe(5)
 
     unmount()
 
-    // All four listeners torn down.
+    // All listeners torn down.
     expect(listeners.size).toBe(0)
     expect(unlistenFns.size).toBe(0)
   })
@@ -772,6 +773,7 @@ describe('useBeadsRealtimeSync', () => {
       ['beads-issue-created', { repo_path: REPO, issue: makeIssue() }],
       ['beads-issue-updated', { repo_path: REPO, issue: makeIssue() }],
       ['beads-issue-deleted', { repo_path: REPO, issue_id: 'beads-1' }],
+      ['beads-store-changed', { repo_path: REPO }],
       ['beads-data-reset', { repo_path: REPO, issues: [makeIssue()] }],
     ])(
       'invalidates the dependent views of the workspace on %s',
@@ -845,6 +847,7 @@ describe('useBeadsRealtimeSync', () => {
 
       await act(async () => {
         emit('beads-issue-updated', { repo_path: OTHER, issue: makeIssue() })
+        emit('beads-store-changed', { repo_path: OTHER })
       })
       await elapse(DEPENDENT_VIEWS_DELAY_MS)
 

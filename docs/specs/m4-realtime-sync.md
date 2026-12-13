@@ -118,6 +118,18 @@ so the bulk of the logic is unit-testable without spinning up a
   included) rewrite it byte for byte. The re-read reports the new
   `comment_count` as `beads-issue-updated`, whose dependent-view
   invalidation refetches the open Comments/History tab.
+- `beads-store-changed` (`{ repo_path }`): a manifest change whose
+  re-read diffs empty (or fails) is still reported. `bd list --all`
+  hides gates, and some writes (comment edits) don't show in the list
+  at all; the React side invalidates the dependent views as for the
+  targeted events. Only the manifest counts as a write, never
+  `last-touched`: reads like `bd show` rewrite it, so the views'
+  refetches would re-trigger the event endlessly. Every read the views
+  run (gate list, ready, list, dep tree, labels, search/query, show,
+  history, comments, statuses, swarm list, vc status, dolt remotes,
+  diff, worktree list) leaves the manifest unchanged (checked against
+  bd 1.4.0). Server-mode workspaces have no local manifest; their
+  5 s poll still only reports list diffs.
 
 ### Out of scope (for this card)
 
