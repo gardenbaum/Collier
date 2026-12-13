@@ -297,6 +297,19 @@ export async function closeIssueDetail(): Promise<void> {
   })
 }
 
+/**
+ * `afterEach` cleanup: close the issue detail drawer if the test left
+ * it mounted. A test that fails mid-way never reaches its own
+ * `closeIssueDetail()`, and the drawer's backdrop then intercepts the
+ * next test's first click ('element click intercepted'), turning one
+ * failure into a cascade (Collier-40m).
+ */
+export async function closeIssueDetailIfOpen(): Promise<void> {
+  if (await $('[data-testid="issue-detail-drawer"]').isExisting()) {
+    await closeIssueDetail()
+  }
+}
+
 const ISSUE_ROW_SELECTOR = '[data-testid="issue-row"]'
 
 /**

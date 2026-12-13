@@ -177,7 +177,7 @@ export function DependencyListView({
   if (depListQuery.isError) {
     return (
       <div data-testid="deps-error" style={messageStyle} role="alert">
-        {String(depListQuery.error)}
+        {formatError(depListQuery.error)}
       </div>
     )
   }

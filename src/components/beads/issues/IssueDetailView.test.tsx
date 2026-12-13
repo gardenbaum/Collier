@@ -8,9 +8,10 @@
  *   - `commands.bdHistory(cwd, id)` when the History tab is opened
  *   - `commands.bdAddComment(cwd, id, body)` on form submit
  *
- * The Deps tab is a placeholder per the plan (T27-T33 in Wave 4) and
- * must NOT invoke any bd command. Closing is owned by the wrapping
- * IssueDetailDrawer, so the view renders no close button itself.
+ * The Deps tab mounts DependencyListView, whose dep-list cache is
+ * seeded from the `bdShow` result (Collier-40m). Closing is owned by
+ * the wrapping IssueDetailDrawer, so the view renders no close button
+ * itself.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
@@ -583,6 +584,63 @@ describe('IssueDetailView', () => {
 
       fireEvent.click(screen.getByTestId('dep-target-id'))
       expect(onOpenIssue).toHaveBeenCalledWith('beads-99')
+    })
+
+    // Collier-40m: the Deps tab used to show only "Loading…" until a
+    // second `bd show` (bdDepList) finished, which under bd lock
+    // contention took longer than the r4 E2E's budget. The deps of the
+    // already-loaded `bd show` result must render on the tab switch
+    // itself, even while bdDepList never answers.
+    it('renders the deps from the bdShow result as soon as the Deps tab opens', async () => {
+      const { IssueDetailView } = await importSut()
+      mockBdShow.mockResolvedValue({
+        status: 'ok',
+        data: {
+          ...issueFixture,
+          dependencies: [
+            {
+              dependency_id: 'beads-77',
+              dependency_type: 'blocks',
+              blocked_by: null,
+            },
+            {
+              dependency_id: 'beads-78',
+              dependency_type: 'blocks',
+              blocked_by: null,
+            },
+          ],
+        },
+      })
+      mockBdDepList.mockReturnValue(new Promise(() => undefined))
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
+      await screen.findByRole('heading', { name: 'Fix the thing' })
+
+      fireEvent.click(screen.getByTestId('tab-deps'))
+
+      expect(screen.queryByTestId('deps-loading')).toBeNull()
+      const rows = screen.getAllByTestId('dep-row')
+      expect(rows.map(r => r.getAttribute('data-target-id'))).toEqual([
+        'beads-77',
+        'beads-78',
+      ])
+      expect(screen.getByTestId('deps-section-blocks')).toContainElement(
+        rows[0] ?? null
+      )
+    })
+
+    it('seeds an empty dep list when bdShow omits dependencies', async () => {
+      const { IssueDetailView } = await importSut()
+      mockBdShow.mockResolvedValue({
+        status: 'ok',
+        data: { ...issueFixture, dependencies: undefined },
+      })
+      mockBdDepList.mockReturnValue(new Promise(() => undefined))
+      render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
+      await screen.findByRole('heading', { name: 'Fix the thing' })
+
+      fireEvent.click(screen.getByTestId('tab-deps'))
+
+      expect(screen.getByTestId('deps-empty')).toBeInTheDocument()
     })
   })
 
