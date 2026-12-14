@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::beads::{IssuePriority, IssueStatus, IssueType};
+use crate::beads::{Issue, IssuePriority, IssueStatus, IssueType};
 
 /// Serialize a unit-style enum (e.g. `IssueStatus`, `IssueType`) to its
 /// bare snake_case CLI form. `unwrap_or_default` is unreachable in practice
@@ -79,26 +79,35 @@ fn push_description_type_priority(
 /// Filter struct for `bd list --json`.
 ///
 /// Every field is optional; an empty struct produces no filter arguments, and
-/// the frontend can pass only the dimensions it actively filters by. Each
-/// `Option<Vec<_>>` is repeatable on the CLI (`--status open --status closed`),
-/// so passing multiple values is the natural shape.
+/// the frontend can pass only the dimensions it actively filters by. Values
+/// within one dimension combine as OR, dimensions combine as AND.
+///
+/// Only some dimensions can carry several values on the bd 1.4 CLI
+/// (Collier-328): `--status` accepts repetition, but a repeated
+/// `--priority` keeps only the last value, a repeated `--type` aborts
+/// ("--type given more than once") and `--assignee` takes one value.
+/// So `to_args` passes priority / type / assignee to bd only when a
+/// single value is selected; with several values `bd_list` fetches
+/// without that flag and narrows the result with [`ListFilters::matches`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ListFilters {
     /// Filter by lifecycle status. Maps to `bd list --status` (repeatable).
     #[serde(default)]
     pub status: Option<Vec<IssueStatus>>,
-    /// Filter by priority. Maps to `bd list --priority` (repeatable,
-    /// bare integer 0..4 — `IssuePriority` uses `Serialize_repr`).
+    /// Filter by priority. One value maps to `bd list --priority`
+    /// (bare integer 0..4); several are filtered after the fetch.
     #[serde(default)]
     pub priority: Option<Vec<IssuePriority>>,
-    /// Filter by issue type. Maps to `bd list --type` (repeatable).
+    /// Filter by issue type. One value maps to `bd list --type`;
+    /// several are filtered after the fetch.
     #[serde(default)]
     pub issue_type: Option<Vec<IssueType>>,
     /// Filter by label name. Maps to `bd list --label` (repeatable).
     #[serde(default)]
     pub labels: Option<Vec<String>>,
-    /// Filter by assignee/owner. Maps to `bd list --assignee` (repeatable).
+    /// Filter by assignee. One value maps to `bd list --assignee`;
+    /// several are filtered after the fetch.
     #[serde(default)]
     pub assignees: Option<Vec<String>>,
     /// Free-text search. Maps to `bd list --search` (single).
@@ -109,6 +118,21 @@ pub struct ListFilters {
     /// Maximum number of issues to return. Maps to `bd list --limit` (single).
     #[serde(default)]
     pub limit: Option<u32>,
+}
+
+/// The one selected value of a filter dimension, or `None` when the
+/// dimension is unset, empty or has several values.
+fn single<T>(values: &Option<Vec<T>>) -> Option<&T> {
+    match values.as_deref() {
+        Some([one]) => Some(one),
+        _ => None,
+    }
+}
+
+/// True when the dimension has two or more values, i.e. it is not
+/// sent to bd and has to be applied by [`ListFilters::matches`].
+fn is_multi<T>(values: &Option<Vec<T>>) -> bool {
+    values.as_ref().is_some_and(|v| v.len() > 1)
 }
 
 impl ListFilters {
@@ -125,20 +149,16 @@ impl ListFilters {
             }
         }
 
-        if let Some(priorities) = &self.priority {
-            for p in priorities {
-                args.push("--priority".to_string());
-                // ponytail: `IssuePriority` is `#[repr(u8)] Serialize_repr`,
-                // so it serializes as a bare integer 0..4 — the form `bd` expects.
-                args.push((*p as u8).to_string());
-            }
+        if let Some(p) = single(&self.priority) {
+            args.push("--priority".to_string());
+            // ponytail: `IssuePriority` is `#[repr(u8)] Serialize_repr`,
+            // so it serializes as a bare integer 0..4 — the form `bd` expects.
+            args.push((*p as u8).to_string());
         }
 
-        if let Some(types) = &self.issue_type {
-            for t in types {
-                args.push("--type".to_string());
-                args.push(unit_enum_arg(t));
-            }
+        if let Some(t) = single(&self.issue_type) {
+            args.push("--type".to_string());
+            args.push(unit_enum_arg(t));
         }
 
         if let Some(labels) = &self.labels {
@@ -148,11 +168,9 @@ impl ListFilters {
             }
         }
 
-        if let Some(assignees) = &self.assignees {
-            for a in assignees {
-                args.push("--assignee".to_string());
-                args.push(a.clone());
-            }
+        if let Some(a) = single(&self.assignees) {
+            args.push("--assignee".to_string());
+            args.push(a.clone());
         }
 
         if let Some(q) = &self.search {
@@ -168,6 +186,37 @@ impl ListFilters {
         }
 
         args
+    }
+
+    /// Whether `issue` passes the multi-value dimensions that
+    /// [`ListFilters::to_args`] could not hand to bd (priority, type
+    /// and assignee with two or more values; OR within a dimension).
+    /// Single-value and unset dimensions always match here, since bd
+    /// already applied them.
+    pub fn matches(&self, issue: &Issue) -> bool {
+        let priority_ok = !is_multi(&self.priority)
+            || self
+                .priority
+                .as_ref()
+                .is_some_and(|ps| ps.contains(&issue.priority));
+        let type_ok = !is_multi(&self.issue_type)
+            || self
+                .issue_type
+                .as_ref()
+                .is_some_and(|ts| ts.contains(&issue.issue_type));
+        let assignee_ok = !is_multi(&self.assignees)
+            || self.assignees.as_ref().is_some_and(|as_| {
+                issue
+                    .assignee
+                    .as_ref()
+                    .is_some_and(|a| as_.iter().any(|x| x == a))
+            });
+        priority_ok && type_ok && assignee_ok
+    }
+
+    /// True when [`ListFilters::matches`] has anything to do.
+    pub fn needs_post_filter(&self) -> bool {
+        is_multi(&self.priority) || is_multi(&self.issue_type) || is_multi(&self.assignees)
     }
 }
 
@@ -196,20 +245,11 @@ mod tests {
             ..Default::default()
         };
         let args = filters.to_args();
-        // Each flag is repeated per value; bare integer for priority.
-        assert_eq!(
-            args,
-            vec![
-                "--status",
-                "open",
-                "--status",
-                "in_progress",
-                "--priority",
-                "0",
-                "--priority",
-                "2",
-            ]
-        );
+        // Status repeats per value. Several priorities are not sent
+        // to bd (a repeated --priority keeps only the last one);
+        // `matches` applies them after the fetch (Collier-328).
+        assert_eq!(args, vec!["--status", "open", "--status", "in_progress"]);
+        assert!(filters.needs_post_filter());
     }
 
     #[test]
@@ -232,13 +272,12 @@ mod tests {
             ..Default::default()
         };
         let args = filters.to_args();
+        // Two types would make bd abort ("--type given more than
+        // once"), so they are left to `matches`; one assignee goes
+        // to bd as is.
         assert_eq!(
             args,
             vec![
-                "--type",
-                "bug",
-                "--type",
-                "feature",
                 "--label",
                 "urgent",
                 "--label",
@@ -247,6 +286,65 @@ mod tests {
                 "alice",
             ]
         );
+    }
+
+    fn issue(priority: IssuePriority, issue_type: IssueType, assignee: Option<&str>) -> Issue {
+        Issue {
+            priority,
+            issue_type,
+            assignee: assignee.map(str::to_string),
+            ..Issue::empty()
+        }
+    }
+
+    /// Several values within one dimension combine as OR; the
+    /// dimensions combine as AND (Collier-328).
+    #[test]
+    fn test_matches_applies_multi_value_dimensions_as_or() {
+        let filters = ListFilters {
+            priority: Some(vec![IssuePriority::P1, IssuePriority::P3]),
+            issue_type: Some(vec![IssueType::Bug, IssueType::Feature]),
+            assignees: Some(vec!["alice".to_string(), "bob".to_string()]),
+            ..Default::default()
+        };
+        assert!(filters.to_args().is_empty());
+        assert!(filters.matches(&issue(IssuePriority::P1, IssueType::Bug, Some("alice"))));
+        assert!(filters.matches(&issue(IssuePriority::P3, IssueType::Feature, Some("bob"))));
+        assert!(!filters.matches(&issue(IssuePriority::P2, IssueType::Bug, Some("alice"))));
+        assert!(!filters.matches(&issue(IssuePriority::P1, IssueType::Task, Some("alice"))));
+        assert!(!filters.matches(&issue(IssuePriority::P1, IssueType::Bug, Some("carol"))));
+        assert!(!filters.matches(&issue(IssuePriority::P1, IssueType::Bug, None)));
+    }
+
+    /// Single-value dimensions are bd's job; `matches` lets everything
+    /// through for them and `needs_post_filter` stays false.
+    #[test]
+    fn test_single_values_go_to_bd_and_skip_post_filter() {
+        let filters = ListFilters {
+            priority: Some(vec![IssuePriority::P1]),
+            issue_type: Some(vec![IssueType::Bug]),
+            assignees: Some(vec!["alice".to_string()]),
+            ..Default::default()
+        };
+        assert_eq!(
+            filters.to_args(),
+            vec!["--priority", "1", "--type", "bug", "--assignee", "alice"]
+        );
+        assert!(!filters.needs_post_filter());
+        assert!(filters.matches(&issue(IssuePriority::P4, IssueType::Task, None)));
+    }
+
+    /// Empty vectors behave like an unset dimension.
+    #[test]
+    fn test_empty_dimensions_emit_nothing() {
+        let filters = ListFilters {
+            priority: Some(vec![]),
+            issue_type: Some(vec![]),
+            assignees: Some(vec![]),
+            ..Default::default()
+        };
+        assert!(filters.to_args().is_empty());
+        assert!(!filters.needs_post_filter());
     }
 
     #[test]

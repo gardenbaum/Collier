@@ -13,7 +13,8 @@ use std::path::PathBuf;
 /// Run `bd ready --json` in `cwd` and return the list of ready issues.
 #[tauri::command]
 pub async fn bd_ready(cwd: String) -> BdResult<Vec<Issue>> {
-    runner::run_bd_issues(&["ready", "--json"], &PathBuf::from(&cwd)).await
+    // `--limit 0`: bd ready caps at 100 by default (Collier-328).
+    runner::run_bd_issues(&["ready", "--limit", "0", "--json"], &PathBuf::from(&cwd)).await
 }
 
 /// Run `bd blocked --json` in `cwd` and return the list of blocked issues.
@@ -31,7 +32,8 @@ pub async fn bd_ready(cwd: String) -> BdResult<Vec<Issue>> {
 /// blocker (`dependency_count > 0`).
 #[tauri::command]
 pub async fn bd_blocked(cwd: String) -> BdResult<Vec<Issue>> {
-    let issues = runner::run_bd_issues(&["list", "--json"], &PathBuf::from(&cwd)).await?;
+    let issues =
+        runner::run_bd_issues(&["list", "--limit", "0", "--json"], &PathBuf::from(&cwd)).await?;
     Ok(issues
         .into_iter()
         .filter(|i| i.status == ISSUE_STATUS_BLOCKED || i.dependency_count > 0)
