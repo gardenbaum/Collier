@@ -364,11 +364,9 @@ describe('DependencyListView', () => {
     // arm on line 95, executes the throw, and the query lands in
     // error state.
     //
-    // ponytail: line 180 renders `String(depListQuery.error)`.
-    // For a typed `BdError` object that stringifies to
-    // `'[object Object]'` — pin the current rendering. The
-    // bdDepAdd error path on line 343 uses `formatError` for
-    // human-readable text, see the dep-add-error test below.
+    // The typed `BdError` must render as a readable sentence (via
+    // `formatError`, like the dep-add error box), not as the
+    // `'[object Object]'` that `String(error)` produced.
     mockBdDepList.mockResolvedValue({
       status: 'error',
       error: {
@@ -390,7 +388,8 @@ describe('DependencyListView', () => {
 
     const alert = await screen.findByTestId('deps-error')
     expect(alert.getAttribute('role')).toBe('alert')
-    expect(alert.textContent).toBe('[object Object]')
+    expect(alert.textContent).toContain('bd: no beads repo')
+    expect(alert.textContent).not.toContain('[object Object]')
 
     // Mutually exclusive with the loading/empty/section states —
     // the error branch short-circuits ALL of the below.
@@ -686,8 +685,8 @@ describe('DependencyListView', () => {
     // submit button disables (L317-319). React drops synthetic
     // clicks on disabled form controls, so we drive the latest
     // handleAddSubmit closure directly via a React-fiber test
-    // seam. Same pattern documented in IssueActions.test.tsx
-    // (`latestOnClick`) — adapted for the form's `onSubmit`.
+    // seam. Same pattern as `latestOnClick` (bottom of this file)
+    // — adapted for the form's `onSubmit`.
     mockBdDepList.mockResolvedValue({ status: 'ok', data: [] })
     mockBdDepAdd.mockReturnValue(new Promise<never>(() => undefined))
 
@@ -780,11 +779,10 @@ describe('DependencyListView', () => {
 })
 
 // ponytail: React-fiber test seam for invoking the latest
-// `onSubmit` / `onClick` closure after a rerender. Documented in
-// IssueActions.test.tsx (PR #189); reused here for the
-// handleAddSubmit / handleRemove guards that React would
-// otherwise filter out via the synthetic-event system when the
-// triggering button is disabled.
+// `onSubmit` / `onClick` closure after a rerender. Introduced in
+// PR #189; used here for the handleAddSubmit / handleRemove
+// guards that React would otherwise filter out via the
+// synthetic-event system when the triggering button is disabled.
 function latestFormOnSubmit(form: HTMLFormElement): (e: FormEvent) => void {
   const fiberKey = Object.keys(form).find(k => k.startsWith('__reactFiber'))
   if (!fiberKey) throw new Error('No React fiber found on form')

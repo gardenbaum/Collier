@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react'
 import type { ComponentType } from 'react'
 import type { LucideProps } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import type { IssueType } from '@/lib/bindings'
+import { typeLabel } from '@/lib/issue-labels'
 import {
   Bug,
   GitBranch,
@@ -34,16 +36,6 @@ const typeIcon: Record<IssueType, ComponentType<LucideProps>> = {
   gate: Lock,
 }
 
-const typeLabel: Record<IssueType, string> = {
-  bug: 'bug',
-  feature: 'feature',
-  task: 'task',
-  epic: 'epic',
-  chore: 'chore',
-  decision: 'decision',
-  gate: 'gate',
-}
-
 /**
  * Mono-toned Lucide icon that signals a Beads issue type. Seven variants
  * matching the IssueType enum. Renders inline by default with `aria-hidden`
@@ -53,6 +45,7 @@ const typeLabel: Record<IssueType, string> = {
  * Uses `data-testid="type-icon"` and `data-type={type}` for QA selectors.
  */
 export function TypeIcon({ type, size = 14 }: TypeIconProps) {
+  const { t } = useTranslation()
   const Icon = typeIcon[type]
 
   const wrapperStyle: CSSProperties = {
@@ -67,7 +60,7 @@ export function TypeIcon({ type, size = 14 }: TypeIconProps) {
     <span
       data-testid="type-icon"
       data-type={type}
-      title={typeLabel[type]}
+      title={typeLabel(t, type)}
       style={wrapperStyle}
     >
       <Icon size={size} aria-hidden="true" />

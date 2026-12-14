@@ -130,9 +130,8 @@ pub async fn bd_reopen(
 /// Run `bd delete <id> --force --json` in `cwd` and return ().
 ///
 /// `--force` is required: without it, `bd` prints a "DELETE PREVIEW"
-/// warning and exits non-zero (the frontend's typed-identifier
-/// confirmation in `IssueActions` is the equivalent safety check on
-/// our side).
+/// warning and exits non-zero. `--force` skips that preview, so any
+/// caller must confirm the delete with the user first.
 ///
 /// Verified shape (bd 1.0.5, 2026-06-17): `{ deleted, dependencies_removed,
 /// references_updated, schema_version: 1 }` — a summary object, NOT

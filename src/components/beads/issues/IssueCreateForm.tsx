@@ -322,7 +322,7 @@ export function IssueCreateForm({
               onClick={onClose}
               className={cancelButtonClass}
             >
-              Cancel
+              {t('beads.common.cancel')}
             </button>
             <button
               type="submit"

@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
+import { render } from '@/test/test-utils'
 import { describe, it, expect } from 'vitest'
 import { palette } from '@/lib/design-tokens'
 import { StatusDot } from './StatusDot'
@@ -25,9 +26,14 @@ describe('StatusDot', () => {
     )
   })
 
-  it('exposes aria-label', () => {
-    render(<StatusDot status="open" />)
-    expect(screen.getByLabelText('open')).toBeInTheDocument()
+  it('labels built-in statuses with their translated name', () => {
+    render(<StatusDot status="in_progress" />)
+    expect(screen.getByLabelText('In Progress')).toBeInTheDocument()
+  })
+
+  it('labels custom statuses with their raw bd name', () => {
+    render(<StatusDot status="review" />)
+    expect(screen.getByLabelText('review')).toBeInTheDocument()
   })
 
   it('respects custom size', () => {

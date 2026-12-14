@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { palette } from '@/lib/design-tokens'
+import { statusLabel } from '@/lib/issue-labels'
 
 /**
  * Palette mapping for the canonical v1 status names. Any
@@ -35,6 +37,7 @@ export function StatusDot({
   className,
   ...rest
 }: StatusDotProps) {
+  const { t } = useTranslation()
   const style: CSSProperties = {
     width: size,
     height: size,
@@ -46,7 +49,7 @@ export function StatusDot({
   return (
     <span
       style={style}
-      aria-label={status}
+      aria-label={statusLabel(t, status)}
       role="img"
       className={className}
       {...rest}

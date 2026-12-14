@@ -11,8 +11,9 @@ The release system provides:
   with cryptographic signing.
 - A reusable GitHub Actions E2E harness shared between CI and
   the release gate.
-- A version-management script that keeps `package.json`,
-  `Cargo.toml`, and `tauri.conf.json` in lockstep.
+- A one-step release command (`bun run release vX.Y.Z`) that bumps
+  `package.json`, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock` in
+  lockstep, commits, pushes and starts the release workflow.
 - An auto-updater that checks GitHub Releases on launch and
   prompts the user to install signed updates.
 
@@ -169,43 +170,53 @@ one bundled into the running app's `tauri.conf.json` (via
 
 ## Release Process
 
-### Simple Method
+One command, run on an up-to-date `main`:
 
 ```bash
-bun run release:prepare v1.0.0
+bun run release --dry-run v1.0.0   # optional: show the plan, change nothing
+bun run release v1.0.0
 ```
 
-The script (see `scripts/prepare-release.js`):
+`scripts/release.ts` (logic in `scripts/release-lib.ts`) is
+non-interactive and:
 
-1. Verifies the working tree is clean.
-2. Runs `bun run check:all` (the same gate CI runs).
-3. Updates `package.json`, `Cargo.toml`, and
-   `tauri.conf.json` to the requested version in lockstep
-   (the version sync is the script's main contract — see
-   `src/lib/release-pipeline.test.ts` for the corresponding
-   vitest guard).
-4. Re-runs the build to confirm `cargo check` still passes
-   after the version bump.
-5. Prints (and optionally executes) the `git add / commit /
-tag / push` commands.
+1. Validates the version the same way `resolve-tag` does (leading `v`
+   optional, `X.Y.Z` or `X.Y.Z-prerelease`) and refuses a version older
+   than the current one.
+2. Refuses unless you are on `main`, tracked files have no uncommitted
+   changes (untracked files are ignored), `main` equals `origin/main`
+   after a fetch, and `gh` is logged in. It reports every problem at
+   once.
+3. Sets the version in `package.json`, `src-tauri/tauri.conf.json`, the
+   `[package]` table of `src-tauri/Cargo.toml` and the app crate's entry
+   in `src-tauri/Cargo.lock`. Only those lines change; no Rust toolchain
+   is needed.
+4. Commits exactly those files as `chore: release v1.0.0` and pushes
+   `main`. If every file already carries the version (for example after
+   a failed run), there is no commit and nothing to push.
+5. Starts the workflow with
+   `gh workflow run release.yml --ref main -f version=v1.0.0`.
 
-Pushing the tag triggers `.github/workflows/release.yml`,
-which runs the two gates, builds all platforms into a draft
-GitHub Release and publishes it automatically once every
-platform succeeded.
+The workflow runs the two gates, creates the `v1.0.0` tag on the
+release commit, builds all platforms into a draft GitHub Release and
+publishes it automatically once every platform succeeded. Follow it
+with `gh run watch`.
 
-### Manual Method
+If a step fails, the command says how to recover: before the commit,
+`git checkout HEAD -- <files>` undoes the bump; after it, the
+remaining `git push` / `gh workflow run` commands are printed. A
+failed workflow run is retried with GitHub's _Re-run failed jobs_ (the
+draft release is reused) or by running `bun run release v1.0.0` again,
+which then only starts the workflow.
 
-```bash
-# 1. Bump versions in all three files
-# 2. Run the local gates
-bun run check:all
-# 3. Commit, tag, push
-git add .
-git commit -m "chore: release v1.0.0"
-git tag v1.0.0
-git push origin main --tags
-```
+The script does not run `bun run check:all`; the `check-all` and `e2e`
+jobs of the workflow are the gate.
+
+### Without the command
+
+Pushing a `v*` tag or starting the workflow from the Actions tab also
+works, but only when all four files already carry that version; the
+`resolve-tag` guard rejects anything else.
 
 ## Version Strategy
 
@@ -215,12 +226,14 @@ Semantic versioning (`v1.0.0`):
 - **Minor** (x.1.x): New features, backwards compatible
 - **Patch** (x.x.1): Bug fixes
 
-All three files must carry the same version. `scripts/prepare-release.js`
-enforces this when invoked; the vitest guard
-(`src/lib/release-pipeline.test.ts`) fails CI on drift:
+All four files must carry the same version. `bun run release` writes
+them together, the vitest guard (`src/lib/release-pipeline.test.ts`)
+fails CI on drift, and `resolve-tag` in release.yml refuses a release
+whose tag differs from the app version:
 
 - `package.json` → `"version": "1.0.0"`
-- `src-tauri/Cargo.toml` → `version = "1.0.0"`
+- `src-tauri/Cargo.toml` → `version = "1.0.0"` in `[package]`
+- `src-tauri/Cargo.lock` → `version = "1.0.0"` of the `collier` package
 - `src-tauri/tauri.conf.json` → `"version": "1.0.0"`
 
 ## Auto-Update System
@@ -313,9 +326,9 @@ For `.rpm`, add the bundle name to the `args:` line of the
 
 | Issue                         | Solution                                                                                                  |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Workflow doesn't trigger      | Ensure the tag starts with `v` and is pushed (`git push origin --tags`)                                   |
+| Workflow doesn't trigger      | Check `gh auth status`; `bun run release` starts it via `gh workflow run`                                 |
+| `bun run release` refuses     | Fix every listed problem (branch, tracked changes, sync with `origin/main`, `gh` login) and run it again  |
 | `check:all` gate fails        | Run `bun run check:all` locally and fix the reported file                                                 |
 | `e2e` gate times out          | The xvfb harness takes 5-10 min cold; check the `e2e-diagnostics` artifact (app log + `tauri-driver.log`) |
 | `Invalid signature` on update | `TAURI_PRIVATE_KEY` and `tauri.conf.json::pubkey` are out of sync — see step 3 above                      |
 | Updates not detected          | Verify `plugins.updater.endpoints` points at the right GitHub repo's `latest.json`                        |
-| `cargo check` fails post-bump | A dependency changed its MSRV; investigate before re-running `prepare-release.js`                         |

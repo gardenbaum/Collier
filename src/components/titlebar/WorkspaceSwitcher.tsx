@@ -145,7 +145,8 @@ export function WorkspaceSwitcher({
 
   const triggerLabel =
     currentEntry?.name ?? active ?? t('workspace.noWorkspace')
-  const triggerSubtitle = currentEntry?.path ?? active ?? t('workspace.pickOne')
+  const workspacePath = currentEntry?.path ?? active
+  const triggerSubtitle = workspacePath ?? t('workspace.pickOne')
 
   return (
     <>
@@ -176,7 +177,11 @@ export function WorkspaceSwitcher({
               data-testid="workspace-switcher-path"
               title={triggerSubtitle}
             >
-              {triggerSubtitle}
+              {workspacePath != null ? (
+                <bdi dir="ltr">{workspacePath}</bdi>
+              ) : (
+                triggerSubtitle
+              )}
             </span>
           </div>
           <ChevronDown
@@ -414,7 +419,7 @@ function WorkspaceEntryLabel({
           className="text-[10px] text-[color:var(--muted-foreground)] font-mono truncate"
           title={entry.path}
         >
-          {entry.path}
+          <bdi dir="ltr">{entry.path}</bdi>
         </span>
       </div>
       {!entry.exists ? (

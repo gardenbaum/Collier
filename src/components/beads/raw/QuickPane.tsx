@@ -24,6 +24,7 @@
  * no radius.
  */
 import { useState, type CSSProperties, type ChangeEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { palette, space, type } from '@/lib/design-tokens'
 
 // ponytail: static list of common bd subcommands (verified against
@@ -117,6 +118,7 @@ export function QuickPane({
   initialRecent,
   onSelect,
 }: QuickPaneProps) {
+  const { t } = useTranslation()
   const [query, setQuery] = useState('')
   // ponytail: cap the initial list at maxRecent too. Without this,
   // a parent that hands in 3 recent items with maxRecent=2 renders
@@ -151,16 +153,16 @@ export function QuickPane({
         onChange={(e: ChangeEvent<HTMLInputElement>) =>
           setQuery(e.target.value)
         }
-        placeholder="Search bd commands…"
+        placeholder={t('beads.quickPane.placeholder')}
         autoComplete="off"
         spellCheck={false}
       />
 
       <div data-testid="quick-pane-recent">
-        <h3 style={sectionHeadingStyle}>Recent</h3>
+        <h3 style={sectionHeadingStyle}>{t('beads.quickPane.recent')}</h3>
         {recent.length === 0 ? (
           <div data-testid="quick-pane-recent-empty" style={emptyStyle}>
-            No recent commands.
+            {t('beads.quickPane.noRecent')}
           </div>
         ) : (
           <ul style={listStyle}>
@@ -180,10 +182,10 @@ export function QuickPane({
       </div>
 
       <div data-testid="quick-pane-suggestion">
-        <h3 style={sectionHeadingStyle}>Commands</h3>
+        <h3 style={sectionHeadingStyle}>{t('beads.quickPane.commands')}</h3>
         {suggestions.length === 0 ? (
           <div data-testid="quick-pane-suggestion-empty" style={emptyStyle}>
-            No matches.
+            {t('beads.quickPane.noMatches')}
           </div>
         ) : (
           <ul style={listStyle}>

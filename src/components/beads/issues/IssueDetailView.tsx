@@ -18,7 +18,10 @@
  * this component never reaches for it. No animations, no transitions,
  * no shadow, no radius.
  *
- * Deps tab renders the sectioned dependency list (T27/T30/T31).
+ * Deps tab renders the sectioned dependency list (T27/T30/T31). Its
+ * `['beads', 'depList', cwd, id]` query is seeded from the `bd show`
+ * result (see `showQuery`), so switching to the tab renders at once
+ * instead of waiting for a second `bd show` subprocess (Collier-40m).
  */
 import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,6 +31,7 @@ import type { Comment, HistoryEntry, Issue } from '@/lib/bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import { primaryButtonStyle, textareaStyle } from '@/lib/form-styles'
 import { formatBdError, formatError } from '@/lib/error-format'
+import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { TypeIcon } from './badges/TypeIcon'
 import { LabelChip } from './badges/LabelChip'
 import { DependencyBadge } from './badges/DependencyBadge'
@@ -84,11 +88,31 @@ export function IssueDetailView({
 
   // Description tab query — fires on mount. Issue is the core data
   // shared by the header and the Description tab body.
+  //
+  // It also seeds the Deps tab's cache: `bd_dep_list` runs the very
+  // same `bd show <id> --json` and returns its `dependencies`, so
+  // pushing them here spares DependencyListView its own subprocess.
+  // That one used to start only on the tab click and, with embedded
+  // Dolt serialising every bd process on one lock, could queue behind
+  // the watcher's `bd list` and the baseline's `show` refetch for
+  // seconds while the tab showed nothing but "Loading…" (Collier-40m).
+  // Seeding happens only from a real `bd show` result: the `show`
+  // cache itself is also overwritten by list- and update-shaped
+  // issues (watcher patches, inline edits), whose dependency lists
+  // are not authoritative.
   const showQuery = useQuery({
     queryKey: ['beads', 'show', cwd, issueId],
     queryFn: async () => {
       const result = await commands.bdShow(cwd, issueId)
-      if (result.status === 'ok') return result.data
+      if (result.status === 'ok') {
+        queryClient.setQueryData(
+          ['beads', 'depList', cwd, issueId],
+          // `?.`: the view renders a falsy issue as "no data" (see
+          // the header / DescriptionTab branches), so don't crash here.
+          result.data?.dependencies ?? []
+        )
+        return result.data
+      }
       throw result.error
     },
   })
@@ -302,7 +326,9 @@ function DescriptionTab({
         <dt style={descriptionMetaLabelStyle}>
           {t('beads.issueDetail.fields.type')}
         </dt>
-        <dd style={descriptionMetaValueStyle}>{issue.issue_type}</dd>
+        <dd style={descriptionMetaValueStyle}>
+          {typeLabel(t, issue.issue_type)}
+        </dd>
         <dt style={descriptionMetaLabelStyle}>
           {t('beads.issueDetail.fields.priority')}
         </dt>
@@ -310,7 +336,9 @@ function DescriptionTab({
         <dt style={descriptionMetaLabelStyle}>
           {t('beads.issueDetail.fields.status')}
         </dt>
-        <dd style={descriptionMetaValueStyle}>{issue.status}</dd>
+        <dd style={descriptionMetaValueStyle}>
+          {statusLabel(t, issue.status)}
+        </dd>
         {issue.owner ? (
           <>
             <dt style={descriptionMetaLabelStyle}>

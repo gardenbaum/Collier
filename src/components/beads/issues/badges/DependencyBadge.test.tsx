@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
+import i18n from '@/i18n/config'
 import { screen } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import { DependencyBadge } from './DependencyBadge'
@@ -67,6 +68,25 @@ describe('DependencyBadge', () => {
     expect(screen.getByTestId('dep-badge').getAttribute('data-variant')).toBe(
       'row'
     )
+  })
+
+  describe('in German', () => {
+    afterEach(async () => {
+      await i18n.changeLanguage('en')
+    })
+
+    it('translates text and pluralised aria-labels', async () => {
+      await i18n.changeLanguage('de')
+      render(<DependencyBadge blockedBy={1} blocks={3} />)
+      const blockedBy = screen.getByTestId('dep-badge-blocked-by')
+      expect(blockedBy.textContent).toBe('blockiert durch 1')
+      expect(blockedBy.getAttribute('aria-label')).toBe(
+        'Blockiert durch 1 Issue'
+      )
+      expect(
+        screen.getByTestId('dep-badge-blocks').getAttribute('aria-label')
+      ).toBe('Blockt 3 Issues')
+    })
   })
 
   it('honours the header variant', () => {

@@ -3,18 +3,19 @@
  *
  * Why this exists
  * ---------------
- * `IssueCreateForm` and `IssueUpdatePanel` both render a `<select>`
- * over the closed `IssueType` enum. The markup was byte-identical
- * apart from the `data-testid` and the styling className, and both
- * parents re-declared the same 7-element `ISSUE_TYPES` literal —
+ * `IssueCreateForm` and a former issue-edit panel both rendered a
+ * `<select>` over the closed `IssueType` enum. The markup was
+ * byte-identical apart from the `data-testid` and the styling
+ * className, and both parents re-declared the same 7-element
+ * `ISSUE_TYPES` literal —
  * flagged by `bun run jscpd` as a 13-line / 116-token clone pair.
  *
  * This component factors out the inner `<select>` so each parent
  * can drop its local copy. The parent supplies the `<Field>`
  * wrapper (each form has its own styling conventions for that) and
  * the className for the `<select>`. The `data-testid` stays under
- * the parent's control so existing tests (`create-type`,
- * `update-type`) keep working unchanged.
+ * the parent's control so existing tests (`create-type`) keep
+ * working unchanged.
  *
  * Contract
  * --------

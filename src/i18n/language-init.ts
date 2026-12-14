@@ -7,6 +7,21 @@ import i18n, { availableLanguages } from './config'
 import { logger } from '@/lib/logger'
 
 /**
+ * The OS locale via the os plugin. When the plugin call fails (e.g. a
+ * webview whose capability lacks `os:allow-locale`), the webview's own
+ * `navigator.language` still reflects the system language, so use it
+ * instead of silently dropping to English.
+ */
+async function detectSystemLocale(): Promise<string | null> {
+  try {
+    return await locale()
+  } catch (error) {
+    logger.warn('OS locale unavailable, using navigator.language', { error })
+    return navigator.language || null
+  }
+}
+
+/**
  * Initialize the application language.
  *
  * Priority:
@@ -38,7 +53,7 @@ export async function initializeLanguage(
     }
 
     // No saved preference, try to detect system locale
-    const systemLocale = await locale()
+    const systemLocale = await detectSystemLocale()
     logger.debug('Detected system locale', { systemLocale })
 
     if (systemLocale) {

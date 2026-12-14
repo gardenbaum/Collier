@@ -3,7 +3,7 @@
  *
  * Why this exists
  * ---------------
- * `IssueCreateForm` and `IssueUpdatePanel` both render a
+ * `IssueCreateForm` and a former issue-edit panel both rendered a
  * `<div role="radiogroup">` over the closed `IssuePriority` enum
  * (P0..P4). The markup was byte-identical apart from the
  * `data-testid` prefix, the `aria-label`, and the styling

@@ -39,7 +39,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { browser, expect, $ } from '@wdio/globals'
 
-import { closeIssueDetail, openFixtureWorkspace } from './helpers'
+import {
+  closeIssueDetail,
+  closeIssueDetailIfOpen,
+  openFixtureWorkspace,
+} from './helpers'
 
 interface FixtureIds {
   TASK_LOGIN: string
@@ -159,6 +163,12 @@ describe('Collier M1 R4 detail panel completeness', () => {
     expect(taskLoginId).toMatch(/^[a-z0-9-]+-\w+(\.\w+)?$/i)
   })
 
+  // Every test opens the drawer; close it here instead of at the end
+  // of each test, so a test that fails mid-way does not leave the
+  // drawer's backdrop over the list and fail the next test with
+  // 'element click intercepted' (Collier-40m).
+  afterEach(closeIssueDetailIfOpen)
+
   it('opens TASK_LOGIN detail and renders description + metadata + labels + comments', async () => {
     // -- Given: TASK_LOGIN's row is rendered --
     const row = await $(
@@ -274,9 +284,6 @@ describe('Collier M1 R4 detail panel completeness', () => {
         timeoutMsg: 'comments tab never mounted',
       }
     )
-
-    // Clean up: close the drawer so the next test starts fresh.
-    await closeIssueDetail()
   })
 
   it('switches to the Deps tab and renders 2 navigable dependency rows for TASK_LOGIN', async () => {
@@ -294,26 +301,49 @@ describe('Collier M1 R4 detail panel completeness', () => {
     const depsTab = await $('[data-testid="tab-deps"]')
     await depsTab.waitForDisplayed({ timeout: 5_000 })
     await depsTab.click()
+    // A lost click must fail here, not as a missing dep section.
+    await browser.waitUntil(
+      async () => (await depsTab.getAttribute('aria-selected')) === 'true',
+      {
+        timeout: 5_000,
+        interval: 100,
+        timeoutMsg: 'Deps tab never became the selected tab',
+      }
+    )
 
     // -- Then: a "Blocks" section appears with exactly 2 rows
     //    (TASK_LOGIN blocks TASK_REFAC and TASK_OAUTH per the
     //    fixture script).
-    const section = await $('[data-testid="deps-section-blocks"]')
-    await section.waitForDisplayed({ timeout: 5_000 })
-
+    //
+    // ponytail: the dep list comes from `bd show`, a subprocess that
+    // queues behind every other bd process on embedded Dolt's lock;
+    // CI run 48650385707 saw it land just after a 5 s budget (the
+    // failure screenshot already shows both rows). The drawer now
+    // seeds the list from its own `bd show` (Collier-40m), and the
+    // budget matches the other bd-backed waits in this spec (10 s).
+    // A `deps-error` alert is final (the query has already retried);
+    // throwing it makes the timeout report the bd error instead of
+    // the generic message (waitUntil rejects with the last error).
     await browser.waitUntil(
       async () => {
-        const count = await browser.execute(
-          (sectionTestId: string) =>
-            document.querySelectorAll(
+        const state = await browser.execute(
+          (sectionTestId: string): { error: string | null; rows: number } => ({
+            error:
+              document.querySelector('[data-testid="deps-error"]')
+                ?.textContent ?? null,
+            rows: document.querySelectorAll(
               `[data-testid="${sectionTestId}"] [data-testid="dep-row"]`
             ).length,
+          }),
           'deps-section-blocks'
         )
-        return count === 2
+        if (state.error !== null) {
+          throw new Error(`bd dep list failed for TASK_LOGIN: ${state.error}`)
+        }
+        return state.rows === 2
       },
       {
-        timeout: 5_000,
+        timeout: 10_000,
         interval: 100,
         timeoutMsg: 'expected 2 dep rows in the Blocks section',
       }
@@ -336,9 +366,6 @@ describe('Collier M1 R4 detail panel completeness', () => {
       'deps-section-blocks'
     )
     expect(targetIds.sort()).toEqual([taskRefacId, taskOauthId].sort())
-
-    // Clean up: close the drawer.
-    await closeIssueDetail()
   })
 
   it('edits the description via bd update and the new text persists', async () => {
@@ -467,7 +494,5 @@ describe('Collier M1 R4 detail panel completeness', () => {
       'Reproduce the cache-invalidation bug',
       'cleanup save never landed'
     )
-
-    await closeIssueDetail()
   })
 })

@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { emit, listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { useTranslation } from 'react-i18next'
+import { initializeLanguage } from '@/i18n/language-init'
 import { commands } from '@/lib/tauri-bindings'
 import { logger } from '@/lib/logger'
 
@@ -39,13 +41,23 @@ function applyTheme() {
   }
 }
 
+/** Apply the language saved in preferences (the quick pane is a separate webview). */
+async function syncLanguage() {
+  const result = await commands.loadPreferences()
+  await initializeLanguage(
+    result.status === 'ok' ? (result.data.language ?? null) : null
+  )
+}
+
 export default function QuickPaneApp() {
+  const { t } = useTranslation()
   const [text, setText] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Apply theme on mount and listen for theme changes from main window
   useEffect(() => {
     applyTheme()
+    void syncLanguage()
 
     const unlisten = listen('theme-changed', () => {
       applyTheme()
@@ -62,8 +74,9 @@ export default function QuickPaneApp() {
     const unlisten = currentWindow.onFocusChanged(
       async ({ payload: focused }) => {
         if (focused) {
-          // Re-apply theme in case it changed while hidden
+          // Re-apply theme and language in case they changed while hidden
           applyTheme()
+          void syncLanguage()
           inputRef.current?.focus()
         } else {
           // Hide window when it loses focus (dismiss on blur)
@@ -114,7 +127,7 @@ export default function QuickPaneApp() {
         type="text"
         value={text}
         onChange={e => setText(e.target.value)}
-        placeholder="Enter text..."
+        placeholder={t('quickPane.placeholder')}
         className="w-full bg-transparent text-lg text-foreground placeholder:text-muted-foreground outline-none"
         autoComplete="off"
         autoCorrect="off"

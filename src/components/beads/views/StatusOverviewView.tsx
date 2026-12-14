@@ -43,6 +43,7 @@ import { BarChart3 } from 'lucide-react'
 import type { Issue } from '@/lib/bindings'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { formatError } from '@/lib/error-format'
+import { statusLabel } from '@/lib/issue-labels'
 import { EmptyState } from '@/components/atoms'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
@@ -81,17 +82,6 @@ const STATUS_COLOR: Record<KnownStatus, string> = {
   blocked: palette.statusBlocked,
   deferred: palette.statusDeferred,
   closed: palette.statusClosed,
-}
-
-/** i18n key suffix per canonical v1 status — maps to
- * `beads.status.<key>` in every locale. Custom statuses get their
- * raw string as the label (no i18n entry). */
-const STATUS_I18N_KEY: Record<KnownStatus, string> = {
-  open: 'open',
-  in_progress: 'inProgress',
-  blocked: 'blocked',
-  deferred: 'deferred',
-  closed: 'closed',
 }
 
 const containerStyle: CSSProperties = {
@@ -233,7 +223,7 @@ interface StatusCard {
  * and can click into empty buckets. */
 function computeCards(
   issues: Issue[],
-  labelForKnownStatus: (status: KnownStatus) => string
+  labelForStatus: (status: string) => string
 ): StatusCard[] {
   const total = issues.length
   const counts = new Map<string, number>()
@@ -245,7 +235,7 @@ function computeCards(
     const count = counts.get(status) ?? 0
     return {
       key: status,
-      label: labelForKnownStatus(status),
+      label: labelForStatus(status),
       color: STATUS_COLOR[status],
       count,
       percent: total === 0 ? 0 : Math.round((count / total) * 100),
@@ -262,7 +252,7 @@ function computeCards(
     const count = counts.get(key) as number
     return {
       key,
-      label: key,
+      label: labelForStatus(key),
       color: palette.textMuted,
       count,
       percent: Math.round((count / total) * 100),
@@ -280,10 +270,7 @@ export function StatusOverviewView({ cwd }: StatusOverviewViewProps) {
   const { data, isLoading, error } = useBeadList(cwd)
 
   const cards = useMemo<StatusCard[]>(
-    () =>
-      computeCards(data ?? [], status =>
-        t(`beads.status.${STATUS_I18N_KEY[status]}`)
-      ),
+    () => computeCards(data ?? [], status => statusLabel(t, status)),
     [data, t]
   )
 
