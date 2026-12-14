@@ -192,6 +192,25 @@ pub async fn bd_dep_list(cwd: String, id: String) -> BdResult<Vec<Dependency>> {
     Ok(issue.dependencies)
 }
 
+/// Run `bd dep list <id> --direction up --json` in `cwd` and return
+/// the incoming edges: every issue that depends on `id`.
+///
+/// Each returned [`Dependency`] names the *source* issue in
+/// `dependency_id` (bd emits the dependent issue object, whose `id`
+/// the `Dependency` parser aliases) and the edge type in
+/// `dependency_type`. A `blocks` entry therefore reads "this issue
+/// blocks `dependency_id`". `bd show --json` (bd 1.4.0) only carries
+/// `dependent_count`, not the edges, hence the separate call
+/// (Collier-njg). An empty result is `Ok(vec![])`.
+#[tauri::command]
+pub async fn bd_dep_dependents(cwd: String, id: String) -> BdResult<Vec<Dependency>> {
+    let path = PathBuf::from(&cwd);
+    let output =
+        runner::run_bd(&["dep", "list", &id, "--direction", "up", "--json"], &path).await?;
+    let value = parse_envelope(output)?;
+    parse_dep_vec(value, "bd dep list --direction up")
+}
+
 /// Run `bd dep add <from> <to> --type <type> --json` in `cwd`.
 ///
 /// The CLI's `--type` flag takes the kebab-case form
@@ -1290,6 +1309,41 @@ mod tests {
         let deps = parse_dep_vec(arr, "bd dep tree").expect("parses");
         assert_eq!(deps.len(), 1);
         assert_eq!(deps[0].dependency_id, "beads-77");
+    }
+
+    /// `bd dep list <id> --direction up --json` (bd 1.4.0) emits the
+    /// dependent issues as full issue objects with a
+    /// `dependency_type`. The parser maps the dependent's `id` to
+    /// `dependency_id`, i.e. the source of the incoming edge
+    /// (Collier-njg).
+    #[test]
+    fn test_dep_dependents_parses_dep_list_up_shape() {
+        let arr = serde_json::json!([
+            {
+                "id": "beads-10",
+                "title": "Depends on me",
+                "status": "open",
+                "priority": 2,
+                "issue_type": "task",
+                "created_at": "2026-12-14T13:42:16Z",
+                "dependency_type": "blocks"
+            },
+            {
+                "id": "beads-11",
+                "title": "Child",
+                "status": "open",
+                "priority": 2,
+                "issue_type": "task",
+                "created_at": "2026-12-14T13:42:16Z",
+                "dependency_type": "parent-child"
+            }
+        ]);
+        let deps = parse_dep_vec(arr, "bd dep list --direction up").expect("parses");
+        assert_eq!(deps.len(), 2);
+        assert_eq!(deps[0].dependency_id, "beads-10");
+        assert_eq!(deps[0].dependency_type, DependencyType::Blocks);
+        assert_eq!(deps[1].dependency_id, "beads-11");
+        assert_eq!(deps[1].dependency_type, DependencyType::ParentChild);
     }
 
     /// Missing `data` field is a `ParseError` — the CLI never

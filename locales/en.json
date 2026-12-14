@@ -490,5 +490,14 @@
   "beads.issueList.footer_other": "{{count}} issues",
   "commands.createIssue.label": "New Issue",
   "commands.createIssue.description": "Create a new issue in the current workspace",
-  "commands.group.issues": "Issues"
+  "commands.group.issues": "Issues",
+  "beads.deps.out.blocks": "Blocked by",
+  "beads.deps.in.blocks": "Blocks",
+  "beads.deps.out.parentChild": "Parent",
+  "beads.deps.in.parentChild": "Children",
+  "beads.deps.in.other": "{{type}} (incoming)",
+  "beads.deps.add.blockedBy": "Blocked by",
+  "beads.deps.add.blocks": "Blocks",
+  "beads.deps.add.childOf": "Child of",
+  "beads.deps.add.parentOf": "Parent of"
 }

@@ -490,5 +490,14 @@
   "beads.issueList.footer_other": "{{count}} tickets",
   "commands.createIssue.label": "Nouveau ticket",
   "commands.createIssue.description": "Créer un nouveau ticket dans l'espace de travail actuel",
-  "commands.group.issues": "Tickets"
+  "commands.group.issues": "Tickets",
+  "beads.deps.out.blocks": "Bloqué par",
+  "beads.deps.in.blocks": "Bloque",
+  "beads.deps.out.parentChild": "Parent",
+  "beads.deps.in.parentChild": "Enfants",
+  "beads.deps.in.other": "{{type}} (entrant)",
+  "beads.deps.add.blockedBy": "Bloqué par",
+  "beads.deps.add.blocks": "Bloque",
+  "beads.deps.add.childOf": "Enfant de",
+  "beads.deps.add.parentOf": "Parent de"
 }
