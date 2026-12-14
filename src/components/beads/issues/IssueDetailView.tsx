@@ -180,7 +180,9 @@ export function IssueDetailView({
     <div data-testid="issue-detail-view" style={detailViewContainerStyle}>
       <div style={drawerStyle}>
         <header data-testid="issue-detail-header" style={headerStyle}>
-          <span style={idStyle}>{issueId}</span>
+          <span data-testid="issue-detail-id" style={idStyle}>
+            {issueId}
+          </span>
 
           {showQuery.isLoading ? (
             <div style={titleStyle}>{t('beads.issueDetail.loading')}</div>
