@@ -11,9 +11,8 @@
 //! M6 surfaces gates as a dedicated view in the workspace shell:
 //! the operator can see every open gate, the issue it's blocking
 //! (via the `blocks` dependency), and jump into the detail drawer
-//! for the gate or its dependent. Writes (`bd gate resolve`) are
-//! out of scope for this card — read-only surfacing is enough to
-//! answer "what is blocking my workflow right now".
+//! for the gate or its dependent. `bd_gate_resolve` closes a gate
+//! by hand (Collier-nk0), which is how human gates are passed.
 
 use std::path::PathBuf;
 
@@ -93,9 +92,56 @@ fn gate_entry_from_issue(issue: Issue) -> GateEntry {
     GateEntry { issue, is_closed }
 }
 
+/// Run `bd gate resolve <id> [--reason <reason>]` in `cwd`.
+///
+/// bd 1.4 prints plain text ("✓ Gate resolved: …") even with
+/// `--json`, so we don't parse the output: a zero exit is success,
+/// a non-zero exit surfaces as `BdError::NonZeroExit`. The frontend
+/// refetches the gate list and the blocked issue afterwards.
+#[tauri::command]
+pub async fn bd_gate_resolve(
+    cwd: String,
+    id: String,
+    reason: Option<String>,
+    write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+) -> BdResult<()> {
+    let path = PathBuf::from(&cwd);
+    let argv = gate_resolve_argv(&id, reason.as_deref());
+    let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    runner::run_bd_locked(&write_lock, &arg_refs, &path).await?;
+    Ok(())
+}
+
+/// `bd gate resolve <id> [--reason <reason>]`. A blank reason is
+/// left out.
+fn gate_resolve_argv(id: &str, reason: Option<&str>) -> Vec<String> {
+    let mut argv = vec!["gate".to_string(), "resolve".to_string(), id.to_string()];
+    if let Some(r) = reason.map(str::trim).filter(|r| !r.is_empty()) {
+        argv.push("--reason".to_string());
+        argv.push(r.to_string());
+    }
+    argv
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gate_resolve_argv_with_and_without_reason() {
+        assert_eq!(
+            gate_resolve_argv("bd-g1", Some("  approved ")),
+            vec!["gate", "resolve", "bd-g1", "--reason", "approved"]
+        );
+        assert_eq!(
+            gate_resolve_argv("bd-g1", Some("  ")),
+            vec!["gate", "resolve", "bd-g1"]
+        );
+        assert_eq!(
+            gate_resolve_argv("bd-g1", None),
+            vec!["gate", "resolve", "bd-g1"]
+        );
+    }
     use crate::beads::{
         Issue, IssueStatus, ISSUE_STATUS_BLOCKED, ISSUE_STATUS_CLOSED, ISSUE_STATUS_DEFERRED,
         ISSUE_STATUS_IN_PROGRESS, ISSUE_STATUS_OPEN,
