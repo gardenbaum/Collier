@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import en from '../../locales/en.json'
 import de from '../../locales/de.json'
 import fr from '../../locales/fr.json'
-import ar from '../../locales/ar.json'
 /**
  * Completeness guarantees for the translation catalog. English is the reference
  * (it is both the default and the fallback language); every other locale must
@@ -33,7 +32,6 @@ const reference = flattenCatalog(en)
 const otherLocales: Record<string, Record<string, string>> = {
   de: flattenCatalog(de),
   fr: flattenCatalog(fr),
-  ar: flattenCatalog(ar),
 }
 
 const referenceKeys = Object.keys(reference).sort()

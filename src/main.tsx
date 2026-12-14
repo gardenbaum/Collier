@@ -16,10 +16,8 @@ import { installQueryClient, useWorkspaceStore } from './store/workspace-store'
 // the i18n `languageChanged` handler in `i18n/config.ts` updates
 // the attribute ~1 frame later. The duplication is intentional:
 // we can't trust the i18n event for the boot frame.
-const rtlLanguages = ['ar', 'he', 'fa', 'ur']
 const initialLng = i18n.language || 'en'
 document.documentElement.lang = initialLng
-document.documentElement.dir = rtlLanguages.includes(initialLng) ? 'rtl' : 'ltr'
 
 const rootElement = document.getElementById('root')
 if (rootElement === null) {

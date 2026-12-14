@@ -81,9 +81,8 @@ export function TitleBar({ className, title, forcePlatform }: TitleBarProps) {
     )
   }
 
-  // macOS (default): traffic lights stay physically on the left, also in
-  // RTL; the rest of the bar mirrors. `pl-[76px]` reserves their width
-  // (px-3 + 3 × 12px buttons + 2 × gap-2).
+  // macOS (default): traffic lights on the left. `pl-[76px]` reserves
+  // their width (px-3 + 3 × 12px buttons + 2 × gap-2).
   return (
     <div
       data-tauri-drag-region

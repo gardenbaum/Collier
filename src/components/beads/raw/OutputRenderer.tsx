@@ -88,7 +88,7 @@ export function OutputRenderer({ value, error }: OutputRendererProps) {
   if (error !== undefined && error !== null) {
     return (
       <div data-testid="output-error" style={containerStyle}>
-        <pre dir="auto" style={preStyle} role="alert">
+        <pre style={preStyle} role="alert">
           {formatError(error)}
         </pre>
       </div>
@@ -107,7 +107,7 @@ export function OutputRenderer({ value, error }: OutputRendererProps) {
 
   if (typeof inner === 'string') {
     return (
-      <pre data-testid="output-text" dir="ltr" style={preStyle}>
+      <pre data-testid="output-text" style={preStyle}>
         {inner}
       </pre>
     )
@@ -116,7 +116,7 @@ export function OutputRenderer({ value, error }: OutputRendererProps) {
   if (Array.isArray(inner)) {
     if (inner.length === 0) {
       return (
-        <pre data-testid="output-list" dir="auto" style={preStyle}>
+        <pre data-testid="output-list" style={preStyle}>
           {t('beads.raw.emptyList')}
         </pre>
       )
@@ -125,7 +125,7 @@ export function OutputRenderer({ value, error }: OutputRendererProps) {
     if (first && typeof first === 'object' && !Array.isArray(first)) {
       const keys = Object.keys(first as Record<string, unknown>)
       return (
-        <table data-testid="output-table" dir="ltr" style={tableStyle}>
+        <table data-testid="output-table" style={tableStyle}>
           <thead>
             <tr>
               {keys.map(k => (
@@ -153,7 +153,7 @@ export function OutputRenderer({ value, error }: OutputRendererProps) {
       )
     }
     return (
-      <pre data-testid="output-list" dir="ltr" style={preStyle}>
+      <pre data-testid="output-list" style={preStyle}>
         {inner.map(String).join('\n')}
       </pre>
     )
@@ -161,14 +161,14 @@ export function OutputRenderer({ value, error }: OutputRendererProps) {
 
   if (typeof inner === 'object') {
     return (
-      <pre data-testid="output-object" dir="ltr" style={preStyle}>
+      <pre data-testid="output-object" style={preStyle}>
         {JSON.stringify(inner, null, 2)}
       </pre>
     )
   }
 
   return (
-    <pre data-testid="output-scalar" dir="ltr" style={preStyle}>
+    <pre data-testid="output-scalar" style={preStyle}>
       {String(inner)}
     </pre>
   )

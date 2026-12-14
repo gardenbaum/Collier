@@ -317,7 +317,7 @@ describe('setupMenuLanguageListener', () => {
 
     unsubscribe()
 
-    await i18n.changeLanguage('ar')
+    await i18n.changeLanguage('de')
     await flushAsync()
     await flushAsync()
 
@@ -335,7 +335,7 @@ describe('setupMenuLanguageListener', () => {
       throw new Error('rebuild-failed')
     })
 
-    await i18n.changeLanguage('ar')
+    await i18n.changeLanguage('de')
     await flushAsync()
     await flushAsync()
 

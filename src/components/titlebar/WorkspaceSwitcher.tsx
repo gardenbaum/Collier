@@ -177,11 +177,7 @@ export function WorkspaceSwitcher({
               data-testid="workspace-switcher-path"
               title={triggerSubtitle}
             >
-              {workspacePath != null ? (
-                <bdi dir="ltr">{workspacePath}</bdi>
-              ) : (
-                triggerSubtitle
-              )}
+              {triggerSubtitle}
             </span>
           </div>
           <ChevronDown
@@ -419,7 +415,7 @@ function WorkspaceEntryLabel({
           className="text-[10px] text-[color:var(--muted-foreground)] font-mono truncate"
           title={entry.path}
         >
-          <bdi dir="ltr">{entry.path}</bdi>
+          {entry.path}
         </span>
       </div>
       {!entry.exists ? (

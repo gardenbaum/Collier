@@ -461,9 +461,7 @@ export function InlineAssigneeEdit({
       onMouseLeave={() => setHovered(false)}
       {...guard}
     >
-      {/* dir="auto": e-mail assignees are LTR; without it an RTL UI
-          reorders `123+user@host` and clips the wrong end. */}
-      <span dir="auto" style={assigneeTextStyle}>
+      <span style={assigneeTextStyle}>
         {issue.owner ?? <span style={unassignedStyle}>—</span>}
       </span>
       <select

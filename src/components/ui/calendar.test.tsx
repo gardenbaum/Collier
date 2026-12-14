@@ -126,10 +126,6 @@ describe('Calendar wrapper', () => {
     expect(className).toContain('p-3')
     expect(className).toContain('[--cell-size:--spacing(8)]')
     expect(className).toContain('bg-[color:var(--background)]')
-    expect(className).toContain('rtl:**:[.rdp-button\\_next>svg]:rotate-180')
-    expect(className).toContain(
-      'rtl:**:[.rdp-button\\_previous>svg]:rotate-180'
-    )
   })
 
   it('appends the user className to the cn() base on Calendar', () => {

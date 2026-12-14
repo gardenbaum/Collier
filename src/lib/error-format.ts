@@ -2,16 +2,6 @@ import i18n from '@/i18n/config'
 import type { BdError } from '@/lib/tauri-bindings'
 
 /**
- * Wrap an interpolated value (CLI output, path, id) in a first-strong
- * isolate (U+2068 … U+2069) when the UI is RTL, so Latin text keeps its
- * own order and punctuation inside an Arabic sentence. LTR languages
- * get the value unchanged.
- */
-function isolate(value: string): string {
-  return i18n.dir() === 'rtl' ? `\u2068${value}\u2069` : value
-}
-
-/**
  * Extract a human-readable message from a Tauri / bd error union.
  *
  * ponytail: BdError is a tagged union with 10 variants. We collapse it
@@ -37,7 +27,7 @@ export function formatError(err: unknown, fallback?: string): string {
   if (err && typeof err === 'object' && 'type' in err) {
     const e = err as BdErrorFields & { type: string }
     if (e.type === 'NonZeroExit' && e.stderr) {
-      return i18n.t('errors.bdFailed', { stderr: isolate(e.stderr) })
+      return i18n.t('errors.bdFailed', { stderr: e.stderr })
     }
     if (e.message) return e.message
     return messageByType[e.type]?.(e) ?? e.type
@@ -67,28 +57,25 @@ type BdErrorFields = Partial<{
 // Rust side makes this table a type error until it gets a message.
 const BD_ERROR_MESSAGES: Record<BdError['type'], (e: BdErrorFields) => string> =
   {
-    NotFound: e => i18n.t('errors.bd.notFound', { id: isolate(e.id ?? '?') }),
-    IoError: e =>
-      i18n.t('errors.bd.ioError', { message: isolate(e.message ?? '') }),
+    NotFound: e => i18n.t('errors.bd.notFound', { id: e.id ?? '?' }),
+    IoError: e => i18n.t('errors.bd.ioError', { message: e.message ?? '' }),
     ParseError: e =>
-      i18n.t('errors.bd.parseError', { message: isolate(e.message ?? '') }),
+      i18n.t('errors.bd.parseError', { message: e.message ?? '' }),
     PermissionDenied: e =>
-      i18n.t('errors.bd.permissionDenied', { path: isolate(e.path ?? '?') }),
-    NotARepo: e =>
-      i18n.t('errors.bd.notARepo', { path: isolate(e.path ?? '?') }),
+      i18n.t('errors.bd.permissionDenied', { path: e.path ?? '?' }),
+    NotARepo: e => i18n.t('errors.bd.notARepo', { path: e.path ?? '?' }),
     Timeout: e => i18n.t('errors.bd.timeout', { seconds: e.seconds ?? '?' }),
     AlreadyLocked: e =>
-      i18n.t('errors.bd.alreadyLocked', { path: isolate(e.repo_path ?? '?') }),
+      i18n.t('errors.bd.alreadyLocked', { path: e.repo_path ?? '?' }),
     BdNotInPath: () => i18n.t('beads.bootstrap.bdNotInPath'),
     SchemaMismatch: e =>
-      i18n.t('errors.bd.schemaMismatch', { message: isolate(e.message ?? '') }),
-    DoltOnly: e =>
-      i18n.t('errors.bd.doltOnly', { message: isolate(e.message ?? '') }),
+      i18n.t('errors.bd.schemaMismatch', { message: e.message ?? '' }),
+    DoltOnly: e => i18n.t('errors.bd.doltOnly', { message: e.message ?? '' }),
     NonZeroExit: e => {
       const output = (e.stderr ?? '').trim() || (e.stdout ?? '').trim()
       const code = e.code ?? '?'
       return output
-        ? i18n.t('errors.bd.nonZeroExit', { code, output: isolate(output) })
+        ? i18n.t('errors.bd.nonZeroExit', { code, output: output })
         : i18n.t('errors.bd.nonZeroExitNoOutput', { code })
     },
   }

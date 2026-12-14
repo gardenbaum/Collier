@@ -192,9 +192,7 @@ export function IssueDetailView({
             </div>
           ) : issue ? (
             <>
-              <h1 style={titleStyle}>
-                <bdi>{issue.title}</bdi>
-              </h1>
+              <h1 style={titleStyle}>{issue.title}</h1>
               <div style={badgesRowStyle}>
                 <InlinePriorityEdit cwd={cwd} issue={issue} />
                 <TypeIcon type={issue.issue_type} />
@@ -344,9 +342,7 @@ function DescriptionTab({
             <dt style={descriptionMetaLabelStyle}>
               {t('beads.issueDetail.fields.owner')}
             </dt>
-            <dd style={descriptionMetaValueStyle}>
-              <bdi>{issue.owner}</bdi>
-            </dd>
+            <dd style={descriptionMetaValueStyle}>{issue.owner}</dd>
           </>
         ) : null}
         <dt style={descriptionMetaLabelStyle}>
@@ -380,9 +376,7 @@ function DescriptionTab({
             <dt style={descriptionMetaLabelStyle}>
               {t('beads.issueDetail.fields.externalRef')}
             </dt>
-            <dd style={descriptionMetaValueStyle}>
-              <bdi>{issue.external_ref}</bdi>
-            </dd>
+            <dd style={descriptionMetaValueStyle}>{issue.external_ref}</dd>
           </>
         ) : null}
       </dl>
@@ -466,9 +460,7 @@ function CommentsTab({
               style={commentRowStyle}
             >
               <header style={commentHeaderStyle}>
-                <span style={commentAuthorStyle}>
-                  <bdi>{c.author}</bdi>
-                </span>
+                <span style={commentAuthorStyle}>{c.author}</span>
                 <span style={commentDateStyle}>{formatDate(c.created_at)}</span>
               </header>
               <p style={commentBodyStyle}>{c.body}</p>
@@ -565,11 +557,7 @@ function HistoryTab({
           <div style={historyHeaderStyle}>
             <span style={historyTimestampStyle}>{formatDate(e.timestamp)}</span>
             <span style={historyActionStyle}>{e.action}</span>
-            {e.actor ? (
-              <span style={historyActorStyle}>
-                <bdi>{e.actor}</bdi>
-              </span>
-            ) : null}
+            {e.actor ? <span style={historyActorStyle}>{e.actor}</span> : null}
           </div>
           {e.details ? <p style={historyDetailsStyle}>{e.details}</p> : null}
         </li>

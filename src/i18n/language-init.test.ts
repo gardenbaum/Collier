@@ -55,9 +55,9 @@ describe('initializeLanguage', () => {
   })
 
   it('uses the user-saved language even when the system locale would be different', async () => {
-    await initializeLanguage('ar')
+    await initializeLanguage('de')
 
-    expect(i18n.language).toBe('ar')
+    expect(i18n.language).toBe('de')
     expect(mockLocale).not.toHaveBeenCalled()
   })
 
@@ -84,11 +84,11 @@ describe('initializeLanguage', () => {
   })
 
   it('extracts the language code from a hyphenated system locale', async () => {
-    mockLocale.mockResolvedValueOnce('ar-EG')
+    mockLocale.mockResolvedValueOnce('de-CH')
 
     await initializeLanguage(null)
 
-    expect(i18n.language).toBe('ar')
+    expect(i18n.language).toBe('de')
   })
 
   it('lower-cases the detected language code before matching', async () => {

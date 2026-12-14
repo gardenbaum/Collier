@@ -105,7 +105,6 @@ i18n.t('key')                 // Or call directly for occasional use
 ```
 
 - **Translations**: All strings in `/locales/*.json`
-- **RTL Support**: Use CSS logical properties (`text-start` not `text-left`)
 - **Adding strings**: See `docs/developer/i18n-patterns.md`
 
 ### Documentation & Versions

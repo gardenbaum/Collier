@@ -116,7 +116,6 @@ export function RawCommandPanel({ cwd, initialCommand }: RawCommandPanelProps) {
           value={input}
           onChange={e => setInput(e.target.value)}
           placeholder={t('beads.raw.placeholder')}
-          dir="ltr"
           autoComplete="off"
           spellCheck={false}
         />

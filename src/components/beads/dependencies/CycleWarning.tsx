@@ -32,8 +32,7 @@ export function CycleWarning({ message, onDismiss }: CycleWarningProps) {
   return (
     <div data-testid="cycle-warning" role="status" style={containerStyle}>
       <span style={textStyle}>
-        <span style={labelStyle}>{t('beads.cycle.detected')}</span>{' '}
-        <bdi>{message}</bdi>
+        <span style={labelStyle}>{t('beads.cycle.detected')}</span> {message}
       </span>
       <button
         type="button"

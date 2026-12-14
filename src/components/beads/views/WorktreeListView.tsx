@@ -48,10 +48,7 @@ function WorktreeRow({ entry }: { entry: WorktreeEntry }) {
       />
       <div className="flex min-w-0 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span
-            dir="auto"
-            className="truncate text-sm font-medium text-[color:var(--foreground)] [text-align:match-parent]"
-          >
+          <span className="truncate text-sm font-medium text-[color:var(--foreground)]">
             {entry.name}
           </span>
           {entry.isMain ? (
@@ -64,9 +61,8 @@ function WorktreeRow({ entry }: { entry: WorktreeEntry }) {
           ) : null}
         </div>
         <span
-          dir="ltr"
           title={entry.path}
-          className="truncate font-mono text-xs [text-align:match-parent] text-[color:var(--muted-foreground)]"
+          className="truncate font-mono text-xs text-[color:var(--muted-foreground)]"
         >
           {entry.path}
         </span>
@@ -74,7 +70,6 @@ function WorktreeRow({ entry }: { entry: WorktreeEntry }) {
       <div className="flex flex-col items-end gap-0.5 text-xs">
         <span
           data-testid="worktree-branch"
-          dir={entry.branch ? 'ltr' : undefined}
           className="font-mono text-[color:var(--foreground)]"
         >
           {entry.branch || t('beads.views.worktree.detached')}
@@ -168,7 +163,7 @@ export function WorktreeListView({ cwd }: WorktreeListViewProps) {
             body={
               <Trans
                 i18nKey="beads.views.worktree.empty.body"
-                components={{ code: <code dir="ltr" className="font-mono" /> }}
+                components={{ code: <code className="font-mono" /> }}
               />
             }
           />

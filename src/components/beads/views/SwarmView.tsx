@@ -97,10 +97,7 @@ function SwarmCard({
           : 'hover:bg-[color:var(--secondary)]/50'
       )}
     >
-      <span
-        dir="auto"
-        className="truncate text-sm font-medium text-[color:var(--foreground)] [text-align:match-parent]"
-      >
+      <span className="truncate text-sm font-medium text-[color:var(--foreground)]">
         {swarm.epicTitle || swarm.title}
       </span>
       <span className="truncate font-mono text-xs text-[color:var(--muted-foreground)]">
@@ -157,7 +154,7 @@ function IssueRow({
         onClick={() => onOpenIssue(issue.id)}
         className="flex w-full flex-col gap-0.5 rounded-[var(--radius)] px-2 py-1.5 text-start hover:bg-[color:var(--secondary)]"
       >
-        <span dir="auto" className="text-sm text-[color:var(--foreground)]">
+        <span className="text-sm text-[color:var(--foreground)]">
           {issue.title}
         </span>
         <span className="font-mono text-xs text-[color:var(--muted-foreground)]">
@@ -320,7 +317,7 @@ export function SwarmView({ cwd, onOpenIssue }: SwarmViewProps) {
             body={
               <Trans
                 i18nKey="beads.views.swarm.empty.body"
-                components={{ code: <code dir="ltr" className="font-mono" /> }}
+                components={{ code: <code className="font-mono" /> }}
               />
             }
           />

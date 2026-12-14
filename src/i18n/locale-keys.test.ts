@@ -8,8 +8,7 @@
  *    stale English `defaultValue` in every language.
  * 2. Every other locale must provide the same keys with the same
  *    `{{placeholders}}` and markup tags as English. Plural keys may use any
- *    category the language's CLDR rules define (Arabic: zero … other),
- *    but always need `_other`, which i18next falls back to.
+ *    category the language's CLDR rules define, but always need `_other`, which i18next falls back to.
  *
  * Template-literal lookups (`t(`beads.type.${type}`)`) cannot be checked
  * exactly; the test only asserts that their static prefix matches at
@@ -19,7 +18,6 @@ import { describe, expect, it } from 'vitest'
 import en from '../../locales/en.json'
 import de from '../../locales/de.json'
 import fr from '../../locales/fr.json'
-import ar from '../../locales/ar.json'
 
 type LocaleJson = Record<string, unknown>
 
@@ -124,7 +122,6 @@ const PLACEHOLDER = /\{\{\s*([\w.]+)\s*\}\}|<(\/?\w+)\s*\/?>/g
 describe.each([
   ['de', de],
   ['fr', fr],
-  ['ar', ar],
 ] as const)('%s locale', (lang, json) => {
   const keys = flatten(json)
   const categories = new Intl.PluralRules(lang).resolvedOptions()
