@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next'
 import { commands } from '@/lib/tauri-bindings'
 import type { CreateInput, IssuePriority, IssueType } from '@/lib/bindings'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
+import { useBeadList } from '@/hooks/useBeadList'
 import { formatError } from '@/lib/error-format'
 import { IssueTypeField } from './IssueTypeField'
 import { IssuePriorityField } from './IssuePriorityField'
@@ -40,6 +41,8 @@ export interface IssueCreateFormProps {
    * is expected to navigate to the detail view (T16b).
    */
   onCreated: (issueId: string) => void
+  /** Parent preselected in the Parent field (Collier-58r). */
+  initialParent?: string | null
 }
 
 const DEFAULT_PRIORITY: IssuePriority = 'P2'
@@ -63,8 +66,21 @@ export function IssueCreateForm({
   cwd,
   onClose,
   onCreated,
+  initialParent = null,
 }: IssueCreateFormProps) {
   const { t } = useTranslation()
+  const [parent, setParent] = useState(initialParent ?? '')
+  // Parent candidates: open epics from the shared list cache. The
+  // preselected parent stays selectable even if it is not an open
+  // epic (or the list has not loaded yet).
+  const listQuery = useBeadList(cwd)
+  const epics = (listQuery.data ?? []).filter(
+    i => i.issue_type === 'epic' && i.status !== 'closed'
+  )
+  const parentOptions =
+    initialParent && !epics.some(e => e.id === initialParent)
+      ? [{ id: initialParent, title: '' }, ...epics]
+      : epics
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [issueType, setIssueType] = useState<IssueType>('task')
@@ -136,6 +152,7 @@ export function IssueCreateForm({
       assignee: assignee.trim() || null,
       labels: labels.length > 0 ? labels : null,
       externalRef: externalRef.trim() || null,
+      parent: parent || null,
     }
     createMutation.mutate(input)
   }
@@ -223,6 +240,22 @@ export function IssueCreateForm({
             />
           </Field>
 
+          <Field label={t('beads.issueCreateForm.parent')}>
+            <select
+              data-testid="create-parent"
+              value={parent}
+              onChange={e => setParent(e.target.value)}
+              className={selectClass}
+            >
+              <option value="">{t('beads.issueCreateForm.noParent')}</option>
+              {parentOptions.map(e => (
+                <option key={e.id} value={e.id}>
+                  {e.title ? `${e.id} · ${e.title}` : e.id}
+                </option>
+              ))}
+            </select>
+          </Field>
+
           <Field label={t('beads.issueCreateForm.assignee')}>
             <input
               type="text"
@@ -305,6 +338,7 @@ export function IssueCreateForm({
                       assignee,
                       labels,
                       externalRef,
+                      parent,
                     })
                   )
                 }
@@ -385,6 +419,7 @@ function buildInput(state: {
   assignee: string
   labels: string[]
   externalRef: string
+  parent: string
 }): CreateInput {
   return {
     title: state.title.trim(),
@@ -394,5 +429,6 @@ function buildInput(state: {
     assignee: state.assignee.trim() || null,
     labels: state.labels.length > 0 ? state.labels : null,
     externalRef: state.externalRef.trim() || null,
+    parent: state.parent || null,
   }
 }

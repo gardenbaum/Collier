@@ -37,10 +37,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ChevronDown, ChevronRight, Layers } from 'lucide-react'
+import { ChevronDown, ChevronRight, Layers, Plus } from 'lucide-react'
 import type { Issue } from '@/lib/bindings'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { useWorkspaceStore } from '@/store/workspace-store'
+import { useUIStore } from '@/store/ui-store'
 import { useBeadList } from '@/hooks/useBeadList'
 import { formatError } from '@/lib/error-format'
 import { EmptyState } from '@/components/atoms'
@@ -117,6 +118,22 @@ const chevronButtonStyle: CSSProperties = {
   cursor: 'pointer',
   borderRadius: radius.sm,
   flexShrink: 0,
+}
+
+const addChildButtonStyle: CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: space[1],
+  flexShrink: 0,
+  paddingInline: space[2],
+  paddingBlock: 2,
+  fontFamily: type.fontFamily.sans,
+  fontSize: type.fontSize.xs,
+  color: palette.textMuted,
+  background: 'transparent',
+  border: `1px solid ${palette.border}`,
+  borderRadius: radius.sm,
+  cursor: 'pointer',
 }
 
 const epicTitleButtonStyle: CSSProperties = {
@@ -694,6 +711,20 @@ function EpicTreeRow({
             {t('beads.views.epic.childrenCount', { count: total })}
           </span>
         </span>
+
+        <button
+          type="button"
+          data-testid="epic-add-child"
+          data-issue-id={epic.id}
+          aria-label={t('beads.views.epic.addChildAria', { title: epic.title })}
+          onClick={() =>
+            useUIStore.getState().setCreateIssueOpen(true, epic.id)
+          }
+          style={addChildButtonStyle}
+        >
+          <Plus size={12} aria-hidden="true" />
+          {t('beads.views.epic.addChild')}
+        </button>
       </div>
 
       {isExpanded ? (
