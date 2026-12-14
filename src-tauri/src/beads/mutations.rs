@@ -518,15 +518,15 @@ fn aggregate_assignees(issues: &[Issue]) -> Vec<AssigneeWithCount> {
     use std::collections::BTreeMap;
     let mut counts: BTreeMap<String, u32> = BTreeMap::new();
     for issue in issues {
-        // Owner is `Option<String>` per the bd v1.0.4 schema
-        // (see `Issue.owner` in types.rs). Skip unassigned
+        // Collier-385: count `assignee`, not `owner` (bd 1.4's
+        // `owner` is the creator). Skip unassigned
         // issues — they are not addressable via `bd list
         // --assignee ""` because Beads treats empty string as
         // "not set". Surfacing them in the sidebar would be a
         // UX trap.
-        if let Some(owner) = issue.owner.as_ref() {
-            if !owner.is_empty() {
-                *counts.entry(owner.clone()).or_insert(0) += 1;
+        if let Some(assignee) = issue.assignee.as_ref() {
+            if !assignee.is_empty() {
+                *counts.entry(assignee.clone()).or_insert(0) += 1;
             }
         }
     }
@@ -1734,8 +1734,8 @@ mod tests {
             updated_at: None,
             closed_at: None,
             description: None,
-            owner: owner.map(|s| s.to_string()),
-            assignee: None,
+            owner: Some("creator@example.com".to_string()),
+            assignee: owner.map(|s| s.to_string()),
             labels: vec![],
             dependencies: vec![],
             dependents: vec![],
