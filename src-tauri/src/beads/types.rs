@@ -597,6 +597,14 @@ pub struct Issue {
     /// Default = `None`.
     #[serde(default)]
     pub acceptance_criteria: Option<String>,
+    /// Free-form working notes (`bd update --notes`). Omitted by bd
+    /// when empty. Default = `None`.
+    #[serde(default)]
+    pub notes: Option<String>,
+    /// Design notes (`bd update --design`). Omitted by bd when
+    /// empty. Default = `None`.
+    #[serde(default)]
+    pub design: Option<String>,
     /// `#[serde(default)]` because bd v1.0.4's list output omits
     /// `external_ref` for issues without a linked external ticket.
     /// Default = `None`.
@@ -647,6 +655,8 @@ impl Issue {
             comment_count: 0,
             parent: None,
             acceptance_criteria: None,
+            notes: None,
+            design: None,
             external_ref: None,
         }
     }
@@ -1112,6 +1122,8 @@ mod tests {
             comment_count: 2,
             parent: None,
             acceptance_criteria: Some("All tests pass".to_string()),
+            notes: Some("note".to_string()),
+            design: None,
             external_ref: Some("JIRA-123".to_string()),
         };
 

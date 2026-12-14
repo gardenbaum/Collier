@@ -86,25 +86,94 @@ export interface InlineDescriptionEditProps {
  * value. On mutation error, the hook reverts the patch and
  * toasts `formatError(err)`.
  */
-function buildDescriptionInput(description: string | null): {
-  description: string
-} {
-  // `null` would deserialize to `None` on the Rust side and drop the
-  // flag, leaving `bd update` with nothing to do (Collier-mnx). The
-  // empty string is the explicit "clear the description" value.
-  return { description: description ?? '' }
+/**
+ * The four free-text fields of an issue that the drawer edits the
+ * same way (Collier-3rb). `issueKey` is the field on the cached
+ * `Issue`, `inputKey` the matching `UpdateInput` key (camelCase on
+ * the bindings side) and `keys` the per-field strings. The field
+ * name prefixes the test ids.
+ */
+export type TextFieldKind = 'description' | 'notes' | 'design' | 'acceptance'
+
+interface TextFieldConfig {
+  issueKey: 'description' | 'notes' | 'design' | 'acceptance_criteria'
+  inputKey: 'description' | 'notes' | 'design' | 'acceptanceCriteria'
+  /** Full i18n keys, spelled out so the locale-key test can see them. */
+  keys: Record<
+    | 'title'
+    | 'add'
+    | 'edit'
+    | 'editAria'
+    | 'empty'
+    | 'placeholder'
+    | 'saved'
+    | 'saveFailed',
+    string
+  >
 }
 
-function applyDescriptionToIssue(
-  issue: Issue,
-  description: string | null
-): Issue {
-  return { ...issue, description }
+const TEXT_FIELDS: Record<TextFieldKind, TextFieldConfig> = {
+  description: {
+    issueKey: 'description',
+    inputKey: 'description',
+    keys: {
+      title: 'beads.descriptionEdit.title',
+      add: 'beads.descriptionEdit.add',
+      edit: 'beads.descriptionEdit.edit',
+      editAria: 'beads.descriptionEdit.editAria',
+      empty: 'beads.descriptionEdit.empty',
+      placeholder: 'beads.descriptionEdit.placeholder',
+      saved: 'beads.descriptionEdit.saved',
+      saveFailed: 'beads.descriptionEdit.saveFailed',
+    },
+  },
+  notes: {
+    issueKey: 'notes',
+    inputKey: 'notes',
+    keys: {
+      title: 'beads.fieldEdit.notes.title',
+      add: 'beads.fieldEdit.notes.add',
+      edit: 'beads.fieldEdit.notes.edit',
+      editAria: 'beads.fieldEdit.notes.editAria',
+      empty: 'beads.fieldEdit.notes.empty',
+      placeholder: 'beads.fieldEdit.notes.placeholder',
+      saved: 'beads.fieldEdit.notes.saved',
+      saveFailed: 'beads.fieldEdit.notes.saveFailed',
+    },
+  },
+  design: {
+    issueKey: 'design',
+    inputKey: 'design',
+    keys: {
+      title: 'beads.fieldEdit.design.title',
+      add: 'beads.fieldEdit.design.add',
+      edit: 'beads.fieldEdit.design.edit',
+      editAria: 'beads.fieldEdit.design.editAria',
+      empty: 'beads.fieldEdit.design.empty',
+      placeholder: 'beads.fieldEdit.design.placeholder',
+      saved: 'beads.fieldEdit.design.saved',
+      saveFailed: 'beads.fieldEdit.design.saveFailed',
+    },
+  },
+  acceptance: {
+    issueKey: 'acceptance_criteria',
+    inputKey: 'acceptanceCriteria',
+    keys: {
+      title: 'beads.fieldEdit.acceptance.title',
+      add: 'beads.fieldEdit.acceptance.add',
+      edit: 'beads.fieldEdit.acceptance.edit',
+      editAria: 'beads.fieldEdit.acceptance.editAria',
+      empty: 'beads.fieldEdit.acceptance.empty',
+      placeholder: 'beads.fieldEdit.acceptance.placeholder',
+      saved: 'beads.fieldEdit.acceptance.saved',
+      saveFailed: 'beads.fieldEdit.acceptance.saveFailed',
+    },
+  },
 }
 
-/** Normalise the current description for equality checks.
+/** Normalise the current value for equality checks.
  *  Treats null, undefined, and empty string as the same "no
- *  description" state — bd and the bindings disagree on the
+ *  value" state — bd and the bindings disagree on the
  *  representation but they're all equivalent to the user. */
 function normaliseDescription(value: string | null | undefined): string | null {
   if (value === null || value === undefined) return null
@@ -116,24 +185,46 @@ export function InlineDescriptionEdit({
   cwd,
   issue,
 }: InlineDescriptionEditProps) {
+  return <InlineTextFieldEdit cwd={cwd} issue={issue} field="description" />
+}
+
+export interface InlineTextFieldEditProps extends InlineDescriptionEditProps {
+  field: TextFieldKind
+  /** Render a small heading above the value (used for the
+   *  secondary fields; the description has none). */
+  showHeading?: boolean
+}
+
+export function InlineTextFieldEdit({
+  cwd,
+  issue,
+  field,
+  showHeading = false,
+}: InlineTextFieldEditProps) {
   const { t } = useTranslation()
+  const cfg = TEXT_FIELDS[field]
+  const k = (key: keyof TextFieldConfig['keys']) => t(cfg.keys[key])
   const mutation = useIssueFieldUpdate<string | null>({
     cwd,
     issueId: issue.id,
-    buildInput: buildDescriptionInput,
-    applyToIssue: applyDescriptionToIssue,
-    errorLogMessage: 'description update failed',
-    errorFallback: t('beads.descriptionEdit.saveFailed'),
+    // `null` would deserialize to `None` on the Rust side and drop
+    // the flag, leaving `bd update` with nothing to do (Collier-mnx).
+    // The empty string is the explicit "clear" value.
+    buildInput: value => ({ [cfg.inputKey]: value ?? '' }),
+    applyToIssue: (cached, value) => ({ ...cached, [cfg.issueKey]: value }),
+    errorLogMessage: `${field} update failed`,
+    errorFallback: k('saveFailed'),
   })
 
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
+  const current = issue[cfg.issueKey] ?? null
 
   const startEdit = () => {
     // ponytail: seed the textarea with the current value (or empty
     // string for the null case). Trimmed-empty submissions collapse
     // back to null in handleSave.
-    setDraft(issue.description ?? '')
+    setDraft(current ?? '')
     setEditing(true)
   }
 
@@ -144,8 +235,7 @@ export function InlineDescriptionEdit({
 
   const handleSave = () => {
     const next = normaliseDescription(draft)
-    const current = normaliseDescription(issue.description)
-    if (next === current) {
+    if (next === normaliseDescription(current)) {
       // No-op: user opened the editor and didn't change anything.
       // Skip the bd round-trip and just close.
       setEditing(false)
@@ -156,28 +246,35 @@ export function InlineDescriptionEdit({
       onSuccess: () => {
         setEditing(false)
         setDraft('')
-        toast.success(t('beads.descriptionEdit.saved'))
+        toast.success(k('saved'))
       },
     })
   }
 
+  const heading = showHeading ? (
+    <h3 data-testid={`${field}-heading`} style={headingStyle}>
+      {k('title')}
+    </h3>
+  ) : null
+
   if (editing) {
     return (
-      <div data-testid="inline-description-edit-form" style={formStyle}>
+      <div data-testid={`inline-${field}-edit-form`} style={formStyle}>
+        {heading}
         <textarea
-          data-testid="inline-description-textarea"
+          data-testid={`inline-${field}-textarea`}
           value={draft}
           onChange={e => setDraft(e.target.value)}
           rows={6}
           autoFocus
           disabled={mutation.isPending}
           style={textareaStyle}
-          aria-label={t('beads.descriptionEdit.editDescription')}
-          placeholder={t('beads.descriptionEdit.placeholder')}
+          aria-label={k('editAria')}
+          placeholder={k('placeholder')}
         />
         {mutation.isError ? (
           <div
-            data-testid="inline-description-error"
+            data-testid={`inline-${field}-error`}
             role="alert"
             style={errorStyle}
           >
@@ -187,7 +284,7 @@ export function InlineDescriptionEdit({
         <div style={actionsStyle}>
           <button
             type="button"
-            data-testid="inline-description-cancel"
+            data-testid={`inline-${field}-cancel`}
             onClick={handleCancel}
             disabled={mutation.isPending}
             style={primaryButtonStyle}
@@ -196,7 +293,7 @@ export function InlineDescriptionEdit({
           </button>
           <button
             type="button"
-            data-testid="inline-description-save"
+            data-testid={`inline-${field}-save`}
             onClick={handleSave}
             disabled={mutation.isPending}
             style={
@@ -212,28 +309,27 @@ export function InlineDescriptionEdit({
     )
   }
 
-  const hasDescription = normaliseDescription(issue.description) !== null
+  const hasValue = normaliseDescription(current) !== null
 
   return (
-    <div data-testid="inline-description-display" style={displayStyle}>
-      {hasDescription ? (
-        <p data-testid="description-text" style={descriptionTextStyle}>
-          {issue.description}
+    <div data-testid={`inline-${field}-display`} style={displayStyle}>
+      {heading}
+      {hasValue ? (
+        <p data-testid={`${field}-text`} style={descriptionTextStyle}>
+          {current}
         </p>
       ) : (
-        <p data-testid="description-empty-text" style={emptyStyle}>
-          {t('beads.descriptionEdit.empty')}
+        <p data-testid={`${field}-empty-text`} style={emptyStyle}>
+          {k('empty')}
         </p>
       )}
       <button
         type="button"
-        data-testid="inline-description-edit-button"
+        data-testid={`inline-${field}-edit-button`}
         onClick={startEdit}
         style={editButtonStyle}
       >
-        {hasDescription
-          ? t('beads.descriptionEdit.edit')
-          : t('beads.descriptionEdit.add')}
+        {hasValue ? k('edit') : k('add')}
       </button>
     </div>
   )
@@ -243,6 +339,15 @@ export function InlineDescriptionEdit({
 // colours. The brand accent is intentionally absent — the Edit
 // button is a primary action but the description edit is not
 // destructive or P0-class (AC-14).
+
+const headingStyle: CSSProperties = {
+  fontFamily: type.fontFamily.sans,
+  fontSize: type.fontSize.xs,
+  fontWeight: type.fontWeight.medium,
+  color: palette.textMuted,
+  textTransform: 'uppercase',
+  margin: 0,
+}
 
 const displayStyle: CSSProperties = {
   display: 'flex',

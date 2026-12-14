@@ -84,6 +84,21 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
     },
   })
 
+  // «Übernehmen»: `bd update --claim` sets the assignee to the
+  // current bd actor and the status to in_progress in one atomic
+  // write (Collier-3rb).
+  const claimMutation = useMutation({
+    mutationFn: async () => {
+      const result = await commands.bdUpdate(cwd, issue.id, { claim: true })
+      if (result.status === 'ok') return result.data
+      throw result.error
+    },
+    onSuccess: updated => {
+      applyUpdated(updated)
+      toast.success(t('beads.issueActions.claimed', { id: issue.id }))
+    },
+  })
+
   const reopenMutation = useMutation({
     mutationFn: async () => {
       const result = await commands.bdReopen(cwd, issue.id)
@@ -115,13 +130,18 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
   })
 
   const pending =
+    claimMutation.isPending ||
     closeMutation.isPending ||
     reopenMutation.isPending ||
     deleteMutation.isPending
   const error =
-    closeMutation.error ?? reopenMutation.error ?? deleteMutation.error
+    claimMutation.error ??
+    closeMutation.error ??
+    reopenMutation.error ??
+    deleteMutation.error
 
   const openOnly = (form: OpenForm) => {
+    claimMutation.reset()
     closeMutation.reset()
     reopenMutation.reset()
     deleteMutation.reset()
@@ -146,6 +166,22 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
   return (
     <div data-testid="issue-actions" style={containerStyle}>
       <div style={rowStyle}>
+        {!isClosed && issue.status !== 'in_progress' ? (
+          <button
+            type="button"
+            data-testid="issue-action-claim"
+            onClick={() => {
+              openOnly('none')
+              claimMutation.mutate()
+            }}
+            disabled={pending}
+            style={pending ? buttonDisabledStyle : actionButtonStyle}
+          >
+            {claimMutation.isPending
+              ? t('beads.issueActions.claiming')
+              : t('beads.issueActions.claim')}
+          </button>
+        ) : null}
         {isClosed ? (
           <button
             type="button"

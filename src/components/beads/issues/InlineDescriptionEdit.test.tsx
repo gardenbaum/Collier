@@ -496,3 +496,90 @@ describe('InlineDescriptionEdit — accessibility / Bauhaus', () => {
     })
   })
 })
+
+describe('InlineTextFieldEdit — notes / design / acceptance (Collier-3rb)', () => {
+  it('renders a heading and the empty state for unset notes', async () => {
+    const { InlineTextFieldEdit } = await importSut()
+    render(
+      <InlineTextFieldEdit
+        cwd="/repo"
+        issue={baseIssue}
+        field="notes"
+        showHeading
+      />
+    )
+    expect(screen.getByTestId('notes-heading').textContent).toBe('Notes')
+    expect(screen.getByTestId('notes-empty-text').textContent).toMatch(
+      /no notes/i
+    )
+  })
+
+  it('saves acceptance criteria under the camelCase input key', async () => {
+    mockBdUpdate.mockResolvedValue({
+      status: 'ok',
+      data: { ...baseIssue, acceptance_criteria: 'Tests pass' },
+    })
+    const { InlineTextFieldEdit } = await importSut()
+    render(
+      <InlineTextFieldEdit cwd="/repo" issue={baseIssue} field="acceptance" />
+    )
+    fireEvent.click(screen.getByTestId('inline-acceptance-edit-button'))
+    fireEvent.change(screen.getByTestId('inline-acceptance-textarea'), {
+      target: { value: '  Tests pass ' },
+    })
+    fireEvent.click(screen.getByTestId('inline-acceptance-save'))
+
+    await waitFor(() => {
+      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
+        acceptanceCriteria: 'Tests pass',
+      })
+    })
+  })
+
+  it('clears existing notes with an empty string', async () => {
+    mockBdUpdate.mockResolvedValue({
+      status: 'ok',
+      data: { ...baseIssue, notes: null },
+    })
+    const { InlineTextFieldEdit } = await importSut()
+    render(
+      <InlineTextFieldEdit
+        cwd="/repo"
+        issue={{ ...baseIssue, notes: 'old note' }}
+        field="notes"
+      />
+    )
+    expect(screen.getByTestId('notes-text').textContent).toBe('old note')
+    fireEvent.click(screen.getByTestId('inline-notes-edit-button'))
+    fireEvent.change(screen.getByTestId('inline-notes-textarea'), {
+      target: { value: '   ' },
+    })
+    fireEvent.click(screen.getByTestId('inline-notes-save'))
+
+    await waitFor(() => {
+      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
+        notes: '',
+      })
+    })
+  })
+
+  it('saves design notes', async () => {
+    mockBdUpdate.mockResolvedValue({
+      status: 'ok',
+      data: { ...baseIssue, design: 'Use a queue' },
+    })
+    const { InlineTextFieldEdit } = await importSut()
+    render(<InlineTextFieldEdit cwd="/repo" issue={baseIssue} field="design" />)
+    fireEvent.click(screen.getByTestId('inline-design-edit-button'))
+    fireEvent.change(screen.getByTestId('inline-design-textarea'), {
+      target: { value: 'Use a queue' },
+    })
+    fireEvent.click(screen.getByTestId('inline-design-save'))
+
+    await waitFor(() => {
+      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
+        design: 'Use a queue',
+      })
+    })
+  })
+})

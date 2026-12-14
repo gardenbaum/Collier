@@ -604,6 +604,24 @@ pub struct UpdateInput {
     /// Empty string clears it.
     #[serde(default)]
     pub external_ref: Option<String>,
+    /// New acceptance criteria. Maps to `bd update --acceptance`.
+    /// Empty string clears them.
+    #[serde(default)]
+    pub acceptance_criteria: Option<String>,
+    /// New design notes. Maps to `bd update --design`. Empty string
+    /// clears them.
+    #[serde(default)]
+    pub design: Option<String>,
+    /// New notes. bd refuses `--notes ""` and refuses to replace
+    /// non-empty notes without `--force`, so an empty string maps to
+    /// `--clear-notes` and any other value to `--notes <v> --force`
+    /// (the editor always sends the full replacement text).
+    #[serde(default)]
+    pub notes: Option<String>,
+    /// `true` runs `bd update --claim`: assignee = current actor,
+    /// status = in_progress, atomically. `false` / `None` = no-op.
+    #[serde(default)]
+    pub claim: Option<bool>,
 }
 
 impl UpdateInput {
@@ -638,6 +656,23 @@ impl UpdateInput {
 
         push_flag_clearable(&mut args, "--external-ref", self.external_ref.as_ref());
 
+        push_flag_clearable(&mut args, "--acceptance", self.acceptance_criteria.as_ref());
+        push_flag_clearable(&mut args, "--design", self.design.as_ref());
+
+        match self.notes.as_deref() {
+            Some("") => args.push("--clear-notes".to_string()),
+            Some(n) => {
+                args.push("--notes".to_string());
+                args.push(n.to_string());
+                args.push("--force".to_string());
+            }
+            None => {}
+        }
+
+        if self.claim == Some(true) {
+            args.push("--claim".to_string());
+        }
+
         args
     }
 }
@@ -665,6 +700,47 @@ mod update_input_tests {
     /// This is the dirty-detection contract: the panel only sends
     /// what the user actually edited, so an "only title changed" save
     /// produces a minimal `bd update` call.
+    #[test]
+    fn test_to_args_text_fields_and_clearing() {
+        let input = UpdateInput {
+            acceptance_criteria: Some("AC".to_string()),
+            design: Some(String::new()),
+            notes: Some("N".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(
+            input.to_args(),
+            vec![
+                "--acceptance",
+                "AC",
+                "--design",
+                "",
+                "--notes",
+                "N",
+                "--force"
+            ]
+        );
+        let clear = UpdateInput {
+            notes: Some(String::new()),
+            ..Default::default()
+        };
+        assert_eq!(clear.to_args(), vec!["--clear-notes"]);
+    }
+
+    #[test]
+    fn test_to_args_claim() {
+        let claim = UpdateInput {
+            claim: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(claim.to_args(), vec!["--claim"]);
+        let no = UpdateInput {
+            claim: Some(false),
+            ..Default::default()
+        };
+        assert!(no.to_args().is_empty());
+    }
+
     #[test]
     fn test_to_args_with_title_only() {
         let input = UpdateInput {
@@ -720,6 +796,7 @@ mod update_input_tests {
             status: Some(ISSUE_STATUS_BLOCKED.to_string()),
             assignee: Some("bob".to_string()),
             external_ref: Some("JIRA-7".to_string()),
+            ..Default::default()
         };
         let args = input.to_args();
         assert_eq!(

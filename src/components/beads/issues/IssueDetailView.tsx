@@ -40,7 +40,10 @@ import {
   InlinePriorityEdit,
   InlineStatusEdit,
 } from './InlineIssueEdit'
-import { InlineDescriptionEdit } from './InlineDescriptionEdit'
+import {
+  InlineDescriptionEdit,
+  InlineTextFieldEdit,
+} from './InlineDescriptionEdit'
 import { IssueActions } from './IssueActions'
 import { IssueLabelsEdit } from './IssueLabelsEdit'
 
@@ -330,6 +333,14 @@ function DescriptionTab({
   return (
     <div data-testid="description-body" style={descriptionBodyStyle}>
       <InlineDescriptionEdit cwd={cwd} issue={issue} />
+      <InlineTextFieldEdit
+        cwd={cwd}
+        issue={issue}
+        field="acceptance"
+        showHeading
+      />
+      <InlineTextFieldEdit cwd={cwd} issue={issue} field="design" showHeading />
+      <InlineTextFieldEdit cwd={cwd} issue={issue} field="notes" showHeading />
       <dl style={descriptionMetaStyle}>
         <dt style={descriptionMetaLabelStyle}>
           {t('beads.issueDetail.fields.type')}
