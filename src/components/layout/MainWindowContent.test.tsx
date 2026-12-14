@@ -41,6 +41,7 @@ import userEvent from '@testing-library/user-event'
 import { useWorkspaceStore, type WorkspaceView } from '@/store/workspace-store'
 import { WORKSPACE_VIEWS } from '@/store/workspace-store'
 import type { CommandContext } from '@/lib/commands/types'
+import { useUIStore } from '@/store/ui-store'
 import { MainWindowContent } from './MainWindowContent'
 
 // ponytail: hoisted so each vi.mock factory can reference the same
@@ -127,6 +128,10 @@ vi.mock('@/lib/tauri-bindings', () => ({
     bdReady: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
     bdBlocked: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
     bdSearch: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
+    bdCreate: vi.fn().mockResolvedValue({
+      status: 'ok',
+      data: { id: 'new-1', title: 'Fresh' },
+    }),
   },
 }))
 
@@ -179,6 +184,7 @@ beforeEach(() => {
     selectedIssueId: null,
     selectedRowId: null,
   })
+  useUIStore.setState({ createIssueOpen: false })
   // Sensible default: the `create-issue` command "succeeds" silently.
   // Tests that need to drive an error return override this.
   mockExecuteCommand.mockResolvedValue({ success: true })
@@ -532,5 +538,43 @@ describe('MainWindowContent — full integration smoke', () => {
     expect(screen.getByTestId('main-viewport')).toBeInTheDocument()
     expect(screen.getByTestId('views-router')).toBeInTheDocument()
     expect(screen.getByTestId('issue-detail-drawer')).toBeInTheDocument()
+  })
+})
+
+describe('MainWindowContent — create-issue dialog (Collier-k7h)', () => {
+  it('does not render the dialog by default', () => {
+    render(<MainWindowContent />)
+    expect(screen.queryByTestId('create-form')).not.toBeInTheDocument()
+  })
+
+  it('renders IssueCreateForm while createIssueOpen is true', () => {
+    useUIStore.setState({ createIssueOpen: true })
+    render(<MainWindowContent />)
+    expect(screen.getByTestId('create-form')).toBeInTheDocument()
+  })
+
+  it('closes the dialog on cancel', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ createIssueOpen: true })
+    render(<MainWindowContent />)
+
+    await user.click(screen.getByTestId('create-cancel'))
+
+    expect(useUIStore.getState().createIssueOpen).toBe(false)
+    expect(screen.queryByTestId('create-form')).not.toBeInTheDocument()
+  })
+
+  it('closes the dialog and opens the new issue after a create', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ createIssueOpen: true })
+    render(<MainWindowContent />)
+
+    await user.type(screen.getByTestId('create-title'), 'Fresh')
+    await user.click(screen.getByTestId('create-submit'))
+
+    await waitFor(() =>
+      expect(useWorkspaceStore.getState().selectedIssueId).toBe('new-1')
+    )
+    expect(useUIStore.getState().createIssueOpen).toBe(false)
   })
 })

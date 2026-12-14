@@ -13,6 +13,7 @@
  * re-subscribing.
  */
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useWorkspaceStore, type WorkspaceView } from '@/store/workspace-store'
 import { useBeadsInvalidation } from '@/hooks/useBeadsInvalidation'
@@ -20,8 +21,10 @@ import { useBeadsRealtimeSync } from '@/hooks/useBeadsRealtimeSync'
 import { useKeyboardNavigation } from '@/hooks/use-keyboard-navigation'
 import { ViewsRouter } from '@/components/beads/ViewsRouter'
 import { IssueDetailDrawer } from '@/components/beads/IssueDetailDrawer'
+import { IssueCreateForm } from '@/components/beads/issues/IssueCreateForm'
 import { Button } from '@/components/ui/button'
 import { executeCommand, useCommandContext } from '@/lib/commands'
+import { useUIStore } from '@/store/ui-store'
 
 /** i18n key for the page title of each view (`beads.views.<view>.title`). */
 const PAGE_TITLE_KEYS: Record<WorkspaceView, string> = {
@@ -46,6 +49,9 @@ export function MainWindowContent() {
   const selectedIssueId = useWorkspaceStore(s => s.selectedIssueId)
   const openIssue = useWorkspaceStore(s => s.openIssue)
   const closeIssue = useWorkspaceStore(s => s.closeIssue)
+  const createIssueOpen = useUIStore(s => s.createIssueOpen)
+  const setCreateIssueOpen = useUIStore(s => s.setCreateIssueOpen)
+  const queryClient = useQueryClient()
   const commandContext = useCommandContext()
 
   // Single fs-watch subscription per main window. Views / drawer all
@@ -77,6 +83,14 @@ export function MainWindowContent() {
   const handleNewIssue = async () => {
     const r = await executeCommand('create-issue', commandContext)
     if (!r.success && r.error) commandContext.showToast(r.error, 'error')
+  }
+
+  const handleIssueCreated = (issueId: string) => {
+    setCreateIssueOpen(false)
+    // The watcher also reports the new issue, but refetching here makes
+    // the list show it immediately instead of after the next tick.
+    void queryClient.invalidateQueries({ queryKey: ['beads'] })
+    openIssue(issueId)
   }
 
   return (
@@ -121,6 +135,14 @@ export function MainWindowContent() {
           issueId={selectedIssueId}
           onClose={closeIssue}
           onOpenIssue={openIssue}
+        />
+      ) : null}
+
+      {createIssueOpen ? (
+        <IssueCreateForm
+          cwd={repoPath}
+          onClose={() => setCreateIssueOpen(false)}
+          onCreated={handleIssueCreated}
         />
       ) : null}
     </div>

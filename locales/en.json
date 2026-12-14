@@ -487,5 +487,8 @@
   "beads.depBadge.blocksAria_other": "Blocks {{count}} issues",
   "beads.raw.emptyList": "(empty list)",
   "beads.issueList.footer_one": "{{count}} issue",
-  "beads.issueList.footer_other": "{{count}} issues"
+  "beads.issueList.footer_other": "{{count}} issues",
+  "commands.createIssue.label": "New Issue",
+  "commands.createIssue.description": "Create a new issue in the current workspace",
+  "commands.group.issues": "Issues"
 }

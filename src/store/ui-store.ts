@@ -5,6 +5,8 @@ interface UIState {
   sidebarVisible: boolean
   commandPaletteOpen: boolean
   preferencesOpen: boolean
+  /** Whether the "New issue" dialog (IssueCreateForm) is open. */
+  createIssueOpen: boolean
   lastQuickPaneEntry: string | null
 
   toggleSidebar: () => void
@@ -13,6 +15,7 @@ interface UIState {
   setCommandPaletteOpen: (open: boolean) => void
   togglePreferences: () => void
   setPreferencesOpen: (open: boolean) => void
+  setCreateIssueOpen: (open: boolean) => void
   setLastQuickPaneEntry: (text: string) => void
   setSquareCorners: (enabled: boolean) => void
 }
@@ -23,6 +26,7 @@ export const useUIStore = create<UIState>()(
       sidebarVisible: true,
       commandPaletteOpen: false,
       preferencesOpen: false,
+      createIssueOpen: false,
       lastQuickPaneEntry: null,
 
       toggleSidebar: () =>
@@ -54,6 +58,9 @@ export const useUIStore = create<UIState>()(
 
       setPreferencesOpen: open =>
         set({ preferencesOpen: open }, undefined, 'setPreferencesOpen'),
+
+      setCreateIssueOpen: open =>
+        set({ createIssueOpen: open }, undefined, 'setCreateIssueOpen'),
 
       setLastQuickPaneEntry: text =>
         set({ lastQuickPaneEntry: text }, undefined, 'setLastQuickPaneEntry'),
