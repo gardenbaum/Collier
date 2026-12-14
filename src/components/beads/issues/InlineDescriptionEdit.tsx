@@ -6,8 +6,9 @@
  * priority / assignee) in two ways:
  *
  *   1. Free-form text, not a constrained enum. The mutation sends
- *      `UpdateInput { description: string | null }` (trimmed; empty
- *      → null) via `commands.bdUpdate`.
+ *      `UpdateInput { description: string }` (trimmed; a cleared
+ *      description is sent as `""`, which bd treats as "clear") via
+ *      `commands.bdUpdate`.
  *
  *   2. Click-to-edit, not hover-to-edit. Multi-line descriptions
  *      would overflow the badge-overlay pattern, so we use a
@@ -86,9 +87,12 @@ export interface InlineDescriptionEditProps {
  * toasts `formatError(err)`.
  */
 function buildDescriptionInput(description: string | null): {
-  description: string | null
+  description: string
 } {
-  return { description }
+  // `null` would deserialize to `None` on the Rust side and drop the
+  // flag, leaving `bd update` with nothing to do (Collier-mnx). The
+  // empty string is the explicit "clear the description" value.
+  return { description: description ?? '' }
 }
 
 function applyDescriptionToIssue(

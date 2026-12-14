@@ -36,6 +36,19 @@ fn push_flag_opt(args: &mut Vec<String>, flag: &str, value: Option<&String>) {
     }
 }
 
+/// Push `flag value` whenever the field is `Some`, including
+/// `Some("")`. Used by `UpdateInput`, where an empty string means
+/// "clear this field" (`bd update --assignee ""` unassigns,
+/// `--description ""` empties the description). Skipping the flag
+/// would leave `bd update` with no flags at all, which bd answers
+/// with the plain-text "No updates specified" (Collier-mnx).
+fn push_flag_clearable(args: &mut Vec<String>, flag: &str, value: Option<&String>) {
+    if let Some(v) = value {
+        args.push(flag.to_string());
+        args.push(v.clone());
+    }
+}
+
 /// Push the `description` / `type` / `priority` triple that both
 /// `CreateInput::to_args` and `UpdateInput::to_args` emit in the same
 /// order. `description` skips on empty string (delegates to
@@ -455,10 +468,10 @@ mod create_input_tests {
 /// label-edit flow that computes the add/remove diff and calls the
 /// right flags.
 ///
-/// **Empty-string handling**: same as `CreateInput` — `Some("")` for
-/// `description` / `assignee` / `external_ref` is treated as "not set"
-/// so the frontend can pass the empty string from a cleared input
-/// without emitting a no-op `--description ""` flag.
+/// **Empty-string handling**: unlike `CreateInput`, `Some("")` for
+/// `description` / `assignee` / `external_ref` means "clear this
+/// field" and emits the flag with an empty value. `None` leaves the
+/// field untouched.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInput {
@@ -466,7 +479,7 @@ pub struct UpdateInput {
     #[serde(default)]
     pub title: Option<String>,
     /// New description. Maps to `bd update --description`. Empty
-    /// string is treated as "not set" (same as `CreateInput`).
+    /// string clears the description.
     #[serde(default)]
     pub description: Option<String>,
     /// New issue type. Maps to `bd update --type` (bare enum name,
@@ -486,11 +499,11 @@ pub struct UpdateInput {
     /// `--assignee`, not `--owner`, even though the Rust `Issue` struct
     /// exposes the field as `owner` — the JSON keys differ, the
     /// flag-vs-attribute mismatch is intentional in the CLI). Empty
-    /// string is treated as "not set".
+    /// string unassigns.
     #[serde(default)]
     pub assignee: Option<String>,
     /// New external reference. Maps to `bd update --external-ref`.
-    /// Empty string is treated as "not set".
+    /// Empty string clears it.
     #[serde(default)]
     pub external_ref: Option<String>,
 }
@@ -507,9 +520,13 @@ impl UpdateInput {
             args.push(t.clone());
         }
 
+        // Description is clearable on update, so it goes through
+        // `push_flag_clearable` instead of the shared triple helper
+        // (which skips empty strings, the right call for create).
+        push_flag_clearable(&mut args, "--description", self.description.as_ref());
         push_description_type_priority(
             &mut args,
-            self.description.as_ref(),
+            None,
             self.issue_type.as_ref(),
             self.priority.as_ref(),
         );
@@ -519,9 +536,9 @@ impl UpdateInput {
             args.push(unit_enum_arg(s));
         }
 
-        push_flag_opt(&mut args, "--assignee", self.assignee.as_ref());
+        push_flag_clearable(&mut args, "--assignee", self.assignee.as_ref());
 
-        push_flag_opt(&mut args, "--external-ref", self.external_ref.as_ref());
+        push_flag_clearable(&mut args, "--external-ref", self.external_ref.as_ref());
 
         args
     }
@@ -574,19 +591,21 @@ mod update_input_tests {
         assert_eq!(args, vec!["--priority", "1", "--status", "in_progress"]);
     }
 
-    /// Empty `Some("")` for the three text fields must be skipped
-    /// (no-op flag suppression, same as `CreateInput`).
+    /// `Some("")` on the three text fields means "clear": each emits
+    /// its flag with an empty value, so unassigning or emptying the
+    /// description reaches bd instead of producing a flag-less
+    /// `bd update` ("No updates specified", Collier-mnx).
     #[test]
-    fn test_to_args_skips_empty_string_text_fields() {
+    fn test_to_args_emits_empty_string_text_fields_as_clear() {
         let input = UpdateInput {
             description: Some(String::new()),
             assignee: Some(String::new()),
             external_ref: Some(String::new()),
             ..Default::default()
         };
-        assert!(
-            input.to_args().is_empty(),
-            "empty Some(\"\") on text fields must not emit a flag"
+        assert_eq!(
+            input.to_args(),
+            vec!["--description", "", "--assignee", "", "--external-ref", ""]
         );
     }
 

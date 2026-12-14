@@ -80,8 +80,16 @@ pub async fn bd_update(
     input: UpdateInput,
     write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
 ) -> BdResult<Issue> {
-    let path = PathBuf::from(&cwd);
     let mut owned_args: Vec<String> = input.to_args();
+    if owned_args.is_empty() {
+        // Nothing to change. `bd update <id> --json` without flags
+        // prints the plain-text "No updates specified" instead of a
+        // JSON envelope, which surfaced as a parse error
+        // (Collier-mnx). Treat it as a no-op and return the current
+        // issue so callers can reconcile their cache.
+        return crate::beads::show_history::bd_show(cwd, id).await;
+    }
+    let path = PathBuf::from(&cwd);
     owned_args.push("--json".to_string());
     let arg_refs: Vec<&str> = owned_args.iter().map(String::as_str).collect();
     let mut argv: Vec<&str> = vec!["update", &id];

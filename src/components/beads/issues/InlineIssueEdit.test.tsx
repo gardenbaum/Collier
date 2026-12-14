@@ -371,6 +371,63 @@ describe('InlineAssigneeEdit', () => {
     const callArgs = errorToast.mock.calls[0]?.[0]
     expect(callArgs).toContain('boom')
   })
+
+  // Collier-mnx: the success toast used to fire right after
+  // `mutate()`, before bd answered, so a failed write showed both a
+  // success toast and an unchanged value.
+  it('does not show a success toast when the priority write fails', async () => {
+    const { InlinePriorityEdit } = await importSut()
+    const { toast } = await import('sonner')
+    const successToast = vi.mocked(toast.success)
+    const errorToast = vi.mocked(toast.error)
+    successToast.mockClear()
+    mockBdUpdate.mockRejectedValue({
+      type: 'ParseError',
+      message: 'No updates specified',
+    })
+    render(<InlinePriorityEdit cwd="/fake" issue={baseIssue} />)
+    const select = screen.getByTestId(
+      'inline-priority-select'
+    ) as HTMLSelectElement
+    act(() => {
+      setNativeSelect(select, '0')
+    })
+    await waitFor(() => {
+      expect(errorToast).toHaveBeenCalled()
+    })
+    expect(successToast).not.toHaveBeenCalled()
+  })
+
+  it('shows the success toast only after the priority write succeeded', async () => {
+    const { InlinePriorityEdit } = await importSut()
+    const { toast } = await import('sonner')
+    const successToast = vi.mocked(toast.success)
+    successToast.mockClear()
+    let resolveUpdate: (v: unknown) => void = () => undefined
+    mockBdUpdate.mockReturnValue(
+      new Promise(r => {
+        resolveUpdate = r
+      })
+    )
+    render(<InlinePriorityEdit cwd="/fake" issue={baseIssue} />)
+    const select = screen.getByTestId(
+      'inline-priority-select'
+    ) as HTMLSelectElement
+    act(() => {
+      setNativeSelect(select, '0')
+    })
+    await waitFor(() => {
+      expect(mockBdUpdate).toHaveBeenCalled()
+    })
+    expect(successToast).not.toHaveBeenCalled()
+    await act(async () => {
+      resolveUpdate({ status: 'ok', data: { ...baseIssue, priority: 0 } })
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(successToast).toHaveBeenCalledTimes(1)
+    })
+  })
 })
 
 describe('InlineIssueEdit — optimistic cache patch', () => {

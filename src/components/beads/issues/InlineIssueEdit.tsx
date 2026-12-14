@@ -249,12 +249,19 @@ export function InlineStatusEdit({
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const next = e.target.value
     if (next === issue.status) return
-    mutation.mutate({ kind: 'status', value: next })
-    toast.success(
-      t('beads.inlineEdit.statusChanged', {
-        id: issue.id,
-        status: statusLabel(t, next),
-      })
+    // Toast only once bd confirmed the write; a failed write already
+    // gets an error toast from the hook (Collier-mnx).
+    mutation.mutate(
+      { kind: 'status', value: next },
+      {
+        onSuccess: () =>
+          toast.success(
+            t('beads.inlineEdit.statusChanged', {
+              id: issue.id,
+              status: statusLabel(t, next),
+            })
+          ),
+      }
     )
   }
 
@@ -336,15 +343,17 @@ export function InlinePriorityEdit({
     const next = e.target.value
     if (String(next) === String(issue.priority)) return
     const nextNumeric = Number.parseInt(next, 10)
-    mutation.mutate({
-      kind: 'priority',
-      value: nextNumeric as unknown as IssuePriority,
-    })
-    toast.success(
-      t('beads.inlineEdit.priorityChanged', {
-        id: issue.id,
-        priority: nextNumeric,
-      })
+    mutation.mutate(
+      { kind: 'priority', value: nextNumeric as unknown as IssuePriority },
+      {
+        onSuccess: () =>
+          toast.success(
+            t('beads.inlineEdit.priorityChanged', {
+              id: issue.id,
+              priority: nextNumeric,
+            })
+          ),
+      }
     )
   }
 
@@ -429,12 +438,17 @@ export function InlineAssigneeEdit({
     // workaround.
     const next = raw === '__unassigned__' ? null : raw
     if (next === (issue.owner ?? null)) return
-    mutation.mutate({ kind: 'assignee', value: next })
-    toast.success(
-      t('beads.inlineEdit.assigneeChanged', {
-        id: issue.id,
-        assignee: next ?? t('beads.inlineEdit.unassigned'),
-      })
+    mutation.mutate(
+      { kind: 'assignee', value: next },
+      {
+        onSuccess: () =>
+          toast.success(
+            t('beads.inlineEdit.assigneeChanged', {
+              id: issue.id,
+              assignee: next ?? t('beads.inlineEdit.unassigned'),
+            })
+          ),
+      }
     )
   }
 
