@@ -238,6 +238,18 @@ export const commands = {
 	 */
 	bdDelete: (cwd: string, id: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_delete", { cwd, id }, options)),
 	/**
+	 * `bd update <id…> <flags> --json`. Empty `ids` or an empty
+	 * `UpdateInput` is a no-op.
+	 */
+	bdBulkUpdate: (cwd: string, ids: string[], input: UpdateInput, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_bulk_update", { cwd, ids, input }, options)),
+	/** `bd close <id…> [--reason <r>] --json`. Empty `ids` is a no-op. */
+	bdBulkClose: (cwd: string, ids: string[], reason: string | null, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_bulk_close", { cwd, ids, reason }, options)),
+	/**
+	 * `bd label add <id…> <label> --json`. Empty `ids` or a blank label
+	 * is a no-op.
+	 */
+	bdBulkLabelAdd: (cwd: string, ids: string[], label: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_bulk_label_add", { cwd, ids, label }, options)),
+	/**
 	 * Run `bd show <id> --json` in `cwd` and return the issue's
 	 * dependency list.
 	 * 
