@@ -791,6 +791,11 @@ export type CreateInput = {
 	 *  `bd create --external-ref`. Empty string is treated as "not set".
 	 */
 	externalRef?: string | null,
+	/**
+	 *  Optional parent issue id (usually an epic). Maps to
+	 *  `bd create --parent`. Empty string is treated as "not set".
+	 */
+	parent?: string | null,
 };
 
 /**

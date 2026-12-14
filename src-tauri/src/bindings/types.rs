@@ -434,6 +434,10 @@ pub struct CreateInput {
     /// `bd create --external-ref`. Empty string is treated as "not set".
     #[serde(default)]
     pub external_ref: Option<String>,
+    /// Optional parent issue id (usually an epic). Maps to
+    /// `bd create --parent`. Empty string is treated as "not set".
+    #[serde(default)]
+    pub parent: Option<String>,
 }
 
 impl CreateInput {
@@ -468,6 +472,8 @@ impl CreateInput {
 
         push_flag_opt(&mut args, "--external-ref", self.external_ref.as_ref());
 
+        push_flag_opt(&mut args, "--parent", self.parent.as_ref());
+
         args
     }
 }
@@ -475,6 +481,25 @@ impl CreateInput {
 #[cfg(test)]
 mod create_input_tests {
     use super::*;
+
+    #[test]
+    fn test_to_args_with_parent() {
+        let input = CreateInput {
+            title: "Child".to_string(),
+            parent: Some("beads-epic".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(
+            input.to_args(),
+            vec!["--title", "Child", "--parent", "beads-epic"]
+        );
+        let empty = CreateInput {
+            title: "Child".to_string(),
+            parent: Some(String::new()),
+            ..Default::default()
+        };
+        assert_eq!(empty.to_args(), vec!["--title", "Child"]);
+    }
 
     /// Minimal case: only `title` set. Confirms no extra flags leak
     /// through when the frontend passes a default-constructed struct
@@ -502,6 +527,7 @@ mod create_input_tests {
             assignee: Some("alice".to_string()),
             labels: Some(vec!["urgent".to_string(), "frontend".to_string()]),
             external_ref: Some("JIRA-42".to_string()),
+            parent: None,
         };
         let args = input.to_args();
         assert_eq!(
@@ -540,6 +566,7 @@ mod create_input_tests {
             assignee: Some(String::new()),
             labels: None,
             external_ref: Some(String::new()),
+            parent: Some(String::new()),
         };
         let args = input.to_args();
         assert_eq!(args, vec!["--title", "x"]);
