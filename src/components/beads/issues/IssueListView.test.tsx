@@ -669,7 +669,7 @@ describe('IssueListView', () => {
         status: 'in_progress',
         priority: p(2),
         issue_type: 'bug',
-        owner: 'alice',
+        assignee: 'alice',
       }),
     ]
     mockBdList.mockResolvedValue({ status: 'ok', data: issues })
@@ -714,7 +714,7 @@ describe('IssueListView', () => {
   })
 
   it('renders an em-dash placeholder for issues without an assignee', async () => {
-    const issues = [makeIssue({ id: 'beads-1', owner: null })]
+    const issues = [makeIssue({ id: 'beads-1', assignee: null })]
     mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
     const { IssueListView } = await importSut()
@@ -742,10 +742,10 @@ describe('IssueListView', () => {
     ).toHaveTextContent('—')
   })
 
-  it('labels a row without an `owner` key as unassigned', async () => {
-    // `Issue.owner` is `owner?: string | null`; a missing key must read
+  it('labels a row without an `assignee` key as unassigned', async () => {
+    // `Issue.assignee` is `assignee?: string | null`; a missing key must read
     // like `null`, not "assigned to undefined".
-    const { owner: _owner, ...issue } = makeIssue({ id: 'beads-1' })
+    const { assignee: _assignee, ...issue } = makeIssue({ id: 'beads-1' })
     mockBdList.mockResolvedValue({ status: 'ok', data: [issue] })
 
     const { IssueListView } = await importSut()
@@ -946,10 +946,10 @@ describe('IssueListView', () => {
 
   it('sorts assignees alphabetically and sinks nulls to the bottom of asc', async () => {
     const issues = [
-      makeIssue({ id: 'beads-1', owner: 'charlie' }),
-      makeIssue({ id: 'beads-2', owner: null }),
-      makeIssue({ id: 'beads-3', owner: 'alice' }),
-      makeIssue({ id: 'beads-4', owner: 'bob' }),
+      makeIssue({ id: 'beads-1', assignee: 'charlie' }),
+      makeIssue({ id: 'beads-2', assignee: null }),
+      makeIssue({ id: 'beads-3', assignee: 'alice' }),
+      makeIssue({ id: 'beads-4', assignee: 'bob' }),
     ]
     mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
@@ -1350,8 +1350,12 @@ describe('IssueListView', () => {
       mockBdList.mockResolvedValue({
         status: 'ok',
         data: [
-          makeIssue({ id: 'beads-7', title: 'Ship T15b', owner: 'alice' }),
-          makeIssue({ id: 'beads-8', title: 'Unassigned task', owner: null }),
+          makeIssue({ id: 'beads-7', title: 'Ship T15b', assignee: 'alice' }),
+          makeIssue({
+            id: 'beads-8',
+            title: 'Unassigned task',
+            assignee: null,
+          }),
         ],
       })
 

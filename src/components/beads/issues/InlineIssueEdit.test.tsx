@@ -72,7 +72,7 @@ const baseIssue: Issue = {
   updated_at: null,
   closed_at: null,
   description: null,
-  owner: 'alice',
+  assignee: 'alice',
   labels: [],
   dependencies: [],
   dependency_count: 0,
@@ -245,7 +245,10 @@ describe('InlineAssigneeEdit', () => {
   it('renders an em-dash for unassigned issues', async () => {
     const { InlineAssigneeEdit } = await importSut()
     render(
-      <InlineAssigneeEdit cwd="/fake" issue={{ ...baseIssue, owner: null }} />
+      <InlineAssigneeEdit
+        cwd="/fake"
+        issue={{ ...baseIssue, assignee: null }}
+      />
     )
     const cell = screen.getByTestId('inline-assignee-edit')
     expect(cell.getAttribute('data-assignee')).toBe('')
@@ -276,7 +279,7 @@ describe('InlineAssigneeEdit', () => {
 
   it('fires bdUpdate with only the changed assignee field on change', async () => {
     const { InlineAssigneeEdit } = await importSut()
-    const updated: Issue = { ...baseIssue, owner: 'bob' }
+    const updated: Issue = { ...baseIssue, assignee: 'bob' }
     mockBdUpdate.mockResolvedValue({ status: 'ok', data: updated })
     render(<InlineAssigneeEdit cwd="/fake" issue={baseIssue} />)
     // Wait for the assignees query so the select is enabled.
@@ -299,7 +302,7 @@ describe('InlineAssigneeEdit', () => {
 
   it('maps the (unassigned) sentinel to an empty assignee string', async () => {
     const { InlineAssigneeEdit } = await importSut()
-    const updated: Issue = { ...baseIssue, owner: null }
+    const updated: Issue = { ...baseIssue, assignee: null }
     mockBdUpdate.mockResolvedValue({ status: 'ok', data: updated })
     // Start with an issue that IS assigned; pick __unassigned__ and
     // verify the wire payload uses the empty-string "no assignee"
@@ -330,7 +333,7 @@ describe('InlineAssigneeEdit', () => {
     render(
       <InlineAssigneeEdit
         cwd="/fake"
-        issue={{ ...baseIssue, owner: 'carol' }}
+        issue={{ ...baseIssue, assignee: 'carol' }}
       />
     )
     const select = screen.getByTestId(
@@ -817,7 +820,10 @@ describe('InlineIssueEdit — no-op guards', () => {
     // the guard's no-op path.
     mockBdUpdate.mockResolvedValue({ status: 'ok', data: baseIssue })
     render(
-      <InlineAssigneeEdit cwd="/fake" issue={{ ...baseIssue, owner: null }} />
+      <InlineAssigneeEdit
+        cwd="/fake"
+        issue={{ ...baseIssue, assignee: null }}
+      />
     )
     const select = screen.getByTestId(
       'inline-assignee-select'
@@ -920,9 +926,9 @@ describe('InlineIssueEdit — no-op guards', () => {
     // reflect the optimistic assignee patch (owner='bob').
     await waitFor(() => {
       const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
-      expect(cached?.[0]?.owner).toBe('bob')
+      expect(cached?.[0]?.assignee).toBe('bob')
     })
-    resolveUpdate({ status: 'ok', data: { ...baseIssue, owner: 'bob' } })
+    resolveUpdate({ status: 'ok', data: { ...baseIssue, assignee: 'bob' } })
   })
 })
 
