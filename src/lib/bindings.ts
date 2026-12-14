@@ -648,18 +648,18 @@ export type AppPreferences = {
 };
 
 /**
- *  One row of `bd_assignee_list_all` — distinct owner (assignee)
+ *  One row of `bd_assignee_list_all` — distinct assignee
  *  across the whole `.beads/` database, with the count of issues
- *  they own.
+ *  assigned to them.
  * 
  *  Mirror of `LabelWithCount`: the Beads CLI (v1.0.5) does not
  *  expose an `assignee list-all` subcommand, so we derive the
- *  distinct `(owner, count)` pairs from a full `bd list --json`
+ *  distinct `(assignee, count)` pairs from a full `bd list --json`
  *  pass on the Rust side. Sorted by name so the frontend renders
  *  in a stable order without re-sorting.
  * 
- *  `count` is the number of issues currently owned by that user.
- *  Unassigned issues (`owner = None`) are NOT included — the
+ *  `count` is the number of issues currently assigned to that user.
+ *  Unassigned issues (`assignee = None`) are NOT included — the
  *  frontend renders an explicit "Unassigned" affordance only when
  *  the user actively opts in (separate from this list).
  * 
@@ -782,6 +782,11 @@ export type CreateInput = {
 	 *  `bd create --external-ref`. Empty string is treated as "not set".
 	 */
 	externalRef?: string | null,
+	/**
+	 *  Optional parent issue id (usually an epic). Maps to
+	 *  `bd create --parent`. Empty string is treated as "not set".
+	 */
+	parent?: string | null,
 };
 
 /**
@@ -933,15 +938,16 @@ export type Issue = {
 	 */
 	description?: string | null,
 	/**
-	 *  `#[serde(default)]` because bd v1.0.4's list output omits
-	 *  `owner` for unassigned issues. Default = `None`.
+	 *  The issue's creator (bd 1.4 fills it with the creator's
+	 *  e-mail). Not the assignee: the UI shows it only as
+	 *  "Created by" (Collier-385). Default = `None`.
 	 */
 	owner?: string | null,
 	/**
 	 *  The person the issue is assigned to (`bd update --assignee`).
-	 *  bd 1.4 emits it separately from `owner`, which is the
-	 *  creator. Omitted for unassigned issues. Used by `bd_list` to
-	 *  apply a multi-value assignee filter (Collier-328).
+	 *  bd 1.4 emits it separately from `owner`. Omitted for
+	 *  unassigned issues. Drives the assignee column, inline edit,
+	 *  sort, sidebar facet and filter (Collier-328, Collier-385).
 	 */
 	assignee?: string | null,
 	/**

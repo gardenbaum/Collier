@@ -98,4 +98,18 @@ describe('useUIStore', () => {
       expect(root.classList.contains('square-corners')).toBe(false)
     })
   })
+
+  describe('setCreateIssueOpen', () => {
+    it('keeps the preselected parent while open and clears it on close', () => {
+      useUIStore.getState().setCreateIssueOpen(true, 'epic-1')
+      expect(useUIStore.getState().createIssueOpen).toBe(true)
+      expect(useUIStore.getState().createIssueParent).toBe('epic-1')
+
+      useUIStore.getState().setCreateIssueOpen(false)
+      expect(useUIStore.getState().createIssueParent).toBeNull()
+
+      useUIStore.getState().setCreateIssueOpen(true)
+      expect(useUIStore.getState().createIssueParent).toBeNull()
+    })
+  })
 })

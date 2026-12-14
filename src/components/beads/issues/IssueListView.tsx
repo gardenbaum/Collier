@@ -189,8 +189,8 @@ function compareIssues(a: Issue, b: Issue, sort: SortState): number {
       // bottom of `asc`, top of `desc`. Achieved by giving `null`
       // a rank of `+Infinity` and inverting the comparison for the
       // null-on-both-sides case.
-      const aOwner = a.owner ?? null
-      const bOwner = b.owner ?? null
+      const aOwner = a.assignee ?? null
+      const bOwner = b.assignee ?? null
       if (aOwner === null && bOwner === null) return 0
       if (aOwner === null) return sign
       if (bOwner === null) return -sign
@@ -796,10 +796,10 @@ function IssueRow({
     status: statusLabel(t, issue.status),
     priority: issue.priority,
     type: typeLabel(t, issue.issue_type),
-    assignee: issue.owner,
+    assignee: issue.assignee,
   }
   const rowLabel =
-    issue.owner != null
+    issue.assignee != null
       ? t('beads.issueList.rowLabel', rowLabelValues)
       : t('beads.issueList.rowLabelUnassigned', rowLabelValues)
 
@@ -828,7 +828,7 @@ function IssueRow({
       data-issue-status={issue.status}
       data-issue-priority={issue.priority}
       data-issue-type={issue.issue_type}
-      data-issue-assignee={issue.owner ?? ''}
+      data-issue-assignee={issue.assignee ?? ''}
       data-row-selected={isKeyboardSelected ? 'true' : 'false'}
       style={{
         ...rowStyle,

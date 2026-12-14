@@ -358,6 +358,14 @@ function DescriptionTab({
         <dd style={descriptionMetaValueStyle}>
           {statusLabel(t, issue.status)}
         </dd>
+        {issue.assignee ? (
+          <>
+            <dt style={descriptionMetaLabelStyle}>
+              {t('beads.issueDetail.fields.assignee')}
+            </dt>
+            <dd style={descriptionMetaValueStyle}>{issue.assignee}</dd>
+          </>
+        ) : null}
         {issue.owner ? (
           <>
             <dt style={descriptionMetaLabelStyle}>

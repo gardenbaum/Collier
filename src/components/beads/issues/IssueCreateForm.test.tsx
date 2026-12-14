@@ -16,13 +16,15 @@ import { render } from '@/test/test-utils'
 // Same pattern as ReadyView.test.tsx — global setup.ts mock doesn't
 // include `bdCreate` (it predates T21), so the per-test mock is
 // necessary.
-const { mockBdCreate } = vi.hoisted(() => ({
+const { mockBdCreate, mockBdList } = vi.hoisted(() => ({
   mockBdCreate: vi.fn(),
+  mockBdList: vi.fn(),
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     bdCreate: mockBdCreate,
+    bdList: mockBdList,
   },
 }))
 
@@ -60,6 +62,7 @@ const newIssue = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockBdList.mockResolvedValue({ status: 'ok', data: [] })
 })
 
 // ponytail: React 19's controlled-input quirk — direct `input.value = …`
@@ -183,6 +186,78 @@ describe('IssueCreateForm', () => {
       assignee: 'alice',
       labels: ['urgent'],
       externalRef: 'JIRA-1',
+      parent: null,
+    })
+  })
+
+  it('offers open epics as parent and sends the chosen one (Collier-58r)', async () => {
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { ...newIssue, id: 'beads-e1', title: 'Epic one', issue_type: 'epic' },
+        {
+          ...newIssue,
+          id: 'beads-e2',
+          title: 'Done epic',
+          issue_type: 'epic',
+          status: 'closed',
+        },
+        { ...newIssue, id: 'beads-t1', title: 'A task', issue_type: 'task' },
+      ],
+    })
+    mockBdCreate.mockResolvedValue({ status: 'ok', data: newIssue })
+    const { IssueCreateForm } = await importSut()
+    render(
+      <IssueCreateForm cwd="/repo" onClose={vi.fn()} onCreated={vi.fn()} />
+    )
+
+    const select = (await screen.findByTestId(
+      'create-parent'
+    )) as HTMLSelectElement
+    await waitFor(() => {
+      expect(select.querySelectorAll('option')).toHaveLength(2)
+    })
+    expect(select.textContent).toContain('beads-e1 · Epic one')
+    expect(select.textContent).not.toContain('Done epic')
+
+    fireEvent.change(select, { target: { value: 'beads-e1' } })
+    setNativeValue(
+      screen.getByTestId('create-title') as HTMLInputElement,
+      'Child'
+    )
+    fireEvent.click(screen.getByTestId('create-submit'))
+
+    await waitFor(() => {
+      expect(mockBdCreate).toHaveBeenCalledWith(
+        '/repo',
+        expect.objectContaining({ title: 'Child', parent: 'beads-e1' })
+      )
+    })
+  })
+
+  it('preselects initialParent even when it is not a listed epic', async () => {
+    mockBdCreate.mockResolvedValue({ status: 'ok', data: newIssue })
+    const { IssueCreateForm } = await importSut()
+    render(
+      <IssueCreateForm
+        cwd="/repo"
+        initialParent="beads-x9"
+        onClose={vi.fn()}
+        onCreated={vi.fn()}
+      />
+    )
+    const select = screen.getByTestId('create-parent') as HTMLSelectElement
+    expect(select.value).toBe('beads-x9')
+    setNativeValue(
+      screen.getByTestId('create-title') as HTMLInputElement,
+      'Child'
+    )
+    fireEvent.click(screen.getByTestId('create-submit'))
+    await waitFor(() => {
+      expect(mockBdCreate).toHaveBeenCalledWith(
+        '/repo',
+        expect.objectContaining({ parent: 'beads-x9' })
+      )
     })
   })
 

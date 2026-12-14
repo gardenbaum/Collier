@@ -88,7 +88,8 @@ const issueFixture = {
   updated_at: null,
   closed_at: null,
   description: 'The widget is on fire. Please put it out.',
-  owner: 'alice',
+  owner: 'creator@example.com',
+  assignee: 'alice',
   labels: [{ name: 'urgent', color: null }],
   dependencies: [],
   dependency_count: 0,
@@ -577,9 +578,12 @@ describe('IssueDetailView', () => {
       expect(body).toContain('Priority')
       expect(body).toContain('Status')
       expect(body).toContain('Created')
-      // Owner + Updated / Closed are conditional; the fixture has
-      // owner=alice and updated_at=null so Owner must render.
-      expect(body).toContain('Owner')
+      // Assignee / Created by + Updated / Closed are conditional; the
+      // fixture has assignee=alice, an owner and updated_at=null.
+      expect(body).toContain('Assignee')
+      expect(body).toContain('alice')
+      expect(body).toContain('Created by')
+      expect(body).toContain('creator@example.com')
     })
 
     it('clicking Edit, typing, and Save fires bdUpdate with the new description', async () => {
@@ -1006,14 +1010,14 @@ describe('IssueDetailView', () => {
 
   // ponytail: DescriptionTab's `<dl>` shows four meta rows
   // (Owner / Updated / Closed / External ref) that are gated on
-  // nullable Issue fields. The fixture sets `owner: 'alice'` and
-  // the rest to null, so the default test already covers the Owner
+  // nullable Issue fields. The fixture sets `assignee`/`owner` and
+  // the rest to null, so the default test already covers those
   // positive + the rest negative. Add the three missing positives.
   describe('DescriptionTab meta branches (M6 R9)', () => {
-    it('omits the Owner row when owner is null', async () => {
+    it('omits the Assignee and Created by rows when both are null', async () => {
       mockBdShow.mockResolvedValue({
         status: 'ok',
-        data: { ...issueFixture, owner: null },
+        data: { ...issueFixture, owner: null, assignee: null },
       })
 
       const { IssueDetailView } = await importSut()
@@ -1023,7 +1027,8 @@ describe('IssueDetailView', () => {
         expect(screen.getByTestId('description-body')).toBeInTheDocument()
       })
       const body = screen.getByTestId('description-body').textContent ?? ''
-      expect(body).not.toContain('Owner')
+      expect(body).not.toContain('Assignee')
+      expect(body).not.toContain('Created by')
     })
 
     it('renders the Updated row when updated_at is set', async () => {

@@ -114,8 +114,7 @@ interface InlineCellBaseProps {
  *   1. which `UpdateInput` key they set (`status` / `priority` /
  *      `assignee`) and
  *   2. which `Issue` key they patch in the cache (`status` /
- *      `priority` / `owner` — note the `owner` rename for
- *      assignee).
+ *      `priority` / `assignee`).
  *
  * The `Field` discriminated union below is the typed payload
  * for that shared hook: each cell constructs the matching
@@ -179,7 +178,8 @@ function buildFieldInput(field: Field): UpdateInput {
 /**
  * Translate a `Field` into the matching field on the cached
  * `Issue`. Note the rename: `assignee` on the Input side maps
- * to `owner` on the Issue side.
+ * to `assignee` on the Issue side (Collier-385: `owner` is the
+ * creator, not the assignee).
  */
 function applyFieldToIssue(issue: Issue, field: Field): Issue {
   switch (field.kind) {
@@ -188,7 +188,7 @@ function applyFieldToIssue(issue: Issue, field: Field): Issue {
     case 'priority':
       return { ...issue, priority: field.value }
     case 'assignee':
-      return { ...issue, owner: field.value }
+      return { ...issue, assignee: field.value }
   }
 }
 
@@ -400,7 +400,7 @@ interface InlineAssigneeEditProps extends InlineCellBaseProps {
 
 /**
  * InlineAssigneeEdit — clickable assignee cell. Shows the current
- * owner (or an em-dash for unassigned) plus a native `<select>`
+ * assignee (or an em-dash for unassigned) plus a native `<select>`
  * overlay. The dropdown is populated from
  * `commands.bdAssigneeListAll` (the same query that powers the
  * sidebar), with an explicit "(unassigned)" option rendered first.
@@ -432,12 +432,12 @@ export function InlineAssigneeEdit({
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const raw = e.target.value
     // ponytail: the special sentinel `__unassigned__` means "no
-    // owner". We send `null` to bd (which writes an empty
+    // assignee". We send `null` to bd (which writes an empty
     // assignee). Native selects can't represent null cleanly, so
     // a sentinel string in the option list is the canonical
     // workaround.
     const next = raw === '__unassigned__' ? null : raw
-    if (next === (issue.owner ?? null)) return
+    if (next === (issue.assignee ?? null)) return
     mutation.mutate(
       { kind: 'assignee', value: next },
       {
@@ -452,23 +452,23 @@ export function InlineAssigneeEdit({
     )
   }
 
-  const currentValue = issue.owner ?? '__unassigned__'
+  const currentValue = issue.assignee ?? '__unassigned__'
   // The assignee catalog is derived from `bd list` (open issues
-  // only), so the owner of a closed or otherwise unlisted issue can
+  // only), so the assignee of a closed or otherwise unlisted issue can
   // be missing from it. A controlled <select> whose value matches no
   // option silently shows the first option ("(unassigned)"), which
-  // would misreport the owner and let a no-op save unassign it.
-  // Always offer the current owner as an option.
+  // would misreport the assignee and let a no-op save unassign it.
+  // Always offer the current assignee as an option.
   const knownAssignees = (assigneesQuery.data ?? []).map(a => a.assignee)
   const assigneeOptions =
-    issue.owner && !knownAssignees.includes(issue.owner)
-      ? [issue.owner, ...knownAssignees]
+    issue.assignee && !knownAssignees.includes(issue.assignee)
+      ? [issue.assignee, ...knownAssignees]
       : knownAssignees
 
   return (
     <span
       data-testid="inline-assignee-edit"
-      data-assignee={issue.owner ?? ''}
+      data-assignee={issue.assignee ?? ''}
       className={className}
       style={wrapperStyle}
       onMouseEnter={() => setHovered(true)}
@@ -476,7 +476,7 @@ export function InlineAssigneeEdit({
       {...guard}
     >
       <span style={assigneeTextStyle}>
-        {issue.owner ?? <span style={unassignedStyle}>—</span>}
+        {issue.assignee ?? <span style={unassignedStyle}>—</span>}
       </span>
       <select
         data-testid="inline-assignee-select"
