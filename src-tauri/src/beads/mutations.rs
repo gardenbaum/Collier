@@ -479,9 +479,12 @@ pub async fn bd_assignee_list_all(cwd: String) -> BdResult<Vec<AssigneeWithCount
     // Reusing `ListFilters::default()` + the same `to_args()`
     // contract as `bd_list` guarantees we don't accidentally
     // emit a stray `--search ""` or similar no-op flag.
-    let mut argv: Vec<String> = Vec::with_capacity(ListFilters::default().to_args().len() + 2);
+    let mut argv: Vec<String> = Vec::with_capacity(ListFilters::default().to_args().len() + 4);
     argv.push("list".to_string());
     argv.extend(ListFilters::default().to_args());
+    // Unlimited even when a `list.limit` is configured (Collier-328).
+    argv.push("--limit".to_string());
+    argv.push("0".to_string());
     argv.push("--json".to_string());
     let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     let issues: Vec<Issue> = runner::run_bd_issues(&arg_refs, &path).await?;
@@ -1701,6 +1704,7 @@ mod tests {
             closed_at: None,
             description: None,
             owner: owner.map(|s| s.to_string()),
+            assignee: None,
             labels: vec![],
             dependencies: vec![],
             dependents: vec![],

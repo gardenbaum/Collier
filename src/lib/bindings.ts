@@ -938,6 +938,13 @@ export type Issue = {
 	 */
 	owner?: string | null,
 	/**
+	 *  The person the issue is assigned to (`bd update --assignee`).
+	 *  bd 1.4 emits it separately from `owner`, which is the
+	 *  creator. Omitted for unassigned issues. Used by `bd_list` to
+	 *  apply a multi-value assignee filter (Collier-328).
+	 */
+	assignee?: string | null,
+	/**
 	 *  `#[serde(default)]` because bd v1.0.4's `bd list --json`
 	 *  output omits `labels` entirely for issues that have no
 	 *  labels attached (verified against `BD_JSON_ENVELOPE=1` output
@@ -1070,23 +1077,36 @@ export type LabelWithCount = {
  *  Filter struct for `bd list --json`.
  * 
  *  Every field is optional; an empty struct produces no filter arguments, and
- *  the frontend can pass only the dimensions it actively filters by. Each
- *  `Option<Vec<_>>` is repeatable on the CLI (`--status open --status closed`),
- *  so passing multiple values is the natural shape.
+ *  the frontend can pass only the dimensions it actively filters by. Values
+ *  within one dimension combine as OR, dimensions combine as AND.
+ * 
+ *  Only some dimensions can carry several values on the bd 1.4 CLI
+ *  (Collier-328): `--status` accepts repetition, but a repeated
+ *  `--priority` keeps only the last value, a repeated `--type` aborts
+ *  ("--type given more than once") and `--assignee` takes one value.
+ *  So `to_args` passes priority / type / assignee to bd only when a
+ *  single value is selected; with several values `bd_list` fetches
+ *  without that flag and narrows the result with [`ListFilters::matches`].
  */
 export type ListFilters = {
 	/**  Filter by lifecycle status. Maps to `bd list --status` (repeatable). */
 	status?: string[] | null,
 	/**
-	 *  Filter by priority. Maps to `bd list --priority` (repeatable,
-	 *  bare integer 0..4 — `IssuePriority` uses `Serialize_repr`).
+	 *  Filter by priority. One value maps to `bd list --priority`
+	 *  (bare integer 0..4); several are filtered after the fetch.
 	 */
 	priority?: IssuePriority[] | null,
-	/**  Filter by issue type. Maps to `bd list --type` (repeatable). */
+	/**
+	 *  Filter by issue type. One value maps to `bd list --type`;
+	 *  several are filtered after the fetch.
+	 */
 	issueType?: IssueType[] | null,
 	/**  Filter by label name. Maps to `bd list --label` (repeatable). */
 	labels?: string[] | null,
-	/**  Filter by assignee/owner. Maps to `bd list --assignee` (repeatable). */
+	/**
+	 *  Filter by assignee. One value maps to `bd list --assignee`;
+	 *  several are filtered after the fetch.
+	 */
 	assignees?: string[] | null,
 	/**
 	 *  Free-text search. Maps to `bd list --search` (single).

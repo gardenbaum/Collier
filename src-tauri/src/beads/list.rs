@@ -28,7 +28,13 @@ pub async fn bd_list(cwd: String, filters: ListFilters) -> BdResult<Vec<Issue>> 
     argv.extend(filters.to_args());
     argv.push("--json".to_string());
     let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-    runner::run_bd_issues(&arg_refs, &std::path::PathBuf::from(&cwd)).await
+    let issues = runner::run_bd_issues(&arg_refs, &std::path::PathBuf::from(&cwd)).await?;
+    // Multi-value priority / type / assignee filters cannot be
+    // expressed on the bd CLI (Collier-328); apply them here.
+    if filters.needs_post_filter() {
+        return Ok(issues.into_iter().filter(|i| filters.matches(i)).collect());
+    }
+    Ok(issues)
 }
 
 #[cfg(test)]
@@ -49,8 +55,9 @@ mod tests {
         assert!(filters.to_args().is_empty());
     }
 
-    /// Each value produces its own flag. Priority uses the bare integer
-    /// form (`IssuePriority` is `#[repr(u8)] Serialize_repr`).
+    /// Status repeats per value; several priorities stay out of the
+    /// argv (bd keeps only the last repeated `--priority`) and are
+    /// applied by `ListFilters::matches` instead (Collier-328).
     #[test]
     fn test_to_args_with_status_and_priority() {
         let filters = ListFilters {
@@ -62,19 +69,7 @@ mod tests {
             ..Default::default()
         };
         let args = filters.to_args();
-        assert_eq!(
-            args,
-            vec![
-                "--status",
-                "open",
-                "--status",
-                "closed",
-                "--priority",
-                "0",
-                "--priority",
-                "2",
-            ]
-        );
+        assert_eq!(args, vec!["--status", "open", "--status", "closed"]);
     }
 
     /// `search` and `limit` are single-value flags (not repeatable).

@@ -223,6 +223,63 @@ describe('Collier M1 R2 filter sidebar', () => {
     const clearAll = await $('[data-testid="filter-clear-all"]')
     await clearAll.click()
   })
+
+  // Collier-328: several values in one dimension combine as OR. bd
+  // keeps only the last repeated --priority and aborts on a repeated
+  // --type, so before the fix P1+P3 showed only P3 issues and two
+  // types failed the whole list.
+  const multiSelectCases = [
+    {
+      dimension: 'priority',
+      chips: ['P1', 'P3'],
+      attr: 'data-issue-priority',
+      expected: ['1', '3'],
+    },
+    {
+      dimension: 'type',
+      chips: ['bug', 'chore'],
+      attr: 'data-issue-type',
+      expected: ['bug', 'chore'],
+    },
+  ]
+  for (const { dimension, chips, attr, expected } of multiSelectCases) {
+    it(`multi-select on ${dimension} shows issues matching any selected value`, async () => {
+      for (const chip of chips) {
+        const el = await $(
+          `[data-testid="sidebar-filter-${dimension}-chip-${chip}"]`
+        )
+        await el.waitForDisplayed({ timeout: 5_000 })
+        await el.click()
+      }
+
+      await browser.waitUntil(
+        async () => {
+          const values = await browser.execute(
+            (a: string): string[] =>
+              Array.from(
+                document.querySelectorAll('[data-testid="issue-row"]')
+              ).map(r => r.getAttribute(a) ?? ''),
+            attr
+          )
+          if (values.length === 0) return false
+          const seen = new Set(values)
+          return (
+            values.every(v => expected.includes(v)) &&
+            expected.every(v => seen.has(v))
+          )
+        },
+        {
+          timeout: 30_000,
+          interval: 500,
+          timeoutMsg: `${dimension} multi-select never showed exactly ${expected.join('+')}`,
+        }
+      )
+      expect(await $('[data-testid="list-error"]').isExisting()).toBe(false)
+
+      const clearAll = await $('[data-testid="filter-clear-all"]')
+      await clearAll.click()
+    })
+  }
 })
 
 /**

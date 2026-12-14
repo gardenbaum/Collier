@@ -525,6 +525,12 @@ pub struct Issue {
     /// `owner` for unassigned issues. Default = `None`.
     #[serde(default)]
     pub owner: Option<String>,
+    /// The person the issue is assigned to (`bd update --assignee`).
+    /// bd 1.4 emits it separately from `owner`, which is the
+    /// creator. Omitted for unassigned issues. Used by `bd_list` to
+    /// apply a multi-value assignee filter (Collier-328).
+    #[serde(default)]
+    pub assignee: Option<String>,
     /// `#[serde(default)]` because bd v1.0.4's `bd list --json`
     /// output omits `labels` entirely for issues that have no
     /// labels attached (verified against `BD_JSON_ENVELOPE=1` output
@@ -632,6 +638,7 @@ impl Issue {
             closed_at: None,
             description: None,
             owner: None,
+            assignee: None,
             labels: Vec::new(),
             dependencies: Vec::new(),
             dependents: Vec::new(),
@@ -1085,6 +1092,7 @@ mod tests {
             closed_at: None,
             description: Some("Description here".to_string()),
             owner: Some("fabric".to_string()),
+            assignee: Some("alice".to_string()),
             labels: vec![Label {
                 name: "bug".to_string(),
                 color: Some("#ff0000".to_string()),
