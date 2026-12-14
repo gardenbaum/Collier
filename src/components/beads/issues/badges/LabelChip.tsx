@@ -7,6 +7,8 @@ export interface LabelChipProps {
   label: string
   /** Optional remove handler. When provided, renders an X button that calls it on click. */
   onRemove?: () => void
+  /** Accessible name of the remove button. Defaults to "Remove label …". */
+  removeAriaLabel?: string
 }
 
 /**
@@ -18,7 +20,11 @@ export interface LabelChipProps {
  * for destructive actions and P0 priority per AC-14 — labels stay on
  * the mono scale.
  */
-export function LabelChip({ label, onRemove }: LabelChipProps) {
+export function LabelChip({
+  label,
+  onRemove,
+  removeAriaLabel,
+}: LabelChipProps) {
   const chipStyle: CSSProperties = {
     display: 'inline-flex',
     alignItems: 'center',
@@ -60,7 +66,7 @@ export function LabelChip({ label, onRemove }: LabelChipProps) {
       {onRemove && (
         <button
           type="button"
-          aria-label={`Remove label ${label}`}
+          aria-label={removeAriaLabel ?? `Remove label ${label}`}
           onClick={handleRemove}
           style={buttonStyle}
         >

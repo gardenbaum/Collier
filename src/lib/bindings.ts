@@ -212,7 +212,7 @@ export const commands = {
 	 * `close_reason` field the runner ignores. The robust parser
 	 * accepts the bare-object variant.
 	 */
-	bdClose: (cwd: string, id: string, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_close", { cwd, id }, options)),
+	bdClose: (cwd: string, id: string, reason: string | null, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_close", { cwd, id, reason }, options)),
 	/**
 	 * Run `bd reopen <id> --json` in `cwd` and return the reopened
 	 * issue.
@@ -1321,17 +1321,17 @@ export type SyncStatus = {
  *  label-edit flow that computes the add/remove diff and calls the
  *  right flags.
  * 
- *  **Empty-string handling**: same as `CreateInput` — `Some("")` for
- *  `description` / `assignee` / `external_ref` is treated as "not set"
- *  so the frontend can pass the empty string from a cleared input
- *  without emitting a no-op `--description ""` flag.
+ *  **Empty-string handling**: unlike `CreateInput`, `Some("")` for
+ *  `description` / `assignee` / `external_ref` means "clear this
+ *  field" and emits the flag with an empty value. `None` leaves the
+ *  field untouched.
  */
 export type UpdateInput = {
 	/**  New title. Maps to `bd update --title`. */
 	title?: string | null,
 	/**
 	 *  New description. Maps to `bd update --description`. Empty
-	 *  string is treated as "not set" (same as `CreateInput`).
+	 *  string clears the description.
 	 */
 	description?: string | null,
 	/**
@@ -1355,12 +1355,12 @@ export type UpdateInput = {
 	 *  `--assignee`, not `--owner`, even though the Rust `Issue` struct
 	 *  exposes the field as `owner` — the JSON keys differ, the
 	 *  flag-vs-attribute mismatch is intentional in the CLI). Empty
-	 *  string is treated as "not set".
+	 *  string unassigns.
 	 */
 	assignee?: string | null,
 	/**
 	 *  New external reference. Maps to `bd update --external-ref`.
-	 *  Empty string is treated as "not set".
+	 *  Empty string clears it.
 	 */
 	externalRef?: string | null,
 };

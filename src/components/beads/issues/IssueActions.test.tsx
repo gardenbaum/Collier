@@ -1,0 +1,185 @@
+/**
+ * Tests for IssueActions (Collier-amv): close with optional reason,
+ * reopen, and delete gated by typing the issue id.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { render } from '@/test/test-utils'
+import type { Issue } from '@/lib/bindings'
+
+const { mockBdClose, mockBdReopen, mockBdDelete } = vi.hoisted(() => ({
+  mockBdClose: vi.fn(),
+  mockBdReopen: vi.fn(),
+  mockBdDelete: vi.fn(),
+}))
+
+vi.mock('@/lib/tauri-bindings', () => ({
+  commands: {
+    bdClose: mockBdClose,
+    bdReopen: mockBdReopen,
+    bdDelete: mockBdDelete,
+  },
+}))
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}))
+
+const importSut = () => import('./IssueActions')
+
+const openIssue: Issue = {
+  id: 'beads-42',
+  title: 'Original title',
+  status: 'open',
+  priority: 'P2',
+  issue_type: 'task',
+  created_at: '2026-06-17T00:00:00Z',
+  updated_at: null,
+  closed_at: null,
+  description: null,
+  owner: null,
+  labels: [],
+  dependencies: [],
+  dependency_count: 0,
+  dependent_count: 0,
+  comment_count: 0,
+  parent: null,
+  acceptance_criteria: null,
+  external_ref: null,
+}
+
+const closedIssue: Issue = { ...openIssue, status: 'closed' }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mockBdClose.mockResolvedValue({ status: 'ok', data: closedIssue })
+  mockBdReopen.mockResolvedValue({ status: 'ok', data: openIssue })
+  mockBdDelete.mockResolvedValue({ status: 'ok', data: null })
+})
+
+describe('IssueActions', () => {
+  it('shows Close for an open issue and Reopen for a closed one', async () => {
+    const { IssueActions } = await importSut()
+    const { rerender } = render(
+      <IssueActions cwd="/repo" issue={openIssue} onDeleted={vi.fn()} />
+    )
+    expect(screen.getByTestId('issue-action-close')).toBeInTheDocument()
+    expect(screen.queryByTestId('issue-action-reopen')).toBeNull()
+
+    rerender(
+      <IssueActions cwd="/repo" issue={closedIssue} onDeleted={vi.fn()} />
+    )
+    expect(screen.getByTestId('issue-action-reopen')).toBeInTheDocument()
+    expect(screen.queryByTestId('issue-action-close')).toBeNull()
+  })
+
+  it('closes with the typed reason', async () => {
+    const { IssueActions } = await importSut()
+    render(<IssueActions cwd="/repo" issue={openIssue} onDeleted={vi.fn()} />)
+
+    fireEvent.click(screen.getByTestId('issue-action-close'))
+    fireEvent.change(screen.getByTestId('issue-close-reason'), {
+      target: { value: '  fixed in PR 12 ' },
+    })
+    fireEvent.click(screen.getByTestId('issue-close-confirm'))
+
+    await waitFor(() => {
+      expect(mockBdClose).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        'fixed in PR 12'
+      )
+    })
+    await waitFor(() => {
+      expect(screen.queryByTestId('issue-close-form')).toBeNull()
+    })
+  })
+
+  it('closes without a reason when the field stays empty', async () => {
+    const { IssueActions } = await importSut()
+    render(<IssueActions cwd="/repo" issue={openIssue} onDeleted={vi.fn()} />)
+
+    fireEvent.click(screen.getByTestId('issue-action-close'))
+    fireEvent.click(screen.getByTestId('issue-close-confirm'))
+
+    await waitFor(() => {
+      expect(mockBdClose).toHaveBeenCalledWith('/repo', 'beads-42', null)
+    })
+  })
+
+  it('shows the bd error when closing fails', async () => {
+    mockBdClose.mockResolvedValue({
+      status: 'error',
+      error: {
+        type: 'NonZeroExit',
+        code: 1,
+        stderr: 'cannot close blocked issue',
+      },
+    })
+    const { IssueActions } = await importSut()
+    render(<IssueActions cwd="/repo" issue={openIssue} onDeleted={vi.fn()} />)
+
+    fireEvent.click(screen.getByTestId('issue-action-close'))
+    fireEvent.click(screen.getByTestId('issue-close-confirm'))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('issue-action-error').textContent).toContain(
+        'cannot close blocked issue'
+      )
+    })
+  })
+
+  it('reopens a closed issue', async () => {
+    const { IssueActions } = await importSut()
+    render(<IssueActions cwd="/repo" issue={closedIssue} onDeleted={vi.fn()} />)
+
+    fireEvent.click(screen.getByTestId('issue-action-reopen'))
+
+    await waitFor(() => {
+      expect(mockBdReopen).toHaveBeenCalledWith('/repo', 'beads-42')
+    })
+  })
+
+  it('enables delete only after the issue id is typed', async () => {
+    const onDeleted = vi.fn()
+    const { IssueActions } = await importSut()
+    render(<IssueActions cwd="/repo" issue={openIssue} onDeleted={onDeleted} />)
+
+    fireEvent.click(screen.getByTestId('issue-action-delete'))
+    const confirm = screen.getByTestId(
+      'issue-delete-confirm'
+    ) as HTMLButtonElement
+    expect(confirm.disabled).toBe(true)
+
+    fireEvent.change(screen.getByTestId('issue-delete-confirm-input'), {
+      target: { value: 'beads-4' },
+    })
+    expect(confirm.disabled).toBe(true)
+    fireEvent.submit(screen.getByTestId('issue-delete-form'))
+    expect(mockBdDelete).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByTestId('issue-delete-confirm-input'), {
+      target: { value: 'beads-42' },
+    })
+    expect(confirm.disabled).toBe(false)
+    fireEvent.click(confirm)
+
+    await waitFor(() => {
+      expect(mockBdDelete).toHaveBeenCalledWith('/repo', 'beads-42')
+    })
+    await waitFor(() => {
+      expect(onDeleted).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('cancel closes the delete confirmation without deleting', async () => {
+    const { IssueActions } = await importSut()
+    render(<IssueActions cwd="/repo" issue={openIssue} onDeleted={vi.fn()} />)
+
+    fireEvent.click(screen.getByTestId('issue-action-delete'))
+    fireEvent.click(screen.getByTestId('issue-delete-cancel'))
+
+    expect(screen.queryByTestId('issue-delete-form')).toBeNull()
+    expect(mockBdDelete).not.toHaveBeenCalled()
+  })
+})

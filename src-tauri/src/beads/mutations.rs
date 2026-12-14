@@ -109,12 +109,27 @@ pub async fn bd_update(
 pub async fn bd_close(
     cwd: String,
     id: String,
+    reason: Option<String>,
     write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
 ) -> BdResult<Issue> {
     let path = PathBuf::from(&cwd);
-    let output = runner::run_bd_locked(&write_lock, &["close", &id, "--json"], &path).await?;
+    let argv = close_argv(&id, reason.as_deref());
+    let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let output = runner::run_bd_locked(&write_lock, &arg_refs, &path).await?;
     let value = parse_envelope(output)?;
     parse_issue_or_array(value, "bd close")
+}
+
+/// `bd close <id> [--reason <reason>] --json`. A blank reason is left
+/// out, so bd records its default ("Closed").
+fn close_argv(id: &str, reason: Option<&str>) -> Vec<String> {
+    let mut argv = vec!["close".to_string(), id.to_string()];
+    if let Some(r) = reason.map(str::trim).filter(|r| !r.is_empty()) {
+        argv.push("--reason".to_string());
+        argv.push(r.to_string());
+    }
+    argv.push("--json".to_string());
+    argv
 }
 
 /// Run `bd reopen <id> --json` in `cwd` and return the reopened
@@ -678,6 +693,22 @@ mod tests {
     use crate::beads::{
         IssuePriority, IssueType, ISSUE_STATUS_CLOSED, ISSUE_STATUS_IN_PROGRESS, ISSUE_STATUS_OPEN,
     };
+
+    #[test]
+    fn test_close_argv_with_and_without_reason() {
+        assert_eq!(
+            close_argv("beads-1", None),
+            vec!["close", "beads-1", "--json"]
+        );
+        assert_eq!(
+            close_argv("beads-1", Some("   ")),
+            vec!["close", "beads-1", "--json"]
+        );
+        assert_eq!(
+            close_argv("beads-1", Some(" fixed in #12 ")),
+            vec!["close", "beads-1", "--reason", "fixed in #12", "--json"]
+        );
+    }
 
     /// Assert that `parser` rejects a `{schema_version: 1}` envelope
     /// (no `data` field) with a `BdError::ParseError` whose message

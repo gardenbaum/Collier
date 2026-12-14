@@ -512,7 +512,9 @@ describe('IssueDetailView', () => {
     await waitFor(() => {
       expect(screen.getByText('Fix the thing')).toBeInTheDocument()
     })
-    expect(screen.queryByRole('button', { name: /close/i })).toBeNull()
+    // The drawer's own close button is labelled exactly "Close"; the
+    // issue action "Close issue" closes the issue, not the drawer.
+    expect(screen.queryByRole('button', { name: /^close$/i })).toBeNull()
   })
 
   it('does not use the brand colour anywhere in the rendered output', async () => {

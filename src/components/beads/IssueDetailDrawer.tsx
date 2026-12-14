@@ -73,6 +73,7 @@ export function IssueDetailDrawer({
           cwd={cwd}
           issueId={issueId}
           onOpenIssue={onOpenIssue}
+          onDeleted={onClose}
         />
       </div>
     </div>

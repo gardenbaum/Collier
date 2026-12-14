@@ -1,0 +1,236 @@
+/**
+ * IssueLabelsEdit — add and remove labels on an existing issue
+ * (Collier-amv).
+ *
+ * Shows the issue's labels as removable chips plus an input with
+ * suggestions from every label in the workspace (`bd label list-all`,
+ * the same query the sidebar uses). Enter or the Add button runs
+ * `bd label add`; a chip's × runs `bd label remove`. On an epic a
+ * checkbox also passes a newly added label to the child issues
+ * (`bd label propagate`).
+ *
+ * State onion (per AGENTS.md): the draft + the epic checkbox →
+ * `useState`; the label list and the writes → TanStack Query. After a
+ * write the show/list/labels caches refetch, so the chips, the
+ * sidebar facet and the list rows all pick up the change.
+ */
+import { useId, useState, type CSSProperties, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { commands } from '@/lib/tauri-bindings'
+import type { Issue } from '@/lib/bindings'
+import { palette, space, type } from '@/lib/design-tokens'
+import {
+  actionButtonStyle,
+  buttonDisabledStyle,
+  inputStyle,
+} from '@/lib/form-styles'
+import { formatError } from '@/lib/error-format'
+import { LabelChip } from './badges/LabelChip'
+
+export interface IssueLabelsEditProps {
+  /** Repository root, passed to every command. */
+  cwd: string
+  /** The issue whose labels are edited. */
+  issue: Issue
+}
+
+export function IssueLabelsEdit({ cwd, issue }: IssueLabelsEditProps) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const suggestionsId = useId()
+  const [draft, setDraft] = useState('')
+  const [propagate, setPropagate] = useState(false)
+
+  const current = (issue.labels ?? []).map(l => l.name)
+  const isEpic = issue.issue_type === 'epic'
+
+  const allLabelsQuery = useQuery({
+    queryKey: ['beads', 'labels', cwd],
+    queryFn: async () => {
+      const result = await commands.bdLabelListAll(cwd)
+      if (result.status === 'ok') return result.data
+      throw result.error
+    },
+  })
+  const suggestions = (allLabelsQuery.data ?? [])
+    .map(l => l.label)
+    .filter(l => !current.includes(l))
+
+  const refetch = () => {
+    // Show + every list variant + the label facet. The broad prefix
+    // also catches epics/status views that read the list cache.
+    void queryClient.invalidateQueries({ queryKey: ['beads'] })
+  }
+
+  const addMutation = useMutation({
+    mutationFn: async (input: { label: string; toChildren: boolean }) => {
+      const added = await commands.bdLabelAdd(cwd, issue.id, input.label)
+      if (added.status !== 'ok') throw added.error
+      if (input.toChildren) {
+        const propagated = await commands.bdLabelPropagate(
+          cwd,
+          issue.id,
+          input.label
+        )
+        if (propagated.status !== 'ok') throw propagated.error
+        // bd reports per-child failures in the payload, not the exit code.
+        if (propagated.data.errors.length > 0) {
+          throw new Error(propagated.data.errors.join('\n'))
+        }
+      }
+      return null
+    },
+    onSuccess: () => {
+      setDraft('')
+      refetch()
+    },
+  })
+
+  const removeMutation = useMutation({
+    mutationFn: async (label: string) => {
+      const result = await commands.bdLabelRemove(cwd, issue.id, label)
+      if (result.status === 'ok') return result.data
+      throw result.error
+    },
+    onSuccess: () => refetch(),
+  })
+
+  const pending = addMutation.isPending || removeMutation.isPending
+  const trimmed = draft.trim()
+  const canAdd = trimmed.length > 0 && !current.includes(trimmed) && !pending
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!canAdd) return
+    removeMutation.reset()
+    addMutation.mutate({ label: trimmed, toChildren: isEpic && propagate })
+  }
+
+  const handleRemove = (label: string) => {
+    if (pending) return
+    addMutation.reset()
+    removeMutation.mutate(label)
+  }
+
+  const error = addMutation.error ?? removeMutation.error
+
+  return (
+    <div data-testid="issue-labels-edit" style={containerStyle}>
+      {current.length > 0 ? (
+        <div data-testid="issue-labels" style={chipsStyle}>
+          {current.map(label => (
+            <LabelChip
+              key={label}
+              label={label}
+              onRemove={() => handleRemove(label)}
+              removeAriaLabel={t('beads.labelsEdit.remove', { label })}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      <form
+        data-testid="issue-label-add-form"
+        onSubmit={handleSubmit}
+        style={formStyle}
+      >
+        <input
+          type="text"
+          data-testid="issue-label-input"
+          value={draft}
+          onChange={e => setDraft(e.target.value)}
+          placeholder={t('beads.labelsEdit.placeholder')}
+          aria-label={t('beads.labelsEdit.inputAria')}
+          list={suggestionsId}
+          disabled={pending}
+          autoComplete="off"
+          spellCheck={false}
+          style={{ ...inputStyle, flex: 1, minWidth: 0 }}
+        />
+        {/* Portalled to <body>: the `list` attribute resolves the id
+            document-wide, and keeping the non-rendered <datalist> out
+            of the drawer avoids WebKitWebDriver's "Cannot check the
+            displayedness of a non-Element argument" on getText(). */}
+        {createPortal(
+          <datalist id={suggestionsId}>
+            {suggestions.map(l => (
+              <option key={l} value={l} />
+            ))}
+          </datalist>,
+          document.body
+        )}
+        <button
+          type="submit"
+          data-testid="issue-label-add"
+          disabled={!canAdd}
+          style={canAdd ? actionButtonStyle : buttonDisabledStyle}
+        >
+          {addMutation.isPending
+            ? t('beads.labelsEdit.adding')
+            : t('beads.labelsEdit.add')}
+        </button>
+      </form>
+
+      {isEpic ? (
+        <label style={checkboxLabelStyle}>
+          <input
+            type="checkbox"
+            data-testid="issue-label-propagate"
+            checked={propagate}
+            onChange={e => setPropagate(e.target.checked)}
+            disabled={pending}
+          />
+          {t('beads.labelsEdit.propagate')}
+        </label>
+      ) : null}
+
+      {error ? (
+        <div data-testid="issue-label-error" role="alert" style={errorStyle}>
+          {formatError(error, t('beads.labelsEdit.failed'))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+const containerStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: space[1],
+}
+
+const chipsStyle: CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: space[1],
+}
+
+const formStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: space[2],
+}
+
+const checkboxLabelStyle: CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: space[1],
+  fontFamily: type.fontFamily.sans,
+  fontSize: type.fontSize.xs,
+  color: palette.textMuted,
+  cursor: 'pointer',
+}
+
+const errorStyle: CSSProperties = {
+  fontFamily: type.fontFamily.sans,
+  fontSize: type.fontSize.xs,
+  color: palette.textPrimary,
+  backgroundColor: palette.surface,
+  borderWidth: 1,
+  borderStyle: 'solid',
+  borderColor: palette.borderStrong,
+  paddingInline: space[3],
+  paddingBlock: space[2],
+}

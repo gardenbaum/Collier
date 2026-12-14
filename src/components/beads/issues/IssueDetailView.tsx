@@ -33,7 +33,6 @@ import { primaryButtonStyle, textareaStyle } from '@/lib/form-styles'
 import { formatBdError, formatError } from '@/lib/error-format'
 import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { TypeIcon } from './badges/TypeIcon'
-import { LabelChip } from './badges/LabelChip'
 import { DependencyBadge } from './badges/DependencyBadge'
 import { DependencyListView } from '../dependencies/DependencyListView'
 import {
@@ -42,6 +41,8 @@ import {
   InlineStatusEdit,
 } from './InlineIssueEdit'
 import { InlineDescriptionEdit } from './InlineDescriptionEdit'
+import { IssueActions } from './IssueActions'
+import { IssueLabelsEdit } from './IssueLabelsEdit'
 
 type Tab = 'description' | 'deps' | 'comments' | 'history'
 
@@ -75,12 +76,15 @@ export interface IssueDetailViewProps {
    * navigate to a blocking issue. Not used by 16b.
    */
   onOpenIssue?: (id: string) => void
+  /** Fires after the issue was deleted from the drawer's actions. */
+  onDeleted?: () => void
 }
 
 export function IssueDetailView({
   cwd,
   issueId,
   onOpenIssue,
+  onDeleted,
 }: IssueDetailViewProps) {
   const { t } = useTranslation()
   const [activeTab, setActiveTab] = useState<Tab>('description')
@@ -225,13 +229,17 @@ export function IssueDetailView({
                   </span>
                 ) : null}
               </div>
-              {(issue.labels ?? []).length > 0 ? (
-                <div style={labelsRowStyle}>
-                  {(issue.labels ?? []).map(l => (
-                    <LabelChip key={l.name} label={l.name} />
-                  ))}
-                </div>
-              ) : null}
+              <IssueLabelsEdit cwd={cwd} issue={issue} />
+              <IssueActions
+                cwd={cwd}
+                issue={issue}
+                onDeleted={
+                  onDeleted ??
+                  (() => {
+                    // Standalone use: nothing to close.
+                  })
+                }
+              />
             </>
           ) : null}
         </header>
@@ -648,12 +656,6 @@ const metaStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
   color: palette.textMuted,
-}
-
-const labelsRowStyle: CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: space[1],
 }
 
 const tabsRowStyle: CSSProperties = {
