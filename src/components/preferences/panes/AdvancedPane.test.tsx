@@ -181,12 +181,9 @@ describe('AdvancedPane', () => {
 
     it('renders the Advanced section title from the i18n catalogue', () => {
       setupLoaded(false)
-      // en.json maps preferences.advanced.title to
-      // "Example Advanced Settings" (the translation key wins
-      // over the i18n fallback string when both are present).
       expect(
         screen.getByRole('heading', {
-          name: 'Example Advanced Settings',
+          name: 'Diagnostics & recovery',
           level: 3,
         })
       ).toBeInTheDocument()

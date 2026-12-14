@@ -1,7 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "quick-pane-capability",
-  "description": "Capability for the quick pane floating window. Least-privilege: only what the quick-pane webview itself invokes; show/hide/focus are driven from Rust via custom commands.",
+  "description": "Capability for the quick pane floating window. Least-privilege: only what the quick-pane webview itself invokes; show/hide/focus are driven from Rust via custom commands. os:allow-locale lets it follow the system language like the main window.",
   "windows": ["quick-pane"],
-  "permissions": ["core:default", "core:event:default", "core:event:allow-emit"]
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:event:allow-emit",
+    "os:allow-locale"
+  ]
 }

@@ -37,6 +37,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ArrowUpDown, X } from 'lucide-react'
 import { formatBdError } from '@/lib/error-format'
+import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { commands } from '@/lib/tauri-bindings'
 import type { Issue, ListFilters } from '@/lib/bindings'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
@@ -560,7 +561,7 @@ export function IssueListView({
       </div>
 
       <footer data-testid="list-footer" style={footerStyle}>
-        {total} {total === 1 ? 'issue' : 'issues'}
+        {t('beads.issueList.footer', { count: total })}
       </footer>
     </section>
   )
@@ -792,9 +793,9 @@ function IssueRow({
   const rowLabelValues = {
     id: issue.id,
     title: issue.title,
-    status: issue.status,
+    status: statusLabel(t, issue.status),
     priority: issue.priority,
-    type: issue.issue_type,
+    type: typeLabel(t, issue.issue_type),
     assignee: issue.owner,
   }
   const rowLabel =
@@ -1158,13 +1159,12 @@ const labelsStyle: CSSProperties = {
   whiteSpace: 'nowrap',
 }
 
-// The dependency badge shrinks with the title (default flex-shrink 1)
-// and clips instead of pushing the title below its minimum: a row with
-// both "blocked by" and "blocks" is wider than a narrow title track.
+// The dependency badge keeps its width; the title (min 6ch) and the
+// labels shrink first. Only when even that does not fit does the title
+// cell's overflow clip the badge.
 const depBadgeSlotStyle: CSSProperties = {
   display: 'flex',
-  minWidth: 0,
-  overflow: 'hidden',
+  flexShrink: 0,
 }
 
 const badgeCellStyle: CSSProperties = {

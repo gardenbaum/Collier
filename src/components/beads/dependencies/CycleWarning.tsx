@@ -16,6 +16,7 @@
  * dismisses by setting the banner hidden. No internal state.
  */
 import type { CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { palette, space, type } from '@/lib/design-tokens'
 import { iconButtonStyle } from '@/lib/form-styles'
 
@@ -27,16 +28,18 @@ export interface CycleWarningProps {
 }
 
 export function CycleWarning({ message, onDismiss }: CycleWarningProps) {
+  const { t } = useTranslation()
   return (
     <div data-testid="cycle-warning" role="status" style={containerStyle}>
       <span style={textStyle}>
-        <span style={labelStyle}>Cycle detected:</span> {message}
+        <span style={labelStyle}>{t('beads.cycle.detected')}</span>{' '}
+        <bdi>{message}</bdi>
       </span>
       <button
         type="button"
         data-testid="cycle-warning-dismiss"
         onClick={onDismiss}
-        aria-label="Dismiss cycle warning"
+        aria-label={t('beads.cycle.dismiss')}
         style={iconButtonStyle}
       >
         ×

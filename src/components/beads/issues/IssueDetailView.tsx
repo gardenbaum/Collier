@@ -31,6 +31,7 @@ import type { Comment, HistoryEntry, Issue } from '@/lib/bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import { primaryButtonStyle, textareaStyle } from '@/lib/form-styles'
 import { formatBdError, formatError } from '@/lib/error-format'
+import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { TypeIcon } from './badges/TypeIcon'
 import { LabelChip } from './badges/LabelChip'
 import { DependencyBadge } from './badges/DependencyBadge'
@@ -325,7 +326,9 @@ function DescriptionTab({
         <dt style={descriptionMetaLabelStyle}>
           {t('beads.issueDetail.fields.type')}
         </dt>
-        <dd style={descriptionMetaValueStyle}>{issue.issue_type}</dd>
+        <dd style={descriptionMetaValueStyle}>
+          {typeLabel(t, issue.issue_type)}
+        </dd>
         <dt style={descriptionMetaLabelStyle}>
           {t('beads.issueDetail.fields.priority')}
         </dt>
@@ -333,7 +336,9 @@ function DescriptionTab({
         <dt style={descriptionMetaLabelStyle}>
           {t('beads.issueDetail.fields.status')}
         </dt>
-        <dd style={descriptionMetaValueStyle}>{issue.status}</dd>
+        <dd style={descriptionMetaValueStyle}>
+          {statusLabel(t, issue.status)}
+        </dd>
         {issue.owner ? (
           <>
             <dt style={descriptionMetaLabelStyle}>

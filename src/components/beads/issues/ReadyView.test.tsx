@@ -62,7 +62,7 @@ describe('ReadyView (wrapper)', () => {
       expect(screen.getByTestId('ready-empty')).toBeInTheDocument()
     })
     expect(
-      screen.getByRole('heading', { name: /Ready \(0\)/ })
+      screen.getByRole('heading', { name: /Ready to work \(0\)/ })
     ).toBeInTheDocument()
     expect(screen.getByText('No ready work')).toBeInTheDocument()
   })

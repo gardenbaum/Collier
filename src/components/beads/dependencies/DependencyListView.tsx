@@ -38,6 +38,7 @@
  */
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { commands } from '@/lib/tauri-bindings'
 import type { Dependency, DependencyType } from '@/lib/bindings'
 import { palette, space, type } from '@/lib/design-tokens'
@@ -62,21 +63,22 @@ export interface DependencyListViewProps {
 }
 
 // ponytail: section order is fixed (deterministic rendering, no
-// key churn). The labels are the snake_case → human-readable
-// conversion the dep types use in CLI help — `parent-child`,
-// `waits-for`, `discovered-from`, etc. — so the on-screen text
-// matches the docs and the `--type` flag.
-const SECTION_ORDER: { type: DependencyType; label: string }[] = [
-  { type: 'blocks', label: 'Blocks' },
-  { type: 'parent_child', label: 'Parent-child' },
-  { type: 'conditional_blocks', label: 'Conditional-blocks' },
-  { type: 'waits_for', label: 'Waits-for' },
-  { type: 'related', label: 'Related' },
-  { type: 'tracks', label: 'Tracks' },
-  { type: 'discovered_from', label: 'Discovered-from' },
-  { type: 'caused_by', label: 'Caused-by' },
-  { type: 'validates', label: 'Validates' },
-  { type: 'supersedes', label: 'Supersedes' },
+// key churn). The English labels mirror the dep type names from the
+// CLI help (`parent-child`, `waits-for`, …); other locales translate.
+const SECTION_ORDER: { type: DependencyType; labelKey: string }[] = [
+  { type: 'blocks', labelKey: 'beads.deps.type.blocks' },
+  { type: 'parent_child', labelKey: 'beads.deps.type.parentChild' },
+  {
+    type: 'conditional_blocks',
+    labelKey: 'beads.deps.type.conditionalBlocks',
+  },
+  { type: 'waits_for', labelKey: 'beads.deps.type.waitsFor' },
+  { type: 'related', labelKey: 'beads.deps.type.related' },
+  { type: 'tracks', labelKey: 'beads.deps.type.tracks' },
+  { type: 'discovered_from', labelKey: 'beads.deps.type.discoveredFrom' },
+  { type: 'caused_by', labelKey: 'beads.deps.type.causedBy' },
+  { type: 'validates', labelKey: 'beads.deps.type.validates' },
+  { type: 'supersedes', labelKey: 'beads.deps.type.supersedes' },
 ]
 
 const DEFAULT_DEP_TYPE: DependencyType = 'blocks'
@@ -86,6 +88,7 @@ export function DependencyListView({
   issueId,
   onOpenIssue,
 }: DependencyListViewProps) {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
 
   const depListQuery = useQuery({
@@ -170,7 +173,7 @@ export function DependencyListView({
   if (depListQuery.isLoading) {
     return (
       <div data-testid="deps-loading" style={messageStyle}>
-        Loading…
+        {t('beads.deps.loading')}
       </div>
     )
   }
@@ -206,13 +209,14 @@ export function DependencyListView({
     <div data-testid="deps-tab" style={containerStyle}>
       {deps.length === 0 ? (
         <div data-testid="deps-empty" style={messageStyle}>
-          No dependencies.
+          {t('beads.deps.empty')}
         </div>
       ) : null}
 
-      {SECTION_ORDER.map(({ type, label }) => {
+      {SECTION_ORDER.map(({ type, labelKey }) => {
         const rows = grouped[type]
         if (rows.length === 0) return null
+        const label = t(labelKey)
         return (
           <section
             key={type}
@@ -240,7 +244,9 @@ export function DependencyListView({
                     data-testid="dep-target-id"
                     onClick={() => onOpenIssue(d.dependency_id)}
                     style={targetButtonStyle}
-                    aria-label={`Open issue ${d.dependency_id}`}
+                    aria-label={t('beads.deps.openIssue', {
+                      id: d.dependency_id,
+                    })}
                   >
                     {d.dependency_id}
                   </button>
@@ -250,7 +256,10 @@ export function DependencyListView({
                     onClick={() => handleRemove(d.dependency_id)}
                     disabled={removeMutation.isPending}
                     style={removeButtonStyle}
-                    aria-label={`Remove ${label} dependency to ${d.dependency_id}`}
+                    aria-label={t('beads.deps.remove', {
+                      type: label,
+                      id: d.dependency_id,
+                    })}
                   >
                     ×
                   </button>
@@ -270,7 +279,7 @@ export function DependencyListView({
           style={addFormStyle}
         >
           <label style={addLabelStyle}>
-            Target issue id
+            {t('beads.deps.targetId')}
             <input
               type="text"
               data-testid="dep-add-target-id"
@@ -281,22 +290,22 @@ export function DependencyListView({
               style={inputStyle}
               autoComplete="off"
               spellCheck={false}
-              aria-label="Target issue id"
+              aria-label={t('beads.deps.targetId')}
             />
           </label>
           <label style={addLabelStyle}>
-            Type
+            {t('beads.deps.typeLabel')}
             <select
               data-testid="dep-add-type"
               value={depTypeDraft}
               onChange={e => setDepTypeDraft(e.target.value as DependencyType)}
               disabled={addMutation.isPending}
               style={selectStyle}
-              aria-label="Dependency type"
+              aria-label={t('beads.deps.typeAria')}
             >
-              {SECTION_ORDER.map(({ type, label }) => (
+              {SECTION_ORDER.map(({ type, labelKey }) => (
                 <option key={type} value={type}>
-                  {label}
+                  {t(labelKey)}
                 </option>
               ))}
             </select>
@@ -309,7 +318,7 @@ export function DependencyListView({
               disabled={addMutation.isPending}
               style={actionButtonStyle}
             >
-              Cancel
+              {t('beads.common.cancel')}
             </button>
             <button
               type="submit"
@@ -323,7 +332,9 @@ export function DependencyListView({
                   : submitButtonStyle
               }
             >
-              {addMutation.isPending ? 'Adding…' : 'Add'}
+              {addMutation.isPending
+                ? t('beads.deps.adding')
+                : t('beads.deps.add')}
             </button>
           </div>
         </form>
@@ -334,13 +345,13 @@ export function DependencyListView({
           onClick={() => setAddOpen(true)}
           style={addToggleStyle}
         >
-          + Add dependency
+          {t('beads.deps.addToggle')}
         </button>
       )}
 
       {addMutation.isError ? (
         <div data-testid="dep-add-error" style={errorBoxStyle} role="alert">
-          {formatError(addMutation.error, 'Action failed.')}
+          {formatError(addMutation.error, t('beads.deps.actionFailed'))}
         </div>
       ) : null}
     </div>

@@ -12,6 +12,7 @@
  * the loading / error / empty / populated branch.
  */
 import { Ban } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { commands } from '@/lib/tauri-bindings'
 import { StatusListView } from './StatusListView'
 
@@ -24,17 +25,18 @@ export interface BlockedViewProps {
  * List view for `bd blocked`. Skeleton → error → empty → populated.
  */
 export function BlockedView({ cwd }: BlockedViewProps) {
+  const { t } = useTranslation()
   return (
     <StatusListView
       cwd={cwd}
       queryKey={['beads', 'blocked']}
       queryFn={commands.bdBlocked}
-      heading="Blocked"
+      heading={t('beads.views.blocked.title')}
       testidPrefix="blocked"
       emptyIcon={Ban}
-      emptyTitle="Nothing blocked"
-      emptyBody="Issues blocked by dependencies will appear here."
-      errorFallback="Failed to load blocked issues."
+      emptyTitle={t('beads.views.blocked.empty.title')}
+      emptyBody={t('beads.views.blocked.empty.body')}
+      errorFallback={t('beads.views.blocked.loadFailed')}
     />
   )
 }

@@ -36,7 +36,7 @@ export function PreferencesDialog() {
         </DialogDescription>
         <div className="flex h-[600px]">
           <nav
-            aria-label="Preferences navigation"
+            aria-label={t('preferences.navigation')}
             className="flex flex-col items-center gap-1 w-14 py-3 border-r border-[color:var(--border)] bg-[color:var(--background)]"
           >
             {nav.map(n => {

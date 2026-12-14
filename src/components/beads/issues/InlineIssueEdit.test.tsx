@@ -131,6 +131,13 @@ describe('InlineStatusEdit', () => {
       'deferred',
       'closed',
     ])
+    expect(Array.from(select.options).map(o => o.textContent)).toEqual([
+      'Open',
+      'In Progress',
+      'Blocked',
+      'Deferred',
+      'Closed',
+    ])
   })
 
   it('fires bdUpdate with only the changed status field on change', async () => {
