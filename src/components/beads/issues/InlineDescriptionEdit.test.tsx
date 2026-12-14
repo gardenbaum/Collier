@@ -196,7 +196,7 @@ describe('InlineDescriptionEdit — edit flow', () => {
     })
   })
 
-  it('collapses whitespace-only drafts to null when saving', async () => {
+  it('sends an empty description (clear) for whitespace-only drafts', async () => {
     const { InlineDescriptionEdit } = await importSut()
     mockBdUpdate.mockResolvedValue({
       status: 'ok',
@@ -212,7 +212,7 @@ describe('InlineDescriptionEdit — edit flow', () => {
 
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        description: null,
+        description: '',
       })
     })
   })
@@ -232,7 +232,10 @@ describe('InlineDescriptionEdit — edit flow', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('saves null when the user clears a previously-set description', async () => {
+  // Collier-mnx: `null` deserialized to `None` on the Rust side and
+  // produced a flag-less `bd update` ("No updates specified"). The
+  // explicit empty string is what bd treats as "clear".
+  it('sends an empty description when the user clears it', async () => {
     const { InlineDescriptionEdit } = await importSut()
     mockBdUpdate.mockResolvedValue({
       status: 'ok',
@@ -248,7 +251,7 @@ describe('InlineDescriptionEdit — edit flow', () => {
 
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        description: null,
+        description: '',
       })
     })
   })
