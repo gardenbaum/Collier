@@ -15,8 +15,11 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { listen } from '@tauri-apps/api/event'
 import { render } from '@/test/test-utils'
 import i18n from '@/i18n/config'
+import { useBeadsRealtimeSync } from '@/hooks/useBeadsRealtimeSync'
+import { useWorkspaceStore } from '@/store/workspace-store'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fn.
 // `bdShow` is the only command that fires on mount; `bdComments` and
@@ -418,6 +421,87 @@ describe('IssueDetailView', () => {
     expect(rows[1]?.getAttribute('data-history-id')).toBe('commit-2')
     expect(rows[1]?.textContent).toContain('priority: P1')
     expect(rows[1]?.textContent).toContain('bob')
+  })
+
+  // Collier-0zf: `bd comments add` from a shell reaches the app as a
+  // watcher `beads-issue-updated` (new comment_count); the open tab
+  // must refetch without a reload.
+  describe('external changes to an open tab', () => {
+    async function renderWithRealtimeSync() {
+      const handlers = new Map<string, (event: { payload: unknown }) => void>()
+      vi.mocked(listen).mockImplementation((name, handler) => {
+        handlers.set(name, handler as (event: { payload: unknown }) => void)
+        return Promise.resolve(() => undefined)
+      })
+      useWorkspaceStore.setState({ repoPath: '/repo' })
+      const { IssueDetailView } = await importSut()
+      function Harness() {
+        useBeadsRealtimeSync()
+        return <IssueDetailView cwd="/repo" issueId="beads-42" />
+      }
+      render(<Harness />)
+      await waitFor(() => {
+        expect(handlers.has('beads-issue-updated')).toBe(true)
+      })
+      return (issue: object) =>
+        handlers.get('beads-issue-updated')?.({
+          payload: { repo_path: '/repo', issue },
+        })
+    }
+
+    it('shows a comment added outside the app', async () => {
+      const emitUpdated = await renderWithRealtimeSync()
+      fireEvent.click(screen.getByTestId('tab-comments'))
+      await waitFor(() => {
+        expect(screen.getAllByTestId('comment-row')).toHaveLength(2)
+      })
+
+      const external = {
+        id: 'c-3',
+        author: 'carol',
+        body: 'Added from the shell.',
+        created_at: '2026-01-04T00:00:00Z',
+        updated_at: null,
+      }
+      mockBdComments.mockResolvedValue({
+        status: 'ok',
+        data: [...commentsFixture, external],
+      })
+      emitUpdated({ ...issueFixture, comment_count: 3 })
+
+      await waitFor(() => {
+        expect(screen.getAllByTestId('comment-row')).toHaveLength(3)
+      })
+      expect(screen.getByText('Added from the shell.')).toBeInTheDocument()
+    })
+
+    it('shows a history entry written outside the app', async () => {
+      const emitUpdated = await renderWithRealtimeSync()
+      fireEvent.click(screen.getByTestId('tab-history'))
+      await waitFor(() => {
+        expect(screen.getAllByTestId('history-row')).toHaveLength(2)
+      })
+
+      mockBdHistory.mockResolvedValue({
+        status: 'ok',
+        data: [
+          ...historyFixture,
+          {
+            id: 'commit-3',
+            issueId: 'beads-42',
+            timestamp: '2026-01-03T00:00:00Z',
+            action: 'status: closed',
+            actor: 'carol',
+            details: 'Fix the thing',
+          },
+        ],
+      })
+      emitUpdated({ ...issueFixture, status: 'closed' })
+
+      await waitFor(() => {
+        expect(screen.getAllByTestId('history-row')).toHaveLength(3)
+      })
+    })
   })
 
   it('renders no close button of its own (the drawer owns closing)', async () => {

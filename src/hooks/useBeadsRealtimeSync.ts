@@ -20,6 +20,9 @@
  *                              cache
  *   - `beads-issue-deleted`  — remove the issue from every cached
  *                              list variant + drop its show cache
+ *   - `beads-store-changed`  — a write the issue list doesn't show
+ *                              (a gate, a comment edit); only the
+ *                              dependent views below refetch
  *
  * Every event also marks the workspace's other `['beads', …]`
  * queries stale (gates, graph, ready/blocked, …), because they
@@ -50,6 +53,10 @@ interface BeadsIssueDeletedPayload {
 interface BeadsDataResetPayload {
   repo_path: string
   issues: Issue[]
+}
+
+interface BeadsStoreChangedPayload {
+  repo_path: string
 }
 
 /**
@@ -282,6 +289,18 @@ export function useBeadsRealtimeSync(): void {
         }
         logger.debug('beads-issue-deleted', { id: payload.issue_id })
         removeIssueFromCaches(queryClient, payload.repo_path, payload.issue_id)
+        invalidateDependentViews(payload.repo_path)
+      }
+    )
+
+    void setupListener<BeadsStoreChangedPayload>(
+      'beads-store-changed',
+      payload => {
+        bump('storeChanged')
+        if (payload.repo_path !== activeRepoPath()) {
+          bump('droppedRepoMismatch')
+          return
+        }
         invalidateDependentViews(payload.repo_path)
       }
     )
