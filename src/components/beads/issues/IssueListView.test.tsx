@@ -2539,4 +2539,41 @@ describe('IssueListView coverage follow-up', () => {
   // the now-exported `SortableHeader` rendered with `align="right"`.
   // L849 / L853 are the same line in the file, just numbered
   // differently because of the r2 additions above.
+
+  describe('IssueListView bulk selection (Collier-qht)', () => {
+    it('ticking rows shows the bulk bar without opening the issue', async () => {
+      mockBdList.mockResolvedValue({
+        status: 'ok',
+        data: [
+          makeIssue({ id: 'beads-1' }),
+          makeIssue({ id: 'beads-2' }),
+          makeIssue({ id: 'beads-3' }),
+        ],
+      })
+      const onOpenIssue = vi.fn()
+      const { IssueListView } = await importSut()
+      render(
+        <IssueListView
+          cwd="/fake"
+          onOpenIssue={onOpenIssue}
+          containerHeight={200}
+        />
+      )
+
+      const checks = await screen.findAllByTestId('issue-row-check')
+      expect(screen.queryByTestId('bulk-action-bar')).toBeNull()
+
+      fireEvent.click(checks[0] as HTMLElement)
+      fireEvent.click(checks[2] as HTMLElement)
+
+      expect(onOpenIssue).not.toHaveBeenCalled()
+      expect(screen.getByTestId('bulk-count').textContent).toBe('2 selected')
+
+      fireEvent.click(screen.getByTestId('bulk-select-all'))
+      expect(screen.getByTestId('bulk-count').textContent).toBe('3 selected')
+
+      fireEvent.click(screen.getByTestId('bulk-clear'))
+      expect(screen.queryByTestId('bulk-action-bar')).toBeNull()
+    })
+  })
 })

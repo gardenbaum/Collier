@@ -52,6 +52,7 @@ import {
   InlinePriorityEdit,
   InlineStatusEdit,
 } from './InlineIssueEdit'
+import { BulkActionBar } from './BulkActionBar'
 
 const ROW_HEIGHT = 40
 const HEADER_HEIGHT = 32
@@ -68,7 +69,7 @@ const OVERSCAN = 5
 // column is sized for its header (the cells only hold the priority
 // number), the longest being "PRIORITÄT ⇅" (de); every header label additionally
 // ellipsizes so a longer translation can never paint into its neighbour.
-const GRID_TEMPLATE = '100px minmax(0, 1fr) 130px 96px 96px 140px'
+const GRID_TEMPLATE = '128px minmax(0, 1fr) 130px 96px 96px 140px'
 // M5 a11y: aria-colcount must match the number of columns in the
 // grid. Counting the columns in `GRID_TEMPLATE` would mean parsing
 // CSS at runtime; the integer constant is cheaper and obviously
@@ -326,6 +327,20 @@ export function IssueListView({
     return [...rawIssues].sort((a, b) => compareIssues(a, b, sort))
   }, [rawIssues, sort])
 
+  // Bulk selection (Collier-qht). Ids stay in the set when a filter
+  // hides them, but only the ticked issues still in the list count,
+  // so a bulk action never touches an issue the user can't see.
+  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set())
+  const checkedIds = issues.filter(i => checked.has(i.id)).map(i => i.id)
+  const toggleChecked = (id: string) => {
+    setChecked(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
   // ponytail: `useVirtualizer` returns a non-memoizable object (it
   // re-creates internal callbacks on every render). React Compiler
   // can't safely memoize through it, hence the
@@ -473,6 +488,16 @@ export function IssueListView({
         </div>
       ) : null}
 
+      {checkedIds.length > 0 ? (
+        <BulkActionBar
+          cwd={cwd}
+          selectedIds={checkedIds}
+          visibleCount={issues.length}
+          onSelectAll={() => setChecked(new Set(issues.map(i => i.id)))}
+          onClear={() => setChecked(new Set())}
+        />
+      ) : null}
+
       {/* M5 a11y: the table is a real ARIA grid. Two rowgroups
           inside — one for the column headers, one for the virtualized
           body. The body rowgroup is the scroll container (rows beyond
@@ -543,6 +568,8 @@ export function IssueListView({
                     onClick={() => onOpenIssue(issue.id)}
                     cwd={cwd}
                     isKeyboardSelected={issue.id === selectedRowId}
+                    isChecked={checked.has(issue.id)}
+                    onToggleChecked={() => toggleChecked(issue.id)}
                     rowIndex={virtualItem.index}
                     positionStyle={{
                       position: 'absolute',
@@ -739,6 +766,9 @@ export function SortableHeader({
 interface IssueRowProps {
   issue: Issue
   onClick: () => void
+  /** Bulk selection checkbox state (Collier-qht). */
+  isChecked: boolean
+  onToggleChecked: () => void
   /** Repository root — passed to the inline-edit selects so
    *  `bd update` resolves against the right cwd. */
   cwd: string
@@ -772,6 +802,8 @@ function IssueRow({
   cwd,
   positionStyle,
   isKeyboardSelected,
+  isChecked,
+  onToggleChecked,
   rowIndex,
 }: IssueRowProps) {
   const { t } = useTranslation()
@@ -843,7 +875,17 @@ function IssueRow({
         data-column="id"
         style={idCellStyle}
       >
-        {issue.id}
+        <input
+          type="checkbox"
+          data-testid="issue-row-check"
+          checked={isChecked}
+          onChange={onToggleChecked}
+          onClick={e => e.stopPropagation()}
+          onKeyDown={e => e.stopPropagation()}
+          aria-label={t('beads.bulk.selectIssue', { id: issue.id })}
+          style={checkboxStyle}
+        />
+        <span style={idTextStyle}>{issue.id}</span>
       </div>
       <div
         role="gridcell"
@@ -1107,13 +1149,26 @@ const rowSelectedStyle: CSSProperties = {
 // `minmax(0, 1fr)` column so it can absorb any extra horizontal
 // space.
 const idCellStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: space[2],
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
   color: palette.textMuted,
   paddingInline: space[2],
+  minWidth: 0,
+}
+
+const idTextStyle: CSSProperties = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
+}
+
+const checkboxStyle: CSSProperties = {
+  margin: 0,
+  flexShrink: 0,
+  cursor: 'pointer',
 }
 
 const titleCellStyle: CSSProperties = {
