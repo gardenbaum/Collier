@@ -1046,6 +1046,16 @@ export type Issue = {
 	 */
 	acceptance_criteria?: string | null,
 	/**
+	 *  Free-form working notes (`bd update --notes`). Omitted by bd
+	 *  when empty. Default = `None`.
+	 */
+	notes?: string | null,
+	/**
+	 *  Design notes (`bd update --design`). Omitted by bd when
+	 *  empty. Default = `None`.
+	 */
+	design?: string | null,
+	/**
 	 *  `#[serde(default)]` because bd v1.0.4's list output omits
 	 *  `external_ref` for issues without a linked external ticket.
 	 *  Default = `None`.
@@ -1390,6 +1400,28 @@ export type UpdateInput = {
 	 *  Empty string clears it.
 	 */
 	externalRef?: string | null,
+	/**
+	 *  New acceptance criteria. Maps to `bd update --acceptance`.
+	 *  Empty string clears them.
+	 */
+	acceptanceCriteria?: string | null,
+	/**
+	 *  New design notes. Maps to `bd update --design`. Empty string
+	 *  clears them.
+	 */
+	design?: string | null,
+	/**
+	 *  New notes. bd refuses `--notes ""` and refuses to replace
+	 *  non-empty notes without `--force`, so an empty string maps to
+	 *  `--clear-notes` and any other value to `--notes <v> --force`
+	 *  (the editor always sends the full replacement text).
+	 */
+	notes?: string | null,
+	/**
+	 *  `true` runs `bd update --claim`: assignee = current actor,
+	 *  status = in_progress, atomically. `false` / `None` = no-op.
+	 */
+	claim?: boolean | null,
 };
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };

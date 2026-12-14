@@ -1848,6 +1848,8 @@ mod tests {
             comment_count: 0,
             parent: None,
             acceptance_criteria: None,
+            notes: None,
+            design: None,
             external_ref: None,
         }
     }

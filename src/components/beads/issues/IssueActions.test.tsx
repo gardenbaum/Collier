@@ -7,14 +7,18 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
 
-const { mockBdClose, mockBdReopen, mockBdDelete } = vi.hoisted(() => ({
-  mockBdClose: vi.fn(),
-  mockBdReopen: vi.fn(),
-  mockBdDelete: vi.fn(),
-}))
+const { mockBdClose, mockBdReopen, mockBdDelete, mockBdUpdate } = vi.hoisted(
+  () => ({
+    mockBdUpdate: vi.fn(),
+    mockBdClose: vi.fn(),
+    mockBdReopen: vi.fn(),
+    mockBdDelete: vi.fn(),
+  })
+)
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
+    bdUpdate: mockBdUpdate,
     bdClose: mockBdClose,
     bdReopen: mockBdReopen,
     bdDelete: mockBdDelete,
@@ -58,6 +62,52 @@ beforeEach(() => {
 })
 
 describe('IssueActions', () => {
+  it('claims an open issue in one click (Collier-3rb)', async () => {
+    mockBdUpdate.mockResolvedValue({
+      status: 'ok',
+      data: { ...openIssue, status: 'in_progress', assignee: 'me' },
+    })
+    const { IssueActions } = await importSut()
+    render(<IssueActions cwd="/repo" issue={openIssue} onDeleted={vi.fn()} />)
+
+    fireEvent.click(screen.getByTestId('issue-action-claim'))
+
+    await waitFor(() => {
+      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
+        claim: true,
+      })
+    })
+  })
+
+  it('hides Take over for in-progress and closed issues', async () => {
+    const { IssueActions } = await importSut()
+    const { rerender } = render(
+      <IssueActions
+        cwd="/repo"
+        issue={{ ...openIssue, status: 'in_progress' }}
+        onDeleted={vi.fn()}
+      />
+    )
+    expect(screen.queryByTestId('issue-action-claim')).toBeNull()
+    rerender(
+      <IssueActions cwd="/repo" issue={closedIssue} onDeleted={vi.fn()} />
+    )
+    expect(screen.queryByTestId('issue-action-claim')).toBeNull()
+  })
+
+  it('shows the bd error when claiming fails', async () => {
+    mockBdUpdate.mockResolvedValue({
+      status: 'error',
+      error: { type: 'NonZeroExit', code: 1, stderr: 'already claimed by bob' },
+    })
+    const { IssueActions } = await importSut()
+    render(<IssueActions cwd="/repo" issue={openIssue} onDeleted={vi.fn()} />)
+
+    fireEvent.click(screen.getByTestId('issue-action-claim'))
+
+    expect(await screen.findByTestId('issue-action-error')).toBeInTheDocument()
+  })
+
   it('shows Close for an open issue and Reopen for a closed one', async () => {
     const { IssueActions } = await importSut()
     const { rerender } = render(
