@@ -212,7 +212,7 @@ export const commands = {
 	 * `close_reason` field the runner ignores. The robust parser
 	 * accepts the bare-object variant.
 	 */
-	bdClose: (cwd: string, id: string, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_close", { cwd, id }, options)),
+	bdClose: (cwd: string, id: string, reason: string | null, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_close", { cwd, id, reason }, options)),
 	/**
 	 * Run `bd reopen <id> --json` in `cwd` and return the reopened
 	 * issue.

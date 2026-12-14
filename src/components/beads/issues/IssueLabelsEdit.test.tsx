@@ -1,0 +1,199 @@
+/**
+ * Tests for IssueLabelsEdit (Collier-amv): add with suggestions,
+ * remove, and propagation to children on epics.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { render } from '@/test/test-utils'
+import type { Issue } from '@/lib/bindings'
+
+const {
+  mockBdLabelAdd,
+  mockBdLabelRemove,
+  mockBdLabelPropagate,
+  mockBdLabelListAll,
+} = vi.hoisted(() => ({
+  mockBdLabelAdd: vi.fn(),
+  mockBdLabelRemove: vi.fn(),
+  mockBdLabelPropagate: vi.fn(),
+  mockBdLabelListAll: vi.fn(),
+}))
+
+vi.mock('@/lib/tauri-bindings', () => ({
+  commands: {
+    bdLabelAdd: mockBdLabelAdd,
+    bdLabelRemove: mockBdLabelRemove,
+    bdLabelPropagate: mockBdLabelPropagate,
+    bdLabelListAll: mockBdLabelListAll,
+  },
+}))
+
+const importSut = () => import('./IssueLabelsEdit')
+
+const issue: Issue = {
+  id: 'beads-42',
+  title: 'Original title',
+  status: 'open',
+  priority: 'P2',
+  issue_type: 'task',
+  created_at: '2026-06-17T00:00:00Z',
+  updated_at: null,
+  closed_at: null,
+  description: null,
+  owner: null,
+  labels: [{ name: 'backend', color: null }],
+  dependencies: [],
+  dependency_count: 0,
+  dependent_count: 0,
+  comment_count: 0,
+  parent: null,
+  acceptance_criteria: null,
+  external_ref: null,
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mockBdLabelAdd.mockResolvedValue({ status: 'ok', data: null })
+  mockBdLabelRemove.mockResolvedValue({ status: 'ok', data: null })
+  mockBdLabelPropagate.mockResolvedValue({
+    status: 'ok',
+    data: { added: 1, skipped: 0, errors: [] },
+  })
+  mockBdLabelListAll.mockResolvedValue({
+    status: 'ok',
+    data: [
+      { label: 'backend', count: 3 },
+      { label: 'frontend', count: 2 },
+    ],
+  })
+})
+
+describe('IssueLabelsEdit', () => {
+  it('renders current labels as removable chips', async () => {
+    const { IssueLabelsEdit } = await importSut()
+    render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+
+    expect(screen.getByText('backend')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Remove label backend' })
+    ).toBeInTheDocument()
+  })
+
+  it('offers existing labels the issue does not have yet as suggestions', async () => {
+    const { IssueLabelsEdit } = await importSut()
+    const { container } = render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+
+    await waitFor(() => {
+      const options = Array.from(container.querySelectorAll('datalist option'))
+      expect(options.map(o => o.getAttribute('value'))).toEqual(['frontend'])
+    })
+  })
+
+  it('adds a label on submit', async () => {
+    const { IssueLabelsEdit } = await importSut()
+    render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+
+    fireEvent.change(screen.getByTestId('issue-label-input'), {
+      target: { value: ' frontend ' },
+    })
+    fireEvent.submit(screen.getByTestId('issue-label-add-form'))
+
+    await waitFor(() => {
+      expect(mockBdLabelAdd).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        'frontend'
+      )
+    })
+    expect(mockBdLabelPropagate).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(
+        (screen.getByTestId('issue-label-input') as HTMLInputElement).value
+      ).toBe('')
+    })
+  })
+
+  it('does not add a label the issue already has', async () => {
+    const { IssueLabelsEdit } = await importSut()
+    render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+
+    fireEvent.change(screen.getByTestId('issue-label-input'), {
+      target: { value: 'backend' },
+    })
+    expect(
+      (screen.getByTestId('issue-label-add') as HTMLButtonElement).disabled
+    ).toBe(true)
+    fireEvent.submit(screen.getByTestId('issue-label-add-form'))
+    expect(mockBdLabelAdd).not.toHaveBeenCalled()
+  })
+
+  it('removes a label via its chip', async () => {
+    const { IssueLabelsEdit } = await importSut()
+    render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove label backend' })
+    )
+
+    await waitFor(() => {
+      expect(mockBdLabelRemove).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        'backend'
+      )
+    })
+  })
+
+  it('shows the propagate option only for epics', async () => {
+    const { IssueLabelsEdit } = await importSut()
+    const { rerender } = render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+    expect(screen.queryByTestId('issue-label-propagate')).toBeNull()
+
+    rerender(
+      <IssueLabelsEdit cwd="/repo" issue={{ ...issue, issue_type: 'epic' }} />
+    )
+    expect(screen.getByTestId('issue-label-propagate')).toBeInTheDocument()
+  })
+
+  it('passes a new label on to the children of an epic when asked', async () => {
+    const { IssueLabelsEdit } = await importSut()
+    render(
+      <IssueLabelsEdit cwd="/repo" issue={{ ...issue, issue_type: 'epic' }} />
+    )
+
+    fireEvent.click(screen.getByTestId('issue-label-propagate'))
+    fireEvent.change(screen.getByTestId('issue-label-input'), {
+      target: { value: 'q1' },
+    })
+    fireEvent.submit(screen.getByTestId('issue-label-add-form'))
+
+    await waitFor(() => {
+      expect(mockBdLabelPropagate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        'q1'
+      )
+    })
+    expect(mockBdLabelAdd).toHaveBeenCalledWith('/repo', 'beads-42', 'q1')
+  })
+
+  it('shows the bd error when adding fails', async () => {
+    mockBdLabelAdd.mockResolvedValue({
+      status: 'error',
+      error: { type: 'NonZeroExit', code: 1, stderr: 'label boom' },
+    })
+    const { IssueLabelsEdit } = await importSut()
+    render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+
+    fireEvent.change(screen.getByTestId('issue-label-input'), {
+      target: { value: 'x' },
+    })
+    fireEvent.submit(screen.getByTestId('issue-label-add-form'))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('issue-label-error').textContent).toContain(
+        'label boom'
+      )
+    })
+  })
+})
