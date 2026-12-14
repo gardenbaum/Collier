@@ -51,6 +51,7 @@ export function MainWindowContent() {
   const closeIssue = useWorkspaceStore(s => s.closeIssue)
   const createIssueOpen = useUIStore(s => s.createIssueOpen)
   const setCreateIssueOpen = useUIStore(s => s.setCreateIssueOpen)
+  const createIssueParent = useUIStore(s => s.createIssueParent)
   const queryClient = useQueryClient()
   const commandContext = useCommandContext()
 
@@ -141,6 +142,7 @@ export function MainWindowContent() {
       {createIssueOpen ? (
         <IssueCreateForm
           cwd={repoPath}
+          initialParent={createIssueParent}
           onClose={() => setCreateIssueOpen(false)}
           onCreated={handleIssueCreated}
         />

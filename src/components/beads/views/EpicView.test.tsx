@@ -19,6 +19,7 @@ import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
+import { useUIStore } from '@/store/ui-store'
 
 const { mockBdList } = vi.hoisted(() => ({
   mockBdList: vi.fn(),
@@ -108,6 +109,21 @@ beforeEach(() => {
 })
 
 describe('EpicView', () => {
+  it('opens the create dialog with the epic as parent (Collier-58r)', async () => {
+    useUIStore.setState({ createIssueOpen: false, createIssueParent: null })
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [makeEpic({ id: 'epic-auth' })],
+    })
+    const { EpicView } = await importSut()
+    render(<EpicView cwd="/fake" onOpenIssue={() => undefined} />)
+
+    fireEvent.click(await screen.findByTestId('epic-add-child'))
+
+    expect(useUIStore.getState().createIssueOpen).toBe(true)
+    expect(useUIStore.getState().createIssueParent).toBe('epic-auth')
+  })
+
   it('renders a loading skeleton while the query is pending', async () => {
     mockBdList.mockReturnValue(new Promise<never>(() => undefined))
 
