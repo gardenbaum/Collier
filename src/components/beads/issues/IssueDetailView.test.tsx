@@ -49,6 +49,7 @@ vi.mock('@/lib/tauri-bindings', () => ({
     bdHistory: mockBdHistory,
     bdAddComment: mockBdAddComment,
     bdDepList: mockBdDepList,
+    bdDepDependents: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
     bdUpdate: mockBdUpdate,
   },
 }))

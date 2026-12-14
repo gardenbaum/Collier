@@ -259,6 +259,19 @@ export const commands = {
 	 */
 	bdDepList: (cwd: string, id: string, options?: InvokeOptions) => typedError<Dependency[], BdError>(__TAURI_INVOKE("bd_dep_list", { cwd, id }, options)),
 	/**
+	 * Run `bd dep list <id> --direction up --json` in `cwd` and return
+	 * the incoming edges: every issue that depends on `id`.
+	 * 
+	 * Each returned [`Dependency`] names the *source* issue in
+	 * `dependency_id` (bd emits the dependent issue object, whose `id`
+	 * the `Dependency` parser aliases) and the edge type in
+	 * `dependency_type`. A `blocks` entry therefore reads "this issue
+	 * blocks `dependency_id`". `bd show --json` (bd 1.4.0) only carries
+	 * `dependent_count`, not the edges, hence the separate call
+	 * (Collier-njg). An empty result is `Ok(vec![])`.
+	 */
+	bdDepDependents: (cwd: string, id: string, options?: InvokeOptions) => typedError<Dependency[], BdError>(__TAURI_INVOKE("bd_dep_dependents", { cwd, id }, options)),
+	/**
 	 * Run `bd dep add <from> <to> --type <type> --json` in `cwd`.
 	 * 
 	 * The CLI's `--type` flag takes the kebab-case form

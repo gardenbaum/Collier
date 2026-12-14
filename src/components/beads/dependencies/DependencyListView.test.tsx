@@ -24,15 +24,18 @@ import type { FormEvent } from 'react'
 // ponytail: hoisted so the vi.mock factory can reference the mock
 // fns. `bdDepList` resolves with controlled payloads for each test;
 // `bdDepAdd` / `bdDepRemove` are spied on per-test via mock.calls.
-const { mockBdDepList, mockBdDepAdd, mockBdDepRemove } = vi.hoisted(() => ({
-  mockBdDepList: vi.fn(),
-  mockBdDepAdd: vi.fn(),
-  mockBdDepRemove: vi.fn(),
-}))
+const { mockBdDepList, mockBdDepDependents, mockBdDepAdd, mockBdDepRemove } =
+  vi.hoisted(() => ({
+    mockBdDepList: vi.fn(),
+    mockBdDepDependents: vi.fn(),
+    mockBdDepAdd: vi.fn(),
+    mockBdDepRemove: vi.fn(),
+  }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     bdDepList: mockBdDepList,
+    bdDepDependents: mockBdDepDependents,
     bdDepAdd: mockBdDepAdd,
     bdDepRemove: mockBdDepRemove,
   },
@@ -70,6 +73,7 @@ const depRelated1: Dependency = {
 beforeEach(() => {
   vi.clearAllMocks()
   mockBdDepAdd.mockResolvedValue({ status: 'ok', data: null })
+  mockBdDepDependents.mockResolvedValue({ status: 'ok', data: [] })
   mockBdDepRemove.mockResolvedValue({ status: 'ok', data: null })
 })
 
@@ -98,10 +102,11 @@ describe('DependencyListView', () => {
     expect(screen.queryByTestId('deps-section-waits_for')).toBeNull()
     expect(screen.queryByTestId('deps-section-validates')).toBeNull()
 
-    // Headings include the count per type.
+    // Headings include the count per type. An outgoing `blocks`
+    // edge means the target blocks this issue (Collier-njg).
     expect(
       screen.getByTestId('deps-section-heading-blocks').textContent
-    ).toContain('Blocks')
+    ).toContain('Blocked by')
     expect(
       screen.getByTestId('deps-section-heading-blocks').textContent
     ).toContain('(2)')
@@ -236,7 +241,7 @@ describe('DependencyListView', () => {
       el.dispatchEvent(new Event('change', { bubbles: true }))
     }
     setNativeValue(targetInput as HTMLInputElement, 'beads-99')
-    setNativeValue(typeSelect as HTMLSelectElement, 'related')
+    setNativeValue(typeSelect as HTMLSelectElement, 'out:related')
 
     fireEvent.click(screen.getByTestId('dep-add-submit'))
 
@@ -806,3 +811,149 @@ function latestOnClick(el: HTMLElement): () => void {
   return (fiber.alternate?.memoizedProps?.onClick ??
     fiber.memoizedProps.onClick) as () => void
 }
+
+// Collier-njg: incoming edges (what depends on this issue) come from
+// `bdDepDependents` and render in their own sections; the add form
+// creates the edge in the labelled direction.
+describe('DependencyListView — direction', () => {
+  const renderView = async () => {
+    const { DependencyListView } = await importSut()
+    render(
+      <DependencyListView
+        cwd="/fake"
+        issueId="beads-1"
+        onOpenIssue={() => undefined}
+      />
+    )
+  }
+
+  it('renders incoming blocks edges under "Blocks"', async () => {
+    mockBdDepList.mockResolvedValue({ status: 'ok', data: [depBlocks1] })
+    mockBdDepDependents.mockResolvedValue({
+      status: 'ok',
+      data: [
+        {
+          dependency_id: 'beads-50',
+          dependency_type: 'blocks',
+          blocked_by: null,
+        },
+      ],
+    })
+    await renderView()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('deps-section-in-blocks')).toBeInTheDocument()
+    })
+    expect(
+      screen.getByTestId('deps-section-heading-in-blocks').textContent
+    ).toMatch(/^Blocks \(1\)/)
+    expect(
+      screen.getByTestId('deps-section-heading-blocks').textContent
+    ).toMatch(/^Blocked by \(1\)/)
+    const incoming = screen
+      .getByTestId('deps-section-in-blocks')
+      .querySelector('[data-testid="dep-row"]')
+    expect(incoming?.getAttribute('data-target-id')).toBe('beads-50')
+    expect(incoming?.getAttribute('data-direction')).toBe('in')
+  })
+
+  it('labels incoming parent-child edges as children', async () => {
+    mockBdDepList.mockResolvedValue({ status: 'ok', data: [] })
+    mockBdDepDependents.mockResolvedValue({
+      status: 'ok',
+      data: [
+        {
+          dependency_id: 'beads-60',
+          dependency_type: 'parent_child',
+          blocked_by: null,
+        },
+      ],
+    })
+    await renderView()
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('deps-section-heading-in-parent_child').textContent
+      ).toContain('Children')
+    })
+    expect(screen.queryByTestId('deps-empty')).toBeNull()
+  })
+
+  it('labels other incoming types with an "(incoming)" suffix', async () => {
+    mockBdDepList.mockResolvedValue({ status: 'ok', data: [] })
+    mockBdDepDependents.mockResolvedValue({
+      status: 'ok',
+      data: [
+        {
+          dependency_id: 'beads-61',
+          dependency_type: 'related',
+          blocked_by: null,
+        },
+      ],
+    })
+    await renderView()
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('deps-section-heading-in-related').textContent
+      ).toContain('Related (incoming)')
+    })
+  })
+
+  it('removing an incoming edge removes it from the other issue', async () => {
+    mockBdDepList.mockResolvedValue({ status: 'ok', data: [] })
+    mockBdDepDependents.mockResolvedValue({
+      status: 'ok',
+      data: [
+        {
+          dependency_id: 'beads-50',
+          dependency_type: 'blocks',
+          blocked_by: null,
+        },
+      ],
+    })
+    await renderView()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('dep-remove')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('dep-remove'))
+
+    await waitFor(() => {
+      expect(mockBdDepRemove).toHaveBeenCalledWith(
+        '/fake',
+        'beads-50',
+        'beads-1'
+      )
+    })
+  })
+
+  it.each([
+    ['out:blocks', 'beads-1', 'beads-99', 'blocks'],
+    ['in:blocks', 'beads-99', 'beads-1', 'blocks'],
+    ['out:parent_child', 'beads-1', 'beads-99', 'parent_child'],
+    ['in:parent_child', 'beads-99', 'beads-1', 'parent_child'],
+  ])(
+    'add option %s creates the edge %s -> %s (%s)',
+    async (option, fromId, toId, type) => {
+      mockBdDepList.mockResolvedValue({ status: 'ok', data: [] })
+      await renderView()
+
+      await waitFor(() => {
+        expect(screen.getByTestId('dep-add-toggle')).toBeInTheDocument()
+      })
+      fireEvent.click(screen.getByTestId('dep-add-toggle'))
+      fireEvent.change(screen.getByTestId('dep-add-target-id'), {
+        target: { value: 'beads-99' },
+      })
+      fireEvent.change(screen.getByTestId('dep-add-type'), {
+        target: { value: option },
+      })
+      fireEvent.click(screen.getByTestId('dep-add-submit'))
+
+      await waitFor(() => {
+        expect(mockBdDepAdd).toHaveBeenCalledWith('/fake', fromId, toId, type)
+      })
+    }
+  )
+})

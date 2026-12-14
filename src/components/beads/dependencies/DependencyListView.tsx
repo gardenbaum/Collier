@@ -5,9 +5,17 @@
  *
  * Sections: one per `DependencyType` variant, in canonical order
  * (blocks, parent_child, conditional_blocks, waits_for, related,
- * tracks, discovered_from, caused_by, validates, supersedes). A
- * section is rendered only if the issue has at least one dep of
- * that type; empty sections are skipped to keep the surface dense.
+ * tracks, discovered_from, caused_by, validates, supersedes), first
+ * for the outgoing edges (what this issue depends on, from
+ * `bd show`), then for the incoming edges (what depends on this
+ * issue, from `bd dep list --direction up`). A section is rendered
+ * only if it has at least one edge.
+ *
+ * Direction (Collier-njg): a `blocks` edge stored on this issue
+ * means the *target blocks this issue*, so the outgoing section is
+ * labelled "Blocked by"; the incoming `blocks` section is "Blocks".
+ * Likewise outgoing parent-child is "Parent", incoming "Children".
+ * The add form offers both directions for blocks and parent-child.
  *
  * Each row shows the target issue id (clickable → `onOpenIssue`) and
  * a `[X]` remove button. Tapping a row's id opens the target in
@@ -36,7 +44,12 @@
  * click — no typed-identifier gate (deleting a dep is reversible
  * via `bd dep add`, and the per-edge impact is small).
  */
-import { useState, type CSSProperties, type FormEvent } from 'react'
+import {
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { commands } from '@/lib/tauri-bindings'
@@ -81,7 +94,86 @@ const SECTION_ORDER: { type: DependencyType; labelKey: string }[] = [
   { type: 'supersedes', labelKey: 'beads.deps.type.supersedes' },
 ]
 
-const DEFAULT_DEP_TYPE: DependencyType = 'blocks'
+type Direction = 'out' | 'in'
+
+/** Direction-aware labels for the two hierarchical types. Every
+ *  other type keeps its plain name (outgoing) or gets the
+ *  "(incoming)" suffix. */
+const DIRECTED_LABEL_KEYS: Partial<
+  Record<DependencyType, Record<Direction, string>>
+> = {
+  blocks: { out: 'beads.deps.out.blocks', in: 'beads.deps.in.blocks' },
+  parent_child: {
+    out: 'beads.deps.out.parentChild',
+    in: 'beads.deps.in.parentChild',
+  },
+}
+
+/** Add-form choices. `value` encodes direction and type; `in:` means
+ *  the target becomes the source of the edge (the target depends on
+ *  this issue). */
+const ADD_OPTIONS: {
+  value: string
+  direction: Direction
+  type: DependencyType
+  labelKey: string
+}[] = [
+  {
+    value: 'out:blocks',
+    direction: 'out',
+    type: 'blocks',
+    labelKey: 'beads.deps.add.blockedBy',
+  },
+  {
+    value: 'in:blocks',
+    direction: 'in',
+    type: 'blocks',
+    labelKey: 'beads.deps.add.blocks',
+  },
+  {
+    value: 'out:parent_child',
+    direction: 'out',
+    type: 'parent_child',
+    labelKey: 'beads.deps.add.childOf',
+  },
+  {
+    value: 'in:parent_child',
+    direction: 'in',
+    type: 'parent_child',
+    labelKey: 'beads.deps.add.parentOf',
+  },
+  ...SECTION_ORDER.filter(
+    ({ type }) => type !== 'blocks' && type !== 'parent_child'
+  ).map(({ type, labelKey }) => ({
+    value: `out:${type}`,
+    direction: 'out' as const,
+    type,
+    labelKey,
+  })),
+]
+
+const DEFAULT_ADD_OPTION = 'out:blocks'
+
+function emptyGroups(): Record<DependencyType, Dependency[]> {
+  return {
+    blocks: [],
+    parent_child: [],
+    conditional_blocks: [],
+    waits_for: [],
+    related: [],
+    tracks: [],
+    discovered_from: [],
+    caused_by: [],
+    validates: [],
+    supersedes: [],
+  }
+}
+
+function groupByType(deps: Dependency[]): Record<DependencyType, Dependency[]> {
+  const grouped = emptyGroups()
+  for (const d of deps) grouped[d.dependency_type].push(d)
+  return grouped
+}
 
 export function DependencyListView({
   cwd,
@@ -100,9 +192,23 @@ export function DependencyListView({
     },
   })
 
+  // Incoming edges. `bd show` (bd 1.4.0) only reports
+  // `dependent_count`, so these need their own call.
+  const dependentsQuery = useQuery({
+    queryKey: ['beads', 'dependents', cwd, issueId],
+    queryFn: async () => {
+      const result = await commands.bdDepDependents(cwd, issueId)
+      if (result.status === 'ok') return result.data
+      throw result.error
+    },
+  })
+
   const invalidate = () => {
     queryClient.invalidateQueries({
       queryKey: ['beads', 'depList', cwd, issueId],
+    })
+    queryClient.invalidateQueries({
+      queryKey: ['beads', 'dependents', cwd, issueId],
     })
     // ponytail: also invalidate `show` because the dep count lives
     // on the issue itself (`dependency_count` / `dependent_count`).
@@ -113,8 +219,13 @@ export function DependencyListView({
   }
 
   const removeMutation = useMutation({
-    mutationFn: async (targetId: string) => {
-      const result = await commands.bdDepRemove(cwd, issueId, targetId)
+    mutationFn: async (edge: { otherId: string; direction: Direction }) => {
+      // An incoming edge is stored on the other issue.
+      const [fromId, toId] =
+        edge.direction === 'out'
+          ? [issueId, edge.otherId]
+          : [edge.otherId, issueId]
+      const result = await commands.bdDepRemove(cwd, fromId, toId)
       if (result.status === 'ok') return result.data
       throw result.error
     },
@@ -124,14 +235,14 @@ export function DependencyListView({
   const addMutation = useMutation({
     mutationFn: async (input: {
       targetId: string
+      direction: Direction
       depType: DependencyType
     }) => {
-      const result = await commands.bdDepAdd(
-        cwd,
-        issueId,
-        input.targetId,
-        input.depType
-      )
+      const [fromId, toId] =
+        input.direction === 'out'
+          ? [issueId, input.targetId]
+          : [input.targetId, issueId]
+      const result = await commands.bdDepAdd(cwd, fromId, toId, input.depType)
       if (result.status === 'ok') return result.data
       throw result.error
     },
@@ -140,19 +251,25 @@ export function DependencyListView({
 
   const [addOpen, setAddOpen] = useState(false)
   const [targetDraft, setTargetDraft] = useState('')
-  const [depTypeDraft, setDepTypeDraft] =
-    useState<DependencyType>(DEFAULT_DEP_TYPE)
+  const [addOptionDraft, setAddOptionDraft] = useState(DEFAULT_ADD_OPTION)
 
   const handleAddSubmit = (e: FormEvent) => {
     e.preventDefault()
     const trimmed = targetDraft.trim()
     if (trimmed.length === 0 || addMutation.isPending) return
+    const option =
+      ADD_OPTIONS.find(o => o.value === addOptionDraft) ?? ADD_OPTIONS[0]
+    if (!option) return
     addMutation.mutate(
-      { targetId: trimmed, depType: depTypeDraft },
+      {
+        targetId: trimmed,
+        direction: option.direction,
+        depType: option.type,
+      },
       {
         onSuccess: () => {
           setTargetDraft('')
-          setDepTypeDraft(DEFAULT_DEP_TYPE)
+          setAddOptionDraft(DEFAULT_ADD_OPTION)
           setAddOpen(false)
         },
       }
@@ -162,12 +279,12 @@ export function DependencyListView({
   const handleAddCancel = () => {
     setAddOpen(false)
     setTargetDraft('')
-    setDepTypeDraft(DEFAULT_DEP_TYPE)
+    setAddOptionDraft(DEFAULT_ADD_OPTION)
   }
 
-  const handleRemove = (targetId: string) => {
+  const handleRemove = (otherId: string, direction: Direction) => {
     if (removeMutation.isPending) return
-    removeMutation.mutate(targetId)
+    removeMutation.mutate({ otherId, direction })
   }
 
   if (depListQuery.isLoading) {
@@ -186,89 +303,99 @@ export function DependencyListView({
   }
 
   const deps = depListQuery.data ?? []
+  // Incoming edges load separately; until they arrive (or if the call
+  // fails) the outgoing sections still render.
+  const dependents = dependentsQuery.data ?? []
 
-  // Group deps by type. Sections that come back empty are skipped
-  // at render time; the map just buckets.
-  const grouped: Record<DependencyType, Dependency[]> = {
-    blocks: [],
-    parent_child: [],
-    conditional_blocks: [],
-    waits_for: [],
-    related: [],
-    tracks: [],
-    discovered_from: [],
-    caused_by: [],
-    validates: [],
-    supersedes: [],
+  const sectionLabel = (
+    type: DependencyType,
+    direction: Direction,
+    plainKey: string
+  ): string => {
+    const directed = DIRECTED_LABEL_KEYS[type]
+    if (directed) return t(directed[direction])
+    return direction === 'out'
+      ? t(plainKey)
+      : t('beads.deps.in.other', { type: t(plainKey) })
   }
-  for (const d of deps) {
-    grouped[d.dependency_type].push(d)
+
+  const renderSections = (
+    edges: Dependency[],
+    direction: Direction
+  ): ReactNode => {
+    const grouped = groupByType(edges)
+    return SECTION_ORDER.map(({ type, labelKey }) => {
+      const rows = grouped[type]
+      if (rows.length === 0) return null
+      const label = sectionLabel(type, direction, labelKey)
+      const suffix = direction === 'out' ? type : `in-${type}`
+      const sectionId = `deps-section-${suffix}`
+      return (
+        <section
+          key={`${direction}:${type}`}
+          data-testid={sectionId}
+          data-section-type={type}
+          data-direction={direction}
+          style={sectionStyle}
+        >
+          <h3
+            data-testid={`deps-section-heading-${suffix}`}
+            style={sectionHeadingStyle}
+          >
+            {label} ({rows.length})
+          </h3>
+          <ul style={listStyle}>
+            {rows.map(d => (
+              <li
+                key={`${d.dependency_type}:${d.dependency_id}`}
+                data-testid="dep-row"
+                data-dep-type={d.dependency_type}
+                data-direction={direction}
+                data-target-id={d.dependency_id}
+                style={rowStyle}
+              >
+                <button
+                  type="button"
+                  data-testid="dep-target-id"
+                  onClick={() => onOpenIssue(d.dependency_id)}
+                  style={targetButtonStyle}
+                  aria-label={t('beads.deps.openIssue', {
+                    id: d.dependency_id,
+                  })}
+                >
+                  {d.dependency_id}
+                </button>
+                <button
+                  type="button"
+                  data-testid="dep-remove"
+                  onClick={() => handleRemove(d.dependency_id, direction)}
+                  disabled={removeMutation.isPending}
+                  style={removeButtonStyle}
+                  aria-label={t('beads.deps.remove', {
+                    type: label,
+                    id: d.dependency_id,
+                  })}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    })
   }
 
   return (
     <div data-testid="deps-tab" style={containerStyle}>
-      {deps.length === 0 ? (
+      {deps.length === 0 && dependents.length === 0 ? (
         <div data-testid="deps-empty" style={messageStyle}>
           {t('beads.deps.empty')}
         </div>
       ) : null}
 
-      {SECTION_ORDER.map(({ type, labelKey }) => {
-        const rows = grouped[type]
-        if (rows.length === 0) return null
-        const label = t(labelKey)
-        return (
-          <section
-            key={type}
-            data-testid={`deps-section-${type}`}
-            data-section-type={type}
-            style={sectionStyle}
-          >
-            <h3
-              data-testid={`deps-section-heading-${type}`}
-              style={sectionHeadingStyle}
-            >
-              {label} ({rows.length})
-            </h3>
-            <ul style={listStyle}>
-              {rows.map(d => (
-                <li
-                  key={`${d.dependency_type}:${d.dependency_id}`}
-                  data-testid="dep-row"
-                  data-dep-type={d.dependency_type}
-                  data-target-id={d.dependency_id}
-                  style={rowStyle}
-                >
-                  <button
-                    type="button"
-                    data-testid="dep-target-id"
-                    onClick={() => onOpenIssue(d.dependency_id)}
-                    style={targetButtonStyle}
-                    aria-label={t('beads.deps.openIssue', {
-                      id: d.dependency_id,
-                    })}
-                  >
-                    {d.dependency_id}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="dep-remove"
-                    onClick={() => handleRemove(d.dependency_id)}
-                    disabled={removeMutation.isPending}
-                    style={removeButtonStyle}
-                    aria-label={t('beads.deps.remove', {
-                      type: label,
-                      id: d.dependency_id,
-                    })}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )
-      })}
+      {renderSections(deps, 'out')}
+      {renderSections(dependents, 'in')}
 
       <hr style={dividerStyle} />
 
@@ -297,14 +424,14 @@ export function DependencyListView({
             {t('beads.deps.typeLabel')}
             <select
               data-testid="dep-add-type"
-              value={depTypeDraft}
-              onChange={e => setDepTypeDraft(e.target.value as DependencyType)}
+              value={addOptionDraft}
+              onChange={e => setAddOptionDraft(e.target.value)}
               disabled={addMutation.isPending}
               style={selectStyle}
               aria-label={t('beads.deps.typeAria')}
             >
-              {SECTION_ORDER.map(({ type, labelKey }) => (
-                <option key={type} value={type}>
+              {ADD_OPTIONS.map(({ value, labelKey }) => (
+                <option key={value} value={value}>
                   {t(labelKey)}
                 </option>
               ))}

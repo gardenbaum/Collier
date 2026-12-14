@@ -311,9 +311,9 @@ describe('Collier M1 R4 detail panel completeness', () => {
       }
     )
 
-    // -- Then: a "Blocks" section appears with exactly 2 rows
-    //    (TASK_LOGIN blocks TASK_REFAC and TASK_OAUTH per the
-    //    fixture script).
+    // -- Then: the outgoing `blocks` section ("Blocked by") appears
+    //    with exactly 2 rows (TASK_REFAC and TASK_OAUTH block
+    //    TASK_LOGIN per the fixture script).
     //
     // ponytail: the dep list comes from `bd show`, a subprocess that
     // queues behind every other bd process on embedded Dolt's lock;
@@ -345,7 +345,7 @@ describe('Collier M1 R4 detail panel completeness', () => {
       {
         timeout: 10_000,
         interval: 100,
-        timeoutMsg: 'expected 2 dep rows in the Blocks section',
+        timeoutMsg: 'expected 2 dep rows in the Blocked by section',
       }
     )
 
@@ -366,6 +366,41 @@ describe('Collier M1 R4 detail panel completeness', () => {
       'deps-section-blocks'
     )
     expect(targetIds.sort()).toEqual([taskRefacId, taskOauthId].sort())
+  })
+
+  // Collier-njg: the incoming side. TASK_REFAC blocks TASK_LOGIN, so
+  // REFAC's Deps tab lists LOGIN under the incoming "Blocks" section.
+  it('shows TASK_LOGIN as blocked by TASK_REFAC from the REFAC side', async () => {
+    const row = await $(
+      `[data-testid="issue-row"][data-issue-id="${taskRefacId}"]`
+    )
+    await row.waitForDisplayed({ timeout: 5_000 })
+    await (await row.$('[data-column="title"]')).click()
+    await $('[data-testid="issue-detail-view"]').waitForDisplayed({
+      timeout: 5_000,
+    })
+
+    const depsTab = await $('[data-testid="tab-deps"]')
+    await depsTab.waitForDisplayed({ timeout: 5_000 })
+    await depsTab.click()
+
+    await browser.waitUntil(
+      async () => {
+        const ids = await browser.execute((): string[] =>
+          Array.from(
+            document.querySelectorAll(
+              '[data-testid="deps-section-in-blocks"] [data-testid="dep-target-id"]'
+            )
+          ).map(e => e.textContent?.trim() ?? '')
+        )
+        return ids.includes(taskLoginId)
+      },
+      {
+        timeout: 10_000,
+        interval: 100,
+        timeoutMsg: "TASK_LOGIN never appeared under REFAC's incoming Blocks",
+      }
+    )
   })
 
   it('edits the description via bd update and the new text persists', async () => {

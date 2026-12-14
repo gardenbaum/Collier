@@ -49,6 +49,7 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         mutations::bd_reopen,
         mutations::bd_delete,
         mutations::bd_dep_list,
+        mutations::bd_dep_dependents,
         mutations::bd_dep_add,
         mutations::bd_dep_remove,
         mutations::bd_dep_tree,
