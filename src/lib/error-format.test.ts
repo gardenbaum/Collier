@@ -234,13 +234,4 @@ describe('formatBdError', () => {
       formatError({ type: 'NonZeroExit', code: 1, stdout: '', stderr: 'x' })
     ).toBe('bd fehlgeschlagen: x')
   })
-
-  it('isolates Latin CLI output inside an RTL sentence', async () => {
-    // Without FSI/PDI the bidi algorithm reorders `code 1: Issue x` runs
-    // and mirrors punctuation inside the Arabic message.
-    await i18n.changeLanguage('ar')
-    expect(
-      formatBdError({ type: 'NonZeroExit', code: 1, stdout: '', stderr: 'x y' })
-    ).toBe('انتهى bd بالرمز 1: \u2068x y\u2069')
-  })
 })

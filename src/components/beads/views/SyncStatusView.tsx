@@ -47,7 +47,7 @@ function RemoteRow({
     >
       <div className="flex min-w-0 items-center gap-2">
         <span className="text-sm font-medium text-[color:var(--foreground)]">
-          <bdi>{remote.name}</bdi>
+          {remote.name}
         </span>
         {check?.hasConflicts ? (
           <Badge variant="destructive" data-testid="sync-conflicts">
@@ -65,9 +65,8 @@ function RemoteRow({
         ) : null}
       </div>
       <span
-        dir="ltr"
         title={remote.url}
-        className="truncate font-mono text-xs [text-align:match-parent] text-[color:var(--muted-foreground)]"
+        className="truncate font-mono text-xs text-[color:var(--muted-foreground)]"
       >
         {remote.url}
       </span>
@@ -94,7 +93,7 @@ function RemoteRow({
       )}
       {check?.reachError ? (
         <span className="font-mono text-xs text-[color:var(--danger)]">
-          <bdi>{check.reachError}</bdi>
+          {check.reachError}
         </span>
       ) : null}
     </li>
@@ -165,7 +164,7 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
         <span>
           <Trans
             i18nKey="beads.views.sync.readOnly"
-            components={{ code: <code dir="ltr" className="font-mono" /> }}
+            components={{ code: <code className="font-mono" /> }}
           />
         </span>
         <Button
@@ -213,12 +212,10 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
             className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4 border-b border-[color:var(--border)] p-4"
           >
             <Fact label={t('beads.views.sync.branch')} testId="sync-branch">
-              <span dir="ltr" className="font-mono">
-                {data.branch}
-              </span>
+              <span className="font-mono">{data.branch}</span>
             </Fact>
             <Fact label={t('beads.views.sync.commit')} testId="sync-commit">
-              <span dir="ltr" title={data.commit} className="font-mono">
+              <span title={data.commit} className="font-mono">
                 {data.commit.slice(0, 8)}
               </span>
             </Fact>
@@ -265,7 +262,7 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
                   <Trans
                     i18nKey="beads.views.sync.empty.body"
                     components={{
-                      code: <code dir="ltr" className="font-mono" />,
+                      code: <code className="font-mono" />,
                     }}
                   />
                 }

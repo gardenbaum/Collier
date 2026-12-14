@@ -14,7 +14,7 @@ Beadbox feature parity **+** Collier's existing extras.
 - **State:** server state via TanStack Query; UI state via Zustand. No prop-drilling of server state; no duplicate sources of truth.
 - **Performance is a feature.** Any list/tree that can exceed ~200 rows MUST be virtualized (`@tanstack/react-virtual`). Watcher events must trigger _targeted_ store updates, never full-list re-renders. Debounce file-watcher → store.
 - **Real-time:** Rust file-watcher → Tauri events → targeted React store updates (~1s end-to-end).
-- **UI:** shadcn/ui + Tailwind v4 + Lucide; follow existing component patterns in `src/components`. All user-facing strings via i18n (RTL-safe). Errors surface via existing toast/ErrorBoundary — never swallowed.
+- **UI:** shadcn/ui + Tailwind v4 + Lucide; follow existing component patterns in `src/components`. All user-facing strings via i18n. Errors surface via existing toast/ErrorBoundary — never swallowed.
 
 ## 2. Quality gate (hard, enforced by CI)
 

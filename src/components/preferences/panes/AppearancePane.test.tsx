@@ -415,15 +415,15 @@ describe('AppearancePane', () => {
       })
     })
 
-    it('locale() returns single-segment code "ar" => changeLanguage("ar")', async () => {
+    it('locale() returns single-segment code "de" => changeLanguage("de")', async () => {
       const { user, saveMutation } = setupLoaded()
-      mockLocale.mockResolvedValue('ar')
+      mockLocale.mockResolvedValue('de')
 
       await openSelectAndPick(user, 0, 'System Default')
 
       await waitFor(() => expect(mockLocale).toHaveBeenCalled())
       await waitFor(() =>
-        expect(mockI18nChangeLanguage).toHaveBeenCalledWith('ar')
+        expect(mockI18nChangeLanguage).toHaveBeenCalledWith('de')
       )
       expect(saveMutation.mutate).toHaveBeenCalledWith({
         ...stablePreferences,

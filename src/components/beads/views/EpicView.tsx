@@ -142,8 +142,6 @@ const epicTitleStyle: CSSProperties = {
   whiteSpace: 'nowrap',
   flex: 1,
   minWidth: 0,
-  // dir="auto" title inside an RTL row: keep the row's alignment.
-  textAlign: 'match-parent',
 }
 
 const epicIdStyle: CSSProperties = {
@@ -230,7 +228,6 @@ const childTitleStyle: CSSProperties = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
-  textAlign: 'match-parent',
 }
 
 const childIdStyle: CSSProperties = {
@@ -666,9 +663,7 @@ function EpicTreeRow({
         >
           <PriorityDot priority={epic.priority} />
           <StatusPill status={epic.status} />
-          <span dir="auto" style={epicTitleStyle}>
-            {epic.title}
-          </span>
+          <span style={epicTitleStyle}>{epic.title}</span>
           <span style={epicIdStyle}>{epic.id}</span>
         </button>
 
@@ -780,9 +775,7 @@ function ChildrenList({
           >
             <StatusPill status={child.status} />
             <PriorityDot priority={child.priority} />
-            <span dir="auto" style={childTitleStyle}>
-              {child.title}
-            </span>
+            <span style={childTitleStyle}>{child.title}</span>
             <span style={childIdStyle}>{child.id}</span>
           </li>
         )

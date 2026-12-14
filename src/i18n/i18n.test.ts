@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import i18n, { availableLanguages, isRTL, languageNames } from './config'
+import i18n, { availableLanguages, languageNames } from './config'
 import en from '../../locales/en.json'
 
 // The i18n instance is a module-scoped singleton; keep tests order-independent
@@ -15,7 +15,7 @@ afterEach(async () => {
 describe('i18n configuration', () => {
   it('is initialized with the expected languages', () => {
     expect(i18n.isInitialized).toBe(true)
-    expect([...availableLanguages].sort()).toEqual(['ar', 'de', 'en', 'fr'])
+    expect([...availableLanguages].sort()).toEqual(['de', 'en', 'fr'])
   })
 
   it('registers every locale file and names it with an endonym', () => {
@@ -78,26 +78,10 @@ describe('i18n configuration', () => {
     })
   })
 
-  describe('text direction', () => {
-    it('marks Arabic as RTL and updates the document element', async () => {
-      await i18n.changeLanguage('ar')
-      expect(isRTL('ar')).toBe(true)
-      expect(document.documentElement.dir).toBe('rtl')
-      expect(document.documentElement.lang).toBe('ar')
-    })
-
-    it('marks French as LTR and updates the document element', async () => {
+  describe('document language', () => {
+    it('updates the document lang on language change', async () => {
       await i18n.changeLanguage('fr')
-      expect(isRTL('fr')).toBe(false)
-      expect(document.documentElement.dir).toBe('ltr')
       expect(document.documentElement.lang).toBe('fr')
-    })
-
-    it('classifies known RTL languages even without bundled resources', () => {
-      expect(isRTL('he')).toBe(true)
-      expect(isRTL('fa')).toBe(true)
-      expect(isRTL('ur')).toBe(true)
-      expect(isRTL('en')).toBe(false)
     })
   })
 })

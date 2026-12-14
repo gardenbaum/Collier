@@ -125,6 +125,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `__manual-*` tags; it now builds with `bun run tauri build <bundles>`
   and uploads the bundles purely as workflow artifacts.
 
+### Removed
+
+- **Arabic language and right-to-left layout.** The UI now ships in
+  English, German and French only. The Arabic translation, the RTL
+  direction switching and all RTL-specific markup (direction
+  overrides, bidi isolation) are gone. A saved Arabic language
+  preference falls back to English.
+
 ### Fixed
 
 - **Hermetic test fixtures.** `scripts/make-fixture.sh` and the Rust

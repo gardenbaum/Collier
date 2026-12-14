@@ -18,7 +18,6 @@
 import { useEffect, useRef } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { DirectionProvider } from '@radix-ui/react-direction'
 import { check } from '@tauri-apps/plugin-updater'
 import { relaunch } from '@tauri-apps/plugin-process'
 import {
@@ -133,7 +132,7 @@ async function runUpdateCheck(
 
 function App() {
   useSquareCornersEffect()
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const repoPath = useWorkspaceStore(s => s.repoPath)
   const setRepoPath = useWorkspaceStore(s => s.setRepoPath)
 
@@ -216,11 +215,8 @@ function App() {
 
   return (
     <ErrorBoundary>
-      {/* Radix menus, selects etc. portal out of the DOM tree and
-          default to LTR; feed them the UI direction. */}
-      <DirectionProvider dir={i18n.dir()}>
-        <ThemeProvider>
-          {/*
+      <ThemeProvider>
+        {/*
           Bootstrap gate order:
             1. BdNotInPath — blocking modal; only stops the user when `bd` is
                actually missing (returns null from checkBdVersionCmd on success).
@@ -228,14 +224,13 @@ function App() {
                store so a restart lands the user back in the same workspace.
             3. MainWindow — the main UI.
         */}
-          <BdNotInPath />
-          {repoPath === null ? (
-            <RepoSelection onSelect={setRepoPath} />
-          ) : (
-            <MainWindow />
-          )}
-        </ThemeProvider>
-      </DirectionProvider>
+        <BdNotInPath />
+        {repoPath === null ? (
+          <RepoSelection onSelect={setRepoPath} />
+        ) : (
+          <MainWindow />
+        )}
+      </ThemeProvider>
     </ErrorBoundary>
   )
 }

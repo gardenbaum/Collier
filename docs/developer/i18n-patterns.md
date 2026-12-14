@@ -9,14 +9,15 @@ This app uses [react-i18next](https://react.i18next.com/) for internationalizati
 - **react-i18next**: Industry-standard React i18n library with excellent TypeScript support
 - **JSON translation files**: Simple, portable format stored in `/locales/`
 - **JavaScript-based native menus**: Menus are built from JavaScript (not Rust) to use the same translation system
-- **RTL support**: CSS uses logical properties for automatic RTL layout
+- **Left-to-right only**: supported languages are English, German and French. Right-to-left languages are not supported (Arabic was removed in 2026-12 to keep development lean).
 
 ## Architecture
 
 ```
 /locales/
 ├── en.json              # English (default)
-├── ar.json              # Arabic (RTL example)
+├── de.json              # German
+├── fr.json              # French
 └── [lang].json          # Additional languages
 
 /src/i18n/
@@ -60,7 +61,7 @@ function MyComponent() {
 
 ### Step 3: Add to Other Languages
 
-Add the same keys, with real translations, to every other language file (`de.json`, `fr.json`, `ar.json`). Do not rely on a `defaultValue` (`t('key', 'English text')`): it hides a missing key and shows English in every language.
+Add the same keys, with real translations, to every other language file (`de.json`, `fr.json`). Do not rely on a `defaultValue` (`t('key', 'English text')`): it hides a missing key and shows English in every language.
 
 ### Guard Test
 
@@ -68,7 +69,7 @@ Add the same keys, with real translations, to every other language file (`de.jso
 
 - a literal key in `t('…')`, `i18n.t('…')`, `<Trans i18nKey="…">` or any key-shaped string literal (e.g. a `labelKey: 'beads.issueDetail.tabs.deps'` table) under `src/` is missing from `locales/en.json`;
 - the static prefix of a template-literal lookup (``t(`beads.type.${type}`)``) matches no key — the full dynamic key cannot be checked, so keep such lookups backed by a typed map or a closed union;
-- `de`/`fr`/`ar` do not have the same keys as `en`. Plural keys may use any CLDR category of the language (Arabic: `_zero` … `_other`), but each plural needs `_other`, which i18next uses as the fallback;
+- `de`/`fr` do not have the same keys as `en`. Plural keys may use any CLDR category of the language, but each plural needs `_other`, which i18next uses as the fallback;
 - a translation's `{{placeholders}}` or `<tags>` differ from the English text;
 - a translation containing markup is rendered with `t()` instead of `<Trans>`.
 
@@ -150,11 +151,11 @@ import { Trans } from 'react-i18next'
 
 ;<Trans
   i18nKey="beads.views.sync.readOnly"
-  components={{ code: <code dir="ltr" className="font-mono" /> }}
+  components={{ code: <code className="font-mono" /> }}
 />
 ```
 
-`dir="ltr"` keeps the command in order inside RTL text. Every locale must keep the same tags (checked by the guard test).
+Every locale must keep the same tags (checked by the guard test).
 
 ## Error Messages
 
@@ -175,91 +176,21 @@ Update `/src/i18n/config.ts`:
 
 ```typescript
 import en from '../../locales/en.json'
-import ar from '../../locales/ar.json'
+import de from '../../locales/de.json'
 import es from '../../locales/es.json' // NEW
 
 const resources = {
   en: { translation: en },
-  ar: { translation: ar },
+  de: { translation: de },
   es: { translation: es }, // NEW
 }
 ```
 
-### Step 3: Add RTL Support (if applicable)
+### Step 3: Add the Endonym
 
-If the language is RTL, add it to the `rtlLanguages` array:
+Add the language's own name to `languageNames` in the same file; the language picker shows it.
 
-```typescript
-const rtlLanguages = ['ar', 'he', 'fa', 'ur'] // Add your RTL language
-```
-
-## RTL Language Support
-
-### Automatic Direction Switching
-
-The i18n config automatically updates `document.documentElement.dir` when the language changes:
-
-```typescript
-// In /src/i18n/config.ts
-i18n.on('languageChanged', lng => {
-  const dir = rtlLanguages.includes(lng) ? 'rtl' : 'ltr'
-  document.documentElement.dir = dir
-  document.documentElement.lang = lng
-})
-```
-
-### CSS Logical Properties
-
-Use CSS logical properties instead of physical properties for automatic RTL support:
-
-| Physical (avoid) | Logical (use)                         |
-| ---------------- | ------------------------------------- |
-| `left`           | `start` or `inset-inline-start`       |
-| `right`          | `end` or `inset-inline-end`           |
-| `margin-left`    | `margin-inline-start` or `ms-*`       |
-| `margin-right`   | `margin-inline-end` or `me-*`         |
-| `padding-left`   | `padding-inline-start` or `ps-*`      |
-| `padding-right`  | `padding-inline-end` or `pe-*`        |
-| `text-left`      | `text-start`                          |
-| `text-right`     | `text-end`                            |
-| `border-left`    | `border-s-*` or `border-inline-start` |
-| `border-right`   | `border-e-*` or `border-inline-end`   |
-
-### Example
-
-```tsx
-// ❌ BAD: Physical properties break in RTL
-<div className="text-left pl-4 mr-2">
-
-// ✅ GOOD: Logical properties work in both LTR and RTL
-<div className="text-start ps-4 me-2">
-```
-
-### User Content: `dir="auto"`
-
-Logical properties mirror the layout, but the text itself still follows the page direction. User-entered values that are usually Latin — issue titles, assignees (often e-mail addresses), authors, actors, external refs — get their runs reordered by the bidi algorithm in an RTL UI, and an ellipsis clips the wrong end (an e-mail assignee showed up as `…ithub.com+25006255`).
-
-Isolate such a value so its direction comes from its own first strong character:
-
-- **Truncating, full-width element** (flex child with `overflow: hidden; text-overflow: ellipsis`): `dir="auto"` on the element, so it truncates at its own end. `dir` also changes `text-align: start`, so a Latin title would jump to the left edge of an RTL row — add `textAlign: 'match-parent'` (Tailwind: `[text-align:match-parent]`) to keep the row's alignment.
-- **Anywhere else** (inline text, block headings, `<dd>`): wrap the value in `<bdi>`. It isolates the text without changing the surrounding element's alignment.
-
-```tsx
-// ✅ GOOD: truncating title keeps its own direction, the row's alignment,
-// and clips at its own end
-<span dir="auto" style={{ ...titleTextStyle, textAlign: 'match-parent' }}>
-  {issue.title}
-</span>
-
-// ✅ GOOD: non-truncating value
-<h1 style={titleStyle}>
-  <bdi>{issue.title}</bdi>
-</h1>
-```
-
-Apply it to the innermost element holding only the value (not to a row or label that also contains translated text).
-
-Interpolated values in translated messages (CLI output, paths in `errors.bd.*`) are wrapped in Unicode isolates (U+2068 … U+2069) by `src/lib/error-format.ts` when the UI is RTL.
+Only left-to-right languages are supported: the app has no RTL layout logic.
 
 ## Native Menus
 
@@ -355,14 +286,5 @@ const text = t('menu.about', { appName: 'My App' })
 
 // Or use i18n directly
 const currentLanguage = i18n.language
-await i18n.changeLanguage('ar')
+await i18n.changeLanguage('de')
 ```
-
-## Testing with RTL
-
-To test RTL layout:
-
-1. Open Preferences > Appearance
-2. Change language to Arabic (ar)
-3. Verify layout mirrors correctly
-4. Check all text alignment uses logical properties

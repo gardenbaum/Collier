@@ -851,11 +851,7 @@ function IssueRow({
         data-column="title"
         style={titleCellStyle}
       >
-        {/* dir="auto": Latin titles keep LTR order and clip at their
-            own end inside an RTL UI. */}
-        <span dir="auto" style={titleTextStyle}>
-          {issue.title}
-        </span>
+        <span style={titleTextStyle}>{issue.title}</span>
         {(issue.labels ?? []).length > 0 ? (
           <span style={labelsStyle}>
             {(issue.labels ?? []).map(l => (
@@ -1143,9 +1139,6 @@ const titleTextStyle: CSSProperties = {
   // never drops below a few characters + ellipsis.
   flex: '1 1 auto',
   minInlineSize: '6ch',
-  // With dir="auto" a Latin title would align left in an RTL row;
-  // match-parent keeps the row's alignment.
-  textAlign: 'match-parent',
 }
 
 // Labels clip (never wrap) and shrink well before the title and the

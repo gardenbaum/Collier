@@ -10,7 +10,7 @@ Collier is a working application, not a starter template. The patterns below are
 - **Performance patterns enforced by tooling** - linting plus ast-grep for common anti-patterns
 - **Multi-window architecture** (quick pane with global shortcut)
 - **Cross-platform ready** with platform-specific title bars and window controls
-- **i18n built-in** with RTL support
+- **i18n built-in** (English, German, French)
 - **Beads integration** - all issue/dependency data flows through the bd CLI subprocess
 
 ## Stack

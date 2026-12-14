@@ -66,9 +66,7 @@ export function IssueSummaryRow({
       <PriorityDot priority={issue.priority} />
       <TypeIcon type={issue.issue_type} />
       <StatusPill status={issue.status} />
-      <span style={titleStyle}>
-        <bdi>{issue.title}</bdi>
-      </span>
+      <span style={titleStyle}>{issue.title}</span>
       <DependencyBadge
         blockedBy={issue.dependency_count ?? 0}
         blocks={issue.dependent_count ?? 0}

@@ -35,8 +35,7 @@ export function IssueDetailDrawer({
   })
 
   // top-[38px]: the drawer starts below the 38px titlebar so it never
-  // covers the window controls (left on macOS — also in RTL, where the
-  // panel opens on the left — right on Windows).
+  // covers the window controls (left on macOS, right on Windows).
   return (
     <div
       className="fixed inset-x-0 top-[38px] bottom-0 z-40 flex justify-end bg-black/40 animate-in fade-in-0 duration-200"

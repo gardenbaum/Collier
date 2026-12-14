@@ -328,12 +328,7 @@ export function Sidebar() {
                         aria-hidden="true"
                         className="size-2 rounded-[2px] bg-[color:var(--sidebar-accent-foreground)]/30"
                       />
-                      <span
-                        dir="auto"
-                        className="flex-1 [text-align:match-parent] truncate"
-                      >
-                        {a.assignee}
-                      </span>
+                      <span className="flex-1 truncate">{a.assignee}</span>
                       <span className="text-[10px] text-[color:var(--muted-foreground)] font-mono">
                         {a.count}
                       </span>
