@@ -81,10 +81,13 @@ describe('IssueLabelsEdit', () => {
 
   it('offers existing labels the issue does not have yet as suggestions', async () => {
     const { IssueLabelsEdit } = await importSut()
-    const { container } = render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+    render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+    const input = screen.getByTestId('issue-label-input')
 
     await waitFor(() => {
-      const options = Array.from(container.querySelectorAll('datalist option'))
+      const listId = input.getAttribute('list') ?? ''
+      const datalist = document.getElementById(listId)
+      const options = Array.from(datalist?.querySelectorAll('option') ?? [])
       expect(options.map(o => o.getAttribute('value'))).toEqual(['frontend'])
     })
   })

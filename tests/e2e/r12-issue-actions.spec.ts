@@ -84,7 +84,10 @@ describe('R12 — issue actions', () => {
   it('adds and removes a label', async () => {
     await $('[data-testid="issue-label-input"]').setValue(label)
     await $('[data-testid="issue-label-add"]').click()
-    const chip = await $(`[data-testid="label-chip"][data-label="${label}"]`)
+    // Scoped to the drawer: the list row behind it shows the chip too.
+    const chip = await $(
+      `[data-testid="issue-labels-edit"] [data-testid="label-chip"][data-label="${label}"]`
+    )
     await chip.waitForDisplayed({ timeout: 15_000 })
 
     await chip.$('button').click()

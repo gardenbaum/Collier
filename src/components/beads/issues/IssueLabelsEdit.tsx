@@ -15,6 +15,7 @@
  * sidebar facet and the list rows all pick up the change.
  */
 import { useId, useState, type CSSProperties, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { commands } from '@/lib/tauri-bindings'
@@ -148,11 +149,18 @@ export function IssueLabelsEdit({ cwd, issue }: IssueLabelsEditProps) {
           spellCheck={false}
           style={{ ...inputStyle, flex: 1, minWidth: 0 }}
         />
-        <datalist id={suggestionsId}>
-          {suggestions.map(l => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
+        {/* Portalled to <body>: the `list` attribute resolves the id
+            document-wide, and keeping the non-rendered <datalist> out
+            of the drawer avoids WebKitWebDriver's "Cannot check the
+            displayedness of a non-Element argument" on getText(). */}
+        {createPortal(
+          <datalist id={suggestionsId}>
+            {suggestions.map(l => (
+              <option key={l} value={l} />
+            ))}
+          </datalist>,
+          document.body
+        )}
         <button
           type="submit"
           data-testid="issue-label-add"
