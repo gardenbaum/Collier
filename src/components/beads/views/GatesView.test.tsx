@@ -24,14 +24,20 @@ import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import type { GateEntry, Issue } from '@/lib/bindings'
 
-const { mockBdGateList } = vi.hoisted(() => ({
+const { mockBdGateList, mockBdGateResolve } = vi.hoisted(() => ({
   mockBdGateList: vi.fn(),
+  mockBdGateResolve: vi.fn(),
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     bdGateList: mockBdGateList,
+    bdGateResolve: mockBdGateResolve,
   },
+}))
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
 
 vi.mock('@/lib/logger', () => ({
@@ -84,6 +90,68 @@ function makeEntry(issue: Issue, isClosed: boolean): GateEntry {
 describe('GatesView', () => {
   beforeEach(() => {
     mockBdGateList.mockReset()
+    mockBdGateResolve.mockReset()
+  })
+
+  it('resolves an open gate with a reason and refetches (Collier-nk0)', async () => {
+    mockBdGateList.mockResolvedValue({
+      status: 'ok',
+      data: [
+        makeEntry(makeGateIssue({ id: 'bd-gate-1', status: 'open' }), false),
+        makeEntry(makeGateIssue({ id: 'bd-gate-2', status: 'closed' }), true),
+      ] as GateEntry[],
+    })
+    mockBdGateResolve.mockResolvedValue({ status: 'ok', data: null })
+
+    const { GatesView } = await importSut()
+    render(<GatesView cwd="/fake" onOpenIssue={() => undefined} />)
+
+    // Only the open gate offers Resolve.
+    const buttons = await screen.findAllByTestId('gate-resolve')
+    expect(buttons).toHaveLength(1)
+    fireEvent.click(buttons[0] as HTMLElement)
+    fireEvent.change(screen.getByTestId('gate-resolve-reason'), {
+      target: { value: ' approved ' },
+    })
+    fireEvent.click(screen.getByTestId('gate-resolve-confirm'))
+
+    await waitFor(() => {
+      expect(mockBdGateResolve).toHaveBeenCalledWith(
+        '/fake',
+        'bd-gate-1',
+        'approved'
+      )
+    })
+    await waitFor(() => {
+      expect(screen.queryByTestId('gate-resolve-form')).toBeNull()
+    })
+    expect(mockBdGateList.mock.calls.length).toBeGreaterThan(1)
+  })
+
+  it('shows the bd error and keeps the form when resolving fails', async () => {
+    mockBdGateList.mockResolvedValue({
+      status: 'ok',
+      data: [
+        makeEntry(makeGateIssue({ id: 'bd-gate-1', status: 'open' }), false),
+      ] as GateEntry[],
+    })
+    mockBdGateResolve.mockResolvedValue({
+      status: 'error',
+      error: { type: 'NonZeroExit', code: 1, stderr: 'gate not found' },
+    })
+
+    const { GatesView } = await importSut()
+    render(<GatesView cwd="/fake" onOpenIssue={() => undefined} />)
+
+    fireEvent.click(await screen.findByTestId('gate-resolve'))
+    fireEvent.click(screen.getByTestId('gate-resolve-confirm'))
+
+    expect(await screen.findByTestId('gate-resolve-error')).toBeInTheDocument()
+    expect(mockBdGateResolve).toHaveBeenCalledWith('/fake', 'bd-gate-1', null)
+    expect(screen.getByTestId('gate-resolve-form')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('gate-resolve-cancel'))
+    expect(screen.queryByTestId('gate-resolve-form')).toBeNull()
   })
 
   it('renders one row per gate with status + priority + age', async () => {

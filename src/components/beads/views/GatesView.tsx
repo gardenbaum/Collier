@@ -33,16 +33,22 @@
  * (`['beads', 'gates', cwd, includeClosed]` keyspace); UI state
  * (loading, error, empty, list) is derived in the component.
  */
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import type { CSSProperties } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { Hourglass } from 'lucide-react'
 import { commands } from '@/lib/tauri-bindings'
 import type { GateEntry, Issue } from '@/lib/bindings'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { formatError } from '@/lib/error-format'
-import { viewContainerStyle } from '@/lib/form-styles'
+import {
+  actionButtonStyle,
+  buttonDisabledStyle,
+  inputStyle,
+  viewContainerStyle,
+} from '@/lib/form-styles'
 import { EmptyState } from '@/components/atoms'
 import { StatusPill } from '@/components/beads/issues/badges/StatusPill'
 import { PriorityDot } from '@/components/beads/issues/badges/PriorityDot'
@@ -100,16 +106,39 @@ const rowStyle: CSSProperties = {
   alignItems: 'center',
   gap: space[3],
   padding: `${space[2]}px ${space[4]}px`,
-  borderBottom: `1px solid ${palette.borderStrong}`,
   background: 'transparent',
   border: 'none',
-  borderBottomStyle: 'solid',
-  borderBottomColor: palette.borderStrong,
   textAlign: 'start',
   cursor: 'pointer',
-  width: '100%',
+  flex: 1,
+  minWidth: 0,
   color: palette.textPrimary,
   fontFamily: 'inherit',
+}
+
+const rowWrapperStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  borderBottom: `1px solid ${palette.borderStrong}`,
+}
+
+const rowLineStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: space[2],
+  paddingInlineEnd: space[4],
+}
+
+const resolveButtonStyle: CSSProperties = {
+  ...toggleStyle,
+  flexShrink: 0,
+}
+
+const resolveFormStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: space[2],
+  padding: `0 ${space[4]}px ${space[2]}px`,
 }
 
 const rowTitleStyle: CSSProperties = {
@@ -163,35 +192,139 @@ function relativeAge(iso: string): string {
  * status pill, priority dot, and an "x min ago" age label.
  */
 function GateRow({
+  cwd,
   entry,
   onActivate,
 }: {
+  cwd: string
   entry: GateEntry
   onActivate: () => void
 }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [resolving, setResolving] = useState(false)
+  const [reason, setReason] = useState('')
   const issue: Issue = entry.issue
   const isClosed = entry.isClosed
   const style = isClosed ? rowClosedStyle : rowStyle
+
+  // Collier-nk0: resolve (close) a gate by hand. Afterwards the gate
+  // list and every issue query refetch, so the blocked issue moves
+  // to "ready" on its own.
+  const resolveMutation = useMutation({
+    mutationFn: async (r: string) => {
+      const trimmed = r.trim()
+      const result = await commands.bdGateResolve(
+        cwd,
+        issue.id,
+        trimmed.length > 0 ? trimmed : null
+      )
+      if (result.status === 'ok') return result.data
+      throw result.error
+    },
+    onSuccess: () => {
+      setResolving(false)
+      setReason('')
+      void queryClient.invalidateQueries({ queryKey: ['beads'] })
+      toast.success(t('beads.views.gates.resolved', { id: issue.id }))
+    },
+  })
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    if (resolveMutation.isPending) return
+    resolveMutation.mutate(reason)
+  }
+
   return (
-    <button
-      type="button"
-      role="listitem"
-      data-testid="gate-row"
-      data-gate-id={issue.id}
-      data-gate-status={issue.status}
-      data-gate-closed={isClosed ? 'true' : 'false'}
-      aria-label={issue.title}
-      onClick={onActivate}
-      style={style}
-    >
-      <StatusPill status={issue.status} />
-      <span style={rowTitleStyle}>
-        {issue.title}
-        <span style={rowMetaStyle}> · {issue.id}</span>
-      </span>
-      <PriorityDot priority={issue.priority} />
-      <span style={rowMetaStyle}>{relativeAge(issue.created_at)}</span>
-    </button>
+    <div style={rowWrapperStyle}>
+      <div style={rowLineStyle}>
+        <button
+          type="button"
+          role="listitem"
+          data-testid="gate-row"
+          data-gate-id={issue.id}
+          data-gate-status={issue.status}
+          data-gate-closed={isClosed ? 'true' : 'false'}
+          aria-label={issue.title}
+          onClick={onActivate}
+          style={style}
+        >
+          <StatusPill status={issue.status} />
+          <span style={rowTitleStyle}>
+            {issue.title}
+            <span style={rowMetaStyle}> · {issue.id}</span>
+          </span>
+          <PriorityDot priority={issue.priority} />
+          <span style={rowMetaStyle}>{relativeAge(issue.created_at)}</span>
+        </button>
+        {!isClosed && !resolving ? (
+          <button
+            type="button"
+            data-testid="gate-resolve"
+            data-gate-id={issue.id}
+            aria-label={t('beads.views.gates.resolveAria', { id: issue.id })}
+            onClick={() => {
+              resolveMutation.reset()
+              setResolving(true)
+            }}
+            style={resolveButtonStyle}
+          >
+            {t('beads.views.gates.resolve')}
+          </button>
+        ) : null}
+      </div>
+      {resolving ? (
+        <form
+          data-testid="gate-resolve-form"
+          onSubmit={handleSubmit}
+          style={resolveFormStyle}
+        >
+          <input
+            type="text"
+            data-testid="gate-resolve-reason"
+            value={reason}
+            onChange={e => setReason(e.target.value)}
+            placeholder={t('beads.views.gates.reasonPlaceholder')}
+            aria-label={t('beads.views.gates.reason')}
+            disabled={resolveMutation.isPending}
+            style={{ ...inputStyle, flex: 1 }}
+            autoFocus
+          />
+          <button
+            type="button"
+            data-testid="gate-resolve-cancel"
+            onClick={() => {
+              setResolving(false)
+              setReason('')
+            }}
+            disabled={resolveMutation.isPending}
+            style={actionButtonStyle}
+          >
+            {t('beads.common.cancel')}
+          </button>
+          <button
+            type="submit"
+            data-testid="gate-resolve-confirm"
+            disabled={resolveMutation.isPending}
+            style={
+              resolveMutation.isPending
+                ? buttonDisabledStyle
+                : actionButtonStyle
+            }
+          >
+            {resolveMutation.isPending
+              ? t('beads.views.gates.resolving')
+              : t('beads.views.gates.confirmResolve')}
+          </button>
+        </form>
+      ) : null}
+      {resolveMutation.isError ? (
+        <div data-testid="gate-resolve-error" role="alert" style={errorStyle}>
+          {formatError(resolveMutation.error)}
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -278,6 +411,7 @@ export function GatesView({ cwd, onOpenIssue }: GatesViewProps) {
           {entries.map(entry => (
             <li key={entry.issue.id} style={{ listStyle: 'none' }}>
               <GateRow
+                cwd={cwd}
                 entry={entry}
                 onActivate={() => onOpenIssue(entry.issue.id)}
               />

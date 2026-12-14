@@ -69,6 +69,7 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         show_history::bd_add_comment,
         statuses::bd_statuses,
         gates::bd_gate_list,
+        gates::bd_gate_resolve,
         swarm::bd_swarm_list,
         swarm::bd_swarm_status,
         sync::bd_sync_status,

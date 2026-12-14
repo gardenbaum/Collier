@@ -515,6 +515,15 @@ export const commands = {
 	 */
 	bdGateList: (cwd: string, includeClosed: boolean | null, options?: InvokeOptions) => typedError<GateEntry[], BdError>(__TAURI_INVOKE("bd_gate_list", { cwd, includeClosed }, options)),
 	/**
+	 * Run `bd gate resolve <id> [--reason <reason>]` in `cwd`.
+	 * 
+	 * bd 1.4 prints plain text ("✓ Gate resolved: …") even with
+	 * `--json`, so we don't parse the output: a zero exit is success,
+	 * a non-zero exit surfaces as `BdError::NonZeroExit`. The frontend
+	 * refetches the gate list and the blocked issue afterwards.
+	 */
+	bdGateResolve: (cwd: string, id: string, reason: string | null, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_gate_resolve", { cwd, id, reason }, options)),
+	/**
 	 * Run `bd swarm list --json` in `cwd`. The runner sets
 	 * `BD_JSON_ENVELOPE=1`, so the list arrives as
 	 * `{ "data": { "swarms": [...] } }`.
