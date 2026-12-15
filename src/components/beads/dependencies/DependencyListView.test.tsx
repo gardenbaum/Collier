@@ -956,4 +956,60 @@ describe('DependencyListView — direction', () => {
       })
     }
   )
+
+  it('shows an error instead of "no dependencies" when the dependents fail (Collier-753)', async () => {
+    mockBdDepList.mockResolvedValue({ status: 'ok', data: [] })
+    mockBdDepDependents.mockResolvedValue({
+      status: 'error',
+      error: { type: 'Timeout', seconds: 30 },
+    })
+
+    const { DependencyListView } = await importSut()
+    render(
+      <DependencyListView
+        cwd="/fake"
+        issueId="beads-1"
+        onOpenIssue={() => undefined}
+      />
+    )
+
+    const error = await screen.findByTestId('deps-dependents-error')
+    expect(error.getAttribute('role')).toBe('alert')
+    expect(screen.queryByTestId('deps-empty')).toBeNull()
+  })
+
+  it('shows the cycle banner when bd rejects a cycle (Collier-97l)', async () => {
+    mockBdDepList.mockResolvedValue({ status: 'ok', data: [] })
+    mockBdDepAdd.mockResolvedValue({
+      status: 'error',
+      error: {
+        type: 'NonZeroExit',
+        code: 1,
+        stderr: 'Error: adding dependency would create a cycle',
+      },
+    })
+
+    const { DependencyListView } = await importSut()
+    render(
+      <DependencyListView
+        cwd="/fake"
+        issueId="beads-1"
+        onOpenIssue={() => undefined}
+      />
+    )
+    fireEvent.click(await screen.findByTestId('dep-add-toggle'))
+    fireEvent.change(screen.getByTestId('dep-add-target-id'), {
+      target: { value: 'beads-2' },
+    })
+    fireEvent.click(screen.getByTestId('dep-add-submit'))
+
+    const banner = await screen.findByTestId('cycle-warning')
+    expect(banner.textContent).toContain('beads-1 → beads-2')
+    expect(screen.queryByTestId('dep-add-error')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('cycle-warning-dismiss'))
+    await waitFor(() => {
+      expect(screen.queryByTestId('cycle-warning')).toBeNull()
+    })
+  })
 })

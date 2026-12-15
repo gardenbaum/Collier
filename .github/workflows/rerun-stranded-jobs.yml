@@ -9,8 +9,11 @@ name: Rerun stranded jobs
 #
 # It only acts when *every* failed or cancelled job of the attempt
 # carries that annotation, so real failures, manual cancellations and
-# their cancelled dependents are never retried. At most two automatic
-# reruns per run (attempts 2 and 3); after that a human decides.
+# their cancelled dependents are never retried. At most five automatic
+# reruns per run (attempts 2 to 6): a pool shortage can last well over
+# an hour (PR #237 needed five attempts, ~15 min each, on 2026-12-10).
+# After that a human decides. Transient GitHub API errors (502/503)
+# are retried, so they no longer turn this workflow red (Collier-ymf).
 #
 # `workflow_run` always executes the copy of this file on the default
 # branch with the base repository's token. It never checks out or runs
@@ -33,7 +36,7 @@ jobs:
       github.event.workflow_run.conclusion == 'failure' ||
       github.event.workflow_run.conclusion == 'cancelled'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Rerun if all failures are runner-acquisition timeouts
         shell: bash
@@ -42,9 +45,34 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          MAX_ATTEMPTS: '3'
+          MAX_ATTEMPTS: '6'
         run: |
           set -euo pipefail
+
+          # gh api with retries for transient server errors (5xx,
+          # timeouts). Client errors (4xx) fail at once.
+          gh_retry() {
+            local attempt out err
+            err="$(mktemp)"
+            for attempt in 1 2 3 4 5; do
+              if out="$(gh api "$@" 2>"$err")"; then
+                rm -f "$err"
+                printf '%s\n' "$out"
+                return 0
+              fi
+              if ! grep -Eq 'HTTP 5[0-9]{2}|timeout|timed out|connection reset|EOF' "$err"; then
+                cat "$err" >&2
+                rm -f "$err"
+                return 1
+              fi
+              echo "::notice::gh api $1 failed (attempt $attempt), retrying: $(cat "$err")" >&2
+              sleep $((attempt * 10))
+            done
+            cat "$err" >&2
+            rm -f "$err"
+            return 1
+          }
+
           if [ "$RUN_ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then
             echo "::notice::Run $RUN_ID is at attempt $RUN_ATTEMPT; not rerunning automatically."
             exit 0
@@ -54,7 +82,7 @@ jobs:
           other=0
           while IFS=$'\t' read -r job_id job_name; do
             [ -n "$job_id" ] || continue
-            messages="$(gh api "repos/$REPO/check-runs/$job_id/annotations" --jq '.[].message')"
+            messages="$(gh_retry "repos/$REPO/check-runs/$job_id/annotations" --jq '.[].message')"
             if grep -q 'was not acquired by Runner' <<<"$messages"; then
               echo "Runner never acquired: $job_name"
               stranded=$((stranded + 1))
@@ -62,7 +90,7 @@ jobs:
               echo "Genuine failure or cancellation: $job_name"
               other=$((other + 1))
             fi
-          done < <(gh api --paginate \
+          done < <(gh_retry --paginate \
             "repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" \
             --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "\(.id)\t\(.name)"')
 
@@ -76,4 +104,4 @@ jobs:
           fi
 
           echo "::notice::Rerunning $stranded runner-starved job(s) of run $RUN_ID (attempt $RUN_ATTEMPT)."
-          gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+          gh_retry -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"

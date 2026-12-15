@@ -2575,5 +2575,38 @@ describe('IssueListView coverage follow-up', () => {
       fireEvent.click(screen.getByTestId('bulk-clear'))
       expect(screen.queryByTestId('bulk-action-bar')).toBeNull()
     })
+
+    it('drops the selection when the workspace changes (Collier-1b4)', async () => {
+      mockBdList.mockResolvedValue({
+        status: 'ok',
+        data: [makeIssue({ id: 'beads-1' }), makeIssue({ id: 'beads-2' })],
+      })
+      const { IssueListView } = await importSut()
+      const { rerender } = render(
+        <IssueListView
+          cwd="/clone-a"
+          onOpenIssue={vi.fn()}
+          containerHeight={200}
+        />
+      )
+      const checks = await screen.findAllByTestId('issue-row-check')
+      fireEvent.click(checks[0] as HTMLElement)
+      expect(screen.getByTestId('bulk-count').textContent).toBe('1 selected')
+
+      // Another clone with the same issue ids.
+      rerender(
+        <IssueListView
+          cwd="/clone-b"
+          onOpenIssue={vi.fn()}
+          containerHeight={200}
+        />
+      )
+      await screen.findAllByTestId('issue-row-check')
+
+      expect(screen.queryByTestId('bulk-action-bar')).toBeNull()
+      for (const check of screen.getAllByTestId('issue-row-check')) {
+        expect((check as HTMLInputElement).checked).toBe(false)
+      }
+    })
   })
 })

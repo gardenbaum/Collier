@@ -32,6 +32,12 @@ function MyComponent() {
 }
 ```
 
+### Commands with a target
+
+`executeCommand(id, context, args)` takes optional `CommandArgs` (`issueId`, `parentId`). Issue commands default to the issue open in the detail drawer; a button that acts on a specific issue passes it, e.g. `executeCommand('create-child-issue', context, { parentId: epic.id })`.
+
+Drawer actions that need a form or show pending/error state (claim, close, reopen, delete, labels) don't write themselves: the command calls `useUIStore.getState().requestIssueAction(kind, issueId)`, and `IssueActions` / `IssueLabelsEdit` carry the request out. The drawer buttons run the same commands, so the palette and the buttons behave the same.
+
 ### Adding New Commands
 
 1. **Create commands** (e.g., `my-feature-commands.ts`):

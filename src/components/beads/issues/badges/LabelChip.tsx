@@ -9,6 +9,8 @@ export interface LabelChipProps {
   onRemove?: () => void
   /** Accessible name of the remove button. Defaults to "Remove label …". */
   removeAriaLabel?: string
+  /** Disables the remove button, e.g. while another label write runs. */
+  removeDisabled?: boolean
 }
 
 /**
@@ -24,6 +26,7 @@ export function LabelChip({
   label,
   onRemove,
   removeAriaLabel,
+  removeDisabled = false,
 }: LabelChipProps) {
   const chipStyle: CSSProperties = {
     display: 'inline-flex',
@@ -52,7 +55,8 @@ export function LabelChip({
     background: 'transparent',
     border: 0,
     color: palette.textPrimary,
-    cursor: 'pointer',
+    cursor: removeDisabled ? 'default' : 'pointer',
+    opacity: removeDisabled ? 0.4 : 1,
   }
 
   const handleRemove = (e: MouseEvent<HTMLButtonElement>) => {
@@ -68,6 +72,7 @@ export function LabelChip({
           type="button"
           aria-label={removeAriaLabel ?? `Remove label ${label}`}
           onClick={handleRemove}
+          disabled={removeDisabled}
           style={buttonStyle}
         >
           <X size={10} aria-hidden="true" />

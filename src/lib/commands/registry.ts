@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { AppCommand, CommandContext } from './types'
+import type { AppCommand, CommandArgs, CommandContext } from './types'
 
 const commandRegistry = new Map<string, AppCommand>()
 
@@ -31,7 +31,8 @@ export function getAllCommands(
 }
 export async function executeCommand(
   commandId: string,
-  context: CommandContext
+  context: CommandContext,
+  args?: CommandArgs
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const command = commandRegistry.get(commandId)
@@ -43,14 +44,14 @@ export async function executeCommand(
       }
     }
 
-    if (command.isAvailable && !command.isAvailable(context)) {
+    if (command.isAvailable && !command.isAvailable(context, args)) {
       return {
         success: false,
         error: `Command '${commandId}' is not available`,
       }
     }
 
-    await command.execute(context)
+    await command.execute(context, args)
 
     return { success: true }
   } catch (error) {

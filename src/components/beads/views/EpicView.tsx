@@ -41,7 +41,7 @@ import { ChevronDown, ChevronRight, Layers, Plus } from 'lucide-react'
 import type { Issue } from '@/lib/bindings'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { useWorkspaceStore } from '@/store/workspace-store'
-import { useUIStore } from '@/store/ui-store'
+import { executeCommand, useCommandContext } from '@/lib/commands'
 import { useBeadList } from '@/hooks/useBeadList'
 import { formatError } from '@/lib/error-format'
 import { EmptyState } from '@/components/atoms'
@@ -607,6 +607,7 @@ function EpicTreeRow({
   onOpenIssue,
 }: EpicTreeRowProps) {
   const { t } = useTranslation()
+  const commandContext = useCommandContext()
   const { closed, total, percent } = useMemo(
     () => computeProgress(epicChildren),
     [epicChildren]
@@ -718,7 +719,9 @@ function EpicTreeRow({
           data-issue-id={epic.id}
           aria-label={t('beads.views.epic.addChildAria', { title: epic.title })}
           onClick={() =>
-            useUIStore.getState().setCreateIssueOpen(true, epic.id)
+            void executeCommand('create-child-issue', commandContext, {
+              parentId: epic.id,
+            })
           }
           style={addChildButtonStyle}
         >

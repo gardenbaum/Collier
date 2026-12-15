@@ -14,7 +14,15 @@
  * write the show/list/labels caches refetch, so the chips, the
  * sidebar facet and the list rows all pick up the change.
  */
-import { useId, useState, type CSSProperties, type FormEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +35,7 @@ import {
   inputStyle,
 } from '@/lib/form-styles'
 import { formatError } from '@/lib/error-format'
+import { useUIStore } from '@/store/ui-store'
 import { LabelChip } from './badges/LabelChip'
 
 export interface IssueLabelsEditProps {
@@ -42,6 +51,7 @@ export function IssueLabelsEdit({ cwd, issue }: IssueLabelsEditProps) {
   const suggestionsId = useId()
   const [draft, setDraft] = useState('')
   const [propagate, setPropagate] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const current = (issue.labels ?? []).map(l => l.name)
   const isEpic = issue.issue_type === 'epic'
@@ -65,9 +75,17 @@ export function IssueLabelsEdit({ cwd, issue }: IssueLabelsEditProps) {
   }
 
   const addMutation = useMutation({
-    mutationFn: async (input: { label: string; toChildren: boolean }) => {
-      const added = await commands.bdLabelAdd(cwd, issue.id, input.label)
-      if (added.status !== 'ok') throw added.error
+    mutationFn: async (input: {
+      label: string
+      toChildren: boolean
+      alreadyOnIssue: boolean
+    }) => {
+      // The label may already sit on the epic: then only pass it on
+      // (retry after a failed propagate, or new children; Collier-y84).
+      if (!input.alreadyOnIssue) {
+        const added = await commands.bdLabelAdd(cwd, issue.id, input.label)
+        if (added.status !== 'ok') throw added.error
+      }
       if (input.toChildren) {
         const propagated = await commands.bdLabelPropagate(
           cwd,
@@ -99,13 +117,32 @@ export function IssueLabelsEdit({ cwd, issue }: IssueLabelsEditProps) {
 
   const pending = addMutation.isPending || removeMutation.isPending
   const trimmed = draft.trim()
-  const canAdd = trimmed.length > 0 && !current.includes(trimmed) && !pending
+  const alreadyOnIssue = current.includes(trimmed)
+  const toChildren = isEpic && propagate
+  // An existing label can still be passed on to the children.
+  const canAdd =
+    trimmed.length > 0 && (!alreadyOnIssue || toChildren) && !pending
+
+  // The `edit-issue-labels` command (palette) focuses the input.
+  const handleRequest = useEffectEvent((issueId: string) => {
+    if (issueId !== issue.id) return
+    useUIStore.getState().clearIssueActionRequest()
+    inputRef.current?.focus()
+  })
+  useEffect(
+    () =>
+      useUIStore.subscribe(state => {
+        const request = state.issueActionRequest
+        if (request?.kind === 'labels') handleRequest(request.issueId)
+      }),
+    []
+  )
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (!canAdd) return
     removeMutation.reset()
-    addMutation.mutate({ label: trimmed, toChildren: isEpic && propagate })
+    addMutation.mutate({ label: trimmed, toChildren, alreadyOnIssue })
   }
 
   const handleRemove = (label: string) => {
@@ -126,6 +163,10 @@ export function IssueLabelsEdit({ cwd, issue }: IssueLabelsEditProps) {
               label={label}
               onRemove={() => handleRemove(label)}
               removeAriaLabel={t('beads.labelsEdit.remove', { label })}
+              // The watcher can paint the new chip before `bd label add`
+              // returns; a click then would be dropped silently
+              // (Collier-4zg). Show the button as unavailable instead.
+              removeDisabled={pending}
             />
           ))}
         </div>
@@ -138,6 +179,7 @@ export function IssueLabelsEdit({ cwd, issue }: IssueLabelsEditProps) {
       >
         <input
           type="text"
+          ref={inputRef}
           data-testid="issue-label-input"
           value={draft}
           onChange={e => setDraft(e.target.value)}
@@ -169,7 +211,9 @@ export function IssueLabelsEdit({ cwd, issue }: IssueLabelsEditProps) {
         >
           {addMutation.isPending
             ? t('beads.labelsEdit.adding')
-            : t('beads.labelsEdit.add')}
+            : alreadyOnIssue && toChildren
+              ? t('beads.labelsEdit.addToChildren')
+              : t('beads.labelsEdit.add')}
         </button>
       </form>
 

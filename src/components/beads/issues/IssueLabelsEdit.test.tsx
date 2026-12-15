@@ -3,7 +3,7 @@
  * remove, and propagation to children on epics.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
 
@@ -198,5 +198,67 @@ describe('IssueLabelsEdit', () => {
         'label boom'
       )
     })
+  })
+
+  it('passes an existing epic label on to the children again (Collier-y84)', async () => {
+    const { IssueLabelsEdit } = await importSut()
+    render(
+      <IssueLabelsEdit cwd="/repo" issue={{ ...issue, issue_type: 'epic' }} />
+    )
+
+    fireEvent.click(screen.getByTestId('issue-label-propagate'))
+    fireEvent.change(screen.getByTestId('issue-label-input'), {
+      target: { value: 'backend' },
+    })
+    expect(screen.getByTestId('issue-label-add')).not.toBeDisabled()
+    fireEvent.click(screen.getByTestId('issue-label-add'))
+
+    await waitFor(() => {
+      expect(mockBdLabelPropagate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        'backend'
+      )
+    })
+    expect(mockBdLabelAdd).not.toHaveBeenCalled()
+  })
+
+  it('keeps an existing label blocked when nothing is passed on', async () => {
+    const { IssueLabelsEdit } = await importSut()
+    render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+
+    fireEvent.change(screen.getByTestId('issue-label-input'), {
+      target: { value: 'backend' },
+    })
+
+    expect(screen.getByTestId('issue-label-add')).toBeDisabled()
+  })
+
+  it('disables chip removal while a label write runs (Collier-4zg)', async () => {
+    mockBdLabelAdd.mockReturnValue(new Promise(() => undefined))
+    const { IssueLabelsEdit } = await importSut()
+    render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+
+    fireEvent.change(screen.getByTestId('issue-label-input'), {
+      target: { value: 'frontend' },
+    })
+    fireEvent.click(screen.getByTestId('issue-label-add'))
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Remove label backend' })
+      ).toBeDisabled()
+    })
+  })
+
+  it('focuses the input on an edit-labels request (Collier-0c0)', async () => {
+    const { useUIStore } = await import('@/store/ui-store')
+    const { IssueLabelsEdit } = await importSut()
+    render(<IssueLabelsEdit cwd="/repo" issue={issue} />)
+
+    act(() => useUIStore.getState().requestIssueAction('labels', 'beads-42'))
+
+    expect(screen.getByTestId('issue-label-input')).toHaveFocus()
+    expect(useUIStore.getState().issueActionRequest).toBeNull()
   })
 })

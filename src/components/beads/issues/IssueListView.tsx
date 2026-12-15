@@ -200,6 +200,8 @@ function compareIssues(a: Issue, b: Issue, sort: SortState): number {
   }
 }
 
+const EMPTY_SELECTION: ReadonlySet<string> = new Set()
+
 export function IssueListView({
   cwd,
   onOpenIssue,
@@ -330,15 +332,22 @@ export function IssueListView({
   // Bulk selection (Collier-qht). Ids stay in the set when a filter
   // hides them, but only the ticked issues still in the list count,
   // so a bulk action never touches an issue the user can't see.
-  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set())
+  // The selection is tied to the workspace it was made in: after a
+  // workspace switch it reads as empty, so a bulk action can't hit
+  // issues with the same ids in another clone (Collier-1b4).
+  const [selection, setSelection] = useState<{
+    cwd: string
+    ids: ReadonlySet<string>
+  }>(() => ({ cwd, ids: new Set() }))
+  const checked: ReadonlySet<string> =
+    selection.cwd === cwd ? selection.ids : EMPTY_SELECTION
+  const setChecked = (ids: ReadonlySet<string>) => setSelection({ cwd, ids })
   const checkedIds = issues.filter(i => checked.has(i.id)).map(i => i.id)
   const toggleChecked = (id: string) => {
-    setChecked(prev => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+    const next = new Set(checked)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setChecked(next)
   }
 
   // ponytail: `useVirtualizer` returns a non-memoizable object (it

@@ -3,9 +3,12 @@
  * reopen, and delete gated by typing the issue id.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
+import { issueCommands, registerCommands } from '@/lib/commands'
+import { useUIStore } from '@/store/ui-store'
+import { useWorkspaceStore } from '@/store/workspace-store'
 
 const { mockBdClose, mockBdReopen, mockBdDelete, mockBdUpdate } = vi.hoisted(
   () => ({
@@ -56,6 +59,10 @@ const closedIssue: Issue = { ...openIssue, status: 'closed' }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // The buttons run the drawer commands (Collier-0c0).
+  registerCommands(issueCommands)
+  useWorkspaceStore.setState({ repoPath: '/repo', selectedIssueId: 'beads-42' })
+  useUIStore.setState({ issueActionRequest: null })
   mockBdClose.mockResolvedValue({ status: 'ok', data: closedIssue })
   mockBdReopen.mockResolvedValue({ status: 'ok', data: openIssue })
   mockBdDelete.mockResolvedValue({ status: 'ok', data: null })
@@ -231,5 +238,72 @@ describe('IssueActions', () => {
 
     expect(screen.queryByTestId('issue-delete-form')).toBeNull()
     expect(mockBdDelete).not.toHaveBeenCalled()
+  })
+
+  it('patches the issue the write started for after a switch (Collier-wrb)', async () => {
+    let resolveClose: (value: unknown) => void = () => undefined
+    mockBdClose.mockReturnValue(
+      new Promise(resolve => {
+        resolveClose = resolve
+      })
+    )
+    const { IssueActions } = await importSut()
+    const { rerender } = render(
+      <IssueActions cwd="/repo" issue={openIssue} onDeleted={vi.fn()} />
+    )
+    fireEvent.click(screen.getByTestId('issue-action-close'))
+    fireEvent.click(await screen.findByTestId('issue-close-confirm'))
+    await waitFor(() => expect(mockBdClose).toHaveBeenCalled())
+
+    // The user follows a dependency link while bd close runs.
+    const other: Issue = { ...openIssue, id: 'beads-7', title: 'Other' }
+    rerender(<IssueActions cwd="/repo" issue={other} onDeleted={vi.fn()} />)
+    resolveClose({ status: 'ok', data: closedIssue })
+
+    const { toast } = await import('sonner')
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringContaining('beads-42')
+      )
+    })
+  })
+
+  it('runs a claim requested from the command palette (Collier-0c0)', async () => {
+    mockBdUpdate.mockResolvedValue({
+      status: 'ok',
+      data: { ...openIssue, status: 'in_progress' },
+    })
+    const { executeCommand } = await import('@/lib/commands')
+    const { IssueActions } = await importSut()
+    render(<IssueActions cwd="/repo" issue={openIssue} onDeleted={vi.fn()} />)
+
+    await act(async () => {
+      await executeCommand('claim-issue', {
+        openPreferences: () => undefined,
+        showToast: () => undefined,
+      })
+    })
+
+    await waitFor(() => {
+      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
+        claim: true,
+      })
+    })
+  })
+
+  it('opens the close form from the palette command', async () => {
+    const { executeCommand } = await import('@/lib/commands')
+    const { IssueActions } = await importSut()
+    render(<IssueActions cwd="/repo" issue={openIssue} onDeleted={vi.fn()} />)
+
+    await act(async () => {
+      await executeCommand('close-issue', {
+        openPreferences: () => undefined,
+        showToast: () => undefined,
+      })
+    })
+
+    expect(screen.getByTestId('issue-close-form')).toBeInTheDocument()
+    expect(mockBdClose).not.toHaveBeenCalled()
   })
 })

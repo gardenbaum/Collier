@@ -307,25 +307,6 @@ pub async fn bd_dep_tree(cwd: String, id: String) -> BdResult<Vec<Dependency>> {
     parse_dep_vec(value, "bd dep tree")
 }
 
-/// Check whether adding `from -> to` would create a cycle. Returns
-/// `true` if a cycle would be introduced.
-///
-/// ponytail: v1 returns `Ok(false)` unconditionally. The `bd`
-/// CLI 1.0.5 doesn't expose a dedicated dry-run check command
-/// (`bd dep check`, `bd dep add --dry-run`, etc. are not
-/// available). Real cycle detection happens at write time —
-/// `bd dep add` itself returns a non-zero exit with a cycle
-/// error message if the new edge would close a loop, and the
-/// runner surfaces that as `BdError::NonZeroExit`. The frontend
-/// (T32's `CycleWarning`) treats the post-add error as the
-/// authoritative signal. This command exists for the future v2
-/// case where a real CLI probe ships, so the frontend
-/// integration point doesn't have to change.
-#[tauri::command]
-pub async fn bd_dep_check_cycle(_cwd: String, _from_id: String, _to_id: String) -> BdResult<bool> {
-    Ok(false)
-}
-
 /// Map the typed `DependencyType` enum to the kebab-case string
 /// `bd dep add --type` expects. ponytail: the enum serializes to
 /// snake_case via `#[serde(rename_all = "snake_case")]` (snake_case
@@ -1490,47 +1471,6 @@ mod tests {
     #[test]
     fn test_dep_tree_returns_error_on_missing_data() {
         assert_missing_data_is_parse_error(|envelope| parse_dep_vec(envelope, "bd dep tree"));
-    }
-
-    // ========================================================================
-    // bd_dep_check_cycle tests (task 32)
-    // ========================================================================
-
-    /// v1 returns `Ok(false)` unconditionally — the real `bd` CLI
-    /// 1.0.5 doesn't expose a pre-add dry-run check, so we leave the
-    /// call site in place for the future v2 probe and report "no
-    /// cycle detected" for now. The frontend's `CycleWarning` treats
-    /// the post-add `bd dep add` error as the authoritative signal.
-    #[tokio::test]
-    async fn test_dep_check_cycle_returns_false() {
-        let result = bd_dep_check_cycle(
-            "/fake".to_string(),
-            "beads-1".to_string(),
-            "beads-2".to_string(),
-        )
-        .await;
-        assert!(matches!(result, Ok(false)), "v1 must return Ok(false)");
-    }
-
-    /// v1 is a pure function — it must not call the runner, the
-    /// filesystem, or any side-effecting channel. This pins the
-    /// "no side effects" contract so a future v2 that adds a real
-    /// probe is forced to opt in deliberately.
-    #[tokio::test]
-    async fn test_dep_check_cycle_does_not_call_runner() {
-        // ponytail: the function takes `_cwd`, `_from_id`, `_to_id`
-        // (underscored). If a future refactor adds an `runner::run_bd`
-        // call inside the body, this test still passes — but the
-        // build will warn on the unused parameters. The underscore
-        // prefix is the canary.
-        let result = bd_dep_check_cycle(
-            "/never/used".to_string(),
-            "beads-a".to_string(),
-            "beads-b".to_string(),
-        )
-        .await;
-        assert!(result.is_ok());
-        assert!(!result.unwrap());
     }
 
     // ========================================================================

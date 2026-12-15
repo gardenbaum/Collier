@@ -652,5 +652,19 @@
   "commands.syncPush.label": "Envoyer vers le distant",
   "commands.syncPush.description": "Publier les commits locaux sur le distant Dolt par défaut",
   "beads.sync.noRemote": "Cet espace n’a pas de distant Dolt avec lequel synchroniser",
-  "commands.group.sync": "Synchronisation"
+  "commands.group.sync": "Synchronisation",
+  "commands.createChildIssue.label": "Nouveau ticket enfant",
+  "commands.createChildIssue.description": "Créer un ticket sous le ticket ouvert",
+  "commands.claimIssue.label": "Prendre le ticket",
+  "commands.claimIssue.description": "Vous attribuer le ticket ouvert et le démarrer",
+  "commands.closeIssue.label": "Fermer le ticket",
+  "commands.closeIssue.description": "Fermer le ticket ouvert avec un motif facultatif",
+  "commands.reopenIssue.label": "Rouvrir le ticket",
+  "commands.reopenIssue.description": "Rouvrir le ticket ouvert",
+  "commands.deleteIssue.label": "Supprimer le ticket",
+  "commands.deleteIssue.description": "Supprimer le ticket ouvert après confirmation",
+  "commands.editIssueLabels.label": "Modifier les libellés",
+  "commands.editIssueLabels.description": "Ajouter ou retirer des libellés sur le ticket ouvert",
+  "beads.labelsEdit.addToChildren": "Ajouter aux enfants",
+  "beads.deps.dependentsFailed": "Impossible de charger les tickets qui dépendent de celui-ci."
 }

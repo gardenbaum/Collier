@@ -1,6 +1,21 @@
 import { create } from 'zustand'
 import { devtools } from 'zustand/middleware'
 
+/** Drawer actions a command can trigger (Collier-0c0). */
+export type IssueActionKind = 'claim' | 'close' | 'reopen' | 'delete' | 'labels'
+
+/**
+ * A request from the command system to the issue detail drawer. The
+ * drawer owns the forms and the pending/error state, so a command
+ * only says what should happen; `seq` makes repeated requests for
+ * the same action distinct.
+ */
+export interface IssueActionRequest {
+  kind: IssueActionKind
+  issueId: string
+  seq: number
+}
+
 interface UIState {
   sidebarVisible: boolean
   commandPaletteOpen: boolean
@@ -11,6 +26,8 @@ interface UIState {
    *  whose "Add child" button opened it). `null` = no parent. */
   createIssueParent: string | null
   lastQuickPaneEntry: string | null
+  /** Pending drawer action requested by a command, or `null`. */
+  issueActionRequest: IssueActionRequest | null
 
   toggleSidebar: () => void
   setSidebarVisible: (visible: boolean) => void
@@ -20,6 +37,8 @@ interface UIState {
   setPreferencesOpen: (open: boolean) => void
   setCreateIssueOpen: (open: boolean, parent?: string | null) => void
   setLastQuickPaneEntry: (text: string) => void
+  requestIssueAction: (kind: IssueActionKind, issueId: string) => void
+  clearIssueActionRequest: () => void
   setSquareCorners: (enabled: boolean) => void
 }
 
@@ -32,6 +51,7 @@ export const useUIStore = create<UIState>()(
       createIssueOpen: false,
       createIssueParent: null,
       lastQuickPaneEntry: null,
+      issueActionRequest: null,
 
       toggleSidebar: () =>
         set(
@@ -72,6 +92,22 @@ export const useUIStore = create<UIState>()(
 
       setLastQuickPaneEntry: text =>
         set({ lastQuickPaneEntry: text }, undefined, 'setLastQuickPaneEntry'),
+
+      requestIssueAction: (kind, issueId) =>
+        set(
+          state => ({
+            issueActionRequest: {
+              kind,
+              issueId,
+              seq: (state.issueActionRequest?.seq ?? 0) + 1,
+            },
+          }),
+          undefined,
+          'requestIssueAction'
+        ),
+
+      clearIssueActionRequest: () =>
+        set({ issueActionRequest: null }, undefined, 'clearIssueActionRequest'),
 
       setSquareCorners: (enabled: boolean) => {
         document.documentElement.classList.toggle('square-corners', enabled)
