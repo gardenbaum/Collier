@@ -18,7 +18,7 @@ Beadbox feature parity **+** Collier's existing extras.
 
 ## 2. Quality gate (hard, enforced by CI)
 
-- `bun run check:all` MUST exit 0: typecheck, eslint `--max-warnings 0`, ast-grep, prettier, rustfmt, clippy `-D warnings`, vitest, cargo test.
+- `bun run check:all` MUST exit 0: typecheck, eslint `--max-warnings 0`, ast-grep, prettier, knip, jscpd, rustfmt, clippy `-D warnings`, vitest, cargo test.
 - **Pre-empt these eslint rules** (do not generate violations): no non-null assertions (`!`), no empty functions (`() => {}` → `() => undefined`), `interface` not `type` alias, `T[]` not `Array<T>`, type-only imports use `import type`.
 - **Test contract per feature:** add/extend a Vitest unit/integration test **and** an Xvfb E2E test. Coverage thresholds (≥60% branches, in `vitest.config.ts`) must never regress.
 - **Do not weaken** configs, thresholds, or rules to pass. Fix the code. If a test is genuinely wrong, fix it and justify in the commit body.

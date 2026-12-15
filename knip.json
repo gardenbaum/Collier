@@ -1,23 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "project": ["src/**/*.{ts,tsx}"],
-  "ignore": [
-    "src/components/ui/**",
-    "src/components/quick-pane/QuickPaneApp.tsx",
-    "src/hooks/use-mobile.ts",
-    "src/quick-pane-main.tsx",
-    "**/index.ts"
-  ],
-  "ignoreDependencies": [
-    "@tauri-apps/*",
-    "@radix-ui/*",
-    "tailwindcss",
-    "tw-animate-css",
-    "react-day-picker",
-    "@wdio/*"
-  ],
+  "project": ["src/**/*.{ts,tsx,css}!", "!src/test/**!"],
+  "ignore": ["**/index.ts"],
+  "ignoreDependencies": ["@tauri-apps/*"],
   "ignoreExportsUsedInFile": true,
   "ignoreIssues": {
-    "src/lib/bindings.ts": ["exports"]
+    "src/lib/bindings.ts": ["exports"],
+    "src/components/ui/**": ["exports"]
   }
 }

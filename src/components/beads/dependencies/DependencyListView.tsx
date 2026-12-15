@@ -56,6 +56,7 @@ import { commands } from '@/lib/tauri-bindings'
 import type { Dependency, DependencyType } from '@/lib/bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import {
+  errorBoxStyle,
   actionButtonStyle,
   buttonStyle,
   iconButtonStyle,
@@ -632,16 +633,4 @@ const submitButtonDisabledStyle: CSSProperties = {
   color: palette.textMuted,
   borderColor: palette.border,
   cursor: 'not-allowed',
-}
-
-const errorBoxStyle: CSSProperties = {
-  fontFamily: type.fontFamily.sans,
-  fontSize: type.fontSize.xs,
-  color: palette.textPrimary,
-  backgroundColor: palette.surface,
-  borderWidth: 1,
-  borderStyle: 'solid',
-  borderColor: palette.borderStrong,
-  paddingInline: space[3],
-  paddingBlock: space[2],
 }

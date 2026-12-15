@@ -1067,16 +1067,9 @@ mod tests {
     #[test]
     #[ignore = "needs bd and dolt on PATH; see docs/developer/testing.md"]
     fn sync_round_trip_over_a_dolt_server() {
-        if !bd_available() {
-            return;
-        }
-        let Ok(dolt) = which::which("dolt") else {
-            eprintln!("SKIP: dolt not on PATH");
+        let Some((tmp, server, rt)) = dolt_server_fixture() else {
             return;
         };
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let server = DoltServer::start(&dolt, tmp.path());
-        let rt = tokio::runtime::Runtime::new().expect("runtime");
         let write_env = |dir: &Path, password: &str| {
             std::fs::write(
                 dir.join(".beads").join(".env"),
@@ -1148,16 +1141,9 @@ mod tests {
     #[test]
     #[ignore = "needs bd and dolt on PATH; see docs/developer/testing.md"]
     fn sync_round_trip_settles_conflicts_on_server_storage() {
-        if !bd_available() {
-            return;
-        }
-        let Ok(dolt) = which::which("dolt") else {
-            eprintln!("SKIP: dolt not on PATH");
+        let Some((tmp, server, rt)) = dolt_server_fixture() else {
             return;
         };
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let server = DoltServer::start(&dolt, tmp.path());
-        let rt = tokio::runtime::Runtime::new().expect("runtime");
         let remote_url = format!("file://{}", tmp.path().join("remote").display());
         std::fs::create_dir_all(tmp.path().join("remote")).expect("mkdir");
 
@@ -1221,6 +1207,23 @@ mod tests {
     }
 
     /// A throwaway `dolt sql-server` with remotesapi on free ports.
+    /// Shared setup of the Dolt-server round trips: a temp dir, a
+    /// running `dolt sql-server` in it and a Tokio runtime. `None`
+    /// (test skips) when `bd` or `dolt` is missing.
+    fn dolt_server_fixture() -> Option<(tempfile::TempDir, DoltServer, tokio::runtime::Runtime)> {
+        if !bd_available() {
+            return None;
+        }
+        let Ok(dolt) = which::which("dolt") else {
+            eprintln!("SKIP: dolt not on PATH");
+            return None;
+        };
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let server = DoltServer::start(&dolt, tmp.path());
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        Some((tmp, server, rt))
+    }
+
     struct DoltServer {
         dolt: PathBuf,
         child: std::process::Child,

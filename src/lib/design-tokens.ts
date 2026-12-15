@@ -70,12 +70,6 @@ export const space = {
   24: 96,
 } as const
 
-export const grid = {
-  columns: 8,
-  base: 4,
-  gutter: 16,
-} as const
-
 export const type = {
   // ponytail: SF Pro takes precedence over Inter because macOS users see
   // the native system font (SF Pro) before the fallback (Inter) kicks in.
@@ -113,13 +107,4 @@ export const radius = {
   xl: 12,
   '2xl': 16,
   full: 9999,
-} as const
-
-export const motion = {
-  duration: { fast: 80, normal: 140, slow: 220, sheet: 280 },
-  easing: {
-    standard: 'cubic-bezier(0.2, 0, 0, 1)',
-    decel: 'cubic-bezier(0, 0, 0.2, 1)',
-    accel: 'cubic-bezier(0.4, 0, 1, 1)',
-  },
 } as const

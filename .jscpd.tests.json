@@ -1,0 +1,11 @@
+{
+  "threshold": 11.5,
+  "reporters": ["json", "console"],
+  "output": "jscpd-report-tests",
+  "pattern": "**/*.{test,spec}.{ts,tsx}",
+  "ignore": ["**/node_modules/**", "**/target/**", "**/dist/**"],
+  "minLines": 10,
+  "minTokens": 50,
+  "gitignore": true,
+  "silent": true
+}

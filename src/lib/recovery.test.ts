@@ -5,7 +5,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 const { mockCommands, mockLogger } = vi.hoisted(() => ({
   mockCommands: {
     saveEmergencyData: vi.fn(),
-    loadEmergencyData: vi.fn(),
     cleanupOldRecoveryFiles: vi.fn(),
   },
   mockLogger: {
@@ -24,12 +23,7 @@ vi.mock('@/lib/logger', () => ({
   logger: mockLogger,
 }))
 
-import {
-  saveEmergencyData,
-  loadEmergencyData,
-  cleanupOldFiles,
-  saveCrashState,
-} from './recovery'
+import { saveEmergencyData, cleanupOldFiles, saveCrashState } from './recovery'
 
 // Per-variant messages are covered by `formatBdError` in
 // error-format.test.ts; these tests only check that recovery surfaces them.
@@ -88,48 +82,6 @@ describe('recovery — saveEmergencyData', () => {
     })
     await saveEmergencyData('snap.json', {}, { silent: true })
     expect(mockLogger.info).not.toHaveBeenCalled()
-  })
-})
-
-describe('recovery — loadEmergencyData', () => {
-  beforeEach(() => {
-    mockCommands.loadEmergencyData.mockReset()
-    mockLogger.debug.mockReset()
-    mockLogger.info.mockReset()
-    mockLogger.error.mockReset()
-  })
-
-  it('returns the data on success', async () => {
-    mockCommands.loadEmergencyData.mockResolvedValue({
-      status: 'ok',
-      data: { foo: 'bar' },
-    })
-    const result = await loadEmergencyData<{ foo: string }>('snap.json')
-    expect(result).toEqual({ foo: 'bar' })
-    expect(mockLogger.info).toHaveBeenCalled()
-  })
-
-  it('returns null on NotFound (expected first-launch / cleared-cache case)', async () => {
-    mockCommands.loadEmergencyData.mockResolvedValue({
-      status: 'error',
-      error: makeError('NotFound', { id: 'snap.json' }),
-    })
-    const result = await loadEmergencyData('snap.json')
-    expect(result).toBeNull()
-    // NotFound is debug-level, not error — guards against log spam on
-    // every cold start.
-    expect(mockLogger.debug).toHaveBeenCalled()
-    expect(mockLogger.error).not.toHaveBeenCalled()
-  })
-
-  it('throws for non-NotFound errors', async () => {
-    mockCommands.loadEmergencyData.mockResolvedValue({
-      status: 'error',
-      error: makeError('IoError', { message: 'permission denied' }),
-    })
-    await expect(loadEmergencyData('snap.json')).rejects.toThrow(
-      'I/O error: permission denied'
-    )
   })
 })
 

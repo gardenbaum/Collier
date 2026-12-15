@@ -245,6 +245,8 @@ export const useIssueFilterStore = create<IssueFilterState>()(
  * Test-only: reset every piece of the store (in-memory filter,
  * persisted map, active repo, subscription). Used by tests that
  * start from a clean slate; production code never calls this.
+ *
+ * @internal
  */
 export function resetIssueFilterStoreForTests(): void {
   const s = useIssueFilterStore.getState()
@@ -255,31 +257,4 @@ export function resetIssueFilterStoreForTests(): void {
     _persistedByRepo: {},
     _unsubscribeWorkspace: undefined,
   })
-}
-
-/**
- * Snapshot of every dimension's active count. Lives outside the store so
- * it never lands in localStorage and so callers don't need to subscribe
- * to the store just to read lengths.
- */
-export interface IssueFilterCounts {
-  status: number
-  priority: number
-  type: number
-  labels: number
-  assignees: number
-}
-
-// ponytail: read latest state via getState(). The store is module-level
-// so by the time this helper is called the store is fully initialised —
-// no TDZ or circular reference.
-export const getIssueFilterCounts = (): IssueFilterCounts => {
-  const s = useIssueFilterStore.getState()
-  return {
-    status: s.status.length,
-    priority: s.priority.length,
-    type: s.type.length,
-    labels: s.labels.length,
-    assignees: s.assignees.length,
-  }
 }

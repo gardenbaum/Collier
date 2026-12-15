@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
-  getIssueFilterCounts,
   resetIssueFilterStoreForTests,
   useIssueFilterStore,
   type IssueFilterState,
@@ -541,39 +540,6 @@ describe('useIssueFilterStore', () => {
         await useIssueFilterStore.persist.rehydrate()
         expect(useIssueFilterStore.getState()._persistedByRepo).toEqual({})
       })
-    })
-  })
-})
-
-describe('getIssueFilterCounts', () => {
-  beforeEach(() => {
-    resetIssueFilterStoreForTests()
-  })
-
-  it('returns zero on every dimension for the default state', () => {
-    expect(getIssueFilterCounts()).toEqual({
-      status: 0,
-      priority: 0,
-      type: 0,
-      labels: 0,
-      assignees: 0,
-    })
-  })
-
-  it('reflects the current filter state', () => {
-    useIssueFilterStore.setState({
-      status: ['open', 'in_progress'],
-      priority: ['P0'],
-      type: ['bug', 'feature', 'task'],
-      labels: ['urgent'],
-      assignees: [],
-    })
-    expect(getIssueFilterCounts()).toEqual({
-      status: 2,
-      priority: 1,
-      type: 3,
-      labels: 1,
-      assignees: 0,
     })
   })
 })
