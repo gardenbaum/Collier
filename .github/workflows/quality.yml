@@ -1,13 +1,15 @@
 name: Quality
 
-# Code-quality report: knip (unused files, exports, dependencies),
-# jscpd (copy-paste) and the bundle-size budgets
+# Code-quality report: knip (unused files, exports, dependencies; in
+# default and production mode), jscpd (copy-paste in source and, with
+# a ratcheted threshold, in tests) and the bundle-size budgets
 # (scripts/check-bundle-size.js). knip and jscpd also run in
 # `check:all`; this workflow adds the bundle analysis, a Markdown
 # report in the job summary and downloadable reports, and a weekly
 # run that catches drift on main between PRs (tool or dependency
 # updates). Every tool fails the job on a finding: the baseline is
-# clean, so a red run is always a new regression.
+# clean, so a red run is always a new regression. On PRs the bundle
+# report also shows the delta per chunk against the last main run.
 
 on:
   pull_request:
@@ -20,6 +22,8 @@ on:
 
 permissions:
   contents: read
+  # Download the bundle-size baseline artifact of the last main run.
+  actions: read
 
 concurrency:
   group: quality-${{ github.ref }}
@@ -64,6 +68,29 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+      - name: knip --production (code only tests use)
+        id: knip_prod
+        if: always()
+        continue-on-error: true
+        shell: bash {0}
+        run: |
+          bunx knip --production --reporter symbols --reporter markdown \
+            --output-file markdown=knip-production-report.md
+          status=$?
+          {
+            echo '### knip (production)'
+            echo
+            if [ "$status" -eq 0 ]; then
+              echo '✓ No production code that only tests use.'
+            elif grep -qv -e '^# Knip report' -e '^$' knip-production-report.md 2>/dev/null; then
+              grep -v '^# Knip report' knip-production-report.md
+            else
+              echo '✗ knip failed, see the log.'
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
       - name: jscpd (duplicated code)
         id: jscpd
         if: always()
@@ -83,11 +110,56 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+      - name: jscpd (duplicated code in tests, ratchet)
+        id: jscpd_tests
+        if: always()
+        continue-on-error: true
+        shell: bash {0}
+        run: |
+          bun run jscpd:tests
+          status=$?
+          {
+            echo '### jscpd (tests)'
+            echo
+            if [ -f jscpd-report-tests/jscpd-report.json ]; then
+              jq -r --slurpfile cfg .jscpd.tests.json '"Duplicated lines: \(.statistics.total.percentage)% (threshold \($cfg[0].threshold)%), clones: \(.statistics.total.clones)"' jscpd-report-tests/jscpd-report.json
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # The last successful Quality run on main left its sizes in the
+      # `bundle-size` artifact; a PR compares against it. No baseline
+      # (first run, expired artifact) just skips the comparison.
+      - name: Fetch bundle-size baseline from main
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/quality.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -n "$run_id" ]; then
+            gh run download "$run_id" --name bundle-size --dir bundle-baseline
+          else
+            echo 'No successful Quality run on main yet.'
+          fi
+
       - name: Bundle analysis (size budgets)
         id: bundle
         if: always()
         continue-on-error: true
+        env:
+          BUNDLE_BASELINE: ${{ github.event_name == 'pull_request' && 'bundle-baseline/bundle-size.json' || '' }}
         run: bun run build:analyze
+
+      - name: Upload bundle sizes (baseline for PRs)
+        if: always() && steps.bundle.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: bundle-size
+          path: dist/bundle-size.json
+          if-no-files-found: ignore
+          retention-days: 90
 
       - name: Upload reports
         if: always()
@@ -96,7 +168,9 @@ jobs:
           name: quality-reports
           path: |
             knip-report.md
+            knip-production-report.md
             jscpd-report/
+            jscpd-report-tests/
             dist/stats.json
           if-no-files-found: ignore
           retention-days: 30
@@ -105,11 +179,15 @@ jobs:
         if: always()
         env:
           KNIP: ${{ steps.knip.outcome }}
+          KNIP_PROD: ${{ steps.knip_prod.outcome }}
           JSCPD: ${{ steps.jscpd.outcome }}
+          JSCPD_TESTS: ${{ steps.jscpd_tests.outcome }}
           BUNDLE: ${{ steps.bundle.outcome }}
         run: |
-          echo "knip=$KNIP jscpd=$JSCPD bundle=$BUNDLE"
-          if [ "$KNIP" != success ] || [ "$JSCPD" != success ] || [ "$BUNDLE" != success ]; then
-            echo '::error::Quality findings, see the job summary.'
-            exit 1
-          fi
+          echo "knip=$KNIP knip-production=$KNIP_PROD jscpd=$JSCPD jscpd-tests=$JSCPD_TESTS bundle=$BUNDLE"
+          for outcome in "$KNIP" "$KNIP_PROD" "$JSCPD" "$JSCPD_TESTS" "$BUNDLE"; do
+            if [ "$outcome" != success ]; then
+              echo '::error::Quality findings, see the job summary.'
+              exit 1
+            fi
+          done

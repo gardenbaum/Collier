@@ -77,27 +77,3 @@ export function usePlatform(): AppPlatform {
   // Platform is constant - just return the cached value
   return initPlatform()
 }
-
-/**
- * Check if the current platform is macOS.
- * Convenience hook for platform-specific rendering.
- */
-export function useIsMacOS(): boolean {
-  return usePlatform() === 'macos'
-}
-
-/**
- * Check if the current platform is Windows.
- * Convenience hook for platform-specific rendering.
- */
-export function useIsWindows(): boolean {
-  return usePlatform() === 'windows'
-}
-
-/**
- * Check if the current platform is Linux.
- * Convenience hook for platform-specific rendering.
- */
-export function useIsLinux(): boolean {
-  return usePlatform() === 'linux'
-}

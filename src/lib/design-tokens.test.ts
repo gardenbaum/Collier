@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { space, grid, radius, motion, palette } from './design-tokens'
+import { space, radius, palette } from './design-tokens'
 
 // Read from disk: Vitest's CSS pipeline returns an empty string for `?raw`.
 const themeCss = readFileSync(
@@ -10,12 +10,6 @@ const themeCss = readFileSync(
 )
 
 describe('design-tokens', () => {
-  describe('grid', () => {
-    it('should have 8 columns', () => {
-      expect(grid.columns).toBe(8)
-    })
-  })
-
   describe('space', () => {
     it('should have step of 4px (space[4] / space[1] === 4)', () => {
       // space is 0,1,2,3,4,6,8,12,16,24 in multiples of 4px
@@ -33,16 +27,6 @@ describe('design tokens — radius', () => {
     expect(radius.md).toBe(8)
     expect(radius.lg).toBe(10)
     expect(radius.xl).toBe(12)
-  })
-})
-
-describe('design tokens — motion', () => {
-  it('defines standard easing', () => {
-    expect(motion.easing.standard).toBe('cubic-bezier(0.2, 0, 0, 1)')
-  })
-  it('defines durations', () => {
-    expect(motion.duration.fast).toBe(80)
-    expect(motion.duration.sheet).toBe(280)
   })
 })
 

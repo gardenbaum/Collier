@@ -4,20 +4,22 @@ All static analysis tools configured in this app and how to use them.
 
 ## Quick Reference
 
-| Tool           | Purpose                          | Command                  | In check:all |
-| -------------- | -------------------------------- | ------------------------ | ------------ |
-| TypeScript     | Type checking                    | `bun run typecheck`      | Yes          |
-| ESLint         | Syntax, style, TS rules          | `bun run lint`           | Yes          |
-| Prettier       | Code formatting                  | `bun run format:check`   | Yes          |
-| ast-grep       | Architecture patterns            | `bun run ast:lint`       | Yes          |
-| React Compiler | Automatic memoization            | Build-time               | Yes          |
-| cargo fmt      | Rust formatting                  | `bun run rust:fmt:check` | Yes          |
-| clippy         | Rust linting                     | `bun run rust:clippy`    | Yes          |
-| Vitest         | Frontend tests + coverage floors | `bun run test:coverage`  | Yes          |
-| cargo test     | Rust tests                       | `bun run rust:test`      | Yes          |
-| knip           | Unused code detection            | `bun run knip`           | Yes          |
-| jscpd          | Duplicate code detection         | `bun run jscpd`          | Yes          |
-| Bundle budgets | Gzipped bundle-size limits       | `bun run build:analyze`  | No (Quality) |
+| Tool           | Purpose                          | Command                   | In check:all |
+| -------------- | -------------------------------- | ------------------------- | ------------ |
+| TypeScript     | Type checking                    | `bun run typecheck`       | Yes          |
+| ESLint         | Syntax, style, TS rules          | `bun run lint`            | Yes          |
+| Prettier       | Code formatting                  | `bun run format:check`    | Yes          |
+| ast-grep       | Architecture patterns            | `bun run ast:lint`        | Yes          |
+| React Compiler | Automatic memoization            | Build-time                | Yes          |
+| cargo fmt      | Rust formatting                  | `bun run rust:fmt:check`  | Yes          |
+| clippy         | Rust linting                     | `bun run rust:clippy`     | Yes          |
+| Vitest         | Frontend tests + coverage floors | `bun run test:coverage`   | Yes          |
+| cargo test     | Rust tests                       | `bun run rust:test`       | Yes          |
+| knip           | Unused code detection            | `bun run knip`            | Yes          |
+| knip (prod.)   | Code only tests use              | `bun run knip:production` | Yes          |
+| jscpd          | Duplicate code detection         | `bun run jscpd`           | Yes          |
+| jscpd (tests)  | Duplication in tests (ratchet)   | `bun run jscpd:tests`     | Yes          |
+| Bundle budgets | Gzipped bundle-size limits       | `bun run build:analyze`   | No (Quality) |
 
 ## Running All Checks
 
@@ -104,6 +106,14 @@ bun run knip
 Fix a finding by deleting the unused code. Only add an `ignore` entry for
 code that is used in a way knip cannot see, with the reason in the PR.
 
+`bun run knip:production` (also in `check:all`) analyses only production
+code: patterns in `knip.json` that end in `!`, without tests. It finds code
+and dependencies that only tests still use. Test-only helpers that must stay
+exported (`reset…ForTests`) carry an `@internal` JSDoc tag, which production
+mode ignores; `src/test/**` is excluded with `!src/test/**!`. The vendored
+shadcn kit in `src/components/ui/` keeps its full export surface
+(`ignoreIssues` → `exports`), but an unused kit _file_ is still reported.
+
 ### jscpd
 
 Detects duplicated code blocks (≥ 10 lines, ≥ 50 tokens; tests and
@@ -114,6 +124,13 @@ to `src/lib/form-styles.ts`, queries to a hook in `src/hooks/`).
 ```bash
 bun run jscpd
 ```
+
+Tests get their own run, `bun run jscpd:tests` (`.jscpd.tests.json`). Test
+fixtures repeat a lot, so instead of zero clones it uses a ratchet: the share
+of duplicated lines must stay under `threshold` (11.5 %; baseline 15.12.2026:
+10.84 %, 326 clones). When a cleanup lowers the share, lower the threshold
+with it; never raise it to make a PR pass. (Deleting tests without
+duplicates raises the share; that is the one reason to reset the baseline.)
 
 Use the `/cleanup` command for guided analysis and cleanup of both knip and jscpd findings.
 
@@ -126,7 +143,7 @@ chunk 300 KB. The budgets sit about 25 % above the v0.2.0 baseline
 (340 / 341 / 223 KB). Raise them deliberately, in the PR that causes the
 growth, and say why.
 
-`bun run quality` runs knip, jscpd and the bundle check in one go.
+`bun run quality` runs both knip modes, both jscpd runs and the bundle check in one go. Locally, `BUNDLE_BASELINE=path/to/bundle-size.json bun run build:analyze` compares against a saved build.
 
 ## CI Integration
 
@@ -142,6 +159,15 @@ and the bundle budgets on every PR, on pushes to `main`, weekly (Monday
 uploads `quality-reports` (knip report, jscpd JSON/console report,
 `stats.json`) and fails on any finding. The weekly run catches drift on
 `main` from tool or dependency updates between PRs.
+
+Each run also uploads `bundle-size` (`dist/bundle-size.json`, gzipped bytes
+per chunk). On a PR, the workflow downloads it from the last successful
+Quality run on `main` and passes it as `BUNDLE_BASELINE`; the job summary
+then shows the delta per chunk, and growth of the total above 5 % adds a
+warning annotation (the absolute budgets still decide pass or fail).
+
+`check:all (bun + rust)` and `quality (knip, jscpd, bundle)` are meant to
+be required status checks on `main` (repository ruleset).
 
 The `actionlint` CI job lints every workflow in `.github/workflows/` with
 [actionlint](https://github.com/rhysd/actionlint) (which runs shellcheck on

@@ -153,6 +153,8 @@ export const useScrollPositionStore = create<ScrollPositionState>()(
 /**
  * Test-only: reset the store to a clean slate. Production never
  * calls this; it's here so unit tests can start from a known state.
+ *
+ * @internal
  */
 export function resetScrollPositionStoreForTests(): void {
   const s = useScrollPositionStore.getState()

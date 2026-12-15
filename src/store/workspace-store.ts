@@ -115,6 +115,8 @@ export function installQueryClient(client: QueryClient): void {
  * store itself never throws on this — `switchWorkspace` simply
  * skips the invalidation step in that case so the store stays
  * usable from isolated tests).
+ *
+ * @internal
  */
 export function getQueryClient(): QueryClient | null {
   return queryClient

@@ -25,11 +25,26 @@
  * prints the top-N largest chunks so a regression is easy to
  * diagnose without opening the treemap HTML.
  */
-import { appendFileSync, readFileSync, readdirSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { resolve } from 'node:path'
 
 const DIST_ASSETS = resolve('dist/assets')
+// Machine-readable sizes of this build; the Quality workflow keeps the
+// one from `main` as the baseline for PRs.
+const SIZE_REPORT = resolve('dist/bundle-size.json')
+// Optional baseline (a `bundle-size.json` from `main`). When set, the
+// report shows the delta per chunk and warns on growth.
+const BASELINE = process.env.BUNDLE_BASELINE
+// Growth of the total gzipped size over the baseline that earns a
+// warning (not a failure; the absolute budgets below decide that).
+const GROWTH_WARN_PERCENT = 5
 
 // Tauri desktop — the webview is local so cold-start is bounded
 // by the disk + parse + execute path, not by network bytes, but
@@ -77,6 +92,9 @@ function listJsChunks() {
     const gzip = gzipSync(raw, { level: 9 }).length
     chunks.push({
       name,
+      // `main-RHZUyCNp.js` -> `main`: stable across builds, so a chunk
+      // can be matched with its baseline counterpart.
+      key: name.replace(/-[\w-]{8}\.js$/, ''),
       rawBytes: raw.length,
       gzipBytes: gzip,
       // Heuristic: a chunk is initial if its filename starts
@@ -165,6 +183,20 @@ if (oversized.length > 0) {
   failed = true
 }
 
+writeFileSync(
+  SIZE_REPORT,
+  JSON.stringify(
+    {
+      initialGzip,
+      totalGzip,
+      chunks: Object.fromEntries(chunks.map(c => [c.key, c.gzipBytes])),
+    },
+    null,
+    2
+  ) + '\n'
+)
+
+const comparison = compareWithBaseline()
 writeStepSummary()
 
 if (failed) {
@@ -194,6 +226,69 @@ function writeStepSummary() {
       ? '✓ All budgets met.'
       : failures.map(f => `- ✗ ${f}`).join('\n'),
     '',
+    ...comparison,
   ]
   appendFileSync(summaryPath, lines.join('\n'))
+}
+
+function fmtDelta(bytes, base) {
+  const sign = bytes > 0 ? '+' : bytes < 0 ? '−' : '±'
+  const pct =
+    base > 0 ? ` (${sign}${((Math.abs(bytes) / base) * 100).toFixed(1)} %)` : ''
+  return `${sign}${fmtKb(Math.abs(bytes))}${pct}`
+}
+
+// Compare with the baseline from `main`, if one was handed in. Logs the
+// deltas, emits a GitHub warning on notable growth and returns Markdown
+// lines for the job summary.
+function compareWithBaseline() {
+  if (!BASELINE) return []
+  if (!existsSync(BASELINE)) {
+    console.log(`\n(no baseline at ${BASELINE}, skipping comparison)`)
+    return ['_No baseline from `main` yet, comparison skipped._', '']
+  }
+  const base = JSON.parse(readFileSync(BASELINE, 'utf8'))
+  const keys = [
+    ...new Set([...Object.keys(base.chunks), ...chunks.map(c => c.key)]),
+  ].sort()
+  const now = Object.fromEntries(chunks.map(c => [c.key, c.gzipBytes]))
+  const rows = keys.map(key => {
+    const before = base.chunks[key] ?? 0
+    const after = now[key] ?? 0
+    return { key, before, after, delta: after - before }
+  })
+  const totalDelta = totalGzip - base.totalGzip
+  const initialDelta = initialGzip - base.initialGzip
+
+  console.log('\nCompared with main:')
+  console.log(`  total:   ${fmtDelta(totalDelta, base.totalGzip)}`)
+  console.log(`  initial: ${fmtDelta(initialDelta, base.initialGzip)}`)
+  for (const r of rows) {
+    console.log(`  ${fmtDelta(r.delta, r.before).padStart(22)}   ${r.key}`)
+  }
+
+  const growth = base.totalGzip > 0 ? (totalDelta / base.totalGzip) * 100 : 0
+  if (growth > GROWTH_WARN_PERCENT) {
+    console.log(
+      `::warning title=Bundle growth::Total gzipped bundle grew ${growth.toFixed(1)} % over main (${fmtDelta(totalDelta, base.totalGzip)}).`
+    )
+  }
+
+  return [
+    '#### Compared with `main`',
+    '',
+    '| Chunk | main | this build | Δ |',
+    '| --- | ---: | ---: | ---: |',
+    `| **Initial payload** | ${fmtKb(base.initialGzip)} | ${fmtKb(initialGzip)} | ${fmtDelta(initialDelta, base.initialGzip)} |`,
+    `| **Total** | ${fmtKb(base.totalGzip)} | ${fmtKb(totalGzip)} | ${fmtDelta(totalDelta, base.totalGzip)} |`,
+    ...rows.map(
+      r =>
+        `| ${r.key} | ${r.before ? fmtKb(r.before) : '–'} | ${r.after ? fmtKb(r.after) : '–'} | ${fmtDelta(r.delta, r.before)} |`
+    ),
+    '',
+    growth > GROWTH_WARN_PERCENT
+      ? `⚠ The total grew more than ${GROWTH_WARN_PERCENT} %.`
+      : '',
+    '',
+  ]
 }

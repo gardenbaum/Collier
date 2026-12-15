@@ -32,32 +32,6 @@ export async function saveEmergencyData(
   }
 }
 
-export async function loadEmergencyData<T = unknown>(
-  filename: string
-): Promise<T | null> {
-  logger.debug('Loading emergency data', { filename })
-
-  const result = await commands.loadEmergencyData(filename)
-
-  if (result.status === 'error') {
-    // `NotFound` is an expected case (first launch, cleared cache)
-    // — return null instead of throwing. The other `BdError`
-    // variants are real failures we surface to the caller.
-    if (result.error.type === 'NotFound') {
-      logger.debug('Recovery file not found', { filename })
-      return null
-    }
-    logger.error('Failed to load emergency data', {
-      filename,
-      error: result.error,
-    })
-    throw new Error(formatBdError(result.error))
-  }
-
-  logger.info('Emergency data loaded successfully', { filename })
-  return result.data as T
-}
-
 export async function cleanupOldFiles(): Promise<number> {
   logger.debug('Starting recovery file cleanup')
 
