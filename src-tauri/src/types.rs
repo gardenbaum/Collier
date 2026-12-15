@@ -45,6 +45,11 @@ pub struct AppPreferences {
     /// Preferences → General and in the `BdNotInPath` modal.
     #[serde(default)]
     pub bd_path: Option<String>,
+    /// Minutes between automatic `bd sync` runs for workspaces with a
+    /// Dolt remote. `None` or 0 = off (the default): syncing then only
+    /// happens on an explicit click.
+    #[serde(default)]
+    pub auto_sync_minutes: Option<u32>,
 }
 
 impl Default for AppPreferences {
@@ -55,6 +60,7 @@ impl Default for AppPreferences {
             language: None,            // None means use system locale
             recent_repos: Vec::new(),
             bd_path: None,
+            auto_sync_minutes: None,
         }
     }
 }

@@ -549,6 +549,31 @@ export const commands = {
 	 */
 	bdSyncCheckRemotes: (cwd: string, options?: InvokeOptions) => typedError<RemoteCheck[], BdError>(__TAURI_INVOKE("bd_sync_check_remotes", { cwd }, options)),
 	/**
+	 * Just the configured Dolt remotes (`bd --readonly dolt remote list`):
+	 * local and cheap, for the header sync button and auto-sync, which
+	 * only need to know whether and where to sync.
+	 */
+	bdSyncRemotes: (cwd: string, options?: InvokeOptions) => typedError<SyncRemote[], BdError>(__TAURI_INVOKE("bd_sync_remotes", { cwd }, options)),
+	/**
+	 * Exchange data with the Dolt remote `remote` of the workspace at
+	 * `cwd`. Every variant names the remote explicitly, so bd never
+	 * adopts a git origin as a new remote behind the user's back.
+	 */
+	bdSyncRun: (cwd: string, action: SyncAction, remote: string, options?: InvokeOptions) => typedError<SyncRunResult, BdError>(__TAURI_INVOKE("bd_sync_run", { cwd, action, remote }, options)),
+	/**
+	 * `Some(plan)` when the workspace at `cwd` uses embedded storage but
+	 * has no local database yet (a fresh clone, a new machine); `None`
+	 * when it is ready. Reads files first and only asks bd for the plan
+	 * when the database is missing, so the common case costs nothing.
+	 */
+	bdSetupPlan: (cwd: string, options?: InvokeOptions) => typedError<SetupPlan | null, BdError>(__TAURI_INVOKE("bd_setup_plan", { cwd }, options)),
+	/**
+	 * Set up the local database with `bd bootstrap --yes`: clone from the
+	 * configured Dolt remote or git origin, restore a backup, import the
+	 * git-tracked JSONL, or create an empty database. Never deletes data.
+	 */
+	bdSetupRun: (cwd: string, options?: InvokeOptions) => typedError<string, BdError>(__TAURI_INVOKE("bd_setup_run", { cwd }, options)),
+	/**
 	 * Tauri command: replace the live beads watcher with one rooted
 	 * at `repo_path`. Called from the React side whenever the active
 	 * repo changes so `beads-issue-*` events carry the right
@@ -666,6 +691,12 @@ export type AppPreferences = {
 	 *  Preferences → General and in the `BdNotInPath` modal.
 	 */
 	bd_path?: string | null,
+	/**
+	 *  Minutes between automatic `bd sync` runs for workspaces with a
+	 *  Dolt remote. `None` or 0 = off (the default): syncing then only
+	 *  happens on an explicit click.
+	 */
+	auto_sync_minutes?: number | null,
 };
 
 /**
@@ -1228,6 +1259,37 @@ export type RemoteCheck = {
 	reachError?: string | null,
 };
 
+/**  What a Dolt remote URL points at. */
+export type RemoteKind = 
+/**  A git repository; Dolt keeps its data on `refs/dolt/data`. */
+"git" | 
+/**  DoltHub (`doltremoteapi.dolthub.com` or `org/repo` shorthand). */
+"dolt_hub" | 
+/**
+ *  A self-hosted Dolt remotesapi server (DoltLab, `dolt sql-server`
+ *  with remotesapi).
+ */
+"dolt_server" | 
+/**  A directory on this machine or a mounted share (`file://`). */
+"local_folder" | 
+/**  Object storage (`aws://`, `gs://`, `oci://`, `az://`). */
+"cloud_storage" | "other";
+
+/**
+ *  What `bd bootstrap` would do for a workspace without a local
+ *  database (`bd bootstrap --dry-run --json`).
+ */
+export type SetupPlan = {
+	/**
+	 *  bd's action name, e.g. `sync` (clone from the Dolt remote),
+	 *  `jsonl-import` (import `.beads/issues.jsonl`), `init` (empty)
+	 *  or another action bd adds later.
+	 */
+	action: string,
+	/**  bd's human-readable reason for that action. */
+	reason: string,
+};
+
 /**
  *  The merged catalog. `builtin` keeps the CLI's lifecycle order
  *  (open → in_progress → blocked → deferred → closed → pinned →
@@ -1264,6 +1326,28 @@ export type StatusMeta = {
 	description?: string | null,
 	isBuiltin: boolean,
 };
+
+/**
+ *  Storage facts for the sync view. Host, port and database are only
+ *  known for server modes.
+ */
+export type StorageInfo = {
+	mode: StorageMode,
+	serverHost?: string | null,
+	serverPort?: number | null,
+	database?: string | null,
+};
+
+/**  How the workspace's Dolt database is run. */
+export type StorageMode = 
+/**  Dolt runs inside every `bd` process; data in `.beads/embeddeddolt/`. */
+"embedded" | 
+/**  An external `dolt sql-server` (local or remote host). */
+"server" | 
+/**  One shared server for all projects (`~/.beads/shared-server/`). */
+"shared_server" | 
+/**  bd's per-workspace proxy in front of a child or external server. */
+"proxied_server";
 
 /**  One child issue in a [`SwarmStatus`] group. */
 export type SwarmIssue = {
@@ -1318,10 +1402,52 @@ export type SwarmSummary = {
 	activeIssues: number,
 };
 
+/**  Which exchange with a remote [`bd_sync_run`] performs. */
+export type SyncAction = 
+/**  `bd sync`: pull, conflict check, `is_blocked` repair, push. */
+"sync" | 
+/**  `bd dolt pull`: fetch and merge only. */
+"pull" | 
+/**  `bd dolt push`: publish local commits only. */
+"push" | 
+/**
+ *  `bd dolt pull --strategy ours`: settle conflicts keeping the
+ *  local version (embedded storage only).
+ */
+"pull_keep_local" | 
+/**
+ *  `bd dolt pull --strategy theirs`: settle conflicts taking the
+ *  remote version (embedded storage only).
+ */
+"pull_take_remote";
+
+/**  How a [`bd_sync_run`] ended, short of a hard error. */
+export type SyncOutcome = 
+/**  Done (or nothing to do). */
+"ok" | 
+/**
+ *  Both sides changed the same data; nothing was pushed. Settle it
+ *  with `PullKeepLocal` / `PullTakeRemote` or in the CLI.
+ */
+"conflict" | 
+/**  Push race or another writer busy; retry later (`bd sync` exit 3). */
+"busy" | 
+/**  A stuck uncommitted working set blocks publishing (exit 4). */
+"stuck";
+
 /**  A configured Dolt remote. */
 export type SyncRemote = {
 	name: string,
 	url: string,
+	kind: RemoteKind,
+};
+
+export type SyncRunResult = {
+	outcome: SyncOutcome,
+	/**  Tables in conflict, as `bd sync` reports them. */
+	conflicts: string[],
+	/**  bd's own summary or message, for the status line. */
+	message: string,
 };
 
 /**  The local, network-free part of the sync view. */
@@ -1339,6 +1465,8 @@ export type SyncStatus = {
 	 *  A manual `bd sync` / `bd dolt push` does not update it.
 	 */
 	lastPush?: string | null,
+	/**  Embedded Dolt or which kind of SQL server holds the issues. */
+	storage: StorageInfo,
 };
 
 /**

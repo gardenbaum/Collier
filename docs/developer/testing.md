@@ -221,6 +221,18 @@ same way, `bd init --server --external --server-host 127.0.0.1
 Collier, then `bd update` the issue from a second workspace initialized
 with `--database <name>`. The list follows within about 5 s.
 
+`sync_round_trip_over_a_file_remote` (`src/beads/sync.rs`) needs `bd` on
+`PATH` and takes about 10 s. Two embedded workspaces share a `file://`
+Dolt remote; it drives `bd_sync_run` through push, sync, pull and a
+conflicting edit (settled with `PullTakeRemote` when bd halts on it) and
+checks both clones converge. Run it after touching the sync commands or
+when bumping bd (`bd sync`'s exit codes and JSON are the contract):
+
+```bash
+cd src-tauri
+cargo test --lib sync_round_trip -- --ignored --nocapture
+```
+
 `embedded_writes_are_reported` (`src/beads/watcher.rs`) needs `bd` on
 `PATH` and takes about 25 s. It initializes an embedded bd workspace in a
 temp dir and checks the Dolt manifest signal: `bd comments add` (which

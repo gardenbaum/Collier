@@ -14,14 +14,19 @@
 //!     explicit user action: the view calls it from its "Check remotes"
 //!     button only. bd fetches but never merges.
 //!
-//! Nothing here pulls, pushes or commits; syncing stays in the CLI
-//! (`bd sync`).
+//!
+//! [`bd_sync_run`] is the only writer: on an explicit user action (or
+//! the opt-in auto-sync timer) it runs `bd sync` (pull, conflict check,
+//! `is_blocked` repair, push), `bd dolt pull` or `bd dolt push` against
+//! one named remote. Runs are serialised per process so a timer tick
+//! never overlaps a button press.
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::beads::storage::{self, RemoteKind, StorageInfo};
 use crate::beads::{envelope, runner, BdError, BdResult};
 
 /// A configured Dolt remote.
@@ -30,6 +35,7 @@ use crate::beads::{envelope, runner, BdError, BdResult};
 pub struct SyncRemote {
     pub name: String,
     pub url: String,
+    pub kind: RemoteKind,
 }
 
 /// The local, network-free part of the sync view.
@@ -47,6 +53,8 @@ pub struct SyncStatus {
     /// clone (bd's push after a write); null when it never auto-pushed.
     /// A manual `bd sync` / `bd dolt push` does not update it.
     pub last_push: Option<String>,
+    /// Embedded Dolt or which kind of SQL server holds the issues.
+    pub storage: StorageInfo,
 }
 
 /// Result of checking one remote with `bd federation status`.
@@ -138,7 +146,21 @@ pub async fn bd_sync_status(cwd: String) -> BdResult<SyncStatus> {
         uncommitted_issues: count_uncommitted(diff)?,
         remotes: remotes_from_raw(remotes),
         last_push: read_last_push(&path),
+        storage: storage::read_storage(&path),
     })
+}
+
+/// Just the configured Dolt remotes (`bd --readonly dolt remote list`):
+/// local and cheap, for the header sync button and auto-sync, which
+/// only need to know whether and where to sync.
+#[tauri::command]
+pub async fn bd_sync_remotes(cwd: String) -> BdResult<Vec<SyncRemote>> {
+    let remotes: Option<Vec<RawRemote>> = runner::run_bd_envelope(
+        &["--readonly", "dolt", "remote", "list", "--json"],
+        Path::new(&cwd),
+    )
+    .await?;
+    Ok(remotes_from_raw(remotes))
 }
 
 /// Fetch every Dolt remote of `cwd` and compare histories (`bd
@@ -151,10 +173,223 @@ pub async fn bd_sync_check_remotes(cwd: String) -> BdResult<Vec<RemoteCheck>> {
     Ok(remote_checks_from_raw(raw))
 }
 
+/// Which exchange with a remote [`bd_sync_run`] performs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncAction {
+    /// `bd sync`: pull, conflict check, `is_blocked` repair, push.
+    Sync,
+    /// `bd dolt pull`: fetch and merge only.
+    Pull,
+    /// `bd dolt push`: publish local commits only.
+    Push,
+    /// `bd dolt pull --strategy ours`: settle conflicts keeping the
+    /// local version (embedded storage only).
+    PullKeepLocal,
+    /// `bd dolt pull --strategy theirs`: settle conflicts taking the
+    /// remote version (embedded storage only).
+    PullTakeRemote,
+}
+
+/// How a [`bd_sync_run`] ended, short of a hard error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncOutcome {
+    /// Done (or nothing to do).
+    Ok,
+    /// Both sides changed the same data; nothing was pushed. Settle it
+    /// with `PullKeepLocal` / `PullTakeRemote` or in the CLI.
+    Conflict,
+    /// Push race or another writer busy; retry later (`bd sync` exit 3).
+    Busy,
+    /// A stuck uncommitted working set blocks publishing (exit 4).
+    Stuck,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncRunResult {
+    pub outcome: SyncOutcome,
+    /// Tables in conflict, as `bd sync` reports them.
+    pub conflicts: Vec<String>,
+    /// bd's own summary or message, for the status line.
+    pub message: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RawSyncResult {
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    conflicts: Option<Vec<String>>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+/// Serialises sync runs: two concurrent pulls into the same embedded
+/// store would only fight over its lock.
+static SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Exchange data with the Dolt remote `remote` of the workspace at
+/// `cwd`. Every variant names the remote explicitly, so bd never
+/// adopts a git origin as a new remote behind the user's back.
+#[tauri::command]
+pub async fn bd_sync_run(
+    cwd: String,
+    action: SyncAction,
+    remote: String,
+) -> BdResult<SyncRunResult> {
+    if remote.trim().is_empty() || remote.starts_with('-') {
+        return Err(BdError::ParseError {
+            message: format!("invalid remote name: {remote:?}"),
+        });
+    }
+    let _guard = SYNC_LOCK.lock().await;
+    let path = PathBuf::from(&cwd);
+    let args: Vec<&str> = match action {
+        SyncAction::Sync => vec!["sync", "--remote", &remote, "--json"],
+        SyncAction::Pull => vec!["dolt", "pull", "--remote", &remote],
+        SyncAction::Push => vec!["dolt", "push", "--remote", &remote, "--no-adopt"],
+        SyncAction::PullKeepLocal => {
+            vec!["dolt", "pull", "--remote", &remote, "--strategy", "ours"]
+        }
+        SyncAction::PullTakeRemote => {
+            vec!["dolt", "pull", "--remote", &remote, "--strategy", "theirs"]
+        }
+    };
+    match runner::run_bd(&args, &path).await {
+        Ok(output) => Ok(match action {
+            SyncAction::Sync => sync_result_from_output(0, &output_text(&output)),
+            _ => SyncRunResult {
+                outcome: SyncOutcome::Ok,
+                conflicts: Vec::new(),
+                message: last_line(&output_text(&output)),
+            },
+        }),
+        Err(BdError::NonZeroExit {
+            code,
+            stdout,
+            stderr,
+        }) => match (action, code) {
+            (SyncAction::Sync, 2..=4) => Ok(sync_result_from_output(code, &stdout)),
+            (SyncAction::Pull, _) if is_conflict_message(&stderr) => Ok(SyncRunResult {
+                outcome: SyncOutcome::Conflict,
+                conflicts: Vec::new(),
+                message: last_line(&stderr),
+            }),
+            _ => Err(BdError::NonZeroExit {
+                code,
+                stdout,
+                stderr,
+            }),
+        },
+        Err(e) => Err(e),
+    }
+}
+
+/// What `bd bootstrap` would do for a workspace without a local
+/// database (`bd bootstrap --dry-run --json`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupPlan {
+    /// bd's action name, e.g. `sync` (clone from the Dolt remote),
+    /// `jsonl-import` (import `.beads/issues.jsonl`), `init` (empty)
+    /// or another action bd adds later.
+    pub action: String,
+    /// bd's human-readable reason for that action.
+    pub reason: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RawSetupPlan {
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    reason: String,
+}
+
+/// `Some(plan)` when the workspace at `cwd` uses embedded storage but
+/// has no local database yet (a fresh clone, a new machine); `None`
+/// when it is ready. Reads files first and only asks bd for the plan
+/// when the database is missing, so the common case costs nothing.
+#[tauri::command]
+pub async fn bd_setup_plan(cwd: String) -> BdResult<Option<SetupPlan>> {
+    let path = PathBuf::from(&cwd);
+    if !storage::embedded_database_missing(&path) {
+        return Ok(None);
+    }
+    let output = runner::run_bd(&["bootstrap", "--dry-run", "--json"], &path).await?;
+    Ok(Some(setup_plan_from_output(&output_text(&output))))
+}
+
+/// Set up the local database with `bd bootstrap --yes`: clone from the
+/// configured Dolt remote or git origin, restore a backup, import the
+/// git-tracked JSONL, or create an empty database. Never deletes data.
+#[tauri::command]
+pub async fn bd_setup_run(cwd: String) -> BdResult<String> {
+    let _guard = SYNC_LOCK.lock().await;
+    let output = runner::run_bd(&["bootstrap", "--yes"], Path::new(&cwd)).await?;
+    Ok(last_line(&output_text(&output)))
+}
+
+fn setup_plan_from_output(stdout: &str) -> SetupPlan {
+    let raw: RawSetupPlan = serde_json::from_str::<serde_json::Value>(stdout)
+        .ok()
+        .map(|v| v.get("data").cloned().unwrap_or(v))
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    SetupPlan {
+        action: raw.action,
+        reason: raw.reason,
+    }
+}
+
+fn output_text(output: &runner::BdOutput) -> String {
+    match output {
+        runner::BdOutput::Json { value } => value.to_string(),
+        runner::BdOutput::Text { value } => value.clone(),
+    }
+}
+
+fn last_line(text: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .rfind(|l| !l.is_empty() && !l.starts_with("Warning:"))
+        .unwrap_or("")
+        .to_string()
+}
+
+fn is_conflict_message(stderr: &str) -> bool {
+    stderr.to_ascii_lowercase().contains("conflict")
+}
+
+/// Map `bd sync --json` output and exit code to a [`SyncRunResult`].
+/// The exit code is authoritative (bd documents 0/2/3/4); the JSON
+/// only adds the conflicting tables and a message.
+fn sync_result_from_output(code: i32, stdout: &str) -> SyncRunResult {
+    let raw: RawSyncResult = serde_json::from_str::<serde_json::Value>(stdout)
+        .ok()
+        .map(|v| v.get("data").cloned().unwrap_or(v))
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let outcome = match code {
+        0 => SyncOutcome::Ok,
+        2 => SyncOutcome::Conflict,
+        3 => SyncOutcome::Busy,
+        _ => SyncOutcome::Stuck,
+    };
+    SyncRunResult {
+        outcome,
+        conflicts: raw.conflicts.unwrap_or_default(),
+        message: raw.error.unwrap_or(raw.status),
+    }
+}
+
 fn remotes_from_raw(raw: Option<Vec<RawRemote>>) -> Vec<SyncRemote> {
     raw.unwrap_or_default()
         .into_iter()
         .map(|r| SyncRemote {
+            kind: storage::classify_remote(&r.url),
             name: r.name,
             url: r.url,
         })
@@ -243,6 +478,7 @@ mod tests {
             vec![SyncRemote {
                 name: "origin".to_string(),
                 url: "https://dolt.example/Collier".to_string(),
+                kind: RemoteKind::DoltServer,
             }]
         );
         for empty in [json!([]), json!(null)] {
@@ -255,6 +491,56 @@ mod tests {
 
     /// Captured from bd 1.3.4 (`BD_JSON_ENVELOPE=1 bd --readonly diff
     /// HEAD WORKING --json`) with one uncommitted new issue.
+    #[test]
+    fn maps_captured_sync_results() {
+        // Captured from bd 1.4.0 against a file:// remote.
+        let ok = sync_result_from_output(
+            0,
+            r#"{"data":{"attempts":1,"pulled":true,"pushed":true,"rows_corrected":0,"status":"ok"},"schema_version":1}"#,
+        );
+        assert_eq!(ok.outcome, SyncOutcome::Ok);
+        assert_eq!(ok.message, "ok");
+
+        let conflict = sync_result_from_output(
+            2,
+            r#"{"attempts":1,"conflicts":["issues"],"pushed":false,"rows_corrected":0,"schema_version":1,"status":"conflict"}"#,
+        );
+        assert_eq!(conflict.outcome, SyncOutcome::Conflict);
+        assert_eq!(conflict.conflicts, vec!["issues".to_string()]);
+
+        assert_eq!(sync_result_from_output(3, "").outcome, SyncOutcome::Busy);
+        assert_eq!(
+            sync_result_from_output(4, "not json").outcome,
+            SyncOutcome::Stuck
+        );
+    }
+
+    #[test]
+    fn parses_captured_setup_plan() {
+        // Captured from bd 1.4.0 on a fresh clone without sync.remote.
+        let plan = setup_plan_from_output(
+            r#"{"action":"init","beads_dir":"/tmp/fresh/.beads","database":"Collier","has_existing":false,"reason":"No existing database, remote, or backup — will create fresh database","schema_version":1}"#,
+        );
+        assert_eq!(plan.action, "init");
+        assert!(plan.reason.starts_with("No existing database"));
+        let enveloped = setup_plan_from_output(
+            r#"{"data":{"action":"sync","reason":"clone"},"schema_version":1}"#,
+        );
+        assert_eq!(enveloped.action, "sync");
+    }
+
+    #[test]
+    fn pull_conflict_and_last_line() {
+        assert!(is_conflict_message(
+            "Error: merge origin/main: merge conflicts in issues require operator resolution"
+        ));
+        assert!(!is_conflict_message("Error: fetch failed"));
+        assert_eq!(
+            last_line("Warning: perms\nPulling from Dolt remote...\nPull complete.\n"),
+            "Pull complete."
+        );
+    }
+
     #[test]
     fn counts_uncommitted_issue_changes() {
         let output = runner::BdOutput::Json {
@@ -401,5 +687,149 @@ mod tests {
         std::fs::create_dir(dir.path().join(".beads")).expect("mkdir");
         std::fs::write(dir.path().join(".beads").join("push-state.json"), "{").expect("write");
         assert_eq!(read_last_push(dir.path()), None);
+    }
+
+    // ------------------------------------------------------------------
+    // Real bd against a file:// Dolt remote (Collier-7g9)
+    // ------------------------------------------------------------------
+
+    fn bd(dir: &Path, args: &[&str]) -> std::process::Output {
+        std::process::Command::new("bd")
+            .args(args)
+            .current_dir(dir)
+            .env_remove("BD_SYNC_REMOTE")
+            .env("BD_NON_INTERACTIVE", "1")
+            .output()
+            .expect("run bd")
+    }
+
+    fn first_id(dir: &Path) -> String {
+        let out = bd(dir, &["list", "--json"]);
+        let value: serde_json::Value = serde_json::from_slice(&out.stdout).expect("list json");
+        let list = value.get("data").unwrap_or(&value);
+        list[0]["id"].as_str().expect("id").to_string()
+    }
+
+    fn title(dir: &Path, id: &str) -> String {
+        let out = bd(dir, &["show", id, "--json"]);
+        let value: serde_json::Value = serde_json::from_slice(&out.stdout).expect("show json");
+        let issue = value.get("data").unwrap_or(&value);
+        let issue = if issue.is_array() { &issue[0] } else { issue };
+        issue["title"].as_str().expect("title").to_string()
+    }
+
+    /// Two embedded clones share a `file://` Dolt remote: push, sync,
+    /// pull, a conflicting edit, and settling it with the remote's
+    /// version, all through `bd_sync_run`. Ignored by default (needs
+    /// `bd`, ~15 s); run with `cargo test sync_round_trip -- --ignored`.
+    #[test]
+    #[ignore = "needs bd on PATH; see docs/developer/testing.md"]
+    fn sync_round_trip_over_a_file_remote() {
+        if which::which("bd").is_err() {
+            eprintln!("SKIP: bd not on PATH");
+            return;
+        }
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let remote_url = format!("file://{}", tmp.path().join("remote").display());
+        std::fs::create_dir_all(tmp.path().join("remote")).expect("mkdir");
+        let init = |name: &str, extra: &[&str]| {
+            let dir = tmp.path().join(name);
+            std::fs::create_dir_all(&dir).expect("mkdir");
+            std::process::Command::new("git")
+                .args(["init", "-q"])
+                .current_dir(&dir)
+                .status()
+                .expect("git init");
+            let mut args = vec!["init", "-p", "rt", "--skip-hooks", "--skip-agents", "-q"];
+            args.extend_from_slice(extra);
+            assert!(bd(&dir, &args).status.success(), "bd init {name}");
+            dir
+        };
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let run = |dir: &Path, action: SyncAction| {
+            rt.block_on(bd_sync_run(
+                dir.display().to_string(),
+                action,
+                "origin".to_string(),
+            ))
+        };
+
+        let a = init("a", &[]);
+        assert!(bd(&a, &["create", "shared"]).status.success());
+        assert!(bd(&a, &["dolt", "remote", "add", "origin", &remote_url])
+            .status
+            .success());
+        // An empty remote has no branch to pull: plain sync fails, push works.
+        assert!(run(&a, SyncAction::Sync).is_err());
+        assert_eq!(
+            run(&a, SyncAction::Push).expect("push").outcome,
+            SyncOutcome::Ok
+        );
+        assert_eq!(
+            run(&a, SyncAction::Sync).expect("sync").outcome,
+            SyncOutcome::Ok
+        );
+
+        let b = init("b", &["--remote", &remote_url]);
+        let id = first_id(&b);
+        assert_eq!(id, first_id(&a));
+
+        // A change on a reaches b by pull.
+        assert!(bd(&a, &["update", &id, "--title", "from a"])
+            .status
+            .success());
+        assert_eq!(
+            run(&a, SyncAction::Sync).expect("sync a").outcome,
+            SyncOutcome::Ok
+        );
+        assert_eq!(
+            run(&b, SyncAction::Pull).expect("pull b").outcome,
+            SyncOutcome::Ok
+        );
+        assert_eq!(title(&b, &id), "from a");
+
+        // Conflicting edits: b's sync halts, then takes a's version.
+        assert!(bd(&a, &["update", &id, "--title", "a wins"])
+            .status
+            .success());
+        assert_eq!(
+            run(&a, SyncAction::Sync).expect("sync a").outcome,
+            SyncOutcome::Ok
+        );
+        assert!(bd(&b, &["update", &id, "--title", "b loses"])
+            .status
+            .success());
+        // bd's pull settles some of these itself (last write wins on
+        // issue cells); whatever it cannot settle must halt as a
+        // conflict that taking the remote version resolves.
+        let outcome = run(&b, SyncAction::Sync).expect("sync b");
+        if outcome.outcome == SyncOutcome::Conflict {
+            assert_eq!(outcome.conflicts, vec!["issues".to_string()]);
+            assert_eq!(
+                run(&b, SyncAction::PullTakeRemote)
+                    .expect("take remote")
+                    .outcome,
+                SyncOutcome::Ok
+            );
+            assert_eq!(title(&b, &id), "a wins");
+            assert_eq!(
+                run(&b, SyncAction::Sync).expect("sync b").outcome,
+                SyncOutcome::Ok
+            );
+        } else {
+            assert_eq!(outcome.outcome, SyncOutcome::Ok);
+        }
+        // Either way both clones converge.
+        assert_eq!(
+            run(&a, SyncAction::Pull).expect("pull a").outcome,
+            SyncOutcome::Ok
+        );
+        assert_eq!(title(&a, &id), title(&b, &id));
+
+        // Classification sees the file remote.
+        let remotes = rt
+            .block_on(bd_sync_remotes(b.display().to_string()))
+            .expect("remotes");
+        assert_eq!(remotes[0].kind, RemoteKind::LocalFolder);
     }
 }

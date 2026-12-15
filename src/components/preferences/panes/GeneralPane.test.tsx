@@ -259,6 +259,39 @@ describe('GeneralPane', () => {
     })
   })
 
+  describe('auto-sync', () => {
+    it('shows off by default and saves the chosen interval', async () => {
+      const { user, saveMutation } = setupLoaded()
+      const select = screen.getByTestId('auto-sync-minutes')
+      expect(select).toHaveValue('0')
+
+      await user.selectOptions(select, '15')
+      await waitFor(() => {
+        expect(saveMutation.mutateAsync).toHaveBeenCalledWith({
+          ...stablePreferences,
+          auto_sync_minutes: 15,
+        })
+      })
+    })
+
+    it('saves null when switched off', async () => {
+      const { user, saveMutation } = setupLoaded({
+        ...stablePreferences,
+        auto_sync_minutes: 5,
+      })
+      const select = screen.getByTestId('auto-sync-minutes')
+      expect(select).toHaveValue('5')
+
+      await user.selectOptions(select, '0')
+      await waitFor(() => {
+        expect(saveMutation.mutateAsync).toHaveBeenCalledWith({
+          ...stablePreferences,
+          auto_sync_minutes: null,
+        })
+      })
+    })
+  })
+
   describe('bd path', () => {
     it('shows the bd executable the runner resolved', async () => {
       setupLoaded()
@@ -429,6 +462,7 @@ describe('GeneralPane', () => {
         quick_pane_shortcut: null,
         recent_repos: [],
         bd_path: null,
+        auto_sync_minutes: null,
       })
       // 'preferences.common.resetToDefaultsSuccess' resolves to the
       // 'Reset to defaults' translation in en.json.

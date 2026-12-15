@@ -291,6 +291,7 @@ fn build_bd_command(bd: &Path, args: &[&str], cwd: &Path, stdin: bool) -> Comman
     cmd.args(args)
         .current_dir(cwd)
         .env("BD_JSON_ENVELOPE", "1")
+        .env("PATH", child_path(bd, std::env::var_os("PATH")))
         .stdin(if stdin {
             std::process::Stdio::piped()
         } else {
@@ -304,6 +305,47 @@ fn build_bd_command(bd: &Path, args: &[&str], cwd: &Path, stdin: bool) -> Comman
     // explicit for any future Rust-based subcommand.
     cmd.env_remove("RUST_LOG");
     cmd
+}
+
+/// `PATH` for the `bd` child. Dolt remotes on git hosts make bd run
+/// `git`, and server-mode push/pull may run the `dolt` CLI; a GUI
+/// launch (macOS Finder, a desktop launcher) inherits a PATH without
+/// Homebrew or `~/.local/bin`, so those would not be found. Append
+/// bd's own directory and the usual install locations to whatever
+/// PATH Collier has, keeping its order and dropping duplicates.
+fn child_path(bd: &Path, inherited: Option<OsString>) -> OsString {
+    let mut dirs: Vec<PathBuf> = inherited
+        .as_deref()
+        .map(|p| std::env::split_paths(p).collect())
+        .unwrap_or_default();
+    let mut extra: Vec<PathBuf> = Vec::new();
+    if let Some(parent) = bd.parent() {
+        extra.push(parent.to_path_buf());
+    }
+    if cfg!(unix) {
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        if let Some(home) = home {
+            extra.push(home.join(".local/bin"));
+            extra.push(home.join(".nix-profile/bin"));
+        }
+        for dir in [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/home/linuxbrew/.linuxbrew/bin",
+            "/usr/bin",
+            "/bin",
+            "/snap/bin",
+            "/run/current-system/sw/bin",
+        ] {
+            extra.push(PathBuf::from(dir));
+        }
+    }
+    for dir in extra {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    std::env::join_paths(dirs).unwrap_or_else(|_| inherited.unwrap_or_default())
 }
 
 /// Run a fully-built `Command` under a `timeout_secs` deadline, then
@@ -574,6 +616,24 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use std::process::Command as StdCommand;
+
+    #[test]
+    fn child_path_keeps_inherited_order_and_adds_bd_dir() {
+        let inherited = std::env::join_paths(["/custom/bin", "/usr/bin"]).expect("join");
+        let joined = child_path(Path::new("/opt/bd/bin/bd"), Some(inherited));
+        let dirs: Vec<PathBuf> = std::env::split_paths(&joined).collect();
+        assert_eq!(dirs[0], PathBuf::from("/custom/bin"));
+        assert_eq!(dirs[1], PathBuf::from("/usr/bin"));
+        assert_eq!(dirs[2], PathBuf::from("/opt/bd/bin"));
+        assert_eq!(
+            dirs.iter().filter(|d| *d == Path::new("/usr/bin")).count(),
+            1,
+            "no duplicates"
+        );
+        if cfg!(unix) {
+            assert!(dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
+        }
+    }
     use std::time::Instant;
     use tempfile::TempDir;
 

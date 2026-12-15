@@ -53,7 +53,7 @@ use notify_debouncer_mini::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::beads::Issue;
+use crate::beads::{storage, Issue};
 
 /// Emitted once per watcher, by the read that establishes its
 /// baseline. Carries the full issue list so the React side can
@@ -475,54 +475,9 @@ fn watch_beads_dir<S: EventSink>(
 const REMOTE_POLL_INTERVAL: Duration = Duration::from_secs(5);
 
 /// True when the workspace's issues live on a Dolt SQL server rather
-/// than in the local embedded store. Mirrors bd's own resolution
-/// (`configfile.IsDoltServerMode`, bd 1.3.x): env overrides, an
-/// explicit non-embedded `dolt_mode` or a configured server host in
-/// `metadata.json`, or `dolt.mode: server` in `config.yaml`.
+/// than in the local embedded store (see [`storage::read_storage`]).
 fn is_remote_dolt_workspace(repo_path: &Path) -> bool {
-    let env_on = |name: &str| {
-        std::env::var(name)
-            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-            .unwrap_or(false)
-    };
-    if env_on("BEADS_DOLT_SERVER_MODE") || env_on("BEADS_DOLT_SHARED_SERVER") {
-        return true;
-    }
-
-    let beads_dir = repo_path.join(".beads");
-    let metadata = std::fs::read_to_string(beads_dir.join("metadata.json"))
-        .ok()
-        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
-    if let Some(meta) = metadata {
-        let field = |key: &str| meta.get(key).and_then(|v| v.as_str()).unwrap_or("");
-        let backend = field("backend");
-        if !backend.is_empty() && backend != "dolt" {
-            return false;
-        }
-        let mode = field("dolt_mode").to_ascii_lowercase();
-        if !mode.is_empty() {
-            return mode != "embedded";
-        }
-        let host = field("dolt_server_host");
-        if !host.is_empty() && host != "127.0.0.1" && host != "localhost" && host != "::1" {
-            return true;
-        }
-    }
-
-    std::fs::read_to_string(beads_dir.join("config.yaml"))
-        .map(|cfg| {
-            cfg.lines().any(|line| {
-                let compact: String = line
-                    .split('#')
-                    .next()
-                    .unwrap_or("")
-                    .split_whitespace()
-                    .collect();
-                compact.eq_ignore_ascii_case("dolt.mode:server")
-                    || compact.eq_ignore_ascii_case("dolt.mode:\"server\"")
-            })
-        })
-        .unwrap_or(false)
+    storage::read_storage(repo_path).is_server()
 }
 
 /// Periodically re-read a server-mode workspace. The reads go through

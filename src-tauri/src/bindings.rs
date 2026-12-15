@@ -74,6 +74,10 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         swarm::bd_swarm_status,
         sync::bd_sync_status,
         sync::bd_sync_check_remotes,
+        sync::bd_sync_remotes,
+        sync::bd_sync_run,
+        sync::bd_setup_plan,
+        sync::bd_setup_run,
         watcher::attach_watch_repo,
         worktree::bd_worktree_list,
     ])
