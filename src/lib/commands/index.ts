@@ -5,6 +5,7 @@ import { navigationCommands } from './navigation-commands'
 import { windowCommands } from './window-commands'
 import { notificationCommands } from './notification-commands'
 import { issueCommands } from './issue-commands'
+import { syncCommands } from './sync-commands'
 import { registerCommands } from './registry'
 
 /**
@@ -16,6 +17,7 @@ export function initializeCommandSystem(): void {
   registerCommands(windowCommands)
   registerCommands(notificationCommands)
   registerCommands(issueCommands)
+  registerCommands(syncCommands)
   // Future command groups will be registered here
 
   if (import.meta.env.DEV) {
@@ -28,4 +30,5 @@ export {
   windowCommands,
   notificationCommands,
   issueCommands,
+  syncCommands,
 }

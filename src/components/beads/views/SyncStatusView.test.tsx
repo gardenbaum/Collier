@@ -1,5 +1,5 @@
 /**
- * Tests for SyncStatusView — read-only Dolt sync status.
+ * Tests for SyncStatusView — Dolt sync status and sync actions.
  *
  * Contract:
  *   - On open only the local `bdSyncStatus` runs: branch, short commit,
@@ -10,7 +10,11 @@
  *     (window focus / watcher / data reset) — and then fills in
  *     ahead / behind, conflicts and reachability per remote.
  *   - No remote → empty state; bd failures → error states.
- *   - Read-only: Refresh and Check remotes are the only actions.
+ *   - Storage line names embedded Dolt or the SQL server; remotes carry
+ *     their kind (git, Dolt server, …).
+ *   - Sync / Pull / Push per remote run `bdSyncRun`; a conflict on
+ *     embedded storage offers keep-local / take-remote, which then
+ *     syncs again.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
@@ -20,22 +24,35 @@ import { I18nextProvider } from 'react-i18next'
 import i18n from '@/i18n/config'
 import { render } from '@/test/test-utils'
 import type { RemoteCheck, SyncRemote, SyncStatus } from '@/lib/bindings'
+import { useSyncStore } from '@/store/sync-store'
 import { SyncStatusView } from './SyncStatusView'
 
-const { mockBdSyncStatus, mockBdSyncCheckRemotes } = vi.hoisted(() => ({
-  mockBdSyncStatus: vi.fn(),
-  mockBdSyncCheckRemotes: vi.fn(),
-}))
+const { mockBdSyncStatus, mockBdSyncCheckRemotes, mockBdSyncRun } = vi.hoisted(
+  () => ({
+    mockBdSyncStatus: vi.fn(),
+    mockBdSyncCheckRemotes: vi.fn(),
+    mockBdSyncRun: vi.fn(),
+  })
+)
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     bdSyncStatus: mockBdSyncStatus,
     bdSyncCheckRemotes: mockBdSyncCheckRemotes,
+    bdSyncRun: mockBdSyncRun,
+    loadPreferences: vi.fn().mockResolvedValue({
+      status: 'ok',
+      data: {
+        theme: 'system',
+        recent_repos: [],
+        auto_sync_minutes: 5,
+      },
+    }),
   },
 }))
 
 function remote(name: string): SyncRemote {
-  return { name, url: `https://dolt.example/${name}` }
+  return { name, url: `https://dolt.example/${name}`, kind: 'dolt_server' }
 }
 
 function check(overrides: Partial<RemoteCheck> & { name: string }) {
@@ -57,6 +74,12 @@ function status(overrides: Partial<SyncStatus> = {}) {
     uncommittedIssues: 0,
     remotes: [remote('origin')],
     lastPush: '2026-12-10T21:05:22Z',
+    storage: {
+      mode: 'embedded',
+      serverHost: null,
+      serverPort: null,
+      database: 'Collier',
+    },
     ...overrides,
   } satisfies SyncStatus
 }
@@ -65,6 +88,8 @@ describe('SyncStatusView', () => {
   beforeEach(() => {
     mockBdSyncStatus.mockReset()
     mockBdSyncCheckRemotes.mockReset()
+    mockBdSyncRun.mockReset()
+    useSyncStore.setState({ running: {}, last: {} })
   })
 
   it('shows the local status on open without contacting remotes', async () => {
@@ -233,7 +258,7 @@ describe('SyncStatusView', () => {
     expect(command.closest('p')).toHaveTextContent(
       'This database has no Dolt remote to sync with. Add one with bd dolt remote add NAME URL.'
     )
-    expect(screen.getByText('bd sync').tagName).toBe('CODE')
+    expect(screen.queryByTestId('sync-run-sync')).not.toBeInTheDocument()
     expect(screen.queryByTestId('sync-check-remotes')).not.toBeInTheDocument()
   })
 
@@ -265,7 +290,7 @@ describe('SyncStatusView', () => {
     expect(screen.getAllByTestId('sync-skeleton')).toHaveLength(3)
   })
 
-  it('is read-only: Refresh and Check remotes are the only actions', async () => {
+  it('names the storage and the remote kind', async () => {
     mockBdSyncStatus.mockResolvedValue({ status: 'ok', data: status() })
 
     render(<SyncStatusView cwd="/repo" />)
@@ -273,14 +298,140 @@ describe('SyncStatusView', () => {
     await waitFor(() => {
       expect(screen.getByTestId('sync-summary')).toBeInTheDocument()
     })
-    expect(
-      screen.getAllByRole('button').map(b => b.getAttribute('data-testid'))
-    ).toEqual(['sync-refresh', 'sync-check-remotes'])
-
-    fireEvent.click(screen.getByTestId('sync-refresh'))
+    expect(screen.getByTestId('sync-storage').textContent).toBe(
+      'Storage: embedded Dolt in this clone'
+    )
+    expect(screen.queryByTestId('sync-live-hint')).toBeNull()
+    expect(screen.getByTestId('sync-remote-kind').textContent).toBe(
+      'Dolt server'
+    )
     await waitFor(() => {
-      expect(mockBdSyncStatus).toHaveBeenCalledTimes(2)
+      expect(screen.getByTestId('sync-auto').textContent).toContain(
+        'every 5 minutes'
+      )
     })
-    expect(mockBdSyncCheckRemotes).not.toHaveBeenCalled()
+  })
+
+  it('shows server storage with host, port and database', async () => {
+    mockBdSyncStatus.mockResolvedValue({
+      status: 'ok',
+      data: status({
+        storage: {
+          mode: 'server',
+          serverHost: 'db.example',
+          serverPort: 3307,
+          database: 'beads',
+        },
+      }),
+    })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-storage').textContent).toBe(
+        'Storage: Dolt server db.example:3307 · beads'
+      )
+    })
+    expect(screen.getByTestId('sync-live-hint')).toBeInTheDocument()
+  })
+
+  it("Sync, Pull and Push run against the row's remote", async () => {
+    mockBdSyncStatus.mockResolvedValue({ status: 'ok', data: status() })
+    mockBdSyncRun.mockResolvedValue({
+      status: 'ok',
+      data: { outcome: 'ok', conflicts: [], message: 'ok' },
+    })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-run-sync')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('sync-run-sync'))
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-last-run').dataset.outcome).toBe('ok')
+    })
+    expect(mockBdSyncRun).toHaveBeenCalledWith('/repo', 'sync', 'origin')
+
+    fireEvent.click(screen.getByTestId('sync-run-pull'))
+    await waitFor(() => {
+      expect(mockBdSyncRun).toHaveBeenCalledWith('/repo', 'pull', 'origin')
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-run-push')).not.toBeDisabled()
+    })
+    fireEvent.click(screen.getByTestId('sync-run-push'))
+    await waitFor(() => {
+      expect(mockBdSyncRun).toHaveBeenCalledWith('/repo', 'push', 'origin')
+    })
+  })
+
+  it('offers keep-local / take-remote after a conflict and syncs again', async () => {
+    mockBdSyncStatus.mockResolvedValue({ status: 'ok', data: status() })
+    mockBdSyncRun
+      .mockResolvedValueOnce({
+        status: 'ok',
+        data: {
+          outcome: 'conflict',
+          conflicts: ['issues'],
+          message: 'conflict',
+        },
+      })
+      .mockResolvedValue({
+        status: 'ok',
+        data: { outcome: 'ok', conflicts: [], message: '' },
+      })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-run-sync')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('sync-run-sync'))
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-keep-local')).toBeInTheDocument()
+    })
+    expect(screen.getByTestId('sync-last-run').dataset.outcome).toBe('conflict')
+
+    fireEvent.click(screen.getByTestId('sync-take-remote'))
+    await waitFor(() => {
+      expect(mockBdSyncRun).toHaveBeenCalledTimes(3)
+    })
+    expect(mockBdSyncRun.mock.calls[1]).toEqual([
+      '/repo',
+      'pull_take_remote',
+      'origin',
+    ])
+    expect(mockBdSyncRun.mock.calls[2]).toEqual(['/repo', 'sync', 'origin'])
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-last-run').dataset.outcome).toBe('ok')
+    })
+  })
+
+  it("shows a failed run with bd's message", async () => {
+    mockBdSyncStatus.mockResolvedValue({ status: 'ok', data: status() })
+    mockBdSyncRun.mockResolvedValue({
+      status: 'error',
+      error: {
+        type: 'NonZeroExit',
+        code: 1,
+        stdout: '',
+        stderr: 'fetch failed: no branches found',
+      },
+    })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-run-sync')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('sync-run-sync'))
+    await waitFor(() => {
+      expect(screen.getByTestId('sync-last-run').dataset.outcome).toBe('error')
+    })
+    expect(screen.getByTestId('sync-last-run').textContent).toContain(
+      'no branches found'
+    )
+    expect(screen.queryByTestId('sync-keep-local')).toBeNull()
   })
 })

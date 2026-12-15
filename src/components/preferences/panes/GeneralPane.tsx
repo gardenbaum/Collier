@@ -15,6 +15,7 @@ import { commands } from '@/lib/tauri-bindings'
 import { logger } from '@/lib/logger'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { AppPreferences } from '@/lib/tauri-bindings'
 
 const BD_EXECUTABLE_QUERY_KEY = ['bd-executable-path'] as const
@@ -94,6 +95,9 @@ function BdPathField({ preferences, disabled, onSave }: BdPathFieldProps) {
   )
 }
 
+/** Auto-sync intervals offered in minutes; 0 = off. */
+const AUTO_SYNC_CHOICES = [0, 1, 5, 15, 30, 60] as const
+
 export function GeneralPane() {
   const { t } = useTranslation()
   const { data: preferences } = usePreferences()
@@ -112,6 +116,19 @@ export function GeneralPane() {
       logger.error('Failed to save bd path', { error })
     }
     await refreshBdExecutablePath()
+  }
+
+  const handleAutoSyncChange = async (value: string) => {
+    if (!preferences) return
+    const minutes = Number(value)
+    try {
+      await savePreferences.mutateAsync({
+        ...preferences,
+        auto_sync_minutes: minutes > 0 ? minutes : null,
+      })
+    } catch (error) {
+      logger.error('Failed to save auto-sync interval', { error })
+    }
   }
 
   // Get the default shortcut from the backend
@@ -181,6 +198,7 @@ export function GeneralPane() {
         quick_pane_shortcut: null,
         recent_repos: [],
         bd_path: null,
+        auto_sync_minutes: null,
       })
       await refreshBdExecutablePath()
       toast.success(t('preferences.common.resetToDefaultsSuccess'))
@@ -221,6 +239,29 @@ export function GeneralPane() {
             disabled={!preferences || savePreferences.isPending}
             onSave={handleBdPathSave}
           />
+        </SettingsField>
+      </SettingsSection>
+
+      <SettingsSection title={t('preferences.general.sync')}>
+        <SettingsField
+          label={t('preferences.general.autoSync')}
+          description={t('preferences.general.autoSyncDescription')}
+        >
+          <NativeSelect
+            data-testid="auto-sync-minutes"
+            aria-label={t('preferences.general.autoSync')}
+            value={String(preferences?.auto_sync_minutes ?? 0)}
+            disabled={!preferences || savePreferences.isPending}
+            onChange={e => void handleAutoSyncChange(e.target.value)}
+          >
+            {AUTO_SYNC_CHOICES.map(minutes => (
+              <NativeSelectOption key={minutes} value={String(minutes)}>
+                {minutes === 0
+                  ? t('preferences.general.autoSyncOff')
+                  : t('preferences.general.autoSyncEvery', { count: minutes })}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
         </SettingsField>
       </SettingsSection>
 

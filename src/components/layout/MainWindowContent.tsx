@@ -13,12 +13,17 @@
  * re-subscribing.
  */
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useWorkspaceStore, type WorkspaceView } from '@/store/workspace-store'
 import { useBeadsInvalidation } from '@/hooks/useBeadsInvalidation'
 import { useBeadsRealtimeSync } from '@/hooks/useBeadsRealtimeSync'
 import { useKeyboardNavigation } from '@/hooks/use-keyboard-navigation'
+import { useAutoSync } from '@/hooks/use-remote-sync'
+import { SyncHeaderButton } from '@/components/beads/sync/SyncHeaderButton'
+import { WorkspaceSetupPanel } from '@/components/beads/sync/WorkspaceSetupPanel'
+import { setupPlanQueryKey } from '@/lib/remote-sync'
+import { commands } from '@/lib/tauri-bindings'
 import { ViewsRouter } from '@/components/beads/ViewsRouter'
 import { IssueDetailDrawer } from '@/components/beads/IssueDetailDrawer'
 import { IssueCreateForm } from '@/components/beads/issues/IssueCreateForm'
@@ -69,6 +74,22 @@ export function MainWindowContent() {
   // in the main window. The hook handles its own overlay guards
   // (drawer + command palette).
   useKeyboardNavigation()
+  // Opt-in periodic `bd sync` for workspaces with a Dolt remote.
+  useAutoSync(repoPath)
+  // A fresh clone has `.beads/` but no local database yet: offer
+  // `bd bootstrap` instead of views that would all fail to load.
+  const setupPlan = useQuery({
+    queryKey: setupPlanQueryKey(repoPath ?? ''),
+    queryFn: async () => {
+      if (repoPath === null) return null
+      const result = await commands.bdSetupPlan(repoPath)
+      if (result.status === 'ok') return result.data ?? null
+      throw result.error
+    },
+    enabled: repoPath !== null,
+    staleTime: Infinity,
+    retry: false,
+  })
 
   if (repoPath === null) {
     // Defensive: MainWindow is only rendered once a repo is chosen,
@@ -109,6 +130,7 @@ export function MainWindowContent() {
           </h1>
         </div>
         <div className="flex items-center gap-2">
+          <SyncHeaderButton cwd={repoPath} />
           {activeView === 'list' || activeView === 'ready' ? (
             <Button
               onClick={handleNewIssue}
@@ -127,7 +149,11 @@ export function MainWindowContent() {
         className="flex flex-1 flex-col overflow-hidden"
         data-testid="main-viewport"
       >
-        <ViewsRouter cwd={repoPath} onOpenIssue={openIssue} />
+        {setupPlan.data ? (
+          <WorkspaceSetupPanel cwd={repoPath} plan={setupPlan.data} />
+        ) : (
+          <ViewsRouter cwd={repoPath} onOpenIssue={openIssue} />
+        )}
       </div>
 
       {selectedIssueId !== null ? (

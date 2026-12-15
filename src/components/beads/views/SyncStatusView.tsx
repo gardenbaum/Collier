@@ -10,16 +10,40 @@
  * lock while it waits on the network). That runs only when the user
  * presses "Check remotes" — never on open, focus or data refresh.
  *
- * Strictly read-only: there is deliberately no sync, push or pull
- * action; `bd sync` stays in the CLI.
+ * Each remote row offers "Sync" (`bd sync`: pull, conflict check,
+ * push), "Pull" and "Push". The outcome of the last run (shared with
+ * the header sync button and auto-sync) shows above the remotes; after
+ * a conflict on embedded storage the user can settle it by keeping the
+ * local or taking the remote version (`bd dolt pull --strategy`).
+ *
+ * The header line says where the issues live: embedded Dolt in this
+ * clone, or a Dolt SQL server (whose changes show up live through the
+ * watcher's poll, so there is nothing to pull).
  */
 import type { ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trans, useTranslation } from 'react-i18next'
-import { AlertTriangle, Cloud, RefreshCw, Satellite } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Cloud,
+  RefreshCw,
+  Satellite,
+} from 'lucide-react'
 import { commands } from '@/lib/tauri-bindings'
-import type { RemoteCheck, SyncRemote } from '@/lib/bindings'
+import type {
+  RemoteCheck,
+  StorageInfo,
+  SyncAction,
+  SyncRemote,
+} from '@/lib/bindings'
 import { formatError } from '@/lib/error-format'
+import { runSyncAction, syncRemotesQueryKey } from '@/lib/remote-sync'
+import { autoSyncIntervalMs } from '@/hooks/use-remote-sync'
+import { usePreferences } from '@/services/preferences'
+import { useSyncStore, type SyncRunRecord } from '@/store/sync-store'
+import { useUIStore } from '@/store/ui-store'
 import { EmptyState } from '@/components/atoms'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -32,9 +56,13 @@ export interface SyncStatusViewProps {
 function RemoteRow({
   remote,
   check,
+  running,
+  onRun,
 }: {
   remote: SyncRemote
   check: RemoteCheck | undefined
+  running: SyncAction | undefined
+  onRun: (action: SyncAction, remote: string) => void
 }) {
   const { t } = useTranslation()
   const inSync = check?.ahead === 0 && check.behind === 0
@@ -49,6 +77,14 @@ function RemoteRow({
         <span className="text-sm font-medium text-[color:var(--foreground)]">
           {remote.name}
         </span>
+        <Badge
+          variant="outline"
+          data-testid="sync-remote-kind"
+          data-kind={remote.kind}
+          title={t(`beads.sync.kindHint.${remote.kind}`)}
+        >
+          {t(`beads.sync.kind.${remote.kind}`)}
+        </Badge>
         {check?.hasConflicts ? (
           <Badge variant="destructive" data-testid="sync-conflicts">
             {t('beads.views.sync.conflicts')}
@@ -96,6 +132,47 @@ function RemoteRow({
           {check.reachError}
         </span>
       ) : null}
+      <div className="flex flex-wrap gap-2 pt-1">
+        <Button
+          type="button"
+          size="sm"
+          variant="default"
+          data-testid="sync-run-sync"
+          disabled={running !== undefined}
+          title={t('beads.sync.actionHint.sync')}
+          onClick={() => onRun('sync', remote.name)}
+        >
+          <RefreshCw
+            aria-hidden="true"
+            className={running === 'sync' ? 'animate-spin' : undefined}
+          />
+          {t('beads.sync.action.sync')}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          data-testid="sync-run-pull"
+          disabled={running !== undefined}
+          title={t('beads.sync.actionHint.pull')}
+          onClick={() => onRun('pull', remote.name)}
+        >
+          <ArrowDownToLine aria-hidden="true" />
+          {t('beads.sync.action.pull')}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          data-testid="sync-run-push"
+          disabled={running !== undefined}
+          title={t('beads.sync.actionHint.push')}
+          onClick={() => onRun('push', remote.name)}
+        >
+          <ArrowUpFromLine aria-hidden="true" />
+          {t('beads.sync.action.push')}
+        </Button>
+      </div>
     </li>
   )
 }
@@ -122,15 +199,123 @@ function Fact({
   )
 }
 
+function storageLabel(
+  storage: StorageInfo,
+  t: ReturnType<typeof useTranslation>['t']
+): string {
+  const host = storage.serverHost
+    ? `${storage.serverHost}${storage.serverPort != null ? `:${storage.serverPort}` : ''}`
+    : null
+  const target = [host, storage.database].filter(Boolean).join(' · ')
+  return t(`beads.sync.storage.${storage.mode}`, { target })
+}
+
+/** Outcome of the last sync run, with conflict resolution on
+ *  embedded storage. */
+function LastRun({
+  record,
+  running,
+  embedded,
+  onRun,
+}: {
+  record: SyncRunRecord | undefined
+  running: SyncAction | undefined
+  embedded: boolean
+  onRun: (action: SyncAction, remote: string) => void
+}) {
+  const { t, i18n } = useTranslation()
+  if (running) {
+    return (
+      <div
+        data-testid="sync-last-run"
+        data-outcome="running"
+        role="status"
+        className="flex items-center gap-2 border-b border-[color:var(--border)] px-4 py-2 text-sm"
+      >
+        <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
+        {t(`beads.sync.runningAction.${running}`)}
+      </div>
+    )
+  }
+  if (!record) return null
+  const time = new Date(record.at).toLocaleTimeString(i18n.language)
+  const problem = record.outcome !== 'ok'
+  return (
+    <div
+      data-testid="sync-last-run"
+      data-outcome={record.outcome}
+      role={problem ? 'alert' : 'status'}
+      className="flex flex-col gap-1 border-b border-[color:var(--border)] px-4 py-2 text-sm"
+    >
+      <span
+        className={
+          problem
+            ? 'font-medium text-[color:var(--danger)]'
+            : 'text-[color:var(--foreground)]'
+        }
+      >
+        {t(`beads.sync.lastRun.${record.outcome}`, { time })}
+      </span>
+      {record.message && problem ? (
+        <span className="font-mono text-xs break-all text-[color:var(--muted-foreground)]">
+          {record.message}
+        </span>
+      ) : null}
+      {record.outcome === 'conflict' ? (
+        embedded ? (
+          <div className="flex flex-col gap-2 pt-1">
+            <span className="text-xs text-[color:var(--muted-foreground)]">
+              {t('beads.sync.conflictHelp')}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid="sync-keep-local"
+                onClick={() => onRun('pull_keep_local', record.remote)}
+              >
+                {t('beads.sync.keepLocal')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid="sync-take-remote"
+                onClick={() => onRun('pull_take_remote', record.remote)}
+              >
+                {t('beads.sync.takeRemote')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <span className="text-xs text-[color:var(--muted-foreground)]">
+            <Trans
+              i18nKey="beads.sync.conflictServerHelp"
+              components={{ code: <code className="font-mono" /> }}
+            />
+          </span>
+        )
+      ) : null}
+    </div>
+  )
+}
+
 export function SyncStatusView({ cwd }: SyncStatusViewProps) {
   const { t, i18n } = useTranslation()
   // Local and cheap: under the `beads` prefix so it refreshes with the
   // other bd data (window focus, watcher, data reset).
+  const queryClient = useQueryClient()
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['beads', 'sync-status', cwd],
     queryFn: async () => {
       const result = await commands.bdSyncStatus(cwd)
-      if (result.status === 'ok') return result.data
+      if (result.status === 'ok') {
+        // Keep the header button and auto-sync in step with a remote
+        // added or removed since they last looked.
+        queryClient.setQueryData(syncRemotesQueryKey(cwd), result.data.remotes)
+        return result.data
+      }
       throw result.error
     },
   })
@@ -147,6 +332,25 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
     retry: false,
   })
 
+  const running = useSyncStore(state => state.running[cwd])
+  const lastRun = useSyncStore(state => state.last[cwd])
+  const { data: preferences } = usePreferences()
+  const autoSyncMs = autoSyncIntervalMs(preferences?.auto_sync_minutes)
+
+  const handleRun = (action: SyncAction, remote: string) => {
+    void (async () => {
+      const record = await runSyncAction(cwd, action, remote, queryClient)
+      // A conflict settled by a strategy pull still has to be
+      // published: follow up with a full sync.
+      if (
+        record?.outcome === 'ok' &&
+        (action === 'pull_keep_local' || action === 'pull_take_remote')
+      ) {
+        await runSyncAction(cwd, 'sync', remote, queryClient)
+      }
+    })()
+  }
+
   const checks = remoteCheck.data ?? []
   const lastPush = data?.lastPush ? new Date(data.lastPush) : null
   const checkedAt = remoteCheck.dataUpdatedAt
@@ -161,11 +365,8 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
       className="flex h-full min-h-0 flex-col bg-[color:var(--background)] text-[color:var(--foreground)]"
     >
       <div className="flex items-center justify-between border-b border-[color:var(--border)] px-4 py-2 text-xs text-[color:var(--muted-foreground)]">
-        <span>
-          <Trans
-            i18nKey="beads.views.sync.readOnly"
-            components={{ code: <code className="font-mono" /> }}
-          />
+        <span data-testid="sync-storage" data-mode={data?.storage.mode}>
+          {data ? storageLabel(data.storage, t) : null}
         </span>
         <Button
           type="button"
@@ -250,6 +451,20 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
               )}
             </Fact>
           </dl>
+          {data.storage.mode !== 'embedded' ? (
+            <p
+              data-testid="sync-live-hint"
+              className="border-b border-[color:var(--border)] px-4 py-2 text-xs text-[color:var(--muted-foreground)]"
+            >
+              {t('beads.sync.liveHint')}
+            </p>
+          ) : null}
+          <LastRun
+            record={lastRun}
+            running={running}
+            embedded={data.storage.mode === 'embedded'}
+            onRun={handleRun}
+          />
           {data.remotes.length === 0 ? (
             <div
               data-testid="sync-no-remote"
@@ -271,6 +486,26 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--border)] px-4 py-2 text-xs text-[color:var(--muted-foreground)]">
+                <span
+                  data-testid="sync-auto"
+                  className="flex items-center gap-2"
+                >
+                  {autoSyncMs === null
+                    ? t('beads.sync.autoOff')
+                    : t('beads.sync.autoEvery', {
+                        count: autoSyncMs / 60_000,
+                      })}
+                  <button
+                    type="button"
+                    data-testid="sync-auto-settings"
+                    className="underline underline-offset-2 hover:text-[color:var(--foreground)]"
+                    onClick={() =>
+                      useUIStore.getState().setPreferencesOpen(true)
+                    }
+                  >
+                    {t('beads.sync.autoChange')}
+                  </button>
+                </span>
                 <span data-testid="sync-check-hint">
                   {remoteCheck.isFetching
                     ? t('beads.views.sync.checking')
@@ -312,6 +547,8 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
                     key={remote.name}
                     remote={remote}
                     check={checks.find(c => c.name === remote.name)}
+                    running={running}
+                    onRun={handleRun}
                   />
                 ))}
               </ul>

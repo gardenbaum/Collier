@@ -45,6 +45,42 @@ Access features from the menu bar:
 
 All menu items have keyboard shortcuts and are also available in the command palette.
 
+### Storage and Sync
+
+Beads keeps issues in a Dolt database. Collier works with every way bd
+can run it:
+
+- **Embedded Dolt** (bd's default): the database lives in `.beads/` of
+  the repository. Changes from other machines arrive only through a Dolt
+  remote, so they need a sync.
+- **Dolt SQL server** (`bd init --server`, shared or proxied server):
+  the issues live on the server. Collier re-reads them every few
+  seconds, so changes from other clients appear without a sync.
+
+A database can sync with one or more Dolt remotes: a git repository
+(Dolt keeps its data on `refs/dolt/data`, next to your code), a
+self-hosted Dolt remote server, DoltHub, a local folder or cloud
+storage. When a remote is configured:
+
+- **Sync** in the page header runs `bd sync` with the default remote
+  (`origin`, else the first): pull, conflict check, push.
+- The **Sync status** view lists every remote with its kind and offers
+  **Sync**, **Pull** and **Push** per remote. After a conflict it offers
+  **Keep my version** or **Take the remote version** (embedded storage)
+  and then syncs again.
+- **Preferences → General → Automatic sync** runs the same sync every 1
+  to 60 minutes (off by default).
+
+Credentials come from bd itself: `DOLT_REMOTE_USER` and
+`DOLT_REMOTE_PASSWORD` for Dolt remote servers (also read from
+`.beads/.env`), git's own credentials for git remotes.
+
+**Fresh clone:** when a repository has a `.beads/` folder but no local
+database yet, Collier offers **Set up**, which runs `bd bootstrap`: it
+clones from the configured Dolt remote or from `refs/dolt/data` on git
+origin, restores a backup, imports a git-tracked `.beads/issues.jsonl`,
+or creates an empty database. It never deletes data.
+
 ## Layout
 
 - **Title Bar**: Window controls and app title

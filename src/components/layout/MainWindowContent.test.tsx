@@ -122,8 +122,18 @@ const { mockViewsRouter, mockIssueDetailDrawer } = vi.hoisted(() => ({
   ),
 }))
 
+const { mockBdSetupPlan } = vi.hoisted(() => ({
+  mockBdSetupPlan: vi.fn(),
+}))
+
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
+    bdSetupPlan: mockBdSetupPlan,
+    bdSyncRemotes: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
+    loadPreferences: vi.fn().mockResolvedValue({
+      status: 'ok',
+      data: { theme: 'system', recent_repos: [] },
+    }),
     bdList: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
     bdReady: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
     bdBlocked: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
@@ -188,6 +198,7 @@ beforeEach(() => {
   // Sensible default: the `create-issue` command "succeeds" silently.
   // Tests that need to drive an error return override this.
   mockExecuteCommand.mockResolvedValue({ success: true })
+  mockBdSetupPlan.mockResolvedValue({ status: 'ok', data: null })
 })
 
 describe('MainWindowContent — workspace gating', () => {
@@ -213,6 +224,17 @@ describe('MainWindowContent — workspace gating', () => {
     render(<MainWindowContent />)
     expect(screen.getByTestId('page-header')).toBeInTheDocument()
     expect(screen.getByTestId('main-viewport')).toBeInTheDocument()
+  })
+
+  it('shows the setup panel instead of the views when the database is missing', async () => {
+    mockBdSetupPlan.mockResolvedValue({
+      status: 'ok',
+      data: { action: 'jsonl-import', reason: 'issues.jsonl found' },
+    })
+    render(<MainWindowContent />)
+    expect(await screen.findByTestId('workspace-setup')).toBeInTheDocument()
+    expect(screen.queryByTestId('views-router')).toBeNull()
+    expect(mockBdSetupPlan).toHaveBeenCalledWith('/fake/repo')
   })
 })
 
