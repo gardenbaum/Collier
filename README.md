@@ -169,12 +169,18 @@ Every PR and every push to `main` runs `.github/workflows/ci.yml`:
   format, rustfmt, clippy, vitest, cargo test).
 - **`actionlint`** — actionlint + shellcheck on every workflow and the
   composite-action scripts in `.github/actions/`.
+- **`changes`** — classifies the PR's changed files (and its labels) so
+  the expensive jobs below only run when they can find something.
 - **`e2e`** — the shared Xvfb + tauri-driver + WebdriverIO harness
-  (`.github/workflows/e2e.yml`).
+  (`.github/workflows/e2e.yml`). Skipped on PRs that only touch docs,
+  Markdown or `.beads/`.
 - **`build-check`** (PRs only) — `bun run tauri:check` (full Rust
   compile + frontend bundle, but no platform installer) on
   `macos-latest` and `windows-latest`. Catches MSVC / universal-binary /
-  webkit2gtk surprises before merge.
+  webkit2gtk surprises before merge. Runs only when the PR changes the
+  native side (`src-tauri/`, Cargo files, `ci.yml`, `.github/actions/`)
+  or carries the `full-build` label (add it, then push or re-run CI).
+  New pushes to a PR cancel the previous, still-running CI run.
 - **`build-bundles`** — full `tauri-action` matrix on push to `main`
   only (`.dmg`, `.msi`, `.AppImage`). Bundles are uploaded as
   90-day workflow artifacts (`collier-macos`, `collier-windows`,
