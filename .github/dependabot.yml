@@ -10,7 +10,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: "05:00"
+      time: '05:00'
       timezone: Europe/Zurich
     cooldown:
       default-days: 3
@@ -25,34 +25,34 @@ updates:
       # still uses; PR #175 pinned settings.react.version to work around it.
       # Drop when eslint-plugin-react supports eslint v10 cleanly.
       - dependency-name: eslint
-      - dependency-name: "@eslint/js"
+      - dependency-name: '@eslint/js'
       - dependency-name: eslint-plugin-react
       - dependency-name: globals
     groups:
       # Package families that publish together: one PR each, minor and patch only.
       radix-ui:
-        patterns: ["@radix-ui/*"]
+        patterns: ['@radix-ui/*']
         update-types: [minor, patch]
       tauri-js-bindings:
-        patterns: ["@tauri-apps/*"]
+        patterns: ['@tauri-apps/*']
         update-types: [minor, patch]
       tanstack:
-        patterns: ["@tanstack/*"]
+        patterns: ['@tanstack/*']
         update-types: [minor, patch]
       definitely-typed:
-        patterns: ["@types/*"]
+        patterns: ['@types/*']
         update-types: [minor, patch]
       vite-vitest-stack:
         patterns:
           - vitest
           - vite
-          - "@vitejs/plugin-react"
-          - "@vitest/coverage-v8"
-          - "@testing-library/*"
+          - '@vitejs/plugin-react'
+          - '@vitest/coverage-v8'
+          - '@testing-library/*'
           - rollup-plugin-visualizer
         update-types: [minor, patch]
       wdio:
-        patterns: ["@wdio/*"]
+        patterns: ['@wdio/*']
         update-types: [minor, patch]
       eslint-tooling:
         patterns:
@@ -65,7 +65,7 @@ updates:
         update-types: [minor, patch]
       # Everything else: one PR for minor and patch updates.
       minor-and-patch:
-        patterns: ["*"]
+        patterns: ['*']
         update-types: [minor, patch]
 
   - package-ecosystem: cargo
@@ -73,14 +73,14 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: "05:00"
+      time: '05:00'
       timezone: Europe/Zurich
     cooldown:
       default-days: 3
     groups:
       # Minor and patch are trusted (cargo check is the gate); majors get their own PR.
       rust-deps:
-        patterns: ["*"]
+        patterns: ['*']
         update-types: [minor, patch]
 
   # rust-toolchain.toml channel, kept in step with the toolchain pins in the workflows.
@@ -89,7 +89,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: "05:00"
+      time: '05:00'
       timezone: Europe/Zurich
     cooldown:
       default-days: 3
@@ -99,7 +99,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: "05:00"
+      time: '05:00'
       timezone: Europe/Zurich
     cooldown:
       default-days: 3
@@ -109,10 +109,10 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: "05:00"
+      time: '05:00'
       timezone: Europe/Zurich
     cooldown:
       default-days: 3
     groups:
       github-actions:
-        patterns: ["*"]
+        patterns: ['*']
