@@ -607,7 +607,7 @@
   "beads.sync.conflictHelp": "Choose which version wins for the conflicting changes. Collier then syncs again.",
   "beads.sync.keepLocal": "Keep my version",
   "beads.sync.takeRemote": "Take the remote version",
-  "beads.sync.conflictServerHelp": "On a Dolt server, resolve the conflict with <code>bd conflicts</code> in the terminal.",
+  "beads.sync.conflictServerHelp": "Settle it here: Collier pulls again and keeps one side of every conflict, using the <code>dolt</code> CLI against your Dolt server. Then sync to publish.",
   "beads.sync.kind.git": "Git remote",
   "beads.sync.kind.dolt_hub": "DoltHub",
   "beads.sync.kind.dolt_server": "Dolt server",
@@ -666,5 +666,11 @@
   "commands.editIssueLabels.label": "Edit Labels",
   "commands.editIssueLabels.description": "Add or remove labels on the open issue",
   "beads.labelsEdit.addToChildren": "Add to children",
-  "beads.deps.dependentsFailed": "Could not load the issues that depend on this one."
+  "beads.deps.dependentsFailed": "Could not load the issues that depend on this one.",
+  "beads.sync.hint.credentials": "The remote rejected the login. Put DOLT_REMOTE_USER and DOLT_REMOTE_PASSWORD in .beads/.env of this workspace.",
+  "beads.sync.hint.emptyGitRemote": "The git remote has no branch yet. Push a first commit to it with git, then sync again.",
+  "beads.sync.hint.remoteDatabaseMissing": "The Dolt server has no database with this name. Check the remote URL or create the database on the server.",
+  "beads.sync.hint.divergentHistory": "This workspace and the remote were set up separately and share no history. Set the workspace up again from the remote (bd bootstrap).",
+  "beads.sync.hint.doltCliMissing": "Settling conflicts on a Dolt server needs the dolt CLI. Install it (for example with Homebrew: brew install dolt) and try again.",
+  "beads.sync.hint.unreachable": "The remote can't be reached. Check the network connection and the remote URL."
 }

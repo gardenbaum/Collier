@@ -159,7 +159,14 @@ pub fn read_storage(repo_path: &Path) -> StorageInfo {
     let host = non_empty_env("BEADS_DOLT_SERVER_HOST")
         .or_else(|| field("dolt_server_host"))
         .or_else(|| config_value(&config, "dolt.host"));
+    // bd 1.4 keeps the port it started a server on in
+    // `.beads/dolt-server.port`, ahead of `metadata.json`.
+    let port_file = std::fs::read_to_string(beads_dir.join("dolt-server.port"))
+        .ok()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty());
     let port = non_empty_env("BEADS_DOLT_SERVER_PORT")
+        .or(port_file)
         .or_else(|| field("dolt_server_port"))
         .or_else(|| config_value(&config, "dolt.port"))
         .and_then(|p| p.parse::<u16>().ok());
@@ -202,6 +209,39 @@ pub fn read_storage(repo_path: &Path) -> StorageInfo {
         server_port: if server { port } else { None },
         database,
     }
+}
+
+/// SQL user and password for the workspace's Dolt server, the way bd
+/// resolves them: `BEADS_DOLT_SERVER_USER` / `dolt_server_user`
+/// (default `root`), password from `BEADS_DOLT_PASSWORD` in the
+/// environment or `.beads/.env`.
+pub fn server_credentials(repo_path: &Path) -> (String, Option<String>) {
+    let beads_dir = repo_path.join(".beads");
+    let meta_user = std::fs::read_to_string(beads_dir.join("metadata.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|m| m.get("dolt_server_user")?.as_str().map(str::to_string))
+        .filter(|u| !u.trim().is_empty());
+    let dot_env = std::fs::read_to_string(beads_dir.join(".env")).unwrap_or_default();
+    let from_dot_env = |key: &str| {
+        dot_env.lines().find_map(|line| {
+            let (k, v) = line
+                .trim()
+                .strip_prefix("export ")
+                .unwrap_or(line.trim())
+                .split_once('=')?;
+            (k.trim() == key)
+                .then(|| v.trim().trim_matches(['"', '\'']).to_string())
+                .filter(|v| !v.is_empty())
+        })
+    };
+    let user = non_empty_env("BEADS_DOLT_SERVER_USER")
+        .or_else(|| from_dot_env("BEADS_DOLT_SERVER_USER"))
+        .or(meta_user)
+        .unwrap_or_else(|| "root".to_string());
+    let password =
+        non_empty_env("BEADS_DOLT_PASSWORD").or_else(|| from_dot_env("BEADS_DOLT_PASSWORD"));
+    (user, password)
 }
 
 /// True when an embedded workspace has no local database yet, e.g. a
@@ -346,5 +386,41 @@ mod tests {
 
         let none = tempfile::tempdir().expect("tempdir");
         assert!(!embedded_database_missing(none.path()));
+    }
+
+    #[test]
+    fn port_file_wins_over_metadata() {
+        let ws = workspace(
+            Some(r#"{"dolt_mode":"server","dolt_server_port":3307,"dolt_database":"b"}"#),
+            None,
+        );
+        std::fs::write(ws.path().join(".beads").join("dolt-server.port"), "41234\n")
+            .expect("write");
+        assert_eq!(read_storage(ws.path()).server_port, Some(41234));
+    }
+
+    #[test]
+    fn server_credentials_from_metadata_and_dot_env() {
+        let ws = workspace(
+            Some(r#"{"dolt_mode":"server","dolt_server_user":"beads"}"#),
+            None,
+        );
+        std::fs::write(
+            ws.path().join(".beads").join(".env"),
+            "# comment\nexport BEADS_DOLT_PASSWORD='s3cret'\nDOLT_REMOTE_USER=x\n",
+        )
+        .expect("write");
+        if std::env::var_os("BEADS_DOLT_SERVER_USER").is_none()
+            && std::env::var_os("BEADS_DOLT_PASSWORD").is_none()
+        {
+            assert_eq!(
+                server_credentials(ws.path()),
+                ("beads".to_string(), Some("s3cret".to_string()))
+            );
+        }
+        let bare = workspace(Some(r#"{"dolt_mode":"server"}"#), None);
+        if std::env::var_os("BEADS_DOLT_SERVER_USER").is_none() {
+            assert_eq!(server_credentials(bare.path()).0, "root");
+        }
     }
 }

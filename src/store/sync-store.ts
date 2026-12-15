@@ -6,12 +6,24 @@ import type { SyncAction, SyncOutcome } from '@/lib/bindings'
  *  outright (network, auth, empty remote, …). */
 export type SyncRunOutcome = SyncOutcome | 'error'
 
+/** Known causes of a failed exchange with a remote, each with a fix
+ *  (`syncErrorHint` in `@/lib/remote-sync`). */
+export type SyncErrorHint =
+  | 'credentials'
+  | 'emptyGitRemote'
+  | 'remoteDatabaseMissing'
+  | 'divergentHistory'
+  | 'doltCliMissing'
+  | 'unreachable'
+
 export interface SyncRunRecord {
   action: SyncAction
   remote: string
   outcome: SyncRunOutcome
   /** bd's message (or the formatted error). */
   message: string
+  /** Known cause of a failed run, shown with a fix. */
+  hint?: SyncErrorHint
   /** Epoch ms when the run finished. */
   at: number
   /** Started by the auto-sync timer rather than a click. */

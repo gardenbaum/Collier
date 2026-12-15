@@ -183,11 +183,11 @@ pub enum SyncAction {
     Pull,
     /// `bd dolt push`: publish local commits only.
     Push,
-    /// `bd dolt pull --strategy ours`: settle conflicts keeping the
-    /// local version (embedded storage only).
+    /// Pull and settle conflicts keeping the local version: `bd dolt
+    /// pull --strategy ours` on embedded storage, the Dolt CLI against
+    /// the SQL server otherwise (see [`settle_on_server`]).
     PullKeepLocal,
-    /// `bd dolt pull --strategy theirs`: settle conflicts taking the
-    /// remote version (embedded storage only).
+    /// Pull and settle conflicts taking the remote version.
     PullTakeRemote,
 }
 
@@ -246,6 +246,16 @@ pub async fn bd_sync_run(
     }
     let _guard = SYNC_LOCK.lock().await;
     let path = PathBuf::from(&cwd);
+    if matches!(
+        action,
+        SyncAction::PullKeepLocal | SyncAction::PullTakeRemote
+    ) {
+        let storage = storage::read_storage(&path);
+        if storage.is_server() {
+            let keep_local = action == SyncAction::PullKeepLocal;
+            return settle_on_server(&path, &storage, &remote, keep_local).await;
+        }
+    }
     let args: Vec<&str> = match action {
         SyncAction::Sync => vec!["sync", "--remote", &remote, "--json"],
         SyncAction::Pull => vec!["dolt", "pull", "--remote", &remote],
@@ -257,7 +267,7 @@ pub async fn bd_sync_run(
             vec!["dolt", "pull", "--remote", &remote, "--strategy", "theirs"]
         }
     };
-    match runner::run_bd(&args, &path).await {
+    match runner::run_bd_network(&args, &path).await {
         Ok(output) => Ok(match action {
             SyncAction::Sync => sync_result_from_output(0, &output_text(&output)),
             _ => SyncRunResult {
@@ -285,6 +295,104 @@ pub async fn bd_sync_run(
         },
         Err(e) => Err(e),
     }
+}
+
+/// Timeout for settling conflicts on a server: the pull can move a
+/// lot of data.
+const SETTLE_TIMEOUT_SECS: u64 = runner::BD_NETWORK_TIMEOUT_SECS;
+
+/// Pull `remote` into a server-backed workspace and settle the merge
+/// conflicts on one side (Collier-tqb).
+///
+/// bd can't do this on server storage: `bd dolt pull --strategy` is
+/// embedded-only, and a conflicting `bd sync` / `bd dolt pull` aborts
+/// the merge, so `bd conflicts resolve` finds nothing afterwards. A
+/// merge's conflicts only live in the SQL session that ran it, so the
+/// whole exchange runs as one `dolt sql` session against the server:
+/// allow committing conflicts, pull, resolve every table on one side,
+/// commit (skipped when the pull merged cleanly). Needs the `dolt` CLI;
+/// a following `bd sync` publishes the result.
+async fn settle_on_server(
+    repo: &Path,
+    storage: &StorageInfo,
+    remote: &str,
+    keep_local: bool,
+) -> BdResult<SyncRunResult> {
+    if storage.mode == storage::StorageMode::ProxiedServer {
+        return Err(BdError::DoltOnly {
+            message: "settling conflicts in the app is not available for proxied-server \
+                      storage; use `bd conflicts` in a terminal"
+                .to_string(),
+        });
+    }
+    let script = settle_script(remote, keep_local)?;
+    let Some(database) = storage.database.clone() else {
+        return Err(BdError::ParseError {
+            message: "the workspace's Dolt database name is not configured".to_string(),
+        });
+    };
+    let Some(dolt) = runner::find_tool("dolt").await else {
+        return Err(BdError::IoError {
+            message: "dolt CLI not found: settling conflicts on a Dolt server needs it \
+                      (https://docs.dolthub.com/introduction/installation)"
+                .to_string(),
+        });
+    };
+    let host = storage
+        .server_host
+        .clone()
+        .unwrap_or_else(|| "127.0.0.1".to_string());
+    let port = storage.server_port.unwrap_or(3307).to_string();
+    let (user, password) = storage::server_credentials(repo);
+    let mut cmd = tokio::process::Command::new(dolt);
+    cmd.args(["--host", &host, "--port", &port, "--user", &user]);
+    if matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
+        cmd.arg("--no-tls");
+    }
+    cmd.args(["--use-db", &database, "sql", "-q", &script])
+        .current_dir(repo)
+        // The CLI prompts for a password unless it gets one here.
+        .env("DOLT_CLI_PASSWORD", password.unwrap_or_default())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    runner::spawn_and_collect(&mut cmd, SETTLE_TIMEOUT_SECS, None).await?;
+    Ok(SyncRunResult {
+        outcome: SyncOutcome::Ok,
+        conflicts: Vec::new(),
+        message: if keep_local {
+            "Pulled and kept the local version of conflicting changes.".to_string()
+        } else {
+            "Pulled and took the remote version of conflicting changes.".to_string()
+        },
+    })
+}
+
+/// The SQL of [`settle_on_server`]. The remote name goes into a string
+/// literal, so only plain names are accepted.
+fn settle_script(remote: &str, keep_local: bool) -> BdResult<String> {
+    if remote.is_empty()
+        || remote.starts_with('-')
+        || !remote
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    {
+        return Err(BdError::ParseError {
+            message: format!("invalid remote name: {remote:?}"),
+        });
+    }
+    let (side, label) = if keep_local {
+        ("--ours", "keep local")
+    } else {
+        ("--theirs", "take remote")
+    };
+    Ok(format!(
+        "SET @@dolt_allow_commit_conflicts = 1; \
+         CALL dolt_pull('{remote}'); \
+         CALL dolt_conflicts_resolve('{side}', '.'); \
+         CALL dolt_commit('-Am', 'Collier: settle sync conflicts ({label})', '--skip-empty');"
+    ))
 }
 
 /// What `bd bootstrap` would do for a workspace without a local
@@ -331,7 +439,7 @@ pub async fn bd_setup_plan(cwd: String) -> BdResult<Option<SetupPlan>> {
 #[tauri::command]
 pub async fn bd_setup_run(cwd: String) -> BdResult<String> {
     let _guard = SYNC_LOCK.lock().await;
-    let output = runner::run_bd(&["bootstrap", "--yes"], Path::new(&cwd)).await?;
+    let output = runner::run_bd_network(&["bootstrap", "--yes"], Path::new(&cwd)).await?;
     Ok(last_line(&output_text(&output)))
 }
 
@@ -692,6 +800,24 @@ mod tests {
         assert_eq!(read_last_push(dir.path()), None);
     }
 
+    #[test]
+    fn settle_script_resolves_on_the_chosen_side() {
+        let theirs = settle_script("origin", false).expect("script");
+        assert!(theirs.starts_with("SET @@dolt_allow_commit_conflicts = 1;"));
+        assert!(theirs.contains("CALL dolt_pull('origin');"));
+        assert!(theirs.contains("dolt_conflicts_resolve('--theirs', '.')"));
+        assert!(theirs.contains("'--skip-empty'"));
+        let ours = settle_script("team.remote-1", true).expect("script");
+        assert!(ours.contains("dolt_conflicts_resolve('--ours', '.')"));
+    }
+
+    #[test]
+    fn settle_script_rejects_names_that_could_break_the_sql() {
+        for bad in ["", "o'rigin", "a b", "x;DROP", "--all"] {
+            assert!(settle_script(bad, true).is_err(), "{bad:?}");
+        }
+    }
+
     // ------------------------------------------------------------------
     // Real bd against a file:// Dolt remote (Collier-7g9)
     // ------------------------------------------------------------------
@@ -721,102 +847,90 @@ mod tests {
         issue["title"].as_str().expect("title").to_string()
     }
 
-    /// Two embedded clones share a `file://` Dolt remote: push, sync,
-    /// pull, a conflicting edit, and settling it with the remote's
-    /// version, all through `bd_sync_run`. Ignored by default (needs
-    /// `bd`, ~15 s); run with `cargo test sync_round_trip -- --ignored`.
-    #[test]
-    #[ignore = "needs bd on PATH; see docs/developer/testing.md"]
-    fn sync_round_trip_over_a_file_remote() {
-        if which::which("bd").is_err() {
-            eprintln!("SKIP: bd not on PATH");
-            return;
-        }
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let remote_url = format!("file://{}", tmp.path().join("remote").display());
-        std::fs::create_dir_all(tmp.path().join("remote")).expect("mkdir");
-        let init = |name: &str, extra: &[&str]| {
-            let dir = tmp.path().join(name);
-            std::fs::create_dir_all(&dir).expect("mkdir");
-            std::process::Command::new("git")
-                .args(["init", "-q"])
-                .current_dir(&dir)
-                .status()
-                .expect("git init");
-            let mut args = vec!["init", "-p", "rt", "--skip-hooks", "--skip-agents", "-q"];
-            args.extend_from_slice(extra);
-            assert!(bd(&dir, &args).status.success(), "bd init {name}");
-            dir
-        };
+    fn git(dir: &Path, args: &[&str]) {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@example.com")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@example.com")
+            .status()
+            .expect("run git");
+        assert!(status.success(), "git {args:?}");
+    }
+
+    /// A git repo with bd initialised in it (`extra` goes to `bd init`).
+    fn init_clone(dir: &Path, extra: &[&str]) {
+        std::fs::create_dir_all(dir).expect("mkdir");
+        git(dir, &["init", "-q"]);
+        let mut args = vec!["init", "-p", "rt", "--skip-hooks", "--skip-agents", "-q"];
+        args.extend_from_slice(extra);
+        let out = bd(dir, &args);
+        assert!(out.status.success(), "bd init: {out:?}");
+    }
+
+    fn run(
+        rt: &tokio::runtime::Runtime,
+        dir: &Path,
+        action: SyncAction,
+    ) -> BdResult<SyncRunResult> {
+        rt.block_on(bd_sync_run(
+            dir.display().to_string(),
+            action,
+            "origin".to_string(),
+        ))
+    }
+
+    /// Clone `a` has published one issue to its remote `origin`, clone
+    /// `b` was set up from it. Exercise sync, pull, a conflicting edit
+    /// and settling it with the remote's version, all through
+    /// `bd_sync_run`, and check the remote kind Collier reports.
+    fn exercise_round_trip(a: &Path, b: &Path, kind: RemoteKind) {
         let rt = tokio::runtime::Runtime::new().expect("runtime");
-        let run = |dir: &Path, action: SyncAction| {
-            rt.block_on(bd_sync_run(
-                dir.display().to_string(),
-                action,
-                "origin".to_string(),
-            ))
-        };
-
-        let a = init("a", &[]);
-        assert!(bd(&a, &["create", "shared"]).status.success());
-        assert!(bd(&a, &["dolt", "remote", "add", "origin", &remote_url])
-            .status
-            .success());
-        // An empty remote has no branch to pull: plain sync fails, push works.
-        assert!(run(&a, SyncAction::Sync).is_err());
-        assert_eq!(
-            run(&a, SyncAction::Push).expect("push").outcome,
-            SyncOutcome::Ok
-        );
-        assert_eq!(
-            run(&a, SyncAction::Sync).expect("sync").outcome,
-            SyncOutcome::Ok
-        );
-
-        let b = init("b", &["--remote", &remote_url]);
-        let id = first_id(&b);
-        assert_eq!(id, first_id(&a));
+        let id = first_id(b);
+        assert_eq!(id, first_id(a));
 
         // A change on a reaches b by pull.
-        assert!(bd(&a, &["update", &id, "--title", "from a"])
+        assert!(bd(a, &["update", &id, "--title", "from a"])
             .status
             .success());
         assert_eq!(
-            run(&a, SyncAction::Sync).expect("sync a").outcome,
+            run(&rt, a, SyncAction::Sync).expect("sync a").outcome,
             SyncOutcome::Ok
         );
         assert_eq!(
-            run(&b, SyncAction::Pull).expect("pull b").outcome,
+            run(&rt, b, SyncAction::Pull).expect("pull b").outcome,
             SyncOutcome::Ok
         );
-        assert_eq!(title(&b, &id), "from a");
+        assert_eq!(title(b, &id), "from a");
 
         // Conflicting edits: b's sync halts, then takes a's version.
-        assert!(bd(&a, &["update", &id, "--title", "a wins"])
+        assert!(bd(a, &["update", &id, "--title", "a wins"])
             .status
             .success());
         assert_eq!(
-            run(&a, SyncAction::Sync).expect("sync a").outcome,
+            run(&rt, a, SyncAction::Sync).expect("sync a").outcome,
             SyncOutcome::Ok
         );
-        assert!(bd(&b, &["update", &id, "--title", "b loses"])
+        assert!(bd(b, &["update", &id, "--title", "b loses"])
             .status
             .success());
         // bd's pull settles some of these itself (last write wins on
         // issue cells); whatever it cannot settle must halt as a
         // conflict that taking the remote version resolves.
-        let outcome = run(&b, SyncAction::Sync).expect("sync b");
+        let outcome = run(&rt, b, SyncAction::Sync).expect("sync b");
         if outcome.outcome == SyncOutcome::Conflict {
             assert_eq!(outcome.conflicts, vec!["issues".to_string()]);
             assert_eq!(
-                run(&b, SyncAction::PullTakeRemote)
+                run(&rt, b, SyncAction::PullTakeRemote)
                     .expect("take remote")
                     .outcome,
                 SyncOutcome::Ok
             );
-            assert_eq!(title(&b, &id), "a wins");
+            assert_eq!(title(b, &id), "a wins");
             assert_eq!(
-                run(&b, SyncAction::Sync).expect("sync b").outcome,
+                run(&rt, b, SyncAction::Sync).expect("sync b").outcome,
                 SyncOutcome::Ok
             );
         } else {
@@ -824,15 +938,372 @@ mod tests {
         }
         // Either way both clones converge.
         assert_eq!(
-            run(&a, SyncAction::Pull).expect("pull a").outcome,
+            run(&rt, a, SyncAction::Pull).expect("pull a").outcome,
             SyncOutcome::Ok
         );
-        assert_eq!(title(&a, &id), title(&b, &id));
+        assert_eq!(title(a, &id), title(b, &id));
 
-        // Classification sees the file remote.
         let remotes = rt
             .block_on(bd_sync_remotes(b.display().to_string()))
             .expect("remotes");
-        assert_eq!(remotes[0].kind, RemoteKind::LocalFolder);
+        let origin = remotes.iter().find(|r| r.name == "origin").expect("origin");
+        assert_eq!(origin.kind, kind);
+    }
+
+    fn error_text(err: &BdError) -> String {
+        match err {
+            BdError::NonZeroExit { stdout, stderr, .. } => format!("{stdout}\n{stderr}"),
+            other => format!("{other:?}"),
+        }
+    }
+
+    fn bd_available() -> bool {
+        if which::which("bd").is_err() {
+            eprintln!("SKIP: bd not on PATH");
+            return false;
+        }
+        true
+    }
+
+    /// Two embedded clones share a `file://` Dolt remote. Ignored by
+    /// default (needs `bd`, ~15 s); run with
+    /// `cargo test sync_round_trip -- --ignored`.
+    #[test]
+    #[ignore = "needs bd on PATH; see docs/developer/testing.md"]
+    fn sync_round_trip_over_a_file_remote() {
+        if !bd_available() {
+            return;
+        }
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let remote_url = format!("file://{}", tmp.path().join("remote").display());
+        std::fs::create_dir_all(tmp.path().join("remote")).expect("mkdir");
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+
+        let a = tmp.path().join("a");
+        init_clone(&a, &[]);
+        assert!(bd(&a, &["create", "shared"]).status.success());
+        assert!(bd(&a, &["dolt", "remote", "add", "origin", &remote_url])
+            .status
+            .success());
+        // An empty remote has no branch to pull: plain sync fails, push works.
+        assert!(run(&rt, &a, SyncAction::Sync).is_err());
+        assert_eq!(
+            run(&rt, &a, SyncAction::Push).expect("push").outcome,
+            SyncOutcome::Ok
+        );
+        assert_eq!(
+            run(&rt, &a, SyncAction::Sync).expect("sync").outcome,
+            SyncOutcome::Ok
+        );
+
+        let b = tmp.path().join("b");
+        init_clone(&b, &["--remote", &remote_url]);
+        exercise_round_trip(&a, &b, RemoteKind::LocalFolder);
+    }
+
+    /// The git-hosted setup (Collier-g3r): Dolt data lives under
+    /// `refs/dolt/data` of the project's own git remote, bd runs `git`
+    /// for it. Clone `a` adopts its git origin on `bd init`, clone `b`
+    /// is a `git clone` set up through Collier's setup panel
+    /// (`bd_setup_run` → `bd bootstrap`). Ignored by default (needs
+    /// `bd` and `git`); run with `cargo test sync_round_trip -- --ignored`.
+    #[test]
+    #[ignore = "needs bd and git on PATH; see docs/developer/testing.md"]
+    fn sync_round_trip_over_a_git_remote() {
+        if !bd_available() {
+            return;
+        }
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let bare = tmp.path().join("remote.git");
+        std::fs::create_dir_all(&bare).expect("mkdir");
+        git(&bare, &["init", "-q", "--bare", "-b", "main"]);
+        let bare_url = bare.display().to_string();
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+
+        let a = tmp.path().join("a");
+        std::fs::create_dir_all(&a).expect("mkdir");
+        git(&a, &["init", "-q", "-b", "main"]);
+        git(&a, &["remote", "add", "origin", &bare_url]);
+        let out = bd(
+            &a,
+            &["init", "-p", "rt", "--skip-hooks", "--skip-agents", "-q"],
+        );
+        assert!(out.status.success(), "bd init: {out:?}");
+        assert!(bd(&a, &["create", "shared"]).status.success());
+
+        // A git remote without any branch can't take Dolt data yet:
+        // the error must say so (Collier shows it as a hint).
+        let err = run(&rt, &a, SyncAction::Push).expect_err("push to empty git remote");
+        // The frontend turns this text into a hint (`syncErrorHint`).
+        assert!(
+            error_text(&err).contains("git remote has no branches"),
+            "{err:?}"
+        );
+        git(&a, &["add", "-A"]);
+        git(&a, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        git(&a, &["push", "-q", "origin", "main"]);
+        assert_eq!(
+            run(&rt, &a, SyncAction::Push).expect("push").outcome,
+            SyncOutcome::Ok
+        );
+
+        let b = tmp.path().join("b");
+        git(tmp.path(), &["clone", "-q", &bare_url, "b"]);
+        let plan = rt
+            .block_on(bd_setup_plan(b.display().to_string()))
+            .expect("plan")
+            .expect("b needs setup");
+        assert_eq!(plan.action, "sync", "{plan:?}");
+        rt.block_on(bd_setup_run(b.display().to_string()))
+            .expect("setup b");
+        exercise_round_trip(&a, &b, RemoteKind::Git);
+    }
+
+    /// A Dolt remote server like dolt.pttp.ch (Collier-g3r): a local
+    /// `dolt sql-server` with remotesapi, credentials only in
+    /// `.beads/.env` the way a GUI launch gets them. Ignored by default
+    /// (needs `bd` and `dolt`, ~30 s); run with
+    /// `cargo test sync_round_trip -- --ignored`.
+    #[test]
+    #[ignore = "needs bd and dolt on PATH; see docs/developer/testing.md"]
+    fn sync_round_trip_over_a_dolt_server() {
+        if !bd_available() {
+            return;
+        }
+        let Ok(dolt) = which::which("dolt") else {
+            eprintln!("SKIP: dolt not on PATH");
+            return;
+        };
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let server = DoltServer::start(&dolt, tmp.path());
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let write_env = |dir: &Path, password: &str| {
+            std::fs::write(
+                dir.join(".beads").join(".env"),
+                format!("DOLT_REMOTE_USER=beads\nDOLT_REMOTE_PASSWORD={password}\n"),
+            )
+            .expect("write .env");
+        };
+
+        // The server database starts as a clone of a's first push, the
+        // way a hosted beads database is seeded.
+        let a = tmp.path().join("a");
+        init_clone(&a, &[]);
+        assert!(bd(&a, &["create", "shared"]).status.success());
+        let seed = format!("file://{}", tmp.path().join("seed").display());
+        std::fs::create_dir_all(tmp.path().join("seed")).expect("mkdir");
+        assert!(bd(&a, &["dolt", "remote", "add", "seed", &seed])
+            .status
+            .success());
+        assert!(bd(&a, &["dolt", "push", "--remote", "seed", "--no-adopt"])
+            .status
+            .success());
+        server.sql(&format!("CALL dolt_clone('{seed}', 'rt')"));
+        server.sql("CREATE USER 'beads'@'%' IDENTIFIED BY 'testpw'");
+        server.sql("GRANT ALL ON *.* TO 'beads'@'%'");
+
+        let url = server.remote_url("rt");
+        assert!(bd(&a, &["dolt", "remote", "add", "origin", &url])
+            .status
+            .success());
+        write_env(&a, "wrong");
+        assert!(bd(&a, &["create", "second"]).status.success());
+        let err = run(&rt, &a, SyncAction::Push).expect_err("wrong password");
+        // The frontend turns this text into a hint (`syncErrorHint`).
+        assert!(error_text(&err).contains("Unauthenticated"), "{err:?}");
+        write_env(&a, "testpw");
+        assert_eq!(
+            run(&rt, &a, SyncAction::Push).expect("push").outcome,
+            SyncOutcome::Ok
+        );
+
+        let b = tmp.path().join("b");
+        std::fs::create_dir_all(&b).expect("mkdir");
+        git(&b, &["init", "-q"]);
+        std::fs::create_dir_all(b.join(".beads")).expect("mkdir");
+        write_env(&b, "testpw");
+        let out = bd(
+            &b,
+            &[
+                "init",
+                "-p",
+                "rt",
+                "--skip-hooks",
+                "--skip-agents",
+                "-q",
+                "--remote",
+                &url,
+            ],
+        );
+        assert!(out.status.success(), "bd init b: {out:?}");
+        exercise_round_trip(&a, &b, RemoteKind::DoltServer);
+    }
+
+    /// Server storage (Collier-tqb): bd aborts a conflicting merge, so
+    /// the app settles it through the Dolt CLI. Clone `a` (embedded)
+    /// deletes an issue that clone `s` (bd on a `dolt sql-server`)
+    /// edited; `s` takes the remote version and syncs cleanly after.
+    /// Ignored by default (needs `bd` and `dolt`); run with
+    /// `cargo test sync_round_trip -- --ignored`.
+    #[test]
+    #[ignore = "needs bd and dolt on PATH; see docs/developer/testing.md"]
+    fn sync_round_trip_settles_conflicts_on_server_storage() {
+        if !bd_available() {
+            return;
+        }
+        let Ok(dolt) = which::which("dolt") else {
+            eprintln!("SKIP: dolt not on PATH");
+            return;
+        };
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let server = DoltServer::start(&dolt, tmp.path());
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let remote_url = format!("file://{}", tmp.path().join("remote").display());
+        std::fs::create_dir_all(tmp.path().join("remote")).expect("mkdir");
+
+        let a = tmp.path().join("a");
+        init_clone(&a, &[]);
+        assert!(bd(&a, &["create", "shared"]).status.success());
+        assert!(bd(&a, &["dolt", "remote", "add", "origin", &remote_url])
+            .status
+            .success());
+        assert_eq!(
+            run(&rt, &a, SyncAction::Push).expect("push").outcome,
+            SyncOutcome::Ok
+        );
+
+        let s = tmp.path().join("s");
+        let port = server.sql_port.to_string();
+        init_clone(
+            &s,
+            &[
+                "--server",
+                "--external",
+                "--server-host",
+                "127.0.0.1",
+                "--server-port",
+                &port,
+                "--server-user",
+                "root",
+                "--database",
+                "srv",
+                "--remote",
+                &remote_url,
+            ],
+        );
+        assert!(storage::read_storage(&s).is_server());
+        let id = first_id(&s);
+
+        // a deletes, s edits: bd's auto-merge declines this one.
+        assert!(bd(&a, &["delete", &id, "--force"]).status.success());
+        assert_eq!(
+            run(&rt, &a, SyncAction::Sync).expect("sync a").outcome,
+            SyncOutcome::Ok
+        );
+        assert!(bd(&s, &["update", &id, "--title", "s edits"])
+            .status
+            .success());
+        let outcome = run(&rt, &s, SyncAction::Sync).expect("sync s");
+        assert_eq!(outcome.outcome, SyncOutcome::Conflict, "{outcome:?}");
+
+        assert_eq!(
+            run(&rt, &s, SyncAction::PullTakeRemote)
+                .expect("take remote")
+                .outcome,
+            SyncOutcome::Ok
+        );
+        assert_eq!(
+            run(&rt, &s, SyncAction::Sync).expect("sync s").outcome,
+            SyncOutcome::Ok
+        );
+        let out = bd(&s, &["show", &id, "--json"]);
+        assert!(!out.status.success(), "issue should be gone: {out:?}");
+    }
+
+    /// A throwaway `dolt sql-server` with remotesapi on free ports.
+    struct DoltServer {
+        dolt: PathBuf,
+        child: std::process::Child,
+        sql_port: u16,
+        api_port: u16,
+    }
+
+    impl DoltServer {
+        fn free_port() -> u16 {
+            std::net::TcpListener::bind("127.0.0.1:0")
+                .and_then(|l| l.local_addr())
+                .expect("free port")
+                .port()
+        }
+
+        fn start(dolt: &Path, tmp: &Path) -> Self {
+            let dir = tmp.join("server");
+            std::fs::create_dir_all(&dir).expect("mkdir");
+            let sql_port = Self::free_port();
+            let api_port = Self::free_port();
+            let config = dir.join("config.yaml");
+            std::fs::write(
+                &config,
+                format!(
+                    "listener:\n  host: 127.0.0.1\n  port: {sql_port}\nremotesapi:\n  port: {api_port}\n"
+                ),
+            )
+            .expect("write config");
+            let child = std::process::Command::new(dolt)
+                .args(["sql-server", "--config"])
+                .arg(&config)
+                .current_dir(&dir)
+                .env("HOME", tmp)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .expect("start dolt sql-server");
+            let server = Self {
+                dolt: dolt.to_path_buf(),
+                child,
+                sql_port,
+                api_port,
+            };
+            for _ in 0..100 {
+                if std::net::TcpStream::connect(("127.0.0.1", sql_port)).is_ok() {
+                    return server;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            panic!("dolt sql-server did not start");
+        }
+
+        fn sql(&self, query: &str) {
+            let port = self.sql_port.to_string();
+            let out = std::process::Command::new(&self.dolt)
+                .args([
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    &port,
+                    "--no-tls",
+                    "-u",
+                    "root",
+                    "-p",
+                    "",
+                    "sql",
+                    "-q",
+                    query,
+                ])
+                .output()
+                .expect("dolt sql");
+            assert!(out.status.success(), "dolt sql {query}: {out:?}");
+        }
+
+        fn remote_url(&self, db: &str) -> String {
+            format!("http://localhost:{}/{db}", self.api_port)
+        }
+    }
+
+    impl Drop for DoltServer {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
     }
 }

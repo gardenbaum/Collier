@@ -307,6 +307,15 @@ fn build_bd_command(bd: &Path, args: &[&str], cwd: &Path, stdin: bool) -> Comman
     cmd
 }
 
+/// Find another CLI `bd` works with (`dolt`, `git`) on the same PATH
+/// the `bd` child gets, so a GUI launch finds Homebrew installs too.
+pub(crate) async fn find_tool(name: &str) -> Option<PathBuf> {
+    let bd = bd_binary().await.ok()?;
+    let path = child_path(&bd, std::env::var_os("PATH"));
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+    which::which_in(name, Some(path), cwd).ok()
+}
+
 /// `PATH` for the `bd` child. Dolt remotes on git hosts make bd run
 /// `git`, and server-mode push/pull may run the `dolt` CLI; a GUI
 /// launch (macOS Finder, a desktop launcher) inherits a PATH without
@@ -446,6 +455,18 @@ pub async fn run_bd(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
     let mut cmd = build_bd_command(&bd, args, cwd, false);
     spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS, None).await
+}
+
+/// Timeout for bd calls that move data over the network (`bd sync`,
+/// `bd dolt pull/push`, `bd bootstrap`): cloning a large database from
+/// a remote takes minutes, not the two of [`BD_TIMEOUT_SECS`].
+pub(crate) const BD_NETWORK_TIMEOUT_SECS: u64 = 900;
+
+/// [`run_bd`] with the longer [`BD_NETWORK_TIMEOUT_SECS`].
+pub async fn run_bd_network(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
+    let bd = bd_binary().await?;
+    let mut cmd = build_bd_command(&bd, args, cwd, false);
+    spawn_and_collect(&mut cmd, BD_NETWORK_TIMEOUT_SECS, None).await
 }
 
 /// Run `bd <args>` in `cwd`, classify the output as a JSON envelope,
