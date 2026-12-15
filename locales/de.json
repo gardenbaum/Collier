@@ -415,7 +415,11 @@
     "registrySection": "Registry",
     "missing": "fehlt",
     "switchFailedTitle": "Arbeitsbereich konnte nicht gewechselt werden",
-    "switchFailedDescription": "Beads meldete einen Fehler beim Öffnen von {{path}}: {{error}}"
+    "switchFailedDescription": "Beads meldete einen Fehler beim Öffnen von {{path}}: {{error}}",
+    "openFolder": "Ordner öffnen…",
+    "closeWorkspace": "Workspace schliessen",
+    "noOthers": "Noch keine weiteren Workspaces. Öffne einen Ordner, um einen hinzuzufügen.",
+    "openFailed": "Ordner konnte nicht geöffnet werden: {{message}}"
   },
   "toast.error.fullscreenEnterFailed": "Vollbild konnte nicht aktiviert werden: {{message}}",
   "toast.error.fullscreenExitFailed": "Vollbild konnte nicht beendet werden: {{message}}",
@@ -655,5 +659,16 @@
   "beads.sync.hint.remoteDatabaseMissing": "Der Dolt-Server hat keine Datenbank mit diesem Namen. Prüfe die Remote-URL oder lege die Datenbank auf dem Server an.",
   "beads.sync.hint.divergentHistory": "Arbeitsbereich und Remote wurden getrennt angelegt und haben keine gemeinsame Historie. Richte den Arbeitsbereich neu vom Remote ein (bd bootstrap).",
   "beads.sync.hint.doltCliMissing": "Konflikte auf einem Dolt-Server lösen braucht die dolt-CLI. Installiere sie (z. B. mit Homebrew: brew install dolt) und versuche es erneut.",
-  "beads.sync.hint.unreachable": "Das Remote ist nicht erreichbar. Prüfe die Netzwerkverbindung und die Remote-URL."
+  "beads.sync.hint.unreachable": "Das Remote ist nicht erreichbar. Prüfe die Netzwerkverbindung und die Remote-URL.",
+  "menu.workspace": "Workspace",
+  "menu.openWorkspace": "Ordner öffnen…",
+  "menu.switchWorkspace": "Workspace wechseln…",
+  "menu.closeWorkspace": "Workspace schliessen",
+  "commands.group.workspace": "Workspace",
+  "commands.workspaceOpenFolder.label": "Ordner öffnen",
+  "commands.workspaceOpenFolder.description": "Beads-Projektordner hinzufügen und dorthin wechseln",
+  "commands.workspaceSwitch.label": "Workspace wechseln",
+  "commands.workspaceSwitch.description": "Anderen zuletzt verwendeten oder registrierten Workspace wählen",
+  "commands.workspaceClose.label": "Workspace schliessen",
+  "commands.workspaceClose.description": "Zurück zum Startbildschirm, um ein Projekt zu wählen"
 }

@@ -415,7 +415,11 @@
     "registrySection": "Registre",
     "missing": "manquant",
     "switchFailedTitle": "Impossible de changer d'espace de travail",
-    "switchFailedDescription": "Beads a signalé une erreur lors de l'ouverture de {{path}} : {{error}}"
+    "switchFailedDescription": "Beads a signalé une erreur lors de l'ouverture de {{path}} : {{error}}",
+    "openFolder": "Ouvrir un dossier…",
+    "closeWorkspace": "Fermer l'espace de travail",
+    "noOthers": "Aucun autre espace de travail. Ouvrez un dossier pour en ajouter un.",
+    "openFailed": "Impossible d'ouvrir le dossier : {{message}}"
   },
   "toast.error.fullscreenEnterFailed": "Échec du passage en plein écran : {{message}}",
   "toast.error.fullscreenExitFailed": "Échec de la sortie du plein écran : {{message}}",
@@ -655,5 +659,16 @@
   "beads.sync.hint.remoteDatabaseMissing": "Le serveur Dolt n'a pas de base de données de ce nom. Vérifiez l'URL du distant ou créez la base sur le serveur.",
   "beads.sync.hint.divergentHistory": "Cet espace de travail et le distant ont été créés séparément et n'ont pas d'historique commun. Recréez l'espace de travail depuis le distant (bd bootstrap).",
   "beads.sync.hint.doltCliMissing": "Régler les conflits sur un serveur Dolt nécessite la CLI dolt. Installez-la (par exemple avec Homebrew : brew install dolt) puis réessayez.",
-  "beads.sync.hint.unreachable": "Le distant est injoignable. Vérifiez la connexion réseau et l'URL du distant."
+  "beads.sync.hint.unreachable": "Le distant est injoignable. Vérifiez la connexion réseau et l'URL du distant.",
+  "menu.workspace": "Espace de travail",
+  "menu.openWorkspace": "Ouvrir un dossier…",
+  "menu.switchWorkspace": "Changer d'espace de travail…",
+  "menu.closeWorkspace": "Fermer l'espace de travail",
+  "commands.group.workspace": "Espace de travail",
+  "commands.workspaceOpenFolder.label": "Ouvrir un dossier",
+  "commands.workspaceOpenFolder.description": "Ajouter un dossier de projet Beads et y basculer",
+  "commands.workspaceSwitch.label": "Changer d'espace de travail",
+  "commands.workspaceSwitch.description": "Choisir un autre espace de travail récent ou enregistré",
+  "commands.workspaceClose.label": "Fermer l'espace de travail",
+  "commands.workspaceClose.description": "Revenir à l'écran d'accueil pour choisir un projet"
 }

@@ -15,6 +15,7 @@ import i18n from '@/i18n/config'
 import { useUIStore } from '@/store/ui-store'
 import { logger } from '@/lib/logger'
 import { notifications } from '@/lib/notifications'
+import { closeWorkspace, pickWorkspaceFolder } from '@/lib/workspace-actions'
 
 const APP_NAME = 'Collier'
 
@@ -68,6 +69,31 @@ export async function buildAppMenu(): Promise<Menu> {
       ],
     })
 
+    // Build the Workspace submenu
+    const workspaceSubmenu = await Submenu.new({
+      text: t('menu.workspace'),
+      items: [
+        await MenuItem.new({
+          id: 'workspace-open-folder',
+          text: t('menu.openWorkspace'),
+          accelerator: 'CmdOrCtrl+O',
+          action: handleOpenWorkspace,
+        }),
+        await MenuItem.new({
+          id: 'workspace-switch',
+          text: t('menu.switchWorkspace'),
+          accelerator: 'CmdOrCtrl+Shift+O',
+          action: handleSwitchWorkspace,
+        }),
+        await PredefinedMenuItem.new({ item: 'Separator' }),
+        await MenuItem.new({
+          id: 'workspace-close',
+          text: t('menu.closeWorkspace'),
+          action: handleCloseWorkspace,
+        }),
+      ],
+    })
+
     // Build the View submenu
     const viewSubmenu = await Submenu.new({
       text: t('menu.view'),
@@ -83,7 +109,7 @@ export async function buildAppMenu(): Promise<Menu> {
 
     // Build the complete menu
     const menu = await Menu.new({
-      items: [appSubmenu, viewSubmenu],
+      items: [appSubmenu, workspaceSubmenu, viewSubmenu],
     })
 
     // Set as the application menu
@@ -149,4 +175,23 @@ function handleOpenPreferences(): void {
 function handleToggleSidebar(): void {
   logger.info('Toggle Sidebar menu item clicked')
   useUIStore.getState().toggleSidebar()
+}
+
+async function handleOpenWorkspace(): Promise<void> {
+  logger.info('Open Workspace menu item clicked')
+  try {
+    await pickWorkspaceFolder()
+  } catch (error) {
+    logger.error('Open workspace failed', { error })
+  }
+}
+
+function handleSwitchWorkspace(): void {
+  logger.info('Switch Workspace menu item clicked')
+  useUIStore.getState().setWorkspaceSwitcherOpen(true)
+}
+
+function handleCloseWorkspace(): void {
+  logger.info('Close Workspace menu item clicked')
+  closeWorkspace()
 }

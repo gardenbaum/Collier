@@ -8,19 +8,35 @@ Welcome! This guide covers the core features available in the app.
 
 ### Global Shortcuts
 
-| Shortcut        | Mac          | Windows/Linux | Action                |
-| --------------- | ------------ | ------------- | --------------------- |
-| Command Palette | Cmd+K        | Ctrl+K        | Open command palette  |
-| Preferences     | Cmd+,        | Ctrl+,        | Open preferences      |
-| Quick Pane      | Configurable | Configurable  | Open quick entry pane |
-| Left Sidebar    | Cmd+1        | Ctrl+1        | Toggle left sidebar   |
-| Right Sidebar   | Cmd+2        | Ctrl+2        | Toggle right sidebar  |
+| Shortcut         | Mac          | Windows/Linux | Action                           |
+| ---------------- | ------------ | ------------- | -------------------------------- |
+| Command Palette  | Cmd+K        | Ctrl+K        | Open command palette             |
+| Preferences      | Cmd+,        | Ctrl+,        | Open preferences                 |
+| Quick Pane       | Configurable | Configurable  | Open quick entry pane            |
+| Left Sidebar     | Cmd+1        | Ctrl+1        | Toggle left sidebar              |
+| Right Sidebar    | Cmd+2        | Ctrl+2        | Toggle right sidebar             |
+| Open Folder      | Cmd+O        | Ctrl+O        | Add a project folder and open it |
+| Switch Workspace | Cmd+Shift+O  | Ctrl+Shift+O  | Open the workspace switcher      |
 
 ## Core Features
 
 ### Command Palette
 
 Press **Cmd+K** to open the command palette - a quick way to find and run any action. Start typing to search through available commands.
+
+### Workspaces
+
+Each Beads project folder is a workspace. The name of the open workspace
+sits at the top left of the window; click it to open the switcher:
+
+- **Recents** and **Registry** list the workspaces you opened before and
+  the ones in `~/.beads/registry.json`. Click one to switch.
+- **Open folder…** (Cmd/Ctrl+O) adds another project folder and switches
+  to it. It appears under Recents from then on.
+- **Close workspace** returns to the start screen, where you can pick a
+  project.
+
+The same actions are in the **Workspace** menu and in the command palette.
 
 ### Quick Pane
 
@@ -41,6 +57,7 @@ Press **Cmd+,** to open preferences:
 Access features from the menu bar:
 
 - **App Menu**: About, Check for Updates, Preferences, Quit
+- **Workspace Menu**: Open Folder, Switch Workspace, Close Workspace
 - **View Menu**: Toggle sidebars
 
 All menu items have keyboard shortcuts and are also available in the command palette.

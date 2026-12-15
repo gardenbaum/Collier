@@ -19,6 +19,9 @@ export interface IssueActionRequest {
 interface UIState {
   sidebarVisible: boolean
   commandPaletteOpen: boolean
+  /** Whether the title-bar workspace switcher dropdown is open. Lives
+   *  here so the command palette and the app menu can open it. */
+  workspaceSwitcherOpen: boolean
   preferencesOpen: boolean
   /** Whether the "New issue" dialog (IssueCreateForm) is open. */
   createIssueOpen: boolean
@@ -33,6 +36,7 @@ interface UIState {
   setSidebarVisible: (visible: boolean) => void
   toggleCommandPalette: () => void
   setCommandPaletteOpen: (open: boolean) => void
+  setWorkspaceSwitcherOpen: (open: boolean) => void
   togglePreferences: () => void
   setPreferencesOpen: (open: boolean) => void
   setCreateIssueOpen: (open: boolean, parent?: string | null) => void
@@ -47,6 +51,7 @@ export const useUIStore = create<UIState>()(
     set => ({
       sidebarVisible: true,
       commandPaletteOpen: false,
+      workspaceSwitcherOpen: false,
       preferencesOpen: false,
       createIssueOpen: false,
       createIssueParent: null,
@@ -72,6 +77,13 @@ export const useUIStore = create<UIState>()(
 
       setCommandPaletteOpen: open =>
         set({ commandPaletteOpen: open }, undefined, 'setCommandPaletteOpen'),
+
+      setWorkspaceSwitcherOpen: open =>
+        set(
+          { workspaceSwitcherOpen: open },
+          undefined,
+          'setWorkspaceSwitcherOpen'
+        ),
 
       togglePreferences: () =>
         set(

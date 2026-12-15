@@ -1,18 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@/test/test-utils'
+import { act, render, screen, waitFor } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 import { useWorkspaceStore } from '@/store/workspace-store'
+import { useUIStore } from '@/store/ui-store'
 import type { WorkspaceEntry } from '@/lib/bindings'
 
-const { mockListWorkspaces } = vi.hoisted(() => ({
+const { mockListWorkspaces, mockActions } = vi.hoisted(() => ({
   mockListWorkspaces: vi.fn(),
+  mockActions: {
+    openWorkspace: vi.fn(),
+    pickWorkspaceFolder: vi.fn(),
+    closeWorkspace: vi.fn(),
+  },
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     listWorkspaces: mockListWorkspaces,
   },
+}))
+
+vi.mock('@/lib/workspace-actions', () => ({
+  WORKSPACE_LIST_KEY: ['workspace-list'],
+  ...mockActions,
 }))
 
 function makeEntry(
@@ -32,7 +43,11 @@ function makeEntry(
 describe('WorkspaceSwitcher', () => {
   beforeEach(() => {
     useWorkspaceStore.setState({ repoPath: null })
+    useUIStore.setState({ workspaceSwitcherOpen: false })
     mockListWorkspaces.mockReset()
+    mockActions.openWorkspace.mockReset().mockResolvedValue(undefined)
+    mockActions.pickWorkspaceFolder.mockReset().mockResolvedValue(null)
+    mockActions.closeWorkspace.mockReset()
   })
 
   describe('trigger label', () => {
@@ -331,6 +346,86 @@ describe('WorkspaceSwitcher', () => {
       expect(missingBadge).toBeTruthy()
       if (!missingBadge) throw new Error('missing badge not found')
       expect(missingBadge.className).not.toContain('ml-auto')
+    })
+  })
+
+  describe('adding and leaving workspaces', () => {
+    function withOnlyCurrent() {
+      useWorkspaceStore.setState({ repoPath: '/cur' })
+      mockListWorkspaces.mockResolvedValue({
+        status: 'ok',
+        data: [makeEntry('/cur', 'current')],
+      })
+    }
+
+    it('offers "Open folder…" and opens the folder picker', async () => {
+      const user = userEvent.setup()
+      withOnlyCurrent()
+      render(<WorkspaceSwitcher />)
+      await user.click(screen.getByTestId('workspace-switcher-trigger'))
+      await user.click(
+        await screen.findByTestId('workspace-switcher-open-folder')
+      )
+      expect(mockActions.pickWorkspaceFolder).toHaveBeenCalledTimes(1)
+      expect(useUIStore.getState().workspaceSwitcherOpen).toBe(false)
+    })
+
+    it('hints that a folder can be opened when no other workspace is known', async () => {
+      const user = userEvent.setup()
+      withOnlyCurrent()
+      render(<WorkspaceSwitcher />)
+      await user.click(screen.getByTestId('workspace-switcher-trigger'))
+      expect(
+        await screen.findByTestId('workspace-switcher-no-others')
+      ).toHaveTextContent(/Open a folder/i)
+    })
+
+    it('drops the hint once other workspaces exist', async () => {
+      const user = userEvent.setup()
+      useWorkspaceStore.setState({ repoPath: '/cur' })
+      mockListWorkspaces.mockResolvedValue({
+        status: 'ok',
+        data: [makeEntry('/cur', 'current'), makeEntry('/other', 'recent')],
+      })
+      render(<WorkspaceSwitcher />)
+      await user.click(screen.getByTestId('workspace-switcher-trigger'))
+      await screen.findByTestId('workspace-switcher-item')
+      expect(
+        screen.queryByTestId('workspace-switcher-no-others')
+      ).not.toBeInTheDocument()
+    })
+
+    it('closes the workspace from the dropdown', async () => {
+      const user = userEvent.setup()
+      withOnlyCurrent()
+      render(<WorkspaceSwitcher />)
+      await user.click(screen.getByTestId('workspace-switcher-trigger'))
+      await user.click(await screen.findByTestId('workspace-switcher-close'))
+      expect(mockActions.closeWorkspace).toHaveBeenCalledTimes(1)
+    })
+
+    it('switches through openWorkspace (remembers the repo) by default', async () => {
+      const user = userEvent.setup()
+      useWorkspaceStore.setState({ repoPath: '/cur' })
+      mockListWorkspaces.mockResolvedValue({
+        status: 'ok',
+        data: [makeEntry('/cur', 'current'), makeEntry('/other', 'recent')],
+      })
+      render(<WorkspaceSwitcher />)
+      await user.click(screen.getByTestId('workspace-switcher-trigger'))
+      await user.click(await screen.findByTestId('workspace-switcher-item'))
+      expect(mockActions.openWorkspace).toHaveBeenCalledWith('/other')
+    })
+
+    it('opens when the ui-store flag is set (command palette, menu)', async () => {
+      withOnlyCurrent()
+      render(<WorkspaceSwitcher />)
+      act(() => {
+        useUIStore.getState().setWorkspaceSwitcherOpen(true)
+      })
+      expect(
+        await screen.findByTestId('workspace-switcher-menu')
+      ).toBeInTheDocument()
     })
   })
 })
