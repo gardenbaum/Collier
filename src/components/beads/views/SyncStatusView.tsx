@@ -39,7 +39,7 @@ import type {
   SyncRemote,
 } from '@/lib/bindings'
 import { formatError } from '@/lib/error-format'
-import { runSyncAction } from '@/lib/remote-sync'
+import { runSyncAction, syncRemotesQueryKey } from '@/lib/remote-sync'
 import { autoSyncIntervalMs } from '@/hooks/use-remote-sync'
 import { usePreferences } from '@/services/preferences'
 import { useSyncStore, type SyncRunRecord } from '@/store/sync-store'
@@ -305,11 +305,17 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
   const { t, i18n } = useTranslation()
   // Local and cheap: under the `beads` prefix so it refreshes with the
   // other bd data (window focus, watcher, data reset).
+  const queryClient = useQueryClient()
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['beads', 'sync-status', cwd],
     queryFn: async () => {
       const result = await commands.bdSyncStatus(cwd)
-      if (result.status === 'ok') return result.data
+      if (result.status === 'ok') {
+        // Keep the header button and auto-sync in step with a remote
+        // added or removed since they last looked.
+        queryClient.setQueryData(syncRemotesQueryKey(cwd), result.data.remotes)
+        return result.data
+      }
       throw result.error
     },
   })
@@ -326,7 +332,6 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
     retry: false,
   })
 
-  const queryClient = useQueryClient()
   const running = useSyncStore(state => state.running[cwd])
   const lastRun = useSyncStore(state => state.last[cwd])
   const { data: preferences } = usePreferences()

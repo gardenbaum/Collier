@@ -35,7 +35,7 @@ const NEW_TITLE = 'Changed on another machine (r13)'
 /** bd without the cloud session's sync remote, so nothing here can
  *  reach a real Dolt server. */
 function bd(cwd: string, args: string[]): string {
-  const env = { ...process.env, BD_NON_INTERACTIVE: '1' }
+  const env: NodeJS.ProcessEnv = { ...process.env, BD_NON_INTERACTIVE: '1' }
   delete env.BD_SYNC_REMOTE
   return execFileSync('bd', args, { cwd, env, stdio: 'pipe' }).toString()
 }
@@ -95,9 +95,17 @@ describe('Collier R13 remote sync', () => {
 
   it('pushes to and pulls from a Dolt remote', async () => {
     await $('[data-testid="sidebar-view-sync"]').click()
-    const storage = await $('[data-testid="sync-storage"]')
-    await storage.waitForExist({ timeout: 30_000 })
-    expect(await storage.getAttribute('data-mode')).toBe('embedded')
+    // The storage line renders before bd answers; wait for its mode.
+    await browser.waitUntil(
+      async () =>
+        (await $('[data-testid="sync-storage"]').getAttribute('data-mode')) ===
+        'embedded',
+      {
+        timeout: 30_000,
+        interval: 250,
+        timeoutMsg: 'sync view never reported embedded storage',
+      }
+    )
 
     const row = await $(
       `[data-testid="sync-remote"][data-remote-name="${REMOTE_NAME}"]`
