@@ -38,6 +38,9 @@ const WIN_STUB: AppCommand[] = [{ id: 'stub-win' } as unknown as AppCommand]
 const NOTIF_STUB: AppCommand[] = [{ id: 'stub-notif' } as unknown as AppCommand]
 const ISSUE_STUB: AppCommand[] = [{ id: 'stub-issue' } as unknown as AppCommand]
 const SYNC_STUB: AppCommand[] = [{ id: 'stub-sync' } as unknown as AppCommand]
+const WORKSPACE_STUB: AppCommand[] = [
+  { id: 'stub-workspace' } as unknown as AppCommand,
+]
 
 vi.mock('./navigation-commands', () => ({
   navigationCommands: NAV_STUB,
@@ -53,6 +56,9 @@ vi.mock('./issue-commands', () => ({
 }))
 vi.mock('./sync-commands', () => ({
   syncCommands: SYNC_STUB,
+}))
+vi.mock('./workspace-commands', () => ({
+  workspaceCommands: WORKSPACE_STUB,
 }))
 
 // The re-exported `useCommandContext` hook pulls in the live
@@ -90,12 +96,13 @@ describe('initializeCommandSystem', () => {
 
     initializeCommandSystem()
 
-    expect(registerCommandsMock).toHaveBeenCalledTimes(5)
+    expect(registerCommandsMock).toHaveBeenCalledTimes(6)
     expect(registerCommandsMock).toHaveBeenNthCalledWith(1, NAV_STUB)
     expect(registerCommandsMock).toHaveBeenNthCalledWith(2, WIN_STUB)
     expect(registerCommandsMock).toHaveBeenNthCalledWith(3, NOTIF_STUB)
     expect(registerCommandsMock).toHaveBeenNthCalledWith(4, ISSUE_STUB)
     expect(registerCommandsMock).toHaveBeenNthCalledWith(5, SYNC_STUB)
+    expect(registerCommandsMock).toHaveBeenNthCalledWith(6, WORKSPACE_STUB)
   })
 
   it('emits a console log when import.meta.env.DEV is true', async () => {
@@ -126,8 +133,9 @@ describe('initializeCommandSystem', () => {
     // The console.log gate is independent of the registration
     // side-effect; a production build must still wire up the
     // command registry.
-    expect(registerCommandsMock).toHaveBeenCalledTimes(5)
+    expect(registerCommandsMock).toHaveBeenCalledTimes(6)
     expect(registerCommandsMock).toHaveBeenNthCalledWith(4, ISSUE_STUB)
     expect(registerCommandsMock).toHaveBeenNthCalledWith(5, SYNC_STUB)
+    expect(registerCommandsMock).toHaveBeenNthCalledWith(6, WORKSPACE_STUB)
   })
 })

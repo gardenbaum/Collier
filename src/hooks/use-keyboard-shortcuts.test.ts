@@ -10,17 +10,29 @@ import { useUIStore } from '@/store/ui-store'
 import type { CommandContext } from '@/lib/commands/types'
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts'
 
+const { mockExecuteCommand } = vi.hoisted(() => ({
+  mockExecuteCommand: vi.fn(),
+}))
+
+vi.mock('@/lib/commands/registry', () => ({
+  executeCommand: mockExecuteCommand,
+}))
+
 const makeContext = (): CommandContext => ({
   openPreferences: vi.fn(),
   showToast: vi.fn(),
 })
 
-function pressKey(key: string, mods: { meta?: boolean; ctrl?: boolean } = {}) {
+function pressKey(
+  key: string,
+  mods: { meta?: boolean; ctrl?: boolean; shift?: boolean } = {}
+) {
   window.document.dispatchEvent(
     new KeyboardEvent('keydown', {
       key,
       metaKey: !!mods.meta,
       ctrlKey: !!mods.ctrl,
+      shiftKey: !!mods.shift,
       bubbles: true,
     })
   )
@@ -108,5 +120,40 @@ describe('useKeyboardShortcuts (kebab-case module)', () => {
 
     pressKey(',', { meta: true })
     expect(ctx.openPreferences).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the workspace folder picker on Cmd/Ctrl+O', () => {
+    mockExecuteCommand.mockReset()
+    const ctx = makeContext()
+    renderHook(() => useKeyboardShortcuts(ctx))
+
+    pressKey('o', { meta: true })
+    pressKey('o', { ctrl: true })
+
+    expect(mockExecuteCommand).toHaveBeenCalledTimes(2)
+    expect(mockExecuteCommand).toHaveBeenCalledWith(
+      'workspace-open-folder',
+      ctx
+    )
+  })
+
+  it('opens the workspace switcher on Cmd/Ctrl+Shift+O', () => {
+    mockExecuteCommand.mockReset()
+    const ctx = makeContext()
+    renderHook(() => useKeyboardShortcuts(ctx))
+
+    pressKey('O', { meta: true, shift: true })
+
+    expect(mockExecuteCommand).toHaveBeenCalledWith('workspace-switch', ctx)
+  })
+
+  it('ignores a bare o without a modifier', () => {
+    mockExecuteCommand.mockReset()
+    const ctx = makeContext()
+    renderHook(() => useKeyboardShortcuts(ctx))
+
+    pressKey('o')
+
+    expect(mockExecuteCommand).not.toHaveBeenCalled()
   })
 })

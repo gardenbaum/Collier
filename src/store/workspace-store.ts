@@ -16,9 +16,9 @@
  * the bootstrap screen. `switchWorkspace(path)` is the action: it
  * updates `repoPath`, closes any open detail drawer, clears the
  * TanStack Query cache for the old workspace (so list / detail /
- * graph views refetch against the new repo), and writes the new
- * path to `recent_repos` (so the dropdown finds it again next
- * time). The queryClient is captured via a setter installed by
+ * graph views refetch against the new repo). Recording the path in
+ * `recent_repos` is done by `openWorkspace` in
+ * `src/lib/workspace-actions.ts`, which wraps this action. The queryClient is captured via a setter installed by
  * `installQueryClient` on app boot — see `src/main.tsx`. We
  * deliberately don't take a `queryClient` parameter on every
  * action because the singleton is process-global and stable.
@@ -85,10 +85,9 @@ interface WorkspaceState {
    * Switch to a different Beads workspace in-place. Updates
    * `repoPath`, closes the open detail drawer, drops the old
    * workspace's TanStack Query cache (so list / detail / graph
-   * refetch against the new repo), and fires a `recent_repos`
-   * update via the on-disk Rust command so the dropdown finds
-   * the workspace again next launch. No-op when `path` equals
-   * the current `repoPath`.
+   * refetch against the new repo). Use `openWorkspace` from
+   * `@/lib/workspace-actions` to also record the path in
+   * `recent_repos`. No-op when `path` equals the current `repoPath`.
    */
   switchWorkspace: (path: string) => void
 }

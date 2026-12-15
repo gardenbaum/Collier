@@ -415,7 +415,11 @@
     "registrySection": "Registry",
     "missing": "missing",
     "switchFailedTitle": "Couldn't switch workspace",
-    "switchFailedDescription": "Beads reported an error opening {{path}}: {{error}}"
+    "switchFailedDescription": "Beads reported an error opening {{path}}: {{error}}",
+    "openFolder": "Open folder…",
+    "closeWorkspace": "Close workspace",
+    "noOthers": "No other workspaces yet. Open a folder to add one.",
+    "openFailed": "Could not open the folder: {{message}}"
   },
   "toast.error.fullscreenEnterFailed": "Failed to enter fullscreen: {{message}}",
   "toast.error.fullscreenExitFailed": "Failed to exit fullscreen: {{message}}",
@@ -655,5 +659,16 @@
   "beads.sync.hint.remoteDatabaseMissing": "The Dolt server has no database with this name. Check the remote URL or create the database on the server.",
   "beads.sync.hint.divergentHistory": "This workspace and the remote were set up separately and share no history. Set the workspace up again from the remote (bd bootstrap).",
   "beads.sync.hint.doltCliMissing": "Settling conflicts on a Dolt server needs the dolt CLI. Install it (for example with Homebrew: brew install dolt) and try again.",
-  "beads.sync.hint.unreachable": "The remote can't be reached. Check the network connection and the remote URL."
+  "beads.sync.hint.unreachable": "The remote can't be reached. Check the network connection and the remote URL.",
+  "menu.workspace": "Workspace",
+  "menu.openWorkspace": "Open Folder…",
+  "menu.switchWorkspace": "Switch Workspace…",
+  "menu.closeWorkspace": "Close Workspace",
+  "commands.group.workspace": "Workspace",
+  "commands.workspaceOpenFolder.label": "Open folder",
+  "commands.workspaceOpenFolder.description": "Add a Beads project folder and switch to it",
+  "commands.workspaceSwitch.label": "Switch workspace",
+  "commands.workspaceSwitch.description": "Pick another recent or registered workspace",
+  "commands.workspaceClose.label": "Close workspace",
+  "commands.workspaceClose.description": "Return to the start screen to choose a project"
 }

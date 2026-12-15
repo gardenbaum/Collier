@@ -7,11 +7,15 @@
  *   2. AppPreferences.recent_repos
  *   3. ~/.beads/registry.json entries not already in (1) or (2)
  *
- * Picking an entry calls `useWorkspaceStore.switchWorkspace(path)`,
- * which (a) drops the old workspace's `['beads']` query cache so the
- * TanStack Query consumers re-fetch against the new repo, (b) closes
- * any open detail drawer, (c) writes the new path to recent_repos so
- * it appears in the dropdown again next time. The watcher hook
+ * Picking an entry calls `openWorkspace(path)` (see
+ * `src/lib/workspace-actions.ts`), which switches the workspace-store
+ * to the new repo, closes any open detail drawer and writes the path
+ * to recent_repos so it appears in the dropdown again next time.
+ *
+ * The footer offers "Open folder…" (native picker, adds a new
+ * workspace) and "Close workspace" (back to the start screen). The
+ * open state lives in the ui-store so the command palette and the
+ * app menu (Cmd/Ctrl+Shift+O) can open the dropdown too. The watcher hook
  * (`useBeadsInvalidation`) re-attaches itself because it depends on
  * `repoPath` from the workspace-store.
  *
@@ -24,9 +28,17 @@
  * "missing" visual treatment, the click-to-switch path (mocking the
  * Tauri commands), and the empty-state (no workspace open yet).
  */
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronDown, Folder, FolderOpen, RefreshCw } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  FolderX,
+  RefreshCw,
+} from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import {
   DropdownMenu,
@@ -39,7 +51,15 @@ import {
 import { commands } from '@/lib/tauri-bindings'
 import type { WorkspaceEntry } from '@/lib/bindings'
 import { useWorkspaceStore } from '@/store/workspace-store'
+import { useUIStore } from '@/store/ui-store'
 import { cn } from '@/lib/utils'
+import { logger } from '@/lib/logger'
+import {
+  WORKSPACE_LIST_KEY,
+  closeWorkspace,
+  openWorkspace,
+  pickWorkspaceFolder,
+} from '@/lib/workspace-actions'
 
 /** Tailwind keyframes for the refresh spinner. Inline so the
  *  component doesn't pull in a global stylesheet. */
@@ -57,11 +77,11 @@ function useWorkspaceList(current: string | null): {
   entries: WorkspaceEntry[]
   isLoading: boolean
   isError: boolean
-  refresh: () => void
+  refresh: () => Promise<unknown>
   isFetching: boolean
 } {
   const query = useQuery({
-    queryKey: ['workspace-list', current],
+    queryKey: [...WORKSPACE_LIST_KEY, current],
     queryFn: async () => {
       const result = await commands.listWorkspaces(current)
       if (result.status === 'ok') return result.data
@@ -75,13 +95,14 @@ function useWorkspaceList(current: string | null): {
     staleTime: 30_000,
   })
 
+  // `query.refetch` is stable across renders; wrapping it in a new
+  // closure every render would re-trigger the open-effect below.
+  const { refetch } = query
   return {
     entries: query.data ?? [],
     isLoading: query.isLoading,
     isError: query.isError,
-    refresh: () => {
-      void query.refetch()
-    },
+    refresh: refetch,
     isFetching: query.isFetching,
   }
 }
@@ -92,7 +113,7 @@ export interface WorkspaceSwitcherProps {
    *  inject a controlled value without touching the global store. */
   currentPath?: string | null
   /** Optional override for the switch callback. Defaults to the
-   *  workspace-store's `switchWorkspace` action. */
+   *  `openWorkspace` action (switch + remember in recent_repos). */
   onSwitch?: (path: string) => void
 }
 
@@ -107,9 +128,14 @@ export function WorkspaceSwitcher({
   // switches workspaces from any code path (bootstrap, switcher,
   // command palette future).
   const repoPath = useWorkspaceStore(s => s.repoPath)
-  const switchWorkspace = useWorkspaceStore(s => s.switchWorkspace)
   const active = currentPath === undefined ? repoPath : currentPath
-  const handleSwitch = onSwitch ?? switchWorkspace
+  const handleSwitch =
+    onSwitch ??
+    ((path: string) => {
+      openWorkspace(path).catch((error: unknown) => {
+        logger.error('openWorkspace failed', { error })
+      })
+    })
 
   const { entries, isLoading, isError, refresh, isFetching } =
     useWorkspaceList(active)
@@ -126,7 +152,8 @@ export function WorkspaceSwitcher({
   const registryEntries = entries.filter(
     e => e.source === 'registry' && e.path !== active
   )
-  const [open, setOpen] = useState(false)
+  const open = useUIStore(s => s.workspaceSwitcherOpen)
+  const setOpen = useUIStore(s => s.setWorkspaceSwitcherOpen)
   // Track the last-seen path so the dropdown doesn't refetch on
   // mount-after-switch — the query is keyed on `active` already,
   // but the consumer-facing `isFetching` flag would flicker. We
@@ -140,7 +167,7 @@ export function WorkspaceSwitcher({
   // this on open rather than on a timer means we only do the work
   // when the user is actually looking at the list.
   useEffect(() => {
-    if (open) refresh()
+    if (open) void refresh()
   }, [open, refresh])
 
   const triggerLabel =
@@ -197,7 +224,7 @@ export function WorkspaceSwitcher({
               type="button"
               onClick={e => {
                 e.preventDefault()
-                refresh()
+                void refresh()
               }}
               className={cn(
                 'inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px]',
@@ -287,6 +314,48 @@ export function WorkspaceSwitcher({
               }}
             />
           ))}
+
+          {currentEntry !== null &&
+          recents.length === 0 &&
+          registryEntries.length === 0 ? (
+            <p
+              className="px-2 py-1.5 text-[11px] text-[color:var(--muted-foreground)]"
+              data-testid="workspace-switcher-no-others"
+            >
+              {t('workspace.noOthers')}
+            </p>
+          ) : null}
+
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            data-testid="workspace-switcher-open-folder"
+            onSelect={() => {
+              setOpen(false)
+              pickWorkspaceFolder().catch((error: unknown) => {
+                logger.error('pickWorkspaceFolder failed', { error })
+              })
+            }}
+          >
+            <FolderInput className="size-3.5 shrink-0" aria-hidden />
+            <span className="text-[12px]">{t('workspace.openFolder')}</span>
+            <span className="ml-auto text-[10px] font-mono text-[color:var(--muted-foreground)]">
+              ⌘O
+            </span>
+          </DropdownMenuItem>
+          {active !== null ? (
+            <DropdownMenuItem
+              data-testid="workspace-switcher-close"
+              onSelect={() => {
+                setOpen(false)
+                closeWorkspace()
+              }}
+            >
+              <FolderX className="size-3.5 shrink-0" aria-hidden />
+              <span className="text-[12px]">
+                {t('workspace.closeWorkspace')}
+              </span>
+            </DropdownMenuItem>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
     </>
@@ -372,6 +441,7 @@ function WorkspaceEntryLabel({
   entry,
   variant,
 }: WorkspaceEntryLabelProps): React.JSX.Element {
+  const { t } = useTranslation()
   const isCurrent = variant === 'current'
 
   const folderClass = isCurrent
@@ -425,7 +495,7 @@ function WorkspaceEntryLabel({
             !isCurrent && 'ml-auto'
           )}
         >
-          missing
+          {t('workspace.missing')}
         </span>
       ) : null}
     </>

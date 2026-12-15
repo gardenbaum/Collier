@@ -69,6 +69,15 @@ vi.mock('@/lib/logger', () => ({
   logger: mockLogger,
 }))
 
+const { mockWorkspaceActions } = vi.hoisted(() => ({
+  mockWorkspaceActions: {
+    pickWorkspaceFolder: vi.fn(),
+    closeWorkspace: vi.fn(),
+  },
+}))
+
+vi.mock('@/lib/workspace-actions', () => mockWorkspaceActions)
+
 vi.mock('@/store/ui-store', () => ({
   useUIStore: mockUIStore,
 }))
@@ -114,9 +123,9 @@ describe('buildAppMenu', () => {
     alertSpy.mockClear()
   })
 
-  it('builds two submenus, instantiates Menu, and exposes a setAsAppMenu method', async () => {
+  it('builds three submenus, instantiates Menu, and exposes a setAsAppMenu method', async () => {
     const menu = await buildAppMenu()
-    expect(mockSubmenu).toHaveBeenCalledTimes(2)
+    expect(mockSubmenu).toHaveBeenCalledTimes(3)
     expect(mockMenuItem).toHaveBeenCalled()
     expect(mockPredefined).toHaveBeenCalled()
     expect(mockMenu).toHaveBeenCalledTimes(1)
@@ -136,6 +145,46 @@ describe('buildAppMenu', () => {
     expect(preferences?.accelerator).toBe('CmdOrCtrl+,')
     expect(toggleSidebar).toBeDefined()
     expect(toggleSidebar?.accelerator).toBe('CmdOrCtrl+1')
+    expect(getMenuItemConfig('workspace-open-folder')?.accelerator).toBe(
+      'CmdOrCtrl+O'
+    )
+    expect(getMenuItemConfig('workspace-switch')?.accelerator).toBe(
+      'CmdOrCtrl+Shift+O'
+    )
+    expect(getMenuItemConfig('workspace-close')).toBeDefined()
+  })
+
+  it('workspace items open the picker, the switcher and close the workspace', async () => {
+    const setWorkspaceSwitcherOpen = vi.fn()
+    mockUIStore.getState.mockReturnValue({
+      preferencesOpen: false,
+      sidebarVisible: true,
+      toggleSidebar: vi.fn(),
+      setPreferencesOpen: vi.fn(),
+      setWorkspaceSwitcherOpen,
+    } as never)
+    mockWorkspaceActions.pickWorkspaceFolder.mockResolvedValue('/repo')
+    await buildAppMenu()
+
+    await getMenuItemConfig('workspace-open-folder')?.action?.()
+    expect(mockWorkspaceActions.pickWorkspaceFolder).toHaveBeenCalledTimes(1)
+
+    await getMenuItemConfig('workspace-switch')?.action?.()
+    expect(setWorkspaceSwitcherOpen).toHaveBeenCalledWith(true)
+
+    await getMenuItemConfig('workspace-close')?.action?.()
+    expect(mockWorkspaceActions.closeWorkspace).toHaveBeenCalledTimes(1)
+  })
+
+  it('logs when the open-folder picker fails', async () => {
+    mockWorkspaceActions.pickWorkspaceFolder.mockRejectedValue(
+      new Error('nope')
+    )
+    await buildAppMenu()
+    await getMenuItemConfig('workspace-open-folder')?.action?.()
+    expect(mockLogger.error).toHaveBeenCalledWith('Open workspace failed', {
+      error: expect.any(Error),
+    })
   })
 
   it('emits separators, Hide/HideOthers/ShowAll and Quit predefined items', async () => {
