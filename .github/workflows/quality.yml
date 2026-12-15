@@ -1,0 +1,115 @@
+name: Quality
+
+# Code-quality report: knip (unused files, exports, dependencies),
+# jscpd (copy-paste) and the bundle-size budgets
+# (scripts/check-bundle-size.js). knip and jscpd also run in
+# `check:all`; this workflow adds the bundle analysis, a Markdown
+# report in the job summary and downloadable reports, and a weekly
+# run that catches drift on main between PRs (tool or dependency
+# updates). Every tool fails the job on a finding: the baseline is
+# clean, so a red run is always a new regression.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Mondays 05:17 UTC (off the hour to dodge the scheduler rush).
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  quality:
+    name: quality (knip, jscpd, bundle)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      # Each tool runs even if an earlier one failed, so one run
+      # reports every finding; the last step fails the job.
+      - name: knip (unused files, exports, dependencies)
+        id: knip
+        continue-on-error: true
+        shell: bash {0}
+        run: |
+          bunx knip --treat-config-hints-as-errors \
+            --reporter symbols --reporter markdown \
+            --output-file markdown=knip-report.md
+          status=$?
+          {
+            echo '### knip'
+            echo
+            if [ "$status" -eq 0 ]; then
+              echo '✓ No unused files, exports or dependencies.'
+            elif grep -qv -e '^# Knip report' -e '^$' knip-report.md 2>/dev/null; then
+              grep -v '^# Knip report' knip-report.md
+            else
+              echo '✗ knip failed (configuration hints or a crash), see the log.'
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: jscpd (duplicated code)
+        id: jscpd
+        if: always()
+        continue-on-error: true
+        shell: bash {0}
+        run: |
+          bun run jscpd
+          status=$?
+          {
+            echo '### jscpd'
+            echo
+            if [ -f jscpd-report/jscpd-report.json ]; then
+              jq -r '"Clones: \(.statistics.total.clones), duplicated lines: \(.statistics.total.duplicatedLines) (\(.statistics.total.percentage)%)"' jscpd-report/jscpd-report.json
+              jq -r '.duplicates[] | "- `\(.firstFile.name):\(.firstFile.start)` ↔ `\(.secondFile.name):\(.secondFile.start)` (\(.lines) lines)"' jscpd-report/jscpd-report.json
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Bundle analysis (size budgets)
+        id: bundle
+        if: always()
+        continue-on-error: true
+        run: bun run build:analyze
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-reports
+          path: |
+            knip-report.md
+            jscpd-report/
+            dist/stats.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Fail on findings
+        if: always()
+        env:
+          KNIP: ${{ steps.knip.outcome }}
+          JSCPD: ${{ steps.jscpd.outcome }}
+          BUNDLE: ${{ steps.bundle.outcome }}
+        run: |
+          echo "knip=$KNIP jscpd=$JSCPD bundle=$BUNDLE"
+          if [ "$KNIP" != success ] || [ "$JSCPD" != success ] || [ "$BUNDLE" != success ]; then
+            echo '::error::Quality findings, see the job summary.'
+            exit 1
+          fi

@@ -9,6 +9,7 @@ import {
   buttonDisabledStyle,
   iconButtonStyle,
   viewContainerStyle,
+  errorBoxStyle,
 } from './form-styles'
 import { palette, space, type } from './design-tokens'
 
@@ -198,6 +199,23 @@ describe('form-styles', () => {
       expect(viewContainerStyle.fontFamily).toBe(type.fontFamily.sans)
       expect(viewContainerStyle.color).toBe(palette.textPrimary)
       expect(viewContainerStyle.backgroundColor).toBe(palette.bg)
+    })
+  })
+
+  describe('errorBoxStyle (inline error strip)', () => {
+    it('is xs sans text on surface with a borderStrong border', () => {
+      expect(errorBoxStyle.fontFamily).toBe(type.fontFamily.sans)
+      expect(errorBoxStyle.fontSize).toBe(type.fontSize.xs)
+      expect(errorBoxStyle.color).toBe(palette.textPrimary)
+      expect(errorBoxStyle.backgroundColor).toBe(palette.surface)
+      expect(errorBoxStyle.borderWidth).toBe(1)
+      expect(errorBoxStyle.borderStyle).toBe('solid')
+      expect(errorBoxStyle.borderColor).toBe(palette.borderStrong)
+    })
+
+    it('pads space[3] inline and space[2] block', () => {
+      expect(errorBoxStyle.paddingInline).toBe(space[3])
+      expect(errorBoxStyle.paddingBlock).toBe(space[2])
     })
   })
 })

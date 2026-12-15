@@ -15,8 +15,9 @@ All static analysis tools configured in this app and how to use them.
 | clippy         | Rust linting                     | `bun run rust:clippy`    | Yes          |
 | Vitest         | Frontend tests + coverage floors | `bun run test:coverage`  | Yes          |
 | cargo test     | Rust tests                       | `bun run rust:test`      | Yes          |
-| knip           | Unused code detection            | `bun run knip`           | No           |
-| jscpd          | Duplicate code detection         | `bun run jscpd`          | No           |
+| knip           | Unused code detection            | `bun run knip`           | Yes          |
+| jscpd          | Duplicate code detection         | `bun run jscpd`          | Yes          |
+| Bundle budgets | Gzipped bundle-size limits       | `bun run build:analyze`  | No (Quality) |
 
 ## Running All Checks
 
@@ -89,23 +90,43 @@ bun run rust:clippy:fix  # Auto-fix clippy warnings
 bun run rust:test        # Run Rust tests
 ```
 
-### knip (Periodic Cleanup)
+### knip
 
-Detects unused exports, dependencies, and files. Not in `check:all` - use periodically.
+Detects unused files, exports and dependencies. Part of `check:all`; any
+finding fails it. Configuration hints (stale `ignore` entries in
+`knip.json`) fail it too (`--treat-config-hints-as-errors`), so the config
+never drifts from the code.
 
 ```bash
 bun run knip
 ```
 
-### jscpd (Periodic Cleanup)
+Fix a finding by deleting the unused code. Only add an `ignore` entry for
+code that is used in a way knip cannot see, with the reason in the PR.
 
-Detects duplicated code blocks. Not in `check:all` - use periodically.
+### jscpd
+
+Detects duplicated code blocks (≥ 10 lines, ≥ 50 tokens; tests and
+`src/components/ui/` are excluded). Part of `check:all` with threshold 0:
+any new clone fails it. Extract the shared part instead (style objects go
+to `src/lib/form-styles.ts`, queries to a hook in `src/hooks/`).
 
 ```bash
 bun run jscpd
 ```
 
 Use the `/cleanup` command for guided analysis and cleanup of both knip and jscpd findings.
+
+### Bundle-size budgets
+
+`bun run build:analyze` builds the frontend with the bundle visualizer
+(`dist/stats.json`) and runs `scripts/check-bundle-size.js`, which fails when
+a gzipped budget is exceeded: initial payload 425 KB, total 450 KB, single
+chunk 300 KB. The budgets sit about 25 % above the v0.2.0 baseline
+(340 / 341 / 223 KB). Raise them deliberately, in the PR that causes the
+growth, and say why.
+
+`bun run quality` runs knip, jscpd and the bundle check in one go.
 
 ## CI Integration
 
@@ -114,6 +135,13 @@ Use the `/cleanup` command for guided analysis and cleanup of both knip and jscp
 ```bash
 bun run check:all
 ```
+
+The **Quality** workflow (`.github/workflows/quality.yml`) runs knip, jscpd
+and the bundle budgets on every PR, on pushes to `main`, weekly (Monday
+05:17 UTC) and on demand. It writes a Markdown report to the job summary,
+uploads `quality-reports` (knip report, jscpd JSON/console report,
+`stats.json`) and fails on any finding. The weekly run catches drift on
+`main` from tool or dependency updates between PRs.
 
 The `actionlint` CI job lints every workflow in `.github/workflows/` with
 [actionlint](https://github.com/rhysd/actionlint) (which runs shellcheck on

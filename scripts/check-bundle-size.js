@@ -25,7 +25,7 @@
  * prints the top-N largest chunks so a regression is easy to
  * diagnose without opening the treemap HTML.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { appendFileSync, readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { resolve } from 'node:path'
 
@@ -37,9 +37,15 @@ const DIST_ASSETS = resolve('dist/assets')
 // interactive time below ~1s on a cold cache (Chromium parses
 // ~1MB JS in ~50ms on an M-series Mac; the same budget on a
 // modest laptop keeps the parse budget under ~200ms).
-const INITIAL_PAYLOAD_BUDGET_KB = 600
-const TOTAL_BUNDLE_BUDGET_KB = 4096
-const SINGLE_CHUNK_BUDGET_KB = 1536
+//
+// Baseline 15.12.2026 (v0.2.0): initial 340 KB, total 341 KB, largest
+// chunk 223 KB gzipped. The budgets sit roughly 25 % above that so a
+// regression trips the Quality workflow long before it hurts, while
+// ordinary feature work still fits. Raise them deliberately, in the
+// same PR as the growth, with the reason in the commit message.
+const INITIAL_PAYLOAD_BUDGET_KB = 425
+const TOTAL_BUNDLE_BUDGET_KB = 450
+const SINGLE_CHUNK_BUDGET_KB = 300
 
 // Initial-entry chunks (loaded on the bootstrap screen). For
 // Collier this is `main.js` + `window.js` (the shared webview
@@ -121,17 +127,24 @@ for (const c of sorted) {
 console.log('  (* = initial/entry chunk loaded on bootstrap)')
 
 let failed = false
+const failures = []
 
 if (initialGzip > INITIAL_PAYLOAD_BUDGET_KB * 1024) {
   console.error(
     `\nFAIL: initial payload ${fmtKb(initialGzip)} exceeds budget ${INITIAL_PAYLOAD_BUDGET_KB} KB`
+  )
+  failures.push(
+    `initial payload ${fmtKb(initialGzip)} > ${INITIAL_PAYLOAD_BUDGET_KB} KB`
   )
   failed = true
 }
 
 if (totalGzip > TOTAL_BUNDLE_BUDGET_KB * 1024) {
   console.error(
-    `FAIL: total bundle ${fmtKb(totalGzip)} exceeds budget ${TOTAL_BUNDLE_BUDGET_KB / 1024} MB`
+    `FAIL: total bundle ${fmtKb(totalGzip)} exceeds budget ${TOTAL_BUNDLE_BUDGET_KB} KB`
+  )
+  failures.push(
+    `total bundle ${fmtKb(totalGzip)} > ${TOTAL_BUNDLE_BUDGET_KB} KB`
   )
   failed = true
 }
@@ -145,9 +158,14 @@ if (oversized.length > 0) {
   )
   for (const c of oversized) {
     console.error(`  - ${fmtKb(c.gzipBytes)}  ${c.name}`)
+    failures.push(
+      `chunk ${c.name} ${fmtKb(c.gzipBytes)} > ${SINGLE_CHUNK_BUDGET_KB} KB`
+    )
   }
   failed = true
 }
+
+writeStepSummary()
 
 if (failed) {
   process.exit(1)
@@ -156,3 +174,26 @@ if (failed) {
 console.log(
   `\n✓ bundle-size budgets OK (initial=${fmtKb(initialGzip)}, total=${fmtKb(totalGzip)})`
 )
+
+// In GitHub Actions, append a Markdown report to the job summary so
+// the Quality workflow shows the numbers without opening the log.
+function writeStepSummary() {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY
+  if (!summaryPath) return
+  const largest = sorted[0]
+  const lines = [
+    '### Bundle size',
+    '',
+    '| Measure | Gzipped | Budget |',
+    '| --- | ---: | ---: |',
+    `| Initial payload | ${fmtKb(initialGzip)} | ${INITIAL_PAYLOAD_BUDGET_KB} KB |`,
+    `| Total bundle | ${fmtKb(totalGzip)} | ${TOTAL_BUNDLE_BUDGET_KB} KB |`,
+    `| Largest chunk (${largest.name}) | ${fmtKb(largest.gzipBytes)} | ${SINGLE_CHUNK_BUDGET_KB} KB |`,
+    '',
+    failures.length === 0
+      ? '✓ All budgets met.'
+      : failures.map(f => `- ✗ ${f}`).join('\n'),
+    '',
+  ]
+  appendFileSync(summaryPath, lines.join('\n'))
+}

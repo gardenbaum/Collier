@@ -30,6 +30,7 @@ import { commands } from '@/lib/tauri-bindings'
 import type { Issue } from '@/lib/bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import {
+  errorBoxStyle,
   actionButtonStyle,
   buttonDisabledStyle,
   inputStyle,
@@ -231,7 +232,7 @@ export function IssueLabelsEdit({ cwd, issue }: IssueLabelsEditProps) {
       ) : null}
 
       {error ? (
-        <div data-testid="issue-label-error" role="alert" style={errorStyle}>
+        <div data-testid="issue-label-error" role="alert" style={errorBoxStyle}>
           {formatError(error, t('beads.labelsEdit.failed'))}
         </div>
       ) : null}
@@ -265,16 +266,4 @@ const checkboxLabelStyle: CSSProperties = {
   fontSize: type.fontSize.xs,
   color: palette.textMuted,
   cursor: 'pointer',
-}
-
-const errorStyle: CSSProperties = {
-  fontFamily: type.fontFamily.sans,
-  fontSize: type.fontSize.xs,
-  color: palette.textPrimary,
-  backgroundColor: palette.surface,
-  borderWidth: 1,
-  borderStyle: 'solid',
-  borderColor: palette.borderStrong,
-  paddingInline: space[3],
-  paddingBlock: space[2],
 }

@@ -13,10 +13,11 @@
  * bar owns only its inputs and the mutation.
  */
 import { useState, type CSSProperties, type FormEvent } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { commands } from '@/lib/tauri-bindings'
+import { useAssignees } from '@/hooks/useAssignees'
 import type { IssuePriority } from '@/lib/bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import {
@@ -58,14 +59,7 @@ export function BulkActionBar({
   const queryClient = useQueryClient()
   const [label, setLabel] = useState('')
 
-  const assigneesQuery = useQuery({
-    queryKey: ['beads', 'assignees', cwd],
-    queryFn: async () => {
-      const result = await commands.bdAssigneeListAll(cwd)
-      if (result.status === 'ok') return result.data
-      throw result.error
-    },
-  })
+  const assigneesQuery = useAssignees(cwd)
 
   const mutation = useMutation({
     mutationFn: async (action: BulkAction) => {

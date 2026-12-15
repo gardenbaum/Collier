@@ -48,10 +48,9 @@
  * no transitions, no shadow, no radius.
  */
 import { useState, type CSSProperties } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import { commands } from '@/lib/tauri-bindings'
+import { useAssignees } from '@/hooks/useAssignees'
 import type { Issue, IssuePriority, UpdateInput } from '@/lib/bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useIssueFieldUpdate } from '@/hooks/useIssueFieldUpdate'
@@ -420,14 +419,7 @@ export function InlineAssigneeEdit({
   // assignees query the sidebar uses. Re-using the query key
   // (`['beads', 'assignees', cwd]`) lets the React Query deduper
   // share the result across both consumers — no double-fetch.
-  const assigneesQuery = useQuery({
-    queryKey: ['beads', 'assignees', cwd],
-    queryFn: async () => {
-      const result = await commands.bdAssigneeListAll(cwd)
-      if (result.status === 'ok') return result.data
-      throw result.error
-    },
-  })
+  const assigneesQuery = useAssignees(cwd)
 
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const raw = e.target.value

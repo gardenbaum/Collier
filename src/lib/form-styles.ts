@@ -189,3 +189,24 @@ export const viewContainerStyle: CSSProperties = {
   fontFamily: type.fontFamily.sans,
   backgroundColor: palette.bg,
 }
+
+// --- Inline error box -------------------------------------------------------
+
+/**
+ * Inline error box — the `role="alert"` strip under a form or action
+ * row that shows a failed mutation's message (IssueActions,
+ * IssueLabelsEdit, DependencyListView). Informational surface, not a
+ * destructive accent: xs sans text on `surface` with a borderStrong
+ * border.
+ */
+export const errorBoxStyle: CSSProperties = {
+  fontFamily: type.fontFamily.sans,
+  fontSize: type.fontSize.xs,
+  color: palette.textPrimary,
+  backgroundColor: palette.surface,
+  borderWidth: 1,
+  borderStyle: 'solid',
+  borderColor: palette.borderStrong,
+  paddingInline: space[3],
+  paddingBlock: space[2],
+}
