@@ -74,7 +74,7 @@ jobs:
 
       - name: Install Rust stable
         if: steps.skip_check.outputs.should_run == 'true'
-        uses: dtolnay/rust-toolchain@1.100
+        uses: dtolnay/rust-toolchain@1.120
         with:
           components: rustfmt, clippy
 
