@@ -3,6 +3,7 @@
   "project": ["src/**/*.{ts,tsx,css}!", "!src/test/**!"],
   "ignore": ["**/index.ts"],
   "ignoreDependencies": ["@tauri-apps/*"],
+  "ignoreBinaries": ["bd"],
   "ignoreExportsUsedInFile": true,
   "ignoreIssues": {
     "src/lib/bindings.ts": ["exports"],

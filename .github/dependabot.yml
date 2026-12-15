@@ -1,7 +1,6 @@
-# Dependabot keeps dependencies up to date; replaces the former Renovate setup
-# (renovate.json5). The policy is the same: known-broken majors stay off,
-# package families move together, minor and patch updates come grouped, and a
-# major gets its own PR for manual review.
+# Dependabot keeps dependencies up to date (Renovate is no longer used).
+# Policy: known-broken majors stay off, minor and patch updates come as one
+# grouped PR per ecosystem, and a major gets its own PR for manual review.
 # New releases wait 3 days (cooldown) before they are proposed; security updates do not wait.
 version: 2
 updates:
@@ -28,45 +27,19 @@ updates:
       - dependency-name: '@eslint/js'
       - dependency-name: eslint-plugin-react
       - dependency-name: globals
+      # TypeScript 7 stays deferred until typescript-eslint supports it.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     groups:
-      # Package families that publish together: one PR each, minor and patch only.
-      radix-ui:
-        patterns: ['@radix-ui/*']
-        update-types: [minor, patch]
-      tauri-js-bindings:
-        patterns: ['@tauri-apps/*']
-        update-types: [minor, patch]
-      tanstack:
-        patterns: ['@tanstack/*']
-        update-types: [minor, patch]
-      definitely-typed:
-        patterns: ['@types/*']
-        update-types: [minor, patch]
-      vite-vitest-stack:
-        patterns:
-          - vitest
-          - vite
-          - '@vitejs/plugin-react'
-          - '@vitest/coverage-v8'
-          - '@testing-library/*'
-          - rollup-plugin-visualizer
-        update-types: [minor, patch]
-      wdio:
-        patterns: ['@wdio/*']
-        update-types: [minor, patch]
-      eslint-tooling:
-        patterns:
-          - eslint-config-prettier
-          - eslint-plugin-react-hooks
-          - eslint-plugin-react-refresh
-          - eslint-plugin-react-compiler
-          - babel-plugin-react-compiler
-          - jscpd
-        update-types: [minor, patch]
-      # Everything else: one PR for minor and patch updates.
-      minor-and-patch:
+      # One weekly PR for all minor and patch updates and one for security fixes,
+      # so the queue stays short. A major still gets its own PR for manual review.
+      bun-minor-and-patch:
+        applies-to: version-updates
         patterns: ['*']
         update-types: [minor, patch]
+      bun-security:
+        applies-to: security-updates
+        patterns: ['*']
 
   - package-ecosystem: cargo
     directory: /src-tauri
@@ -113,6 +86,11 @@ updates:
       timezone: Europe/Zurich
     cooldown:
       default-days: 3
+    ignore:
+      # The dtolnay/rust-toolchain tag is the Rust version itself and must match
+      # rust-toolchain.toml (bumped by the rust-toolchain entry above). Move the
+      # workflow pins by hand together with the toolchain.
+      - dependency-name: dtolnay/rust-toolchain
     groups:
       github-actions:
         patterns: ['*']
