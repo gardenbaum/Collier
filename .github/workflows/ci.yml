@@ -133,7 +133,7 @@ jobs:
           files="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')"
           labels="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')"
           echo "Changed files:"
-          sed 's/^/  /' <<< "$files"
+          while IFS= read -r f; do echo "  $f"; done <<< "$files"
 
           app=false
           if grep -qvE '^(docs/|\.beads/|tasks-(todo|done)/)|\.md$' <<< "$files"; then
