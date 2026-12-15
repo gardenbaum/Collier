@@ -607,7 +607,7 @@
   "beads.sync.conflictHelp": "Wähle, welche Version bei den widersprüchlichen Änderungen gilt. Danach synchronisiert Collier erneut.",
   "beads.sync.keepLocal": "Meine Version behalten",
   "beads.sync.takeRemote": "Remote-Version übernehmen",
-  "beads.sync.conflictServerHelp": "Auf einem Dolt-Server löst du den Konflikt mit <code>bd conflicts</code> im Terminal.",
+  "beads.sync.conflictServerHelp": "Hier lösen: Collier holt erneut und behält bei jedem Konflikt eine Seite, mit der <code>dolt</code>-CLI gegen deinen Dolt-Server. Danach synchronisieren, um es zu veröffentlichen.",
   "beads.sync.kind.git": "Git-Remote",
   "beads.sync.kind.dolt_hub": "DoltHub",
   "beads.sync.kind.dolt_server": "Dolt-Server",
@@ -666,5 +666,11 @@
   "commands.editIssueLabels.label": "Labels bearbeiten",
   "commands.editIssueLabels.description": "Labels am geöffneten Issue hinzufügen oder entfernen",
   "beads.labelsEdit.addToChildren": "An Kinder geben",
-  "beads.deps.dependentsFailed": "Die Issues, die von diesem abhängen, konnten nicht geladen werden."
+  "beads.deps.dependentsFailed": "Die Issues, die von diesem abhängen, konnten nicht geladen werden.",
+  "beads.sync.hint.credentials": "Das Remote hat die Anmeldung abgelehnt. Trag DOLT_REMOTE_USER und DOLT_REMOTE_PASSWORD in .beads/.env dieses Arbeitsbereichs ein.",
+  "beads.sync.hint.emptyGitRemote": "Das Git-Remote hat noch keinen Branch. Pushe zuerst einen Commit mit git und synchronisiere dann erneut.",
+  "beads.sync.hint.remoteDatabaseMissing": "Der Dolt-Server hat keine Datenbank mit diesem Namen. Prüfe die Remote-URL oder lege die Datenbank auf dem Server an.",
+  "beads.sync.hint.divergentHistory": "Arbeitsbereich und Remote wurden getrennt angelegt und haben keine gemeinsame Historie. Richte den Arbeitsbereich neu vom Remote ein (bd bootstrap).",
+  "beads.sync.hint.doltCliMissing": "Konflikte auf einem Dolt-Server lösen braucht die dolt-CLI. Installiere sie (z. B. mit Homebrew: brew install dolt) und versuche es erneut.",
+  "beads.sync.hint.unreachable": "Das Remote ist nicht erreichbar. Prüfe die Netzwerkverbindung und die Remote-URL."
 }

@@ -221,14 +221,31 @@ same way, `bd init --server --external --server-host 127.0.0.1
 Collier, then `bd update` the issue from a second workspace initialized
 with `--database <name>`. The list follows within about 5 s.
 
-`sync_round_trip_over_a_file_remote` (`src/beads/sync.rs`) needs `bd` on
-`PATH` and takes about 10 s. Two embedded workspaces share a `file://`
-Dolt remote; it drives `bd_sync_run` through push, sync, pull and a
-conflicting edit (settled with `PullTakeRemote` when bd halts on it) and
-checks both clones converge. Run it after touching the sync commands or
-when bumping bd (`bd sync`'s exit codes and JSON are the contract):
+The `sync_round_trip_*` tests (`src/beads/sync.rs`) drive `bd_sync_run`
+against real remotes. They need `bd` (and `git`) on `PATH`; the last two
+also need the `dolt` CLI and skip without it. Each takes 5–10 s:
+
+- `…_over_a_file_remote`: two embedded workspaces share a `file://` Dolt
+  remote; push, sync, pull and a conflicting edit (settled with
+  `PullTakeRemote` when bd halts on it), both clones converge.
+- `…_over_a_git_remote`: Dolt data on `refs/dolt/data` of a bare git
+  repository; the second clone is set up through `bd_setup_run`
+  (`bd bootstrap`). Also pins the "git remote has no branches" error the
+  sync view turns into a hint.
+- `…_over_a_dolt_server`: a throwaway `dolt sql-server` with remotesapi
+  (like dolt.pttp.ch), credentials only in `.beads/.env`; a wrong
+  password must fail with the text the credentials hint matches.
+- `…_settles_conflicts_on_server_storage`: bd on a Dolt SQL server; a
+  delete-vs-edit conflict halts `bd sync`, `PullTakeRemote` settles it
+  through the Dolt CLI.
+
+The E2E workflow runs them on every PR. Locally, run them after touching
+the sync commands or when bumping bd (`bd sync`'s exit codes and JSON are
+the contract). Unset `BD_SYNC_REMOTE` first, or `bd init` clones that
+remote instead of creating a scratch database:
 
 ```bash
+unset BD_SYNC_REMOTE
 cd src-tauri
 cargo test --lib sync_round_trip -- --ignored --nocapture
 ```

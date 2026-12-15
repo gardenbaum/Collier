@@ -21,6 +21,9 @@ env:
   # Beads (`bd`) is fetched from upstream releases; pin the tag
   # so a future upstream rename doesn't silently break the E2E job.
   BEADS_VERSION: v1.4.0
+  # Dolt CLI for the remote round-trip tests (Dolt remote server,
+  # conflicts on server storage).
+  DOLT_VERSION: v2.8.4
 
 jobs:
   e2e:
@@ -70,6 +73,23 @@ jobs:
           curl -sSL --fail "$url" \
             | sudo tar xz -C /usr/local/bin bd
           bd --version
+
+      - name: Install Dolt
+        run: |
+          set -euo pipefail
+          url="https://github.com/dolthub/dolt/releases/download/${DOLT_VERSION}/dolt-linux-amd64.tar.gz"
+          curl -sSL --fail "$url" \
+            | sudo tar xz -C /usr/local/bin --strip-components=2 dolt-linux-amd64/bin/dolt
+          dolt version
+
+      # bd against real remotes (Collier-g3r, Collier-tqb): a file
+      # remote, a git remote (refs/dolt/data), a Dolt remotesapi server
+      # with credentials from .beads/.env, and conflicts on server
+      # storage. Ignored in the plain `cargo test` run because they need
+      # bd and dolt.
+      - name: Sync round trips against real remotes
+        working-directory: src-tauri
+        run: cargo test --lib sync_round_trip -- --ignored
 
       # tauri-driver is a small Rust binary; ~2 min cold compile
       # plus ~30s with the rust cache. Future-friendly: pin to

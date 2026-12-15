@@ -607,7 +607,7 @@
   "beads.sync.conflictHelp": "Choisissez quelle version l’emporte pour les modifications en conflit. Collier synchronise ensuite à nouveau.",
   "beads.sync.keepLocal": "Garder ma version",
   "beads.sync.takeRemote": "Prendre la version distante",
-  "beads.sync.conflictServerHelp": "Sur un serveur Dolt, résolvez le conflit avec <code>bd conflicts</code> dans le terminal.",
+  "beads.sync.conflictServerHelp": "Réglez-le ici : Collier récupère à nouveau et garde un côté de chaque conflit, avec la CLI <code>dolt</code> sur votre serveur Dolt. Synchronisez ensuite pour publier.",
   "beads.sync.kind.git": "Distant Git",
   "beads.sync.kind.dolt_hub": "DoltHub",
   "beads.sync.kind.dolt_server": "Serveur Dolt",
@@ -666,5 +666,11 @@
   "commands.editIssueLabels.label": "Modifier les libellés",
   "commands.editIssueLabels.description": "Ajouter ou retirer des libellés sur le ticket ouvert",
   "beads.labelsEdit.addToChildren": "Ajouter aux enfants",
-  "beads.deps.dependentsFailed": "Impossible de charger les tickets qui dépendent de celui-ci."
+  "beads.deps.dependentsFailed": "Impossible de charger les tickets qui dépendent de celui-ci.",
+  "beads.sync.hint.credentials": "Le distant a refusé la connexion. Indiquez DOLT_REMOTE_USER et DOLT_REMOTE_PASSWORD dans .beads/.env de cet espace de travail.",
+  "beads.sync.hint.emptyGitRemote": "Le dépôt git distant n'a pas encore de branche. Poussez d'abord un commit avec git, puis synchronisez à nouveau.",
+  "beads.sync.hint.remoteDatabaseMissing": "Le serveur Dolt n'a pas de base de données de ce nom. Vérifiez l'URL du distant ou créez la base sur le serveur.",
+  "beads.sync.hint.divergentHistory": "Cet espace de travail et le distant ont été créés séparément et n'ont pas d'historique commun. Recréez l'espace de travail depuis le distant (bd bootstrap).",
+  "beads.sync.hint.doltCliMissing": "Régler les conflits sur un serveur Dolt nécessite la CLI dolt. Installez-la (par exemple avec Homebrew : brew install dolt) puis réessayez.",
+  "beads.sync.hint.unreachable": "Le distant est injoignable. Vérifiez la connexion réseau et l'URL du distant."
 }

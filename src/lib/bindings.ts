@@ -1394,14 +1394,12 @@ export type SyncAction =
 /**  `bd dolt push`: publish local commits only. */
 "push" | 
 /**
- *  `bd dolt pull --strategy ours`: settle conflicts keeping the
- *  local version (embedded storage only).
+ *  Pull and settle conflicts keeping the local version: `bd dolt
+ *  pull --strategy ours` on embedded storage, the Dolt CLI against
+ *  the SQL server otherwise (see [`settle_on_server`]).
  */
 "pull_keep_local" | 
-/**
- *  `bd dolt pull --strategy theirs`: settle conflicts taking the
- *  remote version (embedded storage only).
- */
+/**  Pull and settle conflicts taking the remote version. */
 "pull_take_remote";
 
 /**  How a [`bd_sync_run`] ended, short of a hard error. */

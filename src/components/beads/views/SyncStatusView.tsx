@@ -13,8 +13,10 @@
  * Each remote row offers "Sync" (`bd sync`: pull, conflict check,
  * push), "Pull" and "Push". The outcome of the last run (shared with
  * the header sync button and auto-sync) shows above the remotes; after
- * a conflict on embedded storage the user can settle it by keeping the
- * local or taking the remote version (`bd dolt pull --strategy`).
+ * a conflict the user can settle it by keeping the local or taking the
+ * remote version (`bd dolt pull --strategy` on embedded storage, the
+ * Dolt CLI against the server otherwise; Collier-tqb). Known failure
+ * causes come with a hint (`syncErrorHint`, Collier-g3r).
  *
  * The header line says where the issues live: embedded Dolt in this
  * clone, or a Dolt SQL server (whose changes show up live through the
@@ -210,8 +212,7 @@ function storageLabel(
   return t(`beads.sync.storage.${storage.mode}`, { target })
 }
 
-/** Outcome of the last sync run, with conflict resolution on
- *  embedded storage. */
+/** Outcome of the last sync run, with conflict resolution. */
 function LastRun({
   record,
   running,
@@ -256,46 +257,52 @@ function LastRun({
       >
         {t(`beads.sync.lastRun.${record.outcome}`, { time })}
       </span>
+      {record.hint ? (
+        <span
+          data-testid="sync-error-hint"
+          className="text-xs text-[color:var(--foreground)]"
+        >
+          {t(`beads.sync.hint.${record.hint}`)}
+        </span>
+      ) : null}
       {record.message && problem ? (
         <span className="font-mono text-xs break-all text-[color:var(--muted-foreground)]">
           {record.message}
         </span>
       ) : null}
       {record.outcome === 'conflict' ? (
-        embedded ? (
-          <div className="flex flex-col gap-2 pt-1">
-            <span className="text-xs text-[color:var(--muted-foreground)]">
-              {t('beads.sync.conflictHelp')}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                data-testid="sync-keep-local"
-                onClick={() => onRun('pull_keep_local', record.remote)}
-              >
-                {t('beads.sync.keepLocal')}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                data-testid="sync-take-remote"
-                onClick={() => onRun('pull_take_remote', record.remote)}
-              >
-                {t('beads.sync.takeRemote')}
-              </Button>
-            </div>
-          </div>
-        ) : (
+        <div className="flex flex-col gap-2 pt-1">
           <span className="text-xs text-[color:var(--muted-foreground)]">
-            <Trans
-              i18nKey="beads.sync.conflictServerHelp"
-              components={{ code: <code className="font-mono" /> }}
-            />
+            {embedded ? (
+              t('beads.sync.conflictHelp')
+            ) : (
+              <Trans
+                i18nKey="beads.sync.conflictServerHelp"
+                components={{ code: <code className="font-mono" /> }}
+              />
+            )}
           </span>
-        )
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="sync-keep-local"
+              onClick={() => onRun('pull_keep_local', record.remote)}
+            >
+              {t('beads.sync.keepLocal')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="sync-take-remote"
+              onClick={() => onRun('pull_take_remote', record.remote)}
+            >
+              {t('beads.sync.takeRemote')}
+            </Button>
+          </div>
+        </div>
       ) : null}
     </div>
   )

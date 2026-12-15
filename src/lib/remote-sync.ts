@@ -14,7 +14,11 @@ import { commands } from '@/lib/tauri-bindings'
 import type { SyncAction, SyncRemote } from '@/lib/bindings'
 import { formatError } from '@/lib/error-format'
 import { logger } from '@/lib/logger'
-import { useSyncStore, type SyncRunRecord } from '@/store/sync-store'
+import {
+  useSyncStore,
+  type SyncErrorHint,
+  type SyncRunRecord,
+} from '@/store/sync-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 
 /** Query key of the cheap remotes list (outside the `beads` prefix:
@@ -56,6 +60,29 @@ export function pickDefaultRemote(
   return remotes.find(r => r.name === 'origin') ?? remotes[0]
 }
 
+const HINT_PATTERNS: [SyncErrorHint, RegExp][] = [
+  ['credentials', /Unauthenticated|Access denied|authentication fail/i],
+  ['emptyGitRemote', /git remote has no branches/i],
+  ['remoteDatabaseMissing', /database not found/i],
+  [
+    'divergentHistory',
+    /no common ancestor|divergent histor|independently initiali[sz]e/i,
+  ],
+  ['doltCliMissing', /dolt CLI not found/i],
+  [
+    'unreachable',
+    /connection refused|no such host|i\/o timeout|network is unreachable|could not resolve/i,
+  ],
+]
+
+/**
+ * Map bd's error text to a known cause (Collier-g3r). The raw text
+ * stays visible; the hint says what to do about it.
+ */
+export function syncErrorHint(message: string): SyncErrorHint | undefined {
+  return HINT_PATTERNS.find(([, pattern]) => pattern.test(message))?.[0]
+}
+
 export interface RunSyncOptions {
   /** Started by the auto-sync timer: no success toast, and a failure
    *  toasts only when the previous run did not fail the same way. */
@@ -88,7 +115,9 @@ function report(record: SyncRunRecord, previous: SyncRunRecord | undefined) {
     case 'error':
       if (repeated) return
       toast.error(t(`beads.sync.${record.outcome}Toast`), {
-        description: record.message || undefined,
+        description: record.hint
+          ? t(`beads.sync.hint.${record.hint}`)
+          : record.message || undefined,
         action: { label: t('beads.sync.openView'), onClick: openSyncView },
       })
       return
@@ -130,6 +159,7 @@ export async function runSyncAction(
             remote,
             outcome: 'error',
             message: formatError(result.error),
+            hint: syncErrorHint(formatError(result.error)),
             at: Date.now(),
             auto: options.auto,
           }

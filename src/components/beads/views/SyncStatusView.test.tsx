@@ -434,4 +434,60 @@ describe('SyncStatusView', () => {
     )
     expect(screen.queryByTestId('sync-keep-local')).toBeNull()
   })
+
+  it('offers settling a conflict on server storage too (Collier-tqb)', async () => {
+    mockBdSyncStatus.mockResolvedValue({
+      status: 'ok',
+      data: status({
+        storage: {
+          mode: 'server',
+          serverHost: '127.0.0.1',
+          serverPort: 3307,
+          database: 'beads',
+        },
+      }),
+    })
+    mockBdSyncRun
+      .mockResolvedValueOnce({
+        status: 'ok',
+        data: { outcome: 'conflict', conflicts: ['issues'], message: '' },
+      })
+      .mockResolvedValue({
+        status: 'ok',
+        data: { outcome: 'ok', conflicts: [], message: '' },
+      })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    fireEvent.click(await screen.findByTestId('sync-run-sync'))
+    fireEvent.click(await screen.findByTestId('sync-keep-local'))
+
+    await waitFor(() => {
+      expect(mockBdSyncRun.mock.calls[1]).toEqual([
+        '/repo',
+        'pull_keep_local',
+        'origin',
+      ])
+    })
+  })
+
+  it('shows a hint for a known failure (Collier-g3r)', async () => {
+    mockBdSyncStatus.mockResolvedValue({ status: 'ok', data: status() })
+    mockBdSyncRun.mockResolvedValue({
+      status: 'error',
+      error: {
+        type: 'NonZeroExit',
+        code: 1,
+        stdout: '',
+        stderr: 'git remote has no branches: cannot push',
+      },
+    })
+
+    render(<SyncStatusView cwd="/repo" />)
+
+    fireEvent.click(await screen.findByTestId('sync-run-sync'))
+
+    const hint = await screen.findByTestId('sync-error-hint')
+    expect(hint.textContent).toContain('first commit')
+  })
 })
