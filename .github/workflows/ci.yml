@@ -5,6 +5,13 @@ on:
   push:
     branches: [main]
 
+# A new push to a PR branch makes the previous run obsolete: cancel it
+# instead of letting it finish on all runners. Pushes to main keep
+# every run (each one produces the bundles of its commit).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
@@ -72,6 +79,8 @@ jobs:
   # "given fixture, when app launches, then issue list renders
   # >=1 row and window title is 'Collier'" contract from the spec.
   e2e:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     # The harness setup (Beads fetch, tauri-driver install, fixture
     # seeding, xvfb + WebKitWebDriver warm-up) is owned by the
     # reusable `.github/workflows/e2e.yml` workflow so the release
@@ -81,17 +90,76 @@ jobs:
     # tauri-driver warm-up, and the fixture seeders.
     uses: ./.github/workflows/e2e.yml
 
-  # Cross-platform cheap build-check, PRs only. Runs Tauri `build
-  # --no-bundle` so platform-specific compile errors (Windows MSVC
-  # quirks, macOS universal-binary surprises) surface before merge
-  # instead of waiting for the next tag. No bundles are produced --
-  # only verifies that the code compiles + links cleanly on each
-  # target OS. Pushes to main skip it: `build-bundles` below
-  # compiles the same code on the same OSes and bundles it too.
+  # Decides which of the expensive PR jobs are worth running. Reads
+  # the changed files and the current labels of the PR from the API
+  # (current, so "Re-run all jobs" after adding a label picks it up).
+  #   app:  false when the PR only touches docs, Beads data or other
+  #         Markdown, so the E2E suite is skipped.
+  #   rust: true when the native side can break per platform (Rust
+  #         code, Cargo files, Tauri config, toolchain, CI plumbing) or
+  #         the PR carries the `full-build` label; gates build-check.
+  # Pushes to main always run everything.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+      rust: ${{ steps.filter.outputs.rust }}
+    steps:
+      - name: Classify changed files
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          EVENT: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')"
+          labels="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')"
+          echo "Changed files:"
+          sed 's/^/  /' <<< "$files"
+
+          app=false
+          if grep -qvE '^(docs/|\.beads/|tasks-(todo|done)/)|\.md$' <<< "$files"; then
+            app=true
+          fi
+
+          rust=false
+          if grep -qE '^(src-tauri/|Cargo\.(toml|lock)$|rust-toolchain|\.github/workflows/ci\.yml$|\.github/actions/)' <<< "$files"; then
+            rust=true
+          fi
+          if grep -qx 'full-build' <<< "$labels"; then
+            echo "::notice::Label full-build set: running the cross-platform build-check."
+            rust=true
+          fi
+
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "::notice::app=$app rust=$rust"
+
+  # Cross-platform cheap build-check, PRs only, and only when the PR
+  # touches the native side (see `changes`) or carries the
+  # `full-build` label. Runs Tauri `build --no-bundle` so
+  # platform-specific compile errors (Windows MSVC quirks, macOS
+  # universal-binary surprises) surface before merge instead of
+  # waiting for the next tag. Frontend-only PRs skip it: the web
+  # bundle is identical on every OS and is already built by `check`
+  # and `e2e` on Linux. Pushes to main skip it too: `build-bundles`
+  # below compiles the same code on the same OSes and bundles it.
   build-check:
     name: build-check (${{ matrix.os }})
-    if: github.event_name == 'pull_request'
-    needs: check
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    needs: [check, changes]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

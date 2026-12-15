@@ -252,11 +252,20 @@ a helper that reruns jobs GitHub never gave a runner:
 | --------------- | ------------------- | -------------------------------- | ------------------------------------------------------------------------------------- |
 | `check`         | PR + push           | `ubuntu-latest`                  | `bun run check:all` (typecheck, lint, format, rustfmt, clippy, tests)                 |
 | `actionlint`    | PR + push           | `ubuntu-latest`                  | actionlint + shellcheck on all workflows and composite-action scripts                 |
-| `e2e`           | PR + push           | (reusable `e2e.yml`)             | Xvfb + tauri-driver + WebdriverIO smoke suite                                         |
-| `build-check`   | PR only             | `macos-latest`, `windows-latest` | `bun run tauri:check` (compile + link, no bundle)                                     |
+| `changes`       | PR + push           | `ubuntu-latest`                  | Classifies changed files and labels; gates `e2e` and `build-check` on PRs             |
+| `e2e`           | PR + push           | (reusable `e2e.yml`)             | Xvfb + tauri-driver + WebdriverIO smoke suite; skipped on docs-only PRs               |
+| `build-check`   | PR, native changes  | `macos-latest`, `windows-latest` | `bun run tauri:check` (compile + link, no bundle)                                     |
 | `build-bundles` | push to `main` only | macOS / Windows / Linux matrix   | Full `tauri-action` builds; uploads `.dmg` / `.msi` / `.AppImage` as 90-day artifacts |
 
-PRs pay the cheap cost (`build-check` only, ~5 min per platform).
+PRs pay the cheap cost (`build-check` only, ~5 min per platform), and only
+when they touch the native side: `src-tauri/`, Cargo files, `rust-toolchain`,
+`ci.yml` or `.github/actions/`. Frontend-only PRs skip it because the web
+bundle is the same on every OS and Linux already builds it in `check` and
+`e2e`. To force the macOS/Windows check on any PR, add the `full-build`
+label and push or re-run the workflow. A new push to a PR cancels the
+previous run. The former `rust-check.yml` (`cargo check` + `cargo test --lib`)
+was removed: `check:all` already runs `cargo clippy --all-targets` and
+`cargo test`.
 Main pushes skip `build-check` (`build-bundles` compiles the same code) and
 pay the full matrix (`build-bundles`, ~15-20 min per platform
 when the cache is cold) and get the bundles as downloadable workflow
