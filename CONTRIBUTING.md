@@ -84,7 +84,7 @@ Examples:
 ```
 feat/issue-detail-drawer-comments
 fix/tauri-clippy-warning-on-windows
-chore/renovate-cargo-auto-approval
+chore/dependabot-group-cargo-updates
 test/useBeadsRealtimeSync-cache-guards
 refactor/store-split-ui-and-domain
 docs/developer-architecture-guide-2
