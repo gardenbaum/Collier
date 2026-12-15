@@ -46,7 +46,7 @@ jobs:
   # job graph, action inputs) and runs shellcheck on each `run:`
   # script; the composite actions' standalone scripts get shellcheck
   # directly. The pinned image bundles both tools, so no apt step;
-  # as `docker://` steps the tag stays visible to Renovate.
+  # as `docker://` steps the tag stays visible to Dependabot.
   actionlint:
     name: actionlint
     runs-on: ubuntu-latest

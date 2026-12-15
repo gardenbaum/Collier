@@ -1,0 +1,118 @@
+# Dependabot keeps dependencies up to date; replaces the former Renovate setup
+# (renovate.json5). The policy is the same: known-broken majors stay off,
+# package families move together, minor and patch updates come grouped, and a
+# major gets its own PR for manual review.
+# New releases wait 3 days (cooldown) before they are proposed; security updates do not wait.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Zurich
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 10
+    ignore:
+      # undici is pinned via package.json#overrides to ^7.28.0: jsdom@29 imports
+      # undici/lib/handler/wrap-handler.js, removed in undici v8 (PR #172).
+      # Drop both entries when jsdom supports undici v8.
+      - dependency-name: undici
+      - dependency-name: jsdom
+      # eslint v10 removed rule-context APIs that eslint-plugin-react 7.37.5
+      # still uses; PR #175 pinned settings.react.version to work around it.
+      # Drop when eslint-plugin-react supports eslint v10 cleanly.
+      - dependency-name: eslint
+      - dependency-name: "@eslint/js"
+      - dependency-name: eslint-plugin-react
+      - dependency-name: globals
+    groups:
+      # Package families that publish together: one PR each, minor and patch only.
+      radix-ui:
+        patterns: ["@radix-ui/*"]
+        update-types: [minor, patch]
+      tauri-js-bindings:
+        patterns: ["@tauri-apps/*"]
+        update-types: [minor, patch]
+      tanstack:
+        patterns: ["@tanstack/*"]
+        update-types: [minor, patch]
+      definitely-typed:
+        patterns: ["@types/*"]
+        update-types: [minor, patch]
+      vite-vitest-stack:
+        patterns:
+          - vitest
+          - vite
+          - "@vitejs/plugin-react"
+          - "@vitest/coverage-v8"
+          - "@testing-library/*"
+          - rollup-plugin-visualizer
+        update-types: [minor, patch]
+      wdio:
+        patterns: ["@wdio/*"]
+        update-types: [minor, patch]
+      eslint-tooling:
+        patterns:
+          - eslint-config-prettier
+          - eslint-plugin-react-hooks
+          - eslint-plugin-react-refresh
+          - eslint-plugin-react-compiler
+          - babel-plugin-react-compiler
+          - jscpd
+        update-types: [minor, patch]
+      # Everything else: one PR for minor and patch updates.
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Zurich
+    cooldown:
+      default-days: 3
+    groups:
+      # Minor and patch are trusted (cargo check is the gate); majors get their own PR.
+      rust-deps:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # rust-toolchain.toml channel, kept in step with the toolchain pins in the workflows.
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Zurich
+    cooldown:
+      default-days: 3
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Zurich
+    cooldown:
+      default-days: 3
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Zurich
+    cooldown:
+      default-days: 3
+    groups:
+      github-actions:
+        patterns: ["*"]
