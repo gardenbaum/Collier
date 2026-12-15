@@ -8,6 +8,11 @@ on:
 # A new push to a PR branch makes the previous run obsolete: cancel it
 # instead of letting it finish on all runners. Pushes to main keep
 # every run (each one produces the bundles of its commit).
+# Least privilege: jobs only read the repository. `changes` widens
+# this for itself to read the PR's files and labels.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -105,6 +110,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       pull-requests: read
+      issues: read
     outputs:
       app: ${{ steps.filter.outputs.app }}
       rust: ${{ steps.filter.outputs.rust }}
