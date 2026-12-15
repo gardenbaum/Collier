@@ -90,7 +90,11 @@ describe('R12 — issue actions', () => {
     )
     await chip.waitForDisplayed({ timeout: 15_000 })
 
-    await chip.$('button').click()
+    // The watcher may paint the chip before `bd label add` returns;
+    // the remove button stays disabled until the add has finished.
+    const remove = await chip.$('button')
+    await remove.waitForEnabled({ timeout: 15_000 })
+    await remove.click()
     await chip.waitForExist({
       timeout: 15_000,
       reverse: true,

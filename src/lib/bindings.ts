@@ -330,23 +330,6 @@ export const commands = {
 	 */
 	bdDepTree: (cwd: string, id: string, options?: InvokeOptions) => typedError<Dependency[], BdError>(__TAURI_INVOKE("bd_dep_tree", { cwd, id }, options)),
 	/**
-	 * Check whether adding `from -> to` would create a cycle. Returns
-	 * `true` if a cycle would be introduced.
-	 * 
-	 * ponytail: v1 returns `Ok(false)` unconditionally. The `bd`
-	 * CLI 1.0.5 doesn't expose a dedicated dry-run check command
-	 * (`bd dep check`, `bd dep add --dry-run`, etc. are not
-	 * available). Real cycle detection happens at write time —
-	 * `bd dep add` itself returns a non-zero exit with a cycle
-	 * error message if the new edge would close a loop, and the
-	 * runner surfaces that as `BdError::NonZeroExit`. The frontend
-	 * (T32's `CycleWarning`) treats the post-add error as the
-	 * authoritative signal. This command exists for the future v2
-	 * case where a real CLI probe ships, so the frontend
-	 * integration point doesn't have to change.
-	 */
-	bdDepCheckCycle: (cwd: string, fromId: string, toId: string, options?: InvokeOptions) => typedError<boolean, BdError>(__TAURI_INVOKE("bd_dep_check_cycle", { cwd, fromId, toId }, options)),
-	/**
 	 * Run `bd label add <issue_id> <label> --json` in `cwd`.
 	 * 
 	 * The CLI returns a JSON array of per-target entries

@@ -652,5 +652,19 @@
   "commands.syncPush.label": "Push to remote",
   "commands.syncPush.description": "Publish local commits to the default Dolt remote",
   "beads.sync.noRemote": "This workspace has no Dolt remote to sync with",
-  "commands.group.sync": "Sync"
+  "commands.group.sync": "Sync",
+  "commands.createChildIssue.label": "New Child Issue",
+  "commands.createChildIssue.description": "Create an issue under the open issue",
+  "commands.claimIssue.label": "Claim Issue",
+  "commands.claimIssue.description": "Assign the open issue to yourself and start it",
+  "commands.closeIssue.label": "Close Issue",
+  "commands.closeIssue.description": "Close the open issue with an optional reason",
+  "commands.reopenIssue.label": "Reopen Issue",
+  "commands.reopenIssue.description": "Reopen the open issue",
+  "commands.deleteIssue.label": "Delete Issue",
+  "commands.deleteIssue.description": "Delete the open issue after confirmation",
+  "commands.editIssueLabels.label": "Edit Labels",
+  "commands.editIssueLabels.description": "Add or remove labels on the open issue",
+  "beads.labelsEdit.addToChildren": "Add to children",
+  "beads.deps.dependentsFailed": "Could not load the issues that depend on this one."
 }

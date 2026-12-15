@@ -104,6 +104,7 @@ describe('useKeyboardNavigation', () => {
   beforeEach(() => {
     useUIStore.setState({
       commandPaletteOpen: false,
+      createIssueOpen: false,
       sidebarVisible: true,
     })
     useWorkspaceStore.setState({
@@ -833,6 +834,34 @@ describe('useKeyboardNavigation', () => {
       pressKey('j')
 
       expect(useWorkspaceStore.getState().selectedRowId).toBeNull()
+    })
+
+    it('does not open the cursor row on Enter while the create dialog is open (Collier-m24)', () => {
+      makeRow('A')
+      useWorkspaceStore.setState({ selectedRowId: 'A' })
+      useUIStore.setState({ createIssueOpen: true })
+      renderHook(() => useKeyboardNavigation())
+
+      pressKey('Enter')
+      pressKey('j')
+
+      expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
+      expect(useWorkspaceStore.getState().selectedRowId).toBe('A')
+    })
+
+    it('ignores keys pressed inside any dialog', () => {
+      makeRow('A')
+      useWorkspaceStore.setState({ selectedRowId: 'A' })
+      const dialog = document.createElement('div')
+      dialog.setAttribute('role', 'dialog')
+      const button = document.createElement('button')
+      dialog.appendChild(button)
+      document.body.appendChild(dialog)
+      renderHook(() => useKeyboardNavigation())
+
+      pressKey('Enter', { target: button })
+
+      expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
     })
 
     it('does not navigate while the detail drawer is open', () => {

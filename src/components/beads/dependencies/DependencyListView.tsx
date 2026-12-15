@@ -63,6 +63,7 @@ import {
   selectStyle,
 } from '@/lib/form-styles'
 import { formatError } from '@/lib/error-format'
+import { CycleWarning } from './CycleWarning'
 
 export interface DependencyListViewProps {
   /** Repository root. Passed to every command. */
@@ -304,8 +305,25 @@ export function DependencyListView({
 
   const deps = depListQuery.data ?? []
   // Incoming edges load separately; until they arrive (or if the call
-  // fails) the outgoing sections still render.
+  // fails) the outgoing sections still render. A failed call shows
+  // its own error instead of reading as "no dependencies"
+  // (Collier-753).
   const dependents = dependentsQuery.data ?? []
+  const dependentsFailed = dependentsQuery.isError
+  // `bd dep add` rejects an edge that would close a cycle; show that
+  // as the cycle banner rather than a generic failure (Collier-97l).
+  const addError = addMutation.isError
+    ? formatError(addMutation.error, t('beads.deps.actionFailed'))
+    : null
+  const addVariables = addMutation.variables
+  const cycleRejected =
+    addError !== null && addVariables !== undefined && /cycle/i.test(addError)
+  const cycleMessage =
+    cycleRejected && addVariables
+      ? addVariables.direction === 'out'
+        ? `${issueId} → ${addVariables.targetId} → … → ${issueId}`
+        : `${addVariables.targetId} → ${issueId} → … → ${addVariables.targetId}`
+      : ''
 
   const sectionLabel = (
     type: DependencyType,
@@ -388,7 +406,7 @@ export function DependencyListView({
 
   return (
     <div data-testid="deps-tab" style={containerStyle}>
-      {deps.length === 0 && dependents.length === 0 ? (
+      {deps.length === 0 && dependents.length === 0 && !dependentsFailed ? (
         <div data-testid="deps-empty" style={messageStyle}>
           {t('beads.deps.empty')}
         </div>
@@ -396,6 +414,15 @@ export function DependencyListView({
 
       {renderSections(deps, 'out')}
       {renderSections(dependents, 'in')}
+      {dependentsFailed ? (
+        <div
+          data-testid="deps-dependents-error"
+          style={errorBoxStyle}
+          role="alert"
+        >
+          {formatError(dependentsQuery.error, t('beads.deps.dependentsFailed'))}
+        </div>
+      ) : null}
 
       <hr style={dividerStyle} />
 
@@ -476,9 +503,14 @@ export function DependencyListView({
         </button>
       )}
 
-      {addMutation.isError ? (
+      {cycleRejected ? (
+        <CycleWarning
+          message={cycleMessage}
+          onDismiss={() => addMutation.reset()}
+        />
+      ) : addError !== null ? (
         <div data-testid="dep-add-error" style={errorBoxStyle} role="alert">
-          {formatError(addMutation.error, t('beads.deps.actionFailed'))}
+          {addError}
         </div>
       ) : null}
     </div>

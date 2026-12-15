@@ -652,5 +652,19 @@
   "commands.syncPush.label": "An Remote senden",
   "commands.syncPush.description": "Lokale Commits an das Standard-Dolt-Remote senden",
   "beads.sync.noRemote": "Dieser Arbeitsbereich hat kein Dolt-Remote zum Synchronisieren",
-  "commands.group.sync": "Synchronisation"
+  "commands.group.sync": "Synchronisation",
+  "commands.createChildIssue.label": "Neues Unter-Issue",
+  "commands.createChildIssue.description": "Ein Issue unter dem geöffneten Issue anlegen",
+  "commands.claimIssue.label": "Issue übernehmen",
+  "commands.claimIssue.description": "Das geöffnete Issue dir zuweisen und starten",
+  "commands.closeIssue.label": "Issue schliessen",
+  "commands.closeIssue.description": "Das geöffnete Issue mit optionalem Grund schliessen",
+  "commands.reopenIssue.label": "Issue wieder öffnen",
+  "commands.reopenIssue.description": "Das geöffnete Issue wieder öffnen",
+  "commands.deleteIssue.label": "Issue löschen",
+  "commands.deleteIssue.description": "Das geöffnete Issue nach Bestätigung löschen",
+  "commands.editIssueLabels.label": "Labels bearbeiten",
+  "commands.editIssueLabels.description": "Labels am geöffneten Issue hinzufügen oder entfernen",
+  "beads.labelsEdit.addToChildren": "An Kinder geben",
+  "beads.deps.dependentsFailed": "Die Issues, die von diesem abhängen, konnten nicht geladen werden."
 }

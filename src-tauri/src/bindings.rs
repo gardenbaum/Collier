@@ -56,7 +56,6 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         mutations::bd_dep_add,
         mutations::bd_dep_remove,
         mutations::bd_dep_tree,
-        mutations::bd_dep_check_cycle,
         mutations::bd_label_add,
         mutations::bd_label_remove,
         mutations::bd_label_propagate,

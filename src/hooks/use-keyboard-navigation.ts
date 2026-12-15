@@ -138,6 +138,16 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return false
 }
 
+/**
+ * `true` when the keystroke originates inside a modal dialog. Dialogs
+ * own their keyboard handling; the list navigation must not react to
+ * keys pressed on a dialog's buttons.
+ */
+function isInsideDialog(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  return target.closest('[role="dialog"], [role="alertdialog"]') !== null
+}
+
 const FOCUS_SEARCH_EVENT = 'collier:focus-search-input'
 
 /**
@@ -261,6 +271,7 @@ export function useKeyboardNavigation(): void {
       if (event.metaKey || event.ctrlKey || event.altKey) return
 
       const commandPaletteOpen = useUIStore.getState().commandPaletteOpen
+      const createIssueOpen = useUIStore.getState().createIssueOpen
       const selectedIssueId = useWorkspaceStore.getState().selectedIssueId
       const selectedRowId = useWorkspaceStore.getState().selectedRowId
       const setSelectedRowId = useWorkspaceStore.getState().setSelectedRowId
@@ -272,6 +283,11 @@ export function useKeyboardNavigation(): void {
       const drawerOpen = selectedIssueId !== null
       if (drawerOpen) return
       if (commandPaletteOpen) return
+      // The create-issue dialog (and any other modal) owns Enter/j/k
+      // too: Enter must submit the dialog's focused button, not open
+      // the row the list cursor still points at (Collier-m24).
+      if (createIssueOpen) return
+      if (isInsideDialog(event.target)) return
 
       const typing = isTypingTarget(event.target)
 

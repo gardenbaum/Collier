@@ -20,6 +20,7 @@ import { render } from '@/test/test-utils'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useUIStore } from '@/store/ui-store'
+import { issueCommands, registerCommands } from '@/lib/commands'
 
 const { mockBdList } = vi.hoisted(() => ({
   mockBdList: vi.fn(),
@@ -110,6 +111,8 @@ beforeEach(() => {
 
 describe('EpicView', () => {
   it('opens the create dialog with the epic as parent (Collier-58r)', async () => {
+    registerCommands(issueCommands)
+    useWorkspaceStore.setState({ repoPath: '/fake' })
     useUIStore.setState({ createIssueOpen: false, createIssueParent: null })
     mockBdList.mockResolvedValue({
       status: 'ok',
@@ -120,7 +123,9 @@ describe('EpicView', () => {
 
     fireEvent.click(await screen.findByTestId('epic-add-child'))
 
-    expect(useUIStore.getState().createIssueOpen).toBe(true)
+    await waitFor(() =>
+      expect(useUIStore.getState().createIssueOpen).toBe(true)
+    )
     expect(useUIStore.getState().createIssueParent).toBe('epic-auth')
   })
 

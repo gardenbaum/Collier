@@ -12,12 +12,23 @@
  * The forms are inline rather than nested modals: the drawer already
  * owns the focus trap, and inline controls stay reachable by Tab.
  *
+ * Every button runs a command from `issue-commands` (the same ones the
+ * command palette offers); the commands hand the request back here
+ * through `useUIStore.requestIssueAction`, so both paths share the
+ * forms and the pending/error state (Collier-0c0).
+ *
  * State onion (per AGENTS.md): which form is open + drafts → `useState`;
  * the bd writes → TanStack Query `useMutation`. On success the list /
  * show caches are patched (close / reopen) or the issue is dropped
  * (delete), and every other `['beads', …]` view refetches.
  */
-import { useState, type CSSProperties, type FormEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -30,6 +41,9 @@ import {
   inputStyle,
 } from '@/lib/form-styles'
 import { formatError } from '@/lib/error-format'
+import { executeCommand, useCommandContext } from '@/lib/commands'
+import { useUIStore, type IssueActionRequest } from '@/store/ui-store'
+import { useWorkspaceStore } from '@/store/workspace-store'
 
 export interface IssueActionsProps {
   /** Repository root, passed to every command. */
@@ -42,22 +56,35 @@ export interface IssueActionsProps {
 
 type OpenForm = 'none' | 'close' | 'delete'
 
+/** Target of a drawer write, fixed when the write starts (Collier-wrb). */
+interface ActionTarget {
+  cwd: string
+  id: string
+}
+
 export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const commandContext = useCommandContext()
   const [openForm, setOpenForm] = useState<OpenForm>('none')
   const [reason, setReason] = useState('')
   const [confirmId, setConfirmId] = useState('')
 
   const isClosed = issue.status === 'closed'
+  const target: ActionTarget = { cwd, id: issue.id }
 
-  /** Patch the cached copies of this issue, then refetch the rest. */
-  const applyUpdated = (updated: Issue) => {
+  /**
+   * Patch the cached copies of the issue the write was started for,
+   * then refetch the rest. The target comes from the mutation
+   * variables, not the props: the user may have followed a dependency
+   * link while the write ran, and the drawer now shows another issue.
+   */
+  const applyUpdated = (at: ActionTarget, updated: Issue) => {
     queryClient.setQueriesData<Issue[]>(
-      { queryKey: ['beads', 'list', cwd] },
+      { queryKey: ['beads', 'list', at.cwd] },
       prev => (prev ? prev.map(i => (i.id === updated.id ? updated : i)) : prev)
     )
-    queryClient.setQueryData<Issue>(['beads', 'show', cwd, issue.id], prev =>
+    queryClient.setQueryData<Issue>(['beads', 'show', at.cwd, at.id], prev =>
       // Keep the drawer's dependency arrays: close/reopen return the
       // bare issue without them.
       prev ? { ...prev, ...updated } : updated
@@ -66,21 +93,21 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
   }
 
   const closeMutation = useMutation({
-    mutationFn: async (closeReason: string) => {
-      const trimmed = closeReason.trim()
+    mutationFn: async (input: ActionTarget & { reason: string }) => {
+      const trimmed = input.reason.trim()
       const result = await commands.bdClose(
-        cwd,
-        issue.id,
+        input.cwd,
+        input.id,
         trimmed.length > 0 ? trimmed : null
       )
       if (result.status === 'ok') return result.data
       throw result.error
     },
-    onSuccess: updated => {
-      applyUpdated(updated)
+    onSuccess: (updated, input) => {
+      applyUpdated(input, updated)
       setOpenForm('none')
       setReason('')
-      toast.success(t('beads.issueActions.closed', { id: issue.id }))
+      toast.success(t('beads.issueActions.closed', { id: input.id }))
     },
   })
 
@@ -88,44 +115,51 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
   // current bd actor and the status to in_progress in one atomic
   // write (Collier-3rb).
   const claimMutation = useMutation({
-    mutationFn: async () => {
-      const result = await commands.bdUpdate(cwd, issue.id, { claim: true })
+    mutationFn: async (input: ActionTarget) => {
+      const result = await commands.bdUpdate(input.cwd, input.id, {
+        claim: true,
+      })
       if (result.status === 'ok') return result.data
       throw result.error
     },
-    onSuccess: updated => {
-      applyUpdated(updated)
-      toast.success(t('beads.issueActions.claimed', { id: issue.id }))
+    onSuccess: (updated, input) => {
+      applyUpdated(input, updated)
+      toast.success(t('beads.issueActions.claimed', { id: input.id }))
     },
   })
 
   const reopenMutation = useMutation({
-    mutationFn: async () => {
-      const result = await commands.bdReopen(cwd, issue.id)
+    mutationFn: async (input: ActionTarget) => {
+      const result = await commands.bdReopen(input.cwd, input.id)
       if (result.status === 'ok') return result.data
       throw result.error
     },
-    onSuccess: updated => {
-      applyUpdated(updated)
-      toast.success(t('beads.issueActions.reopened', { id: issue.id }))
+    onSuccess: (updated, input) => {
+      applyUpdated(input, updated)
+      toast.success(t('beads.issueActions.reopened', { id: input.id }))
     },
   })
 
   const deleteMutation = useMutation({
-    mutationFn: async () => {
-      const result = await commands.bdDelete(cwd, issue.id)
+    mutationFn: async (input: ActionTarget) => {
+      const result = await commands.bdDelete(input.cwd, input.id)
       if (result.status === 'ok') return result.data
       throw result.error
     },
-    onSuccess: () => {
+    onSuccess: (_data, input) => {
       queryClient.setQueriesData<Issue[]>(
-        { queryKey: ['beads', 'list', cwd] },
-        prev => (prev ? prev.filter(i => i.id !== issue.id) : prev)
+        { queryKey: ['beads', 'list', input.cwd] },
+        prev => (prev ? prev.filter(i => i.id !== input.id) : prev)
       )
-      queryClient.removeQueries({ queryKey: ['beads', 'show', cwd, issue.id] })
+      queryClient.removeQueries({
+        queryKey: ['beads', 'show', input.cwd, input.id],
+      })
       void queryClient.invalidateQueries({ queryKey: ['beads'] })
-      toast.success(t('beads.issueActions.deleted', { id: issue.id }))
-      onDeleted()
+      toast.success(t('beads.issueActions.deleted', { id: input.id }))
+      // Only close the drawer if it still shows the deleted issue.
+      if (useWorkspaceStore.getState().selectedIssueId === input.id) {
+        onDeleted()
+      }
     },
   })
 
@@ -150,17 +184,71 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
     setOpenForm(form)
   }
 
+  /**
+   * Carry out a request from the command system (palette or the
+   * buttons below, which run the same commands). Claim and reopen
+   * write at once; close and delete open their confirmation form.
+   */
+  const handleRequest = useEffectEvent((request: IssueActionRequest) => {
+    if (request.issueId !== issue.id) return
+    useUIStore.getState().clearIssueActionRequest()
+    if (pending) return
+    switch (request.kind) {
+      case 'claim':
+        if (isClosed || issue.status === 'in_progress') return
+        openOnly('none')
+        claimMutation.mutate(target)
+        return
+      case 'reopen':
+        if (!isClosed) return
+        openOnly('none')
+        reopenMutation.mutate(target)
+        return
+      case 'close':
+        if (!isClosed) openOnly('close')
+        return
+      case 'delete':
+        openOnly('delete')
+        return
+      default:
+        return
+    }
+  })
+
+  useEffect(
+    () =>
+      useUIStore.subscribe(state => {
+        const request = state.issueActionRequest
+        if (request !== null && request.kind !== 'labels') {
+          handleRequest(request)
+        }
+      }),
+    []
+  )
+
+  const runCommand = (id: string) => {
+    void executeCommand(id, commandContext, { issueId: issue.id })
+  }
+
+  const toggleForm = (form: 'close' | 'delete') => {
+    if (openForm === form) {
+      openOnly('none')
+    } else {
+      runCommand(form === 'close' ? 'close-issue' : 'delete-issue')
+    }
+  }
+
   const handleCloseSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (pending) return
-    closeMutation.mutate(reason)
+    closeMutation.mutate({ ...target, reason })
   }
 
   const deleteConfirmed = confirmId.trim() === issue.id
   const handleDeleteSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (pending || !deleteConfirmed) return
-    deleteMutation.mutate()
+    deleteMutation.mutate(target)
   }
 
   return (
@@ -170,10 +258,7 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
           <button
             type="button"
             data-testid="issue-action-claim"
-            onClick={() => {
-              openOnly('none')
-              claimMutation.mutate()
-            }}
+            onClick={() => runCommand('claim-issue')}
             disabled={pending}
             style={pending ? buttonDisabledStyle : actionButtonStyle}
           >
@@ -186,10 +271,7 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
           <button
             type="button"
             data-testid="issue-action-reopen"
-            onClick={() => {
-              openOnly('none')
-              reopenMutation.mutate()
-            }}
+            onClick={() => runCommand('reopen-issue')}
             disabled={pending}
             style={pending ? buttonDisabledStyle : actionButtonStyle}
           >
@@ -202,7 +284,7 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
             type="button"
             data-testid="issue-action-close"
             aria-expanded={openForm === 'close'}
-            onClick={() => openOnly(openForm === 'close' ? 'none' : 'close')}
+            onClick={() => toggleForm('close')}
             disabled={pending}
             style={pending ? buttonDisabledStyle : actionButtonStyle}
           >
@@ -213,7 +295,7 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
           type="button"
           data-testid="issue-action-delete"
           aria-expanded={openForm === 'delete'}
-          onClick={() => openOnly(openForm === 'delete' ? 'none' : 'delete')}
+          onClick={() => toggleForm('delete')}
           disabled={pending}
           style={pending ? buttonDisabledStyle : destructiveButtonStyle}
         >
