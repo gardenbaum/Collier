@@ -644,5 +644,13 @@
   "preferences.general.autoSyncDescription": "Exécuter bd sync avec le distant Dolt par défaut à cet intervalle tant qu’un espace avec distant est ouvert.",
   "preferences.general.autoSyncOff": "Désactivée",
   "preferences.general.autoSyncEvery_one": "Chaque minute",
-  "preferences.general.autoSyncEvery_other": "Toutes les {{count}} minutes"
+  "preferences.general.autoSyncEvery_other": "Toutes les {{count}} minutes",
+  "commands.syncNow.label": "Synchroniser avec le distant",
+  "commands.syncNow.description": "Récupérer, vérifier les conflits et envoyer avec le distant Dolt par défaut (bd sync)",
+  "commands.syncPull.label": "Récupérer depuis le distant",
+  "commands.syncPull.description": "Récupérer et fusionner les changements du distant Dolt par défaut",
+  "commands.syncPush.label": "Envoyer vers le distant",
+  "commands.syncPush.description": "Publier les commits locaux sur le distant Dolt par défaut",
+  "beads.sync.noRemote": "Cet espace n’a pas de distant Dolt avec lequel synchroniser",
+  "commands.group.sync": "Synchronisation"
 }

@@ -1,23 +1,23 @@
 /**
  * SyncHeaderButton — "Sync" in the page header, shown only when the
- * workspace has a Dolt remote. One click runs `bd sync` (pull,
- * conflict check, push) against the default remote; the icon spins
+ * workspace has a Dolt remote. One click runs the `sync-now` command
+ * (`bd sync` against the default remote: pull, conflict check, push); the icon spins
  * while any run for this repository is in flight and turns into a
  * warning after a conflict or failure, which opens the sync view.
  */
-import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useSyncRemotes } from '@/hooks/use-remote-sync'
-import { pickDefaultRemote, runSyncAction } from '@/lib/remote-sync'
+import { executeCommand, useCommandContext } from '@/lib/commands'
+import { pickDefaultRemote } from '@/lib/remote-sync'
 import { cn } from '@/lib/utils'
 import { useSyncStore } from '@/store/sync-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 
 export function SyncHeaderButton({ cwd }: { cwd: string }) {
   const { t, i18n } = useTranslation()
-  const queryClient = useQueryClient()
+  const commandContext = useCommandContext()
   const { data: remotes } = useSyncRemotes(cwd)
   const running = useSyncStore(s => s.running[cwd])
   const last = useSyncStore(s => s.last[cwd])
@@ -39,7 +39,7 @@ export function SyncHeaderButton({ cwd }: { cwd: string }) {
       useWorkspaceStore.getState().setActiveView('sync')
       return
     }
-    void runSyncAction(cwd, 'sync', remote.name, queryClient)
+    void executeCommand('sync-now', commandContext)
   }
 
   return (

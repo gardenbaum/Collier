@@ -644,5 +644,13 @@
   "preferences.general.autoSyncDescription": "bd sync mit dem Standard-Dolt-Remote in diesem Abstand ausführen, solange ein Arbeitsbereich mit Remote offen ist.",
   "preferences.general.autoSyncOff": "Aus",
   "preferences.general.autoSyncEvery_one": "Jede Minute",
-  "preferences.general.autoSyncEvery_other": "Alle {{count}} Minuten"
+  "preferences.general.autoSyncEvery_other": "Alle {{count}} Minuten",
+  "commands.syncNow.label": "Mit Remote synchronisieren",
+  "commands.syncNow.description": "Mit dem Standard-Dolt-Remote holen, auf Konflikte prüfen und senden (bd sync)",
+  "commands.syncPull.label": "Vom Remote holen",
+  "commands.syncPull.description": "Änderungen vom Standard-Dolt-Remote holen und zusammenführen",
+  "commands.syncPush.label": "An Remote senden",
+  "commands.syncPush.description": "Lokale Commits an das Standard-Dolt-Remote senden",
+  "beads.sync.noRemote": "Dieser Arbeitsbereich hat kein Dolt-Remote zum Synchronisieren",
+  "commands.group.sync": "Synchronisation"
 }

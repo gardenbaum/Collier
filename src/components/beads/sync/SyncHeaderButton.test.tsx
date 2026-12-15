@@ -1,8 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import { useSyncStore } from '@/store/sync-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
+import { registerCommands } from '@/lib/commands'
+import { syncCommands } from '@/lib/commands/sync-commands'
+import { queryClient } from '@/lib/query-client'
 import { SyncHeaderButton } from './SyncHeaderButton'
 
 const { mockCommands } = vi.hoisted(() => ({
@@ -12,11 +15,16 @@ const { mockCommands } = vi.hoisted(() => ({
 vi.mock('@/lib/tauri-bindings', () => ({ commands: mockCommands }))
 
 describe('SyncHeaderButton', () => {
+  beforeAll(() => {
+    registerCommands(syncCommands)
+  })
+
   beforeEach(() => {
+    queryClient.clear()
     mockCommands.bdSyncRemotes.mockReset()
     mockCommands.bdSyncRun.mockReset()
     useSyncStore.setState({ running: {}, last: {} })
-    useWorkspaceStore.setState({ activeView: 'list' })
+    useWorkspaceStore.setState({ activeView: 'list', repoPath: '/repo' })
   })
 
   it('renders nothing without a Dolt remote', async () => {
@@ -44,11 +52,13 @@ describe('SyncHeaderButton', () => {
     expect(button.textContent).toBe('Sync')
 
     fireEvent.click(button)
-    expect(mockCommands.bdSyncRun).toHaveBeenCalledWith(
-      '/repo',
-      'sync',
-      'origin'
-    )
+    await waitFor(() => {
+      expect(mockCommands.bdSyncRun).toHaveBeenCalledWith(
+        '/repo',
+        'sync',
+        'origin'
+      )
+    })
     await waitFor(() => {
       expect(button.dataset.state).toBe('running')
     })

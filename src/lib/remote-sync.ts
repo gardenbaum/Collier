@@ -27,6 +27,26 @@ export const syncRemotesQueryKey = (cwd: string) =>
 export const setupPlanQueryKey = (cwd: string) =>
   ['workspace-setup', cwd] as const
 
+/** Configured Dolt remotes of `cwd`, from the cache when fresh. Shared
+ *  by `useSyncRemotes` and the sync commands. */
+export function fetchSyncRemotes(
+  client: QueryClient,
+  cwd: string
+): Promise<SyncRemote[]> {
+  return client.fetchQuery({
+    queryKey: syncRemotesQueryKey(cwd),
+    queryFn: async () => {
+      const result = await commands.bdSyncRemotes(cwd)
+      if (result.status === 'ok') return result.data
+      throw result.error
+    },
+    staleTime: SYNC_REMOTES_STALE_MS,
+  })
+}
+
+/** How long a fetched remotes list counts as fresh. */
+export const SYNC_REMOTES_STALE_MS = 60_000
+
 /** The remote a plain "Sync" talks to: `origin` when configured (bd's
  *  default name), otherwise the first one. */
 export function pickDefaultRemote(

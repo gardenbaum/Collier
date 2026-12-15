@@ -644,5 +644,13 @@
   "preferences.general.autoSyncDescription": "Run bd sync with the default Dolt remote at this interval while a workspace with a remote is open.",
   "preferences.general.autoSyncOff": "Off",
   "preferences.general.autoSyncEvery_one": "Every minute",
-  "preferences.general.autoSyncEvery_other": "Every {{count}} minutes"
+  "preferences.general.autoSyncEvery_other": "Every {{count}} minutes",
+  "commands.syncNow.label": "Sync with remote",
+  "commands.syncNow.description": "Pull, check for conflicts and push with the default Dolt remote (bd sync)",
+  "commands.syncPull.label": "Pull from remote",
+  "commands.syncPull.description": "Fetch and merge changes from the default Dolt remote",
+  "commands.syncPush.label": "Push to remote",
+  "commands.syncPush.description": "Publish local commits to the default Dolt remote",
+  "beads.sync.noRemote": "This workspace has no Dolt remote to sync with",
+  "commands.group.sync": "Sync"
 }

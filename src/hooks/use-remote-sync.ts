@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
 import {
+  SYNC_REMOTES_STALE_MS,
   pickDefaultRemote,
   runSyncAction,
   syncRemotesQueryKey,
@@ -20,7 +21,7 @@ export function useSyncRemotes(cwd: string | null) {
       throw result.error
     },
     enabled: cwd !== null,
-    staleTime: 60_000,
+    staleTime: SYNC_REMOTES_STALE_MS,
     retry: false,
   })
 }

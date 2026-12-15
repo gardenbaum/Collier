@@ -207,10 +207,14 @@ pub fn read_storage(repo_path: &Path) -> StorageInfo {
 /// True when an embedded workspace has no local database yet, e.g. a
 /// fresh clone: `.beads/` exists but neither `embeddeddolt/` nor
 /// `dolt/` does. Server workspaces never count: their data is not in
-/// this directory.
+/// this directory. Neither do workspaces whose database bd finds
+/// elsewhere: a git worktree with `.beads/redirect` to the main
+/// repository's `.beads/`, or a `BEADS_DIR` override.
 pub fn embedded_database_missing(repo_path: &Path) -> bool {
     let beads_dir = repo_path.join(".beads");
     beads_dir.is_dir()
+        && !beads_dir.join("redirect").is_file()
+        && non_empty_env("BEADS_DIR").is_none()
         && read_storage(repo_path).mode == StorageMode::Embedded
         && !beads_dir.join("embeddeddolt").is_dir()
         && !beads_dir.join("dolt").is_dir()
@@ -334,6 +338,11 @@ mod tests {
 
         let server = workspace(Some(r#"{"backend":"dolt","dolt_mode":"server"}"#), None);
         assert!(!embedded_database_missing(server.path()));
+
+        // A worktree redirected to the main repository's database.
+        let worktree = workspace(None, None);
+        std::fs::write(worktree.path().join(".beads/redirect"), "../main/.beads\n").expect("write");
+        assert!(!embedded_database_missing(worktree.path()));
 
         let none = tempfile::tempdir().expect("tempdir");
         assert!(!embedded_database_missing(none.path()));

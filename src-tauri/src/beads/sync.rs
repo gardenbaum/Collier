@@ -319,7 +319,10 @@ pub async fn bd_setup_plan(cwd: String) -> BdResult<Option<SetupPlan>> {
         return Ok(None);
     }
     let output = runner::run_bd(&["bootstrap", "--dry-run", "--json"], &path).await?;
-    Ok(Some(setup_plan_from_output(&output_text(&output))))
+    let plan = setup_plan_from_output(&output_text(&output));
+    // bd found a database after all (somewhere Collier does not look):
+    // nothing to set up.
+    Ok((plan.action != "none").then_some(plan))
 }
 
 /// Set up the local database with `bd bootstrap --yes`: clone from the
