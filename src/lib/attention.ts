@@ -1,23 +1,15 @@
 /**
  * «Braucht dich» — what in a workspace waits for the user.
  *
- * Pure derivation over data the app already holds, so the view and
- * the sidebar counter cost no extra bd call beyond the gate list:
- *
+ *   - a failed or conflicting sync with the Dolt remote
+ *     (`useSyncStore`, frontend state);
  *   - open gates (`bd gate list`): a human decision, a timer or a CI
  *     wait holds a workflow step;
- *   - a failed or conflicting sync with the Dolt remote
- *     (`useSyncStore`);
- *   - issues stuck in `blocked` for `STALE_BLOCKED_DAYS` or more;
- *   - orphaned claims: issues `in_progress` without a change for the
- *     configured number of hours (default 24, see `isOrphaned` in
- *     `agents.ts`), the same rule the Agents view uses.
- *
- * "Since" for issues is `updated_at` (falling back to `created_at`):
- * bd moves it on every write, so a stuck issue is one nobody touched.
+ *   - issues stuck in `blocked` for `STALE_BLOCKED_DAYS` or more, and
+ *     orphaned claims: decided in Rust (`beads/insights.rs`,
+ *     Native-01 D04) with the same rules as the Agents view.
  */
-import type { GateEntry, Issue } from '@/lib/bindings'
-import { hoursSinceTouched } from '@/lib/agents'
+import type { AttentionIssue, GateEntry, Issue } from '@/lib/bindings'
 import type { SyncRunRecord } from '@/store/sync-store'
 
 export const STALE_BLOCKED_DAYS = 7
@@ -29,13 +21,11 @@ export type AttentionItem =
   | { kind: 'orphaned'; issue: Issue; hours: number }
 
 export interface AttentionInput {
+  /** Rust's long-blocked and orphaned issues, in its order. */
+  stale: readonly AttentionIssue[]
   issues: readonly Issue[]
   gates: readonly GateEntry[]
   sync: SyncRunRecord | undefined
-  /** Epoch ms; injected for tests. */
-  now: number
-  /** Hours after which an in-progress claim counts as orphaned. */
-  orphanHours: number
 }
 
 /** A sync run that needs a look: conflict or error, not ok/busy. */
@@ -47,15 +37,14 @@ export function syncNeedsAttention(record: SyncRunRecord | undefined): boolean {
 
 /**
  * Everything that waits for the user, most urgent kind first: sync
- * problems, open gates, long-blocked issues, orphaned claims. Within
- * a kind, the oldest issue comes first.
+ * problems, open gates, then Rust's long-blocked issues and orphaned
+ * claims (oldest first). Ids the dataset doesn't hold are skipped.
  */
 export function collectAttention({
+  stale,
   issues,
   gates,
   sync,
-  now,
-  orphanHours,
 }: AttentionInput): AttentionItem[] {
   const items: AttentionItem[] = []
   if (syncNeedsAttention(sync) && sync !== undefined) {
@@ -64,21 +53,15 @@ export function collectAttention({
   for (const gate of gates) {
     if (!gate.isClosed) items.push({ kind: 'gate', issue: gate.issue })
   }
-  const blocked: { item: AttentionItem; age: number }[] = []
-  const orphaned: { item: AttentionItem; age: number }[] = []
-  for (const issue of issues) {
-    const hours = hoursSinceTouched(issue, now)
-    if (hours === null) continue
-    if (issue.status === 'in_progress' && hours >= orphanHours) {
-      orphaned.push({ item: { kind: 'orphaned', issue, hours }, age: hours })
-      continue
-    }
-    const days = Math.floor(hours / 24)
-    if (issue.status === 'blocked' && days >= STALE_BLOCKED_DAYS) {
-      blocked.push({ item: { kind: 'blocked', issue, days }, age: days })
-    }
+  const byId = new Map(issues.map(issue => [issue.id, issue]))
+  for (const entry of stale) {
+    const issue = byId.get(entry.id)
+    if (issue === undefined) continue
+    items.push(
+      entry.kind === 'blocked'
+        ? { kind: 'blocked', issue, days: entry.days }
+        : { kind: 'orphaned', issue, hours: entry.hours }
+    )
   }
-  const oldestFirst = (list: { item: AttentionItem; age: number }[]) =>
-    list.sort((a, b) => b.age - a.age).map(entry => entry.item)
-  return [...items, ...oldestFirst(blocked), ...oldestFirst(orphaned)]
+  return items
 }

@@ -46,7 +46,7 @@ import { viewContainerStyle } from '@/lib/form-styles'
 import { EmptyState } from '@/components/atoms'
 import {
   criticalEdgeKey,
-  criticalPath,
+  visibleCriticalPath,
   filterGraph,
 } from '@/lib/graph-analysis'
 import { FOCUS_DEPTHS, useGraphPrefsStore } from '@/store/graph-prefs-store'
@@ -560,8 +560,11 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
   const focusKnown =
     visible !== null && visible.nodes.some(n => n.id === focusId)
   const critical = useMemo(
-    () => (visible && showCritical ? criticalPath(visible) : null),
-    [visible, showCritical]
+    () =>
+      graph && visible && showCritical
+        ? visibleCriticalPath(graph.criticalPath ?? [], visible)
+        : null,
+    [graph, visible, showCritical]
   )
   const criticalIds: ReadonlySet<string> = new Set(critical?.ids ?? [])
   const criticalEdges: ReadonlySet<string> = critical?.edges ?? EMPTY_SET

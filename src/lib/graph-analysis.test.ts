@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Graph, GraphEdge, GraphNode } from '@/lib/bindings'
-import { criticalPath, filterGraph, isBlockerEdge } from './graph-analysis'
+import { filterGraph, visibleCriticalPath } from './graph-analysis'
 
 const node = (id: string, status = 'open'): GraphNode => ({
   id,
@@ -57,56 +57,29 @@ describe('filterGraph', () => {
   })
 })
 
-describe('criticalPath', () => {
-  it('finds the longest chain of open blockers', () => {
-    const graph: Graph = {
-      nodes: ['a', 'b', 'c', 'd', 'x', 'y'].map(id => node(id)),
-      edges: [
-        dep('b', 'a'),
-        dep('c', 'b', 'waits_for'),
-        dep('d', 'c', 'conditional_blocks'),
-        dep('y', 'x'),
-        dep('d', 'x', 'parent_child'),
-      ],
-    }
-    const path = criticalPath(graph)
+describe('visibleCriticalPath', () => {
+  const graph: Graph = {
+    nodes: ['a', 'b', 'c', 'd'].map(id => node(id)),
+    edges: [dep('b', 'a'), dep('c', 'b'), dep('d', 'c')],
+  }
+
+  it('shows the whole path when every issue is visible', () => {
+    const path = visibleCriticalPath(['a', 'b', 'c', 'd'], graph)
     expect(path.ids).toEqual(['a', 'b', 'c', 'd'])
     expect([...path.edges]).toEqual(['a->b', 'b->c', 'c->d'])
   })
 
-  it('ignores closed issues, self links and cycles', () => {
-    const graph: Graph = {
-      nodes: [
-        node('a'),
-        node('b', 'closed'),
-        node('c'),
-        node('p'),
-        node('q'),
-        node('r'),
-      ],
-      edges: [
-        dep('b', 'a'),
-        dep('c', 'b'),
-        dep('a', 'a'),
-        dep('q', 'p'),
-        dep('p', 'q'),
-        dep('r', 'q'),
-        dep('r', 'ghost'),
-      ],
+  it('keeps only the visible part of the path', () => {
+    const visible: Graph = {
+      nodes: graph.nodes.filter(n => n.id !== 'c'),
+      edges: [dep('b', 'a')],
     }
-    expect(criticalPath(graph).ids).toEqual([])
+    const path = visibleCriticalPath(['a', 'b', 'c', 'd'], visible)
+    expect(path.ids).toEqual(['a', 'b', 'd'])
+    expect([...path.edges]).toEqual(['a->b'])
   })
 
-  it('breaks ties by the smaller starting id', () => {
-    const graph: Graph = {
-      nodes: ['m', 'n', 'a', 'b'].map(id => node(id)),
-      edges: [dep('n', 'm'), dep('b', 'a')],
-    }
-    expect(criticalPath(graph).ids).toEqual(['a', 'b'])
-  })
-
-  it('classifies blocker edges', () => {
-    expect(isBlockerEdge(dep('a', 'b', 'blocks'))).toBe(true)
-    expect(isBlockerEdge(dep('a', 'b', 'related'))).toBe(false)
+  it('is empty without a path', () => {
+    expect(visibleCriticalPath([], graph).ids).toEqual([])
   })
 })

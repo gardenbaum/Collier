@@ -74,3 +74,21 @@ poll don't start a process each.
   answer of a settled write is never the latest. Diagnostics show the
   number of tracked edits.
 - Activity feeds: 300 entries per workspace, 10 workspaces.
+
+## Agent and attention rules, critical path (D04, D05)
+
+- `bd_agent_insights(cwd, request)` evaluates the rules of the Agents
+  view and «Braucht dich» (`beads/insights.rs`) on the watcher view
+  (no bd call; one full read without a watcher). The request carries
+  the `bd ready` ids, the time, the orphan and blocked thresholds; the
+  answer carries ids only, which the frontend resolves against its
+  dataset. The sidebar counter asks without ready ids; its attention
+  part is identical to the view's. Thresholds count when reached
+  exactly; `updated_at` falls back to `created_at`; a future timestamp
+  counts as now. An assignee without in-progress work is no agent.
+- `bd_graph` builds the graph from the watcher view when it can and
+  adds `criticalPath` (`graph::critical_path`: iterative, deterministic
+  ties, cycles and closed or non-blocker edges excluded; 10'000-issue
+  chain in ~10 ms). Focus and "hide closed" stay local filters in the
+  frontend (no IPC per click); the view shows the visible part of the
+  path. Layout stays in the dagre worker.

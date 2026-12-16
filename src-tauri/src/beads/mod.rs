@@ -2,6 +2,7 @@ pub mod detect;
 pub mod envelope;
 pub mod gates;
 pub mod graph;
+pub mod insights;
 pub mod jsonl;
 pub mod list;
 pub mod lock;

@@ -819,6 +819,10 @@ pub struct GraphEdge {
 pub struct Graph {
     pub nodes: Vec<GraphNode>,
     pub edges: Vec<GraphEdge>,
+    /// Ids of the longest chain of open blockers, first blocker
+    /// first (see `graph::critical_path`).
+    #[serde(default)]
+    pub critical_path: Vec<String>,
 }
 
 #[cfg(test)]

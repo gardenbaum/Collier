@@ -45,6 +45,8 @@ beforeEach(() => {
     data: {
       nodes: [node('a'), node('b'), node('c'), node('z', 'closed')],
       edges: [dep('b', 'a'), dep('c', 'b'), dep('z', 'c')],
+      // Rust computes the path (graph::critical_path).
+      criticalPath: ['a', 'b', 'c'],
     },
   })
 })
