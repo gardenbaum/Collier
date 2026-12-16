@@ -15,6 +15,7 @@ pub mod show_history;
 pub mod stats;
 pub mod statuses;
 pub mod storage;
+pub mod summary;
 pub mod swarm;
 pub mod sync;
 pub mod types;

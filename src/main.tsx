@@ -8,6 +8,7 @@ import { commands } from './lib/tauri-bindings'
 import type { Issue, UpdateInput } from './lib/bindings'
 import { queryClient } from './lib/query-client'
 import { installQueryClient, useWorkspaceStore } from './store/workspace-store'
+import { installWorkspacePruning } from './lib/workspace-cache'
 
 // Set the `<html lang>` synchronously from the saved preference
 // (or the i18n default) so screen readers announce the correct
@@ -32,6 +33,7 @@ if (rootElement === null) {
 // `setRepoPath` calls don't race the install); we do it here at the
 // QueryClientProvider boundary.
 installQueryClient(queryClient)
+installWorkspacePruning(queryClient)
 
 // ponytail: E2E hook — expose the queryClient on `window` so the
 // wdio specs can read cache state directly via `page-context`

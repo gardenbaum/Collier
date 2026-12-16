@@ -96,17 +96,28 @@ struct Waiter {
 
 impl Drop for Waiter {
     fn drop(&mut self) {
+        // Decide and forget under the `FLIGHTS` lock, where joiners
+        // count themselves in: a caller either joins before the count
+        // reaches zero and keeps the read alive, or finds no flight
+        // and starts its own. It never joins one being aborted.
+        let mut flights = FLIGHTS.lock().unwrap_or_else(|p| p.into_inner());
         if self.flight.waiters.fetch_sub(1, Ordering::SeqCst) != 1 {
             return;
         }
         if self.flight.result.borrow().is_some() {
             return;
         }
-        // Everybody cancelled: stop the bd call and forget the flight.
+        if flights
+            .get(&self.key)
+            .is_some_and(|f| Arc::ptr_eq(f, &self.flight))
+        {
+            flights.remove(&self.key);
+        }
+        drop(flights);
+        // Everybody cancelled: stop the bd call.
         if let Some(task) = self.flight.task.lock().ok().and_then(|mut t| t.take()) {
             task.abort();
         }
-        remove_if_same(&self.key, &self.flight);
     }
 }
 
@@ -331,6 +342,38 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(20)).await;
         gate.notify_waiters();
         assert_eq!(again.await.unwrap(), ok(3));
+    }
+
+    /// A caller that joins while the last other waiter cancels never
+    /// gets that cancellation: it keeps the read or starts its own.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn joining_while_the_last_waiter_cancels_is_never_cancelled() {
+        let dir = tmp();
+        let path = dir.path().to_path_buf();
+        for round in 0..200u32 {
+            let argv: &'static [&'static str] = &["list", "--race", "--json"];
+            let starts = Arc::new(AtomicU32::new(0));
+            let gate = Arc::new(Notify::new());
+            let lone = {
+                let (path, starts, gate) = (path.clone(), starts.clone(), gate.clone());
+                tokio::spawn(async move {
+                    shared_read(&path, argv, Priority::Interactive, gated(&starts, &gate)).await
+                })
+            };
+            tokio::time::sleep(Duration::from_micros(200 + u64::from(round % 7) * 50)).await;
+            let joiner = {
+                let (path, starts, gate) = (path.clone(), starts.clone(), gate.clone());
+                tokio::spawn(async move {
+                    shared_read(&path, argv, Priority::Interactive, gated(&starts, &gate)).await
+                })
+            };
+            lone.abort();
+            while !joiner.is_finished() {
+                gate.notify_waiters();
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            assert!(joiner.await.unwrap().is_ok(), "round {round}");
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

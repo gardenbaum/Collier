@@ -739,7 +739,9 @@
     },
     "current": "current",
     "open": "Open",
-    "loadFailed": "Could not load: {{error}}"
+    "loadFailed": "Could not load: {{error}}",
+    "refresh": "Refresh",
+    "takenAt": "{{path}} · as of {{time}}"
   },
   "commands.goToView.projects.label": "Go to All Projects",
   "beads.tabs.activity": "Activity",
@@ -849,6 +851,7 @@
   "diagnostics.sharedReads": "Reads shared with a running call",
   "diagnostics.issuesInMemory": "Issues in memory",
   "diagnostics.queries": "Cached queries",
+  "diagnostics.writesTracked": "Edits being tracked",
   "diagnostics.workspaces": "Cached workspaces",
   "diagnostics.workspacesValue": "{{count}} of at most {{limit}}",
   "diagnostics.watcherEvents": "Watcher events",

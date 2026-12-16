@@ -93,6 +93,12 @@ export function endWrite(cwd: string, id: string, unclear: boolean): boolean {
   return confirm
 }
 
+/** Issues with tracked write state; 0 once every write settled
+ *  (Native-01 D03: no unbounded growth of revision keys). */
+export function trackedWrites(): number {
+  return writes.size
+}
+
 /** @internal Test helper: forget every write. */
 export function resetWritesForTests(): void {
   writes.clear()
