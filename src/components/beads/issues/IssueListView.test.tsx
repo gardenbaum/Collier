@@ -1,8 +1,9 @@
 /**
  * Tests for the IssueListView list component.
  *
- * Contract: IssueListView calls `commands.bdList(cwd, filters)` via
- * TanStack Query, shows a loading state while the query is pending,
+ * Contract: IssueListView reads the unfiltered dataset
+ * (`commands.bdList(cwd, {})` via `useBeadList`), filters it locally,
+ * shows a loading state while the query is pending,
  * shows an error state when the Result is `error`, renders one
  * filtered row per `Issue` on success, surfaces the active filters as
  * chips at the top, fires `onOpenIssue` on row click, and uses
@@ -413,13 +414,44 @@ describe('IssueListView', () => {
     expect(screen.queryByTestId('filter-clear-all')).not.toBeInTheDocument()
   })
 
-  it('multiple filters compose with AND in the bdList payload (R2 spec)', async () => {
-    // ponytail: spec R2 explicitly requires AND composition. With
-    // two statuses and one priority active, the bdList call must
-    // carry all three values; the backend (`bd list`) treats
-    // repeatable flags as AND. We assert the bridge payload shape
-    // to lock the contract.
-    mockBdList.mockResolvedValue({ status: 'ok', data: [] })
+  it('multiple filters compose with AND over the local dataset (R2 spec)', async () => {
+    // Spec R2: dimensions combine with AND; inside a dimension the
+    // values are OR, except labels (an issue must carry all of them,
+    // like `bd list --label a --label b`).
+    const issues = [
+      makeIssue({
+        id: 'beads-hit',
+        status: 'in_progress',
+        priority: p(0),
+        issue_type: 'bug',
+        labels: [{ name: 'urgent', color: null }],
+        assignee: 'alice',
+      }),
+      makeIssue({
+        id: 'beads-wrong-owner',
+        status: 'open',
+        priority: p(0),
+        issue_type: 'bug',
+        labels: [{ name: 'urgent', color: null }],
+        assignee: 'bob',
+      }),
+      makeIssue({
+        id: 'beads-no-label',
+        status: 'open',
+        priority: p(0),
+        issue_type: 'bug',
+        assignee: 'alice',
+      }),
+      makeIssue({
+        id: 'beads-low',
+        status: 'open',
+        priority: p(3),
+        issue_type: 'bug',
+        labels: [{ name: 'urgent', color: null }],
+        assignee: 'alice',
+      }),
+    ]
+    mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
     useIssueFilterStore.getState().toggleStatus('open')
     useIssueFilterStore.getState().toggleStatus('in_progress')
@@ -432,52 +464,48 @@ describe('IssueListView', () => {
     render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
 
     await waitFor(() => {
-      expect(mockBdList).toHaveBeenCalled()
+      expect(screen.getAllByTestId('issue-row')).toHaveLength(1)
     })
-
-    const [, filters] = mockBdList.mock.calls[
-      mockBdList.mock.calls.length - 1
-    ] as [string, ListFilters]
-    // All five dimensions active; all carry every value (AND).
-    // ponytail: priority is sent as the bare integer 0..4
-    // (matching the Rust `bd_list` deserializer's `u8` shape)
-    // — see IssueListView's `priorityToWire` helper for the
-    // IPC-boundary conversion. The store still holds the specta
-    // string union ("P0".."P4"), so the test toggles
-    // `togglePriority('P0')` and asserts the wire value `0`.
-    expect(filters.status).toEqual(['open', 'in_progress'])
-    expect(filters.priority).toEqual([0])
-    expect(filters.issueType).toEqual(['bug'])
-    expect(filters.labels).toEqual(['urgent'])
-    expect(filters.assignees).toEqual(['alice'])
+    expect(screen.getByTestId('issue-row').getAttribute('data-issue-id')).toBe(
+      'beads-hit'
+    )
   })
 
-  it('passes the active filter snapshot into bdList', async () => {
-    mockBdList.mockResolvedValue({ status: 'ok', data: [] })
+  it('only ever fetches the unfiltered dataset and filters locally', async () => {
+    const issues = [
+      makeIssue({ id: 'beads-open', status: 'open', priority: p(1) }),
+      makeIssue({ id: 'beads-closed', status: 'closed', priority: p(1) }),
+      makeIssue({ id: 'beads-p2', status: 'open', priority: p(2) }),
+    ]
+    mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
     useIssueFilterStore.getState().toggleStatus('open')
-    useIssueFilterStore.getState().toggleStatus('in_progress')
     useIssueFilterStore.getState().togglePriority('P1')
 
     const { IssueListView } = await importSut()
     render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
 
     await waitFor(() => {
-      expect(mockBdList).toHaveBeenCalled()
+      expect(screen.getAllByTestId('issue-row')).toHaveLength(1)
     })
-
-    const [cwd, filters] = mockBdList.mock.calls[0] as [string, ListFilters]
-    expect(cwd).toBe('/fake')
-    expect(filters.status).toEqual(['open', 'in_progress'])
-    // ponytail: priority sent as bare integer 1 over the wire
-    // (IssueListView.priorityToWire converts "P1" -> 1). See the
-    // R2 spec's "AND composition" assertion in tests/e2e for the
-    // matching convention.
-    expect(filters.priority).toEqual([1])
-    // Empty dimensions are omitted (undefined), not empty arrays.
-    expect(filters.issueType).toBeUndefined()
-    expect(filters.labels).toBeUndefined()
-    expect(filters.assignees).toBeUndefined()
+    // Changing the filter narrows the same cache.
+    act(() => {
+      useIssueFilterStore.getState().togglePriority('P2')
+    })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('issue-row')).toHaveLength(2)
+    })
+    // Every bd call is the unfiltered dataset, never a filtered one.
+    // (The test client has staleTime 0, so mounting rows may refetch;
+    // the app's client keeps the data fresh for 5 minutes.)
+    for (const [cwd, filters] of mockBdList.mock.calls as [
+      string,
+      ListFilters,
+    ][]) {
+      expect(cwd).toBe('/fake')
+      expect(filters).toEqual({})
+    }
+    expect(screen.getByTestId('list-footer')).toHaveTextContent('2')
   })
 
   it('windowing renders only the visible slice, not every issue', async () => {
@@ -1657,29 +1685,17 @@ describe('IssueListView coverage follow-up', () => {
     })
   })
 
-  describe('priorityToWire branches', () => {
-    // ponytail: priorityToWire (lines 156-162) has three branches:
-    //   1. `typeof p === 'number'` → return p as-is (line 157)
-    //   2. `typeof p === 'string' && p.startsWith('P')` → parse the
-    //      digit suffix (line 158-160) — already hit by the
-    //      existing "passes the active filter snapshot" test which
-    //      toggles 'P1'.
-    //   3. fallthrough `return Number(p)` (line 161) — reached when
-    //      the value is a non-P string. We seed the store with a
-    //      numeric value to hit branch 1, and with a non-P string
-    //      to hit branch 3 (Number('xyz') === NaN over the wire).
-    //      The store is typed IssuePriority[]; we cast through
-    //      unknown to push non-P values (the type can't represent
-    //      them but the runtime accepts anything).
-
-    it('passes a numeric priority value through priorityToWire as-is', async () => {
-      mockBdList.mockResolvedValue({ status: 'ok', data: [] })
-
-      // ponytail: bypass the IssuePriority union type so we can put
-      // a bare integer on the store. The Rust deserializer accepts
-      // both shapes (see IssueListView.tsx lines 244-262), so the
-      // wire payload of `2` is a valid priority value even though
-      // the TS type only advertises the "P0".."P4" strings.
+  describe('priority filter shapes', () => {
+    // The store types priorities as "P0".."P4", but bd emits the
+    // bare integer and a value may already be numeric; both match.
+    it('matches a numeric priority in the store', async () => {
+      mockBdList.mockResolvedValue({
+        status: 'ok',
+        data: [
+          makeIssue({ id: 'beads-p2', priority: p(2) }),
+          makeIssue({ id: 'beads-p1', priority: p(1) }),
+        ],
+      })
       useIssueFilterStore.setState({
         priority: [2] as unknown as Issue['priority'][],
       })
@@ -1688,28 +1704,18 @@ describe('IssueListView coverage follow-up', () => {
       render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
 
       await waitFor(() => {
-        expect(mockBdList).toHaveBeenCalled()
+        expect(screen.getAllByTestId('issue-row')).toHaveLength(1)
       })
-
-      const [, filters] = mockBdList.mock.calls[
-        mockBdList.mock.calls.length - 1
-      ] as [string, ListFilters]
-      // Hits line 157: `if (typeof p === 'number') return p`.
-      expect(filters.priority).toEqual([2])
+      expect(
+        screen.getByTestId('issue-row').getAttribute('data-issue-id')
+      ).toBe('beads-p2')
     })
 
-    it('falls back to Number(p) for non-P string priorities', async () => {
-      mockBdList.mockResolvedValue({ status: 'ok', data: [] })
-
-      // ponytail: seed a non-P string. priorityToWire hits the
-      // final `return Number(p)` branch (line 161), which yields
-      // NaN for an unparseable string. The wire payload carries
-      // NaN — the assertion below confirms the fallback ran
-      // (rather than the early-return string-P branch, which
-      // would have produced NaN too but for a different reason;
-      // we cover that branch in the existing tests by toggling
-      // 'P0'..'P4'). Both `Number('xyz')` and `Number('Pxyz')`
-      // are NaN, so the test uses 'xyz' to be unambiguous.
+    it('matches nothing for an unparseable priority', async () => {
+      mockBdList.mockResolvedValue({
+        status: 'ok',
+        data: [makeIssue({ id: 'beads-p1', priority: p(1) })],
+      })
       useIssueFilterStore.setState({
         priority: ['xyz'] as unknown as Issue['priority'][],
       })
@@ -1718,16 +1724,8 @@ describe('IssueListView coverage follow-up', () => {
       render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
 
       await waitFor(() => {
-        expect(mockBdList).toHaveBeenCalled()
+        expect(screen.getByTestId('list-empty')).toBeInTheDocument()
       })
-
-      const [, filters] = mockBdList.mock.calls[
-        mockBdList.mock.calls.length - 1
-      ] as [string, ListFilters]
-      // The fallback returned [NaN] over the wire. `Number.isNaN`
-      // is the only reliable equality check for NaN.
-      expect(filters.priority).toHaveLength(1)
-      expect(Number.isNaN(filters.priority?.[0])).toBe(true)
     })
   })
 
@@ -2431,7 +2429,7 @@ describe('IssueListView coverage follow-up', () => {
       // production. We render the now-exported SortableHeader
       // directly with `align="right"` to exercise the right-arm
       // branch and assert the resulting style.
-      const { SortableHeader } = await importSut()
+      const { SortableHeader } = await import('./IssueListHeaders')
       const cellBase: CSSProperties = {
         fontFamily: 'inherit',
         fontSize: 12,

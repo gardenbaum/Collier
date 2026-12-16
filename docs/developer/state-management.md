@@ -48,9 +48,13 @@ const remoteCheck = useQuery({
 // <Button onClick={() => void remoteCheck.refetch()}>
 ```
 
+#### One issue dataset per workspace
+
+- `useBeadList(cwd)` (`['beads', 'list', cwd, {}]`, `bd list --all`) is the workspace's single issue dataset. The issue list filters and sorts it locally (`src/lib/issue-filter.ts`, `src/lib/issue-sort.ts`, same semantics as `bd list`: OR within status/priority/type/assignee, AND across labels and across dimensions). The sidebar facets, the label editor and the assignee pickers count their values from it (`useLabelFacets`, `useAssigneeFacets`). Don't add a filtered `bd list` query or a separate facet command for data this cache already holds.
+
 #### Watcher events and writes
 
-- The watcher's per-issue events patch only the **unfiltered** list caches (`['beads', 'list', cwd, {}]`). Filtered lists and the `show` cache of each changed issue are invalidated once per burst (`flushDependentViews` in `useBeadsRealtimeSync`): whether an issue still matches a filter is bd's call, and the `bd list` payload lacks what `bd show` adds.
+- The watcher's per-issue events patch only the **unfiltered** list caches (`['beads', 'list', cwd, {}]`). A list fetch that is in flight when a patch lands is cancelled and refetched, so a read from before the change can't undo the patch. Filtered lists and the `show` cache of each changed issue are invalidated once per burst (`flushDependentViews` in `useBeadsRealtimeSync`): whether an issue still matches a filter is bd's call, and the `bd list` payload lacks what `bd show` adds.
 - Optimistic edits (`useIssueFieldUpdate`) keep only the edited issue's previous row per cache slot. On error they put it back only where the cache still holds the optimistic row, so a parallel edit of another issue or a newer watcher value survives the rollback. `onSettled` rereads the issue's `show` slot, after an error also the lists.
 - Mutations never retry (`mutations.retry: 0` in `query-client.ts`). bd may have committed before an error (timeout, unparsable output), so a retry can duplicate an issue or a comment.
 

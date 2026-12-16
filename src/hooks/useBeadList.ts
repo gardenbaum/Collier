@@ -32,11 +32,11 @@
  * EpicView / StatusOverviewView cache in ≤1s without the
  * consumers having to subscribe themselves.
  *
- * Same hook is used by `IssueListView`, but that view passes a
- * non-empty filter object (`filters`) so it stays on its own
- * query key (`['beads', 'list', cwd, filters]`) and doesn't share
- * the cache with the overview views — the realtime patch still
- * lands on it via the same 3-segment prefix match.
+ * This is the workspace's one issue dataset: `IssueListView`
+ * filters and sorts it locally, and the sidebar facets, the label
+ * editor and the assignee pickers derive their values from it
+ * (`useIssueFacets`). Every consumer shares the same cache entry,
+ * so a workspace costs one `bd list` per refresh, not one per view.
  */
 import { useQuery } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
@@ -54,6 +54,8 @@ export interface BeadListState {
   data: Issue[] | undefined
   /** True only on the initial fetch. */
   isLoading: boolean
+  /** True when the last fetch failed. */
+  isError: boolean
   /** Typed error from a failed fetch, or null. */
   error: unknown
 }

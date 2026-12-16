@@ -2,6 +2,7 @@
  * Tests for IssueLabelsEdit (Collier-amv): add with suggestions,
  * remove, and propagation to children on epics.
  */
+import { issuesFromFacetMocks } from '@/test/facet-fixtures'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '@/test/test-utils'
@@ -12,11 +13,13 @@ const {
   mockBdLabelRemove,
   mockBdLabelPropagate,
   mockBdLabelListAll,
+  mockBdListFacets,
 } = vi.hoisted(() => ({
   mockBdLabelAdd: vi.fn(),
   mockBdLabelRemove: vi.fn(),
   mockBdLabelPropagate: vi.fn(),
   mockBdLabelListAll: vi.fn(),
+  mockBdListFacets: vi.fn(),
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
@@ -24,7 +27,7 @@ vi.mock('@/lib/tauri-bindings', () => ({
     bdLabelAdd: mockBdLabelAdd,
     bdLabelRemove: mockBdLabelRemove,
     bdLabelPropagate: mockBdLabelPropagate,
-    bdLabelListAll: mockBdLabelListAll,
+    bdList: mockBdListFacets,
   },
 }))
 
@@ -53,6 +56,10 @@ const issue: Issue = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // Facets are counted from the issue dataset; see facet-fixtures.
+  mockBdListFacets.mockImplementation(() =>
+    issuesFromFacetMocks(mockBdLabelListAll, vi.fn())
+  )
   mockBdLabelAdd.mockResolvedValue({ status: 'ok', data: null })
   mockBdLabelRemove.mockResolvedValue({ status: 'ok', data: null })
   mockBdLabelPropagate.mockResolvedValue({

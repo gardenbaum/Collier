@@ -17,7 +17,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { commands } from '@/lib/tauri-bindings'
-import { useAssignees } from '@/hooks/useAssignees'
+import { useAssigneeFacets } from '@/hooks/useIssueFacets'
 import type { IssuePriority } from '@/lib/bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import {
@@ -59,7 +59,7 @@ export function BulkActionBar({
   const queryClient = useQueryClient()
   const [label, setLabel] = useState('')
 
-  const assigneesQuery = useAssignees(cwd)
+  const assigneesQuery = useAssigneeFacets(cwd)
 
   const mutation = useMutation({
     mutationFn: async (action: BulkAction) => {

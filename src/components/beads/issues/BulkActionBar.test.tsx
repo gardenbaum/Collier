@@ -2,6 +2,7 @@
  * Tests for BulkActionBar (Collier-qht): one bd call per bulk action
  * over every ticked issue, then a refetch.
  */
+import { issuesFromFacetMocks } from '@/test/facet-fixtures'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '@/test/test-utils'
@@ -11,11 +12,13 @@ const {
   mockBdBulkUpdate,
   mockBdBulkLabelAdd,
   mockBdAssigneeListAll,
+  mockBdListFacets,
 } = vi.hoisted(() => ({
   mockBdBulkClose: vi.fn(),
   mockBdBulkUpdate: vi.fn(),
   mockBdBulkLabelAdd: vi.fn(),
   mockBdAssigneeListAll: vi.fn(),
+  mockBdListFacets: vi.fn(),
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
@@ -23,7 +26,7 @@ vi.mock('@/lib/tauri-bindings', () => ({
     bdBulkClose: mockBdBulkClose,
     bdBulkUpdate: mockBdBulkUpdate,
     bdBulkLabelAdd: mockBdBulkLabelAdd,
-    bdAssigneeListAll: mockBdAssigneeListAll,
+    bdList: mockBdListFacets,
   },
 }))
 
@@ -57,6 +60,10 @@ async function renderBar(
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // Facets are counted from the issue dataset; see facet-fixtures.
+  mockBdListFacets.mockImplementation(() =>
+    issuesFromFacetMocks(vi.fn(), mockBdAssigneeListAll)
+  )
   const ok = { status: 'ok', data: null }
   mockBdBulkClose.mockResolvedValue(ok)
   mockBdBulkUpdate.mockResolvedValue(ok)
