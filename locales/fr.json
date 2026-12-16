@@ -123,11 +123,11 @@
   "beads.tabs.epic": "Épiques",
   "beads.tabs.gates": "Portes",
   "beads.tabs.graph": "Graphe",
-  "beads.tabs.list": "Liste",
+  "beads.tabs.list": "Tous les tickets",
   "beads.tabs.raw": "Brut",
   "beads.tabs.ready": "Prêt",
   "beads.tabs.search": "Recherche",
-  "beads.tabs.status": "Statut",
+  "beads.tabs.status": "Vue d'ensemble",
   "beads.tabs.swarm": "Essaim",
   "beads.tabs.sync": "Synchronisation",
   "beads.tabs.worktree": "Worktree",
@@ -381,7 +381,15 @@
     "labelFilterAria_one": "Étiquette {{label}}, {{count}} ticket, filtre",
     "labelFilterAria_other": "Étiquette {{label}}, {{count}} tickets, filtre",
     "labelFilterAriaActive_one": "Étiquette {{label}}, {{count}} ticket, filtre, actif",
-    "labelFilterAriaActive_other": "Étiquette {{label}}, {{count}} tickets, filtre, actif"
+    "labelFilterAriaActive_other": "Étiquette {{label}}, {{count}} tickets, filtre, actif",
+    "areas": {
+      "issues": "Tickets"
+    },
+    "savedViews": {
+      "save": "Enregistrer la vue actuelle",
+      "namePlaceholder": "Nom de la vue",
+      "delete": "Supprimer la vue {{name}}"
+    }
   },
   "titlebar": {
     "default": "Collier",
@@ -419,7 +427,8 @@
     "openFolder": "Ouvrir un dossier…",
     "closeWorkspace": "Fermer l'espace de travail",
     "noOthers": "Aucun autre espace de travail. Ouvrez un dossier pour en ajouter un.",
-    "openFailed": "Impossible d'ouvrir le dossier : {{message}}"
+    "openFailed": "Impossible d'ouvrir le dossier : {{message}}",
+    "toolsSection": "Outils"
   },
   "toast.error.fullscreenEnterFailed": "Échec du passage en plein écran : {{message}}",
   "toast.error.fullscreenExitFailed": "Échec de la sortie du plein écran : {{message}}",
@@ -676,5 +685,16 @@
   "beads.compat.dismiss": "Masquer l’avertissement",
   "deepLink.unknownWorkspace": "Collier ne connaît pas l’espace de travail {{path}}. Ouvrez-le une fois, puis le lien fonctionnera.",
   "beads.issueDetail.copyLink": "Copier le lien vers ce ticket",
-  "beads.issueDetail.linkCopied": "Lien copié"
+  "beads.issueDetail.linkCopied": "Lien copié",
+  "commands.goToView.list.label": "Aller à tous les tickets",
+  "commands.goToView.ready.label": "Aller à « Prêt »",
+  "commands.goToView.blocked.label": "Aller à « Bloqué »",
+  "commands.goToView.epic.label": "Aller aux épiques",
+  "commands.goToView.status.label": "Aller à la vue d'ensemble",
+  "commands.goToView.graph.label": "Aller au graphe",
+  "commands.goToView.gates.label": "Aller aux portes",
+  "commands.goToView.swarm.label": "Ouvrir les essaims",
+  "commands.goToView.sync.label": "Ouvrir la synchronisation et le stockage",
+  "commands.goToView.worktree.label": "Ouvrir les worktrees",
+  "commands.goToView.raw.label": "Ouvrir la commande brute"
 }

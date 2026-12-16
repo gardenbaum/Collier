@@ -123,11 +123,11 @@
   "beads.tabs.epic": "Epics",
   "beads.tabs.gates": "Gates",
   "beads.tabs.graph": "Graph",
-  "beads.tabs.list": "Liste",
+  "beads.tabs.list": "Alle Issues",
   "beads.tabs.raw": "Roh",
   "beads.tabs.ready": "Bereit",
   "beads.tabs.search": "Suche",
-  "beads.tabs.status": "Status",
+  "beads.tabs.status": "Übersicht",
   "beads.tabs.swarm": "Schwarm",
   "beads.tabs.sync": "Synchronisierung",
   "beads.tabs.worktree": "Worktree",
@@ -381,7 +381,15 @@
     "labelFilterAria_one": "Label {{label}}, {{count}} Issue, Filter",
     "labelFilterAria_other": "Label {{label}}, {{count}} Issues, Filter",
     "labelFilterAriaActive_one": "Label {{label}}, {{count}} Issue, Filter, aktiv",
-    "labelFilterAriaActive_other": "Label {{label}}, {{count}} Issues, Filter, aktiv"
+    "labelFilterAriaActive_other": "Label {{label}}, {{count}} Issues, Filter, aktiv",
+    "areas": {
+      "issues": "Issues"
+    },
+    "savedViews": {
+      "save": "Aktuelle Ansicht speichern",
+      "namePlaceholder": "Name der Ansicht",
+      "delete": "Ansicht {{name}} löschen"
+    }
   },
   "titlebar": {
     "default": "Collier",
@@ -419,7 +427,8 @@
     "openFolder": "Ordner öffnen…",
     "closeWorkspace": "Workspace schliessen",
     "noOthers": "Noch keine weiteren Workspaces. Öffne einen Ordner, um einen hinzuzufügen.",
-    "openFailed": "Ordner konnte nicht geöffnet werden: {{message}}"
+    "openFailed": "Ordner konnte nicht geöffnet werden: {{message}}",
+    "toolsSection": "Werkzeuge"
   },
   "toast.error.fullscreenEnterFailed": "Vollbild konnte nicht aktiviert werden: {{message}}",
   "toast.error.fullscreenExitFailed": "Vollbild konnte nicht beendet werden: {{message}}",
@@ -676,5 +685,16 @@
   "beads.compat.dismiss": "Warnung ausblenden",
   "deepLink.unknownWorkspace": "Collier kennt den Workspace {{path}} nicht. Öffne ihn einmal, danach funktioniert der Link.",
   "beads.issueDetail.copyLink": "Link zu diesem Issue kopieren",
-  "beads.issueDetail.linkCopied": "Link kopiert"
+  "beads.issueDetail.linkCopied": "Link kopiert",
+  "commands.goToView.list.label": "Zu allen Issues",
+  "commands.goToView.ready.label": "Zu «Bereit»",
+  "commands.goToView.blocked.label": "Zu «Blockiert»",
+  "commands.goToView.epic.label": "Zu den Epics",
+  "commands.goToView.status.label": "Zur Übersicht",
+  "commands.goToView.graph.label": "Zum Graph",
+  "commands.goToView.gates.label": "Zu den Gates",
+  "commands.goToView.swarm.label": "Schwärme öffnen",
+  "commands.goToView.sync.label": "Synchronisierung und Speicher öffnen",
+  "commands.goToView.worktree.label": "Worktrees öffnen",
+  "commands.goToView.raw.label": "Roh-Befehl öffnen"
 }

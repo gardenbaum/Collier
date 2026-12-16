@@ -14,6 +14,7 @@ import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import type { CSSProperties } from 'react'
 import { render } from '@/test/test-utils'
 import i18n from '@/i18n/config'
+import { useIssueSortStore } from '@/store/issue-sort-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import type { Issue, ListFilters } from '@/lib/bindings'
 import { palette } from '@/lib/design-tokens'
@@ -136,6 +137,7 @@ const makeIssue = (overrides: Partial<Issue> = {}): Issue => ({
 })
 
 beforeEach(() => {
+  useIssueSortStore.setState({ sort: null })
   vi.clearAllMocks()
   // ponytail: each test starts from a clean filter state. The store
   // has `persist` middleware so a previous test's localStorage entry

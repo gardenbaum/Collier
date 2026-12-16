@@ -1,0 +1,110 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { act, fireEvent, screen } from '@testing-library/react'
+import { render } from '@/test/test-utils'
+import { SidebarNavigation } from './SidebarNavigation'
+import { useWorkspaceStore } from '@/store/workspace-store'
+import { useIssueFilterStore } from '@/store/issue-filter-store'
+import { useIssueSortStore } from '@/store/issue-sort-store'
+import { useSavedViewsStore } from '@/store/saved-views-store'
+
+const REPO = '/repo/a'
+
+beforeEach(() => {
+  useWorkspaceStore.setState({ repoPath: REPO, activeView: 'list' })
+  useIssueFilterStore.getState().clearAll()
+  useIssueSortStore.setState({ sort: null })
+  useSavedViewsStore.setState({ byRepo: {} })
+})
+
+describe('SidebarNavigation — saved views', () => {
+  it('offers saving only while the list has a filter or a sort', () => {
+    render(<SidebarNavigation />)
+    expect(screen.queryByTestId('sidebar-saved-view-save')).toBeNull()
+
+    act(() => useIssueFilterStore.getState().toggleStatus('open'))
+    expect(screen.getByTestId('sidebar-saved-view-save')).toBeInTheDocument()
+
+    act(() => useWorkspaceStore.getState().setActiveView('graph'))
+    expect(screen.queryByTestId('sidebar-saved-view-save')).toBeNull()
+  })
+
+  it('saves the current filter and sort under a name, per workspace', () => {
+    act(() => {
+      useIssueFilterStore.getState().toggleStatus('open')
+      useIssueFilterStore.getState().toggleLabel('ui')
+      useIssueSortStore.getState().toggleSort('priority')
+    })
+    render(<SidebarNavigation />)
+
+    fireEvent.click(screen.getByTestId('sidebar-saved-view-save'))
+    const input = screen.getByTestId('sidebar-saved-view-name')
+    fireEvent.change(input, { target: { value: 'Mine' } })
+    fireEvent.submit(input)
+
+    const views = useSavedViewsStore.getState().byRepo[REPO] ?? []
+    expect(views).toHaveLength(1)
+    expect(views[0]?.name).toBe('Mine')
+    expect(views[0]?.filter.status).toEqual(['open'])
+    expect(views[0]?.filter.labels).toEqual(['ui'])
+    expect(views[0]?.sort).toEqual({ key: 'priority', direction: 'asc' })
+    expect(screen.getByTestId('sidebar-saved-view-Mine')).toBeInTheDocument()
+    expect(useSavedViewsStore.getState().byRepo['/repo/b']).toBeUndefined()
+  })
+
+  it('applying a view restores filter and sort and shows the list', () => {
+    useSavedViewsStore.getState().saveView(
+      REPO,
+      'Bugs',
+      {
+        status: [],
+        priority: ['P0'],
+        type: ['bug'],
+        labels: [],
+        assignees: [],
+      },
+      { key: 'id', direction: 'desc' }
+    )
+    useWorkspaceStore.setState({ activeView: 'graph' })
+    render(<SidebarNavigation />)
+
+    fireEvent.click(screen.getByTestId('sidebar-saved-view-Bugs'))
+
+    expect(useWorkspaceStore.getState().activeView).toBe('list')
+    expect(useIssueFilterStore.getState().type).toEqual(['bug'])
+    expect(useIssueFilterStore.getState().priority).toEqual(['P0'])
+    expect(useIssueSortStore.getState().sort).toEqual({
+      key: 'id',
+      direction: 'desc',
+    })
+  })
+
+  it('replaces a view with the same name and deletes a view', () => {
+    const store = useSavedViewsStore.getState()
+    const empty = {
+      status: [],
+      priority: [],
+      type: [],
+      labels: [],
+      assignees: [],
+    }
+    store.saveView(REPO, 'X', empty, null)
+    store.saveView(REPO, 'X', { ...empty, labels: ['a'] }, null)
+    expect(useSavedViewsStore.getState().byRepo[REPO]).toHaveLength(1)
+    render(<SidebarNavigation />)
+
+    fireEvent.click(screen.getByTestId('sidebar-saved-view-X-delete'))
+    expect(useSavedViewsStore.getState().byRepo[REPO]).toEqual([])
+    expect(screen.queryByTestId('sidebar-saved-view-X')).toBeNull()
+  })
+
+  it('Escape closes the name form without saving', () => {
+    act(() => useIssueFilterStore.getState().toggleStatus('open'))
+    render(<SidebarNavigation />)
+    fireEvent.click(screen.getByTestId('sidebar-saved-view-save'))
+    const input = screen.getByTestId('sidebar-saved-view-name')
+    fireEvent.change(input, { target: { value: 'Draft' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByTestId('sidebar-saved-view-name')).toBeNull()
+    expect(useSavedViewsStore.getState().byRepo[REPO]).toBeUndefined()
+  })
+})

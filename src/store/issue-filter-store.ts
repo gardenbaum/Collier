@@ -50,6 +50,8 @@ export interface IssueFilterState extends IssueFilter {
   toggleLabel: (l: string) => void
   toggleAssignee: (a: string) => void
   clearAll: () => void
+  /** Replace every dimension at once (applying a saved view). */
+  setFilter: (filter: IssueFilter) => void
   /**
    * Internal: called by the workspace-store subscriber when the
    * active repo changes. Loads the saved filter for `path` (or
@@ -137,6 +139,18 @@ export const useIssueFilterStore = create<IssueFilterState>()(
             'toggleAssignee'
           ),
         clearAll: () => set({ ...EMPTY }, false, 'clearAll'),
+        setFilter: filter =>
+          set(
+            {
+              status: [...filter.status],
+              priority: [...filter.priority],
+              type: [...filter.type],
+              labels: [...filter.labels],
+              assignees: [...filter.assignees],
+            },
+            false,
+            'setFilter'
+          ),
 
         _setActiveRepoPath: path => {
           const prev = get()._activeRepoPath

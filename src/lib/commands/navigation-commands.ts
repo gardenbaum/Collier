@@ -1,6 +1,6 @@
-import { Search, Sidebar, Settings } from 'lucide-react'
+import { ArrowRight, Search, Sidebar, Settings } from 'lucide-react'
 import { useUIStore } from '@/store/ui-store'
-import { useWorkspaceStore } from '@/store/workspace-store'
+import { useWorkspaceStore, WORKSPACE_VIEWS } from '@/store/workspace-store'
 import { focusSearchInput } from '@/hooks/use-keyboard-navigation'
 import type { AppCommand } from './types'
 
@@ -69,4 +69,25 @@ export const navigationCommands: AppCommand[] = [
       focusSearchInput()
     },
   },
+  ...goToViewCommands(),
 ]
+
+/**
+ * One palette entry per view (search has its own, above). The tool
+ * views (sync, worktrees, swarms, raw) left the sidebar, so the
+ * palette is their keyboard route; see `src/lib/navigation.ts`.
+ */
+function goToViewCommands(): AppCommand[] {
+  const views = WORKSPACE_VIEWS.filter(view => view !== 'search')
+  return views.map(view => ({
+    id: `go-to-view-${view}`,
+    labelKey: `commands.goToView.${view}.label`,
+    icon: ArrowRight,
+    group: 'navigation',
+    keywords: [view],
+    execute: () => {
+      useWorkspaceStore.getState().setActiveView(view)
+    },
+    isAvailable: () => useWorkspaceStore.getState().repoPath !== null,
+  }))
+}

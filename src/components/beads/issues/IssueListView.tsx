@@ -38,11 +38,12 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useQuery } from '@tanstack/react-query'
 import { formatBdError } from '@/lib/error-format'
 import { filterIssues } from '@/lib/issue-filter'
-import { sortIssues, type SortKey, type SortState } from '@/lib/issue-sort'
+import { sortIssues, type SortKey } from '@/lib/issue-sort'
 import type { Issue } from '@/lib/bindings'
 import { commands } from '@/lib/tauri-bindings'
 import { useBeadList } from '@/hooks/useBeadList'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
+import { useIssueSortStore } from '@/store/issue-sort-store'
 import { useScrollPositionStore } from '@/store/scroll-position-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { palette, radius, space, type } from '@/lib/design-tokens'
@@ -138,18 +139,12 @@ export function IssueListView({
   // only the rows that match the cursor change.
   const selectedRowId = useWorkspaceStore(s => s.selectedRowId)
 
-  // ponytail: sort state lives in component state (not Zustand) because
-  // it's pure view state — nothing else in the app needs to react to
-  // it, and the active sort shouldn't survive a reload. Clicking the
-  // active header toggles asc/desc; clicking a different header
-  // resets to `asc` so the user gets a predictable first read.
-  const [sort, setSort] = useState<SortState | null>(null)
+  // The sort lives in `useIssueSortStore` so a saved view can carry
+  // it. Clicking the active header toggles asc/desc; another header
+  // starts at `asc`.
+  const sort = useIssueSortStore(s => s.sort)
   const onSortClick = (key: SortKey) => {
-    setSort(prev =>
-      prev && prev.key === key
-        ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' }
-        : { key, direction: 'asc' }
-    )
+    useIssueSortStore.getState().toggleSort(key)
   }
 
   // `sortIssues` copies before sorting: the input may be the query
