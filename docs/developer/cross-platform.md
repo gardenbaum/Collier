@@ -284,6 +284,9 @@ PR speed rules (keep them when you add jobs):
   parallel with the GUI suite, and caches the 1200-issue perf fixture
   under the hash of `scripts/make-large-fixture.sh` and `BEADS_VERSION`.
   Changing the seeder rebuilds it once.
+- `.github/actions/setup-linux-deps` caches the downloaded `.deb` files
+  per runner image and package set (saved on `main` only), so a slow
+  Ubuntu mirror no longer stalls the Linux jobs.
 
 #### `build.yml` — manual `workflow_dispatch`
 
