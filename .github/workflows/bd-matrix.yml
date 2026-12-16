@@ -1,0 +1,106 @@
+name: bd matrix
+
+# Nightly compatibility run against real bd (Collier wave «Ein
+# Datenbestand, ein Blick», package 5). For the oldest supported and
+# the newest released bd it
+#   - seeds the fixture workspace (scripts/make-fixture.sh) and checks
+#     that the app's local issue filter returns exactly what
+#     `bd list` returns for random filter selections
+#     (src/lib/issue-filter.bd-parity.test.ts, fast-check), and
+#   - runs the Rust integration tests that parse real bd output
+#     (src-tauri/tests/fixture.rs, graph.rs).
+# A red run on "latest" means a new bd release changed something the
+# app relies on; PR CI keeps pinning BEADS_VERSION in ci.yml/e2e.yml.
+
+on:
+  schedule:
+    # Daily 03:41 UTC (off the hour to dodge the scheduler rush).
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/bd-matrix.yml
+      - src/lib/issue-filter.bd-parity.test.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bd-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  bd:
+    name: bd ${{ matrix.bd }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest bd the app keeps compatibility code for (1.3.4 JSON
+        # shapes), and whatever upstream released last.
+        bd: [v1.3.4, latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve bd version
+        id: bd
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ matrix.bd }}
+        run: |
+          set -euo pipefail
+          if [ "$WANTED" = latest ]; then
+            version=$(gh release view --repo steveyegge/beads --json tagName --jq .tagName)
+          else
+            version="$WANTED"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "bd $version" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Beads (bd)
+        env:
+          BEADS_VERSION: ${{ steps.bd.outputs.version }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/steveyegge/beads/releases/download/${BEADS_VERSION}/beads_${BEADS_VERSION#v}_linux_amd64.tar.gz"
+          curl -sSL --fail "$url" | sudo tar xz -C /usr/local/bin bd
+          bd --version
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Seed fixture workspace
+        run: |
+          set -euo pipefail
+          git config --global user.email ci@example.invalid
+          git config --global user.name CI
+          scripts/make-fixture.sh "$RUNNER_TEMP/parity-ws"
+
+      - name: Local filter matches bd
+        env:
+          BD_PARITY_WORKSPACE: ${{ runner.temp }}/parity-ws
+          BD_PARITY_RUNS: '200'
+        run: bunx vitest run src/lib/issue-filter.bd-parity.test.ts
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install Linux Tauri v2 dependencies
+        uses: ./.github/actions/setup-linux-deps
+
+      - name: Rust integration tests against real bd
+        working-directory: src-tauri
+        run: cargo test --test fixture --test graph

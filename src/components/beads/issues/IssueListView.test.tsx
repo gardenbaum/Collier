@@ -1845,14 +1845,10 @@ describe('IssueListView coverage follow-up', () => {
       expect(ids).toEqual(['beads-2', 'beads-1'])
     })
 
-    it('returns 0 when both issues have owner: null (assignee sort)', async () => {
-      // Two unassigned issues — the assignee case hits line 188
-      // (`if (aOwner === null && bOwner === null) return 0`) and
-      // exits early without consulting `sign`. The sort is then a
-      // no-op: the rows appear in the bdList-returned order
-      // (stable). We seed the mock out of order and verify the
-      // order survives the sort — a non-zero return would have
-      // shuffled them.
+    it('orders two unassigned issues by id (assignee sort tie)', async () => {
+      // Two unassigned issues tie on the assignee; the tie falls back
+      // to the id so the order does not depend on bd's output order.
+      // We seed the mock out of order and expect id order.
       const issues = [
         makeIssue({ id: 'beads-2', owner: null }),
         makeIssue({ id: 'beads-1', owner: null }),
@@ -1879,14 +1875,7 @@ describe('IssueListView coverage follow-up', () => {
       const ids = screen
         .getAllByTestId('issue-row')
         .map(r => r.getAttribute('data-issue-id'))
-      // Return-0 on both-null is a no-op → input order survives.
-      // If line 188 weren't covered the comparator would proceed
-      // to aOwner.localeCompare(bOwner), where both are null and
-      // localeCompare would still return 0 — so this assertion is
-      // the contract, not a coverage probe. The probe is that the
-      // return is reachable from both-null inputs; we lock the
-      // input shape and the output identity together.
-      expect(ids).toEqual(['beads-2', 'beads-1'])
+      expect(ids).toEqual(['beads-1', 'beads-2'])
     })
 
     it('sinks unknown statuses to the bottom of status asc (statusRank default)', async () => {

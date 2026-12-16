@@ -74,7 +74,20 @@ const priorityRank: Record<number, number> = {
 
 export function compareIssues(a: Issue, b: Issue, sort: SortState): number {
   const sign = sort.direction === 'asc' ? 1 : -1
-  switch (sort.key) {
+  const primary = comparePrimary(a, b, sort.key, sign)
+  // Ties fall back to the id, so the order never depends on the
+  // order the issues arrived in (a watcher patch appends, a fresh
+  // `bd list` does not): the same data always sorts the same way.
+  return primary !== 0 ? primary : a.id.localeCompare(b.id) * sign
+}
+
+function comparePrimary(
+  a: Issue,
+  b: Issue,
+  key: SortKey,
+  sign: number
+): number {
+  switch (key) {
     case 'id':
       return a.id.localeCompare(b.id) * sign
     case 'status':
@@ -82,10 +95,7 @@ export function compareIssues(a: Issue, b: Issue, sort: SortState): number {
     case 'priority': {
       const pa = priorityRank[Number(a.priority)] ?? Number.MAX_SAFE_INTEGER
       const pb = priorityRank[Number(b.priority)] ?? Number.MAX_SAFE_INTEGER
-      if (pa !== pb) return (pa - pb) * sign
-      // Stable tiebreaker: by id so the E2E spec can assert on the
-      // first row id when two rows share a priority bucket.
-      return a.id.localeCompare(b.id) * sign
+      return (pa - pb) * sign
     }
     case 'type':
       return a.issue_type.localeCompare(b.issue_type) * sign

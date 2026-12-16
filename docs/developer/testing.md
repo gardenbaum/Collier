@@ -146,6 +146,29 @@ test('toggles sidebar visibility', () => {
 })
 ```
 
+### Property Tests (fast-check)
+
+Invariants of the local issue list run as property tests with
+[fast-check](https://fast-check.dev): `src/lib/issue-list.property.test.ts`
+checks that filtering keeps exactly the matching issues in order, that
+narrowing a selection never adds issues, and that sorting is a
+permutation that does not depend on input order (ties sort by id).
+The generators live in `src/test/issue-arbitraries.ts`.
+
+`src/lib/issue-filter.bd-parity.test.ts` compares the local filter
+with real bd: for random selections it checks that filtering the
+`bd list --all` dataset returns what `bd list` with those filters
+returns. It only runs with `BD_PARITY_WORKSPACE=<bd workspace>`:
+
+```bash
+scripts/make-fixture.sh /tmp/parity-ws
+BD_PARITY_WORKSPACE=/tmp/parity-ws bunx vitest run src/lib/issue-filter.bd-parity.test.ts
+```
+
+The nightly `bd matrix` workflow (`.github/workflows/bd-matrix.yml`)
+runs it, plus the Rust integration tests in `src-tauri/tests/`, for
+the oldest supported bd (1.3.4) and the latest release.
+
 ## Rust Testing
 
 ### Unit Tests
