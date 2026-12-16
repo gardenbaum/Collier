@@ -17,6 +17,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { AppPreferences } from '@/lib/tauri-bindings'
+import {
+  DEFAULT_ORPHAN_HOURS,
+  ORPHAN_HOUR_CHOICES,
+  useAgentPrefsStore,
+} from '@/store/agent-prefs-store'
 
 const BD_EXECUTABLE_QUERY_KEY = ['bd-executable-path'] as const
 
@@ -95,6 +100,13 @@ function BdPathField({ preferences, disabled, onSave }: BdPathFieldProps) {
   )
 }
 
+/** The offered choices plus `current` when it is not one of them. */
+function withCurrent(choices: readonly number[], current: number): number[] {
+  return choices.includes(current)
+    ? [...choices]
+    : [...choices, current].sort((a, b) => a - b)
+}
+
 /** Auto-sync intervals offered in minutes; 0 = off. */
 const AUTO_SYNC_CHOICES = [0, 1, 5, 15, 30, 60] as const
 
@@ -103,6 +115,7 @@ export function GeneralPane() {
   const { data: preferences } = usePreferences()
   const savePreferences = useSavePreferences()
   const queryClient = useQueryClient()
+  const orphanHours = useAgentPrefsStore(s => s.orphanHours)
 
   const refreshBdExecutablePath = () =>
     queryClient.invalidateQueries({ queryKey: BD_EXECUTABLE_QUERY_KEY })
@@ -200,6 +213,7 @@ export function GeneralPane() {
         bd_path: null,
         auto_sync_minutes: null,
       })
+      useAgentPrefsStore.getState().setOrphanHours(DEFAULT_ORPHAN_HOURS)
       await refreshBdExecutablePath()
       toast.success(t('preferences.common.resetToDefaultsSuccess'))
     } catch (error) {
@@ -259,6 +273,30 @@ export function GeneralPane() {
                 {minutes === 0
                   ? t('preferences.general.autoSyncOff')
                   : t('preferences.general.autoSyncEvery', { count: minutes })}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </SettingsField>
+      </SettingsSection>
+
+      <SettingsSection title={t('preferences.general.agents')}>
+        <SettingsField
+          label={t('preferences.general.orphanHours')}
+          description={t('preferences.general.orphanHoursDescription')}
+        >
+          <NativeSelect
+            data-testid="orphan-hours"
+            aria-label={t('preferences.general.orphanHours')}
+            value={String(orphanHours)}
+            onChange={e =>
+              useAgentPrefsStore
+                .getState()
+                .setOrphanHours(Number(e.target.value))
+            }
+          >
+            {withCurrent(ORPHAN_HOUR_CHOICES, orphanHours).map(hours => (
+              <NativeSelectOption key={hours} value={String(hours)}>
+                {t('preferences.general.orphanHoursChoice', { count: hours })}
               </NativeSelectOption>
             ))}
           </NativeSelect>

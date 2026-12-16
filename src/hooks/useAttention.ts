@@ -4,20 +4,21 @@
  * Reads the shared issue dataset (`useBeadList`), the open gates
  * (same query key as the Gates view's default, so both share one
  * cache entry) and the last sync run, and derives the items with
- * `collectAttention`. Ages are in whole days, so `now` ticks once
- * an hour.
+ * `collectAttention`. Ages are in whole hours or days, so `now`
+ * ticks every few minutes.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
 import { collectAttention, type AttentionItem } from '@/lib/attention'
 import { useSyncStore } from '@/store/sync-store'
+import { useAgentPrefsStore } from '@/store/agent-prefs-store'
 import { useBeadList } from './useBeadList'
 
-const HOUR_MS = 60 * 60 * 1000
+const TICK_MS = 5 * 60 * 1000
 
 /** Current time, refreshed every `intervalMs`. */
-function useNow(intervalMs: number): number {
+export function useNow(intervalMs: number): number {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), intervalMs)
@@ -50,7 +51,8 @@ export function useAttention(cwd: string | null): AttentionState {
   const list = useBeadList(cwd)
   const gates = useOpenGates(cwd)
   const sync = useSyncStore(s => (cwd === null ? undefined : s.last[cwd]))
-  const now = useNow(HOUR_MS)
+  const orphanHours = useAgentPrefsStore(s => s.orphanHours)
+  const now = useNow(TICK_MS)
   const items = useMemo(
     () =>
       collectAttention({
@@ -58,8 +60,9 @@ export function useAttention(cwd: string | null): AttentionState {
         gates: gates.data ?? [],
         sync,
         now,
+        orphanHours,
       }),
-    [list.data, gates.data, sync, now]
+    [list.data, gates.data, sync, now, orphanHours]
   )
   return {
     items,
