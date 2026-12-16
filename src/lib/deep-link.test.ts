@@ -21,9 +21,11 @@ vi.mock('@/lib/tauri-bindings', () => ({
 }))
 vi.mock('@/lib/workspace-actions', () => ({
   openWorkspace: (path: string) => {
-    mockOpenWorkspace(path)
     useWorkspaceStore.getState().switchWorkspace(path)
-    return Promise.resolve()
+    return (
+      (mockOpenWorkspace(path) as Promise<void> | undefined) ??
+      Promise.resolve()
+    )
   },
 }))
 vi.mock('sonner', () => ({ toast: mockToast }))
@@ -87,5 +89,32 @@ describe('openDeepLinkTarget', () => {
     await openDeepLinkTarget({ issue_id: 'b-1', repo: '/b' })
     expect(mockOpenWorkspace).not.toHaveBeenCalled()
     expect(mockLogger.warn).toHaveBeenCalled()
+  })
+
+  it('does not select the issue when the user switched away meanwhile', async () => {
+    mockList.mockResolvedValue(known('/a', '/b', '/c'))
+    mockOpenWorkspace.mockImplementationOnce(async () => {
+      useWorkspaceStore.getState().switchWorkspace('/c')
+    })
+    await openDeepLinkTarget({ issue_id: 'b-1', repo: '/b' })
+    expect(useWorkspaceStore.getState().repoPath).toBe('/c')
+    expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
+  })
+
+  it('lets a newer link win over a slower earlier one', async () => {
+    mockList.mockResolvedValue(known('/a', '/b'))
+    let release!: () => void
+    mockOpenWorkspace.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          release = resolve
+        })
+    )
+    const slow = openDeepLinkTarget({ issue_id: 'b-2', repo: '/b' })
+    await vi.waitFor(() => expect(mockOpenWorkspace).toHaveBeenCalled())
+    await openDeepLinkTarget({ issue_id: 'b-3', repo: '/b' })
+    release()
+    await slow
+    expect(useWorkspaceStore.getState().selectedIssueId).toBe('b-3')
   })
 })

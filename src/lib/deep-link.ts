@@ -33,6 +33,9 @@ async function isKnownWorkspace(repo: string): Promise<boolean> {
   return result.data.some(entry => entry.path === repo)
 }
 
+/** Bumped per link, so a slower earlier link can't select its issue. */
+let latestLink = 0
+
 /**
  * Open `target`. Returns `false` when it has to wait: a link without
  * `repo` while no workspace is open.
@@ -40,6 +43,7 @@ async function isKnownWorkspace(repo: string): Promise<boolean> {
 export async function openDeepLinkTarget(
   target: DeepLinkTarget
 ): Promise<boolean> {
+  const link = ++latestLink
   const { repoPath, openIssue } = useWorkspaceStore.getState()
   const repo = target.repo ?? null
   if (repo === null) {
@@ -54,6 +58,11 @@ export async function openDeepLinkTarget(
     }
     await openWorkspace(repo)
   }
-  useWorkspaceStore.getState().openIssue(target.issue_id)
+  // Between the awaits the user may have switched workspace or a newer
+  // link may have arrived: then this issue belongs elsewhere.
+  const now = useWorkspaceStore.getState()
+  if (link === latestLink && now.repoPath === repo) {
+    now.openIssue(target.issue_id)
+  }
   return true
 }
