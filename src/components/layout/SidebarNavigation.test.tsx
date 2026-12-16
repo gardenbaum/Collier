@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '@/store/workspace-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useIssueSortStore } from '@/store/issue-sort-store'
 import { useSavedViewsStore } from '@/store/saved-views-store'
+import { useIssueTableStore } from '@/store/issue-table-store'
 
 const { mockBdList, mockBdGateList } = vi.hoisted(() => ({
   mockBdList: vi.fn(),
@@ -25,6 +26,7 @@ beforeEach(() => {
   useIssueFilterStore.getState().clearAll()
   useIssueSortStore.setState({ sort: null })
   useSavedViewsStore.setState({ byRepo: {} })
+  useIssueTableStore.getState().reset()
 })
 
 describe('SidebarNavigation — saved views', () => {
@@ -87,6 +89,21 @@ describe('SidebarNavigation — saved views', () => {
       key: 'id',
       direction: 'desc',
     })
+  })
+
+  it('saves and restores the table layout with a view', () => {
+    act(() => useIssueTableStore.getState().setGroupBy('epic'))
+    render(<SidebarNavigation />)
+    fireEvent.click(screen.getByTestId('sidebar-saved-view-save'))
+    const input = screen.getByTestId('sidebar-saved-view-name')
+    fireEvent.change(input, { target: { value: 'By epic' } })
+    fireEvent.submit(input)
+    const [view] = useSavedViewsStore.getState().byRepo[REPO] ?? []
+    expect(view?.table?.groupBy).toBe('epic')
+
+    act(() => useIssueTableStore.getState().reset())
+    fireEvent.click(screen.getByTestId('sidebar-saved-view-By epic'))
+    expect(useIssueTableStore.getState().table.groupBy).toBe('epic')
   })
 
   it('replaces a view with the same name and deletes a view', () => {

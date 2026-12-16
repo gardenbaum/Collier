@@ -2,14 +2,17 @@
  * Saved views — named filter + sort combinations per workspace.
  *
  * A saved view captures the issue list's filter selection
- * (`useIssueFilterStore`) and column sort (`useIssueSortStore`)
- * under a name the user picks. Applying it restores both and shows
- * the list. Views are stored per repository path in localStorage
+ * (`useIssueFilterStore`), column sort (`useIssueSortStore`) and
+ * table layout (`useIssueTableStore`: columns, widths, density,
+ * grouping) under a name the user picks. Applying it restores them
+ * and shows the list; views saved before the table layout existed
+ * leave the current layout alone. Views are stored per repository path in localStorage
  * (`collier-saved-views`), so each workspace keeps its own set.
  */
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
 import type { SortState } from '@/lib/issue-sort'
+import type { TableConfig } from '@/lib/table-columns'
 import type { IssueFilter } from './issue-filter-store'
 
 export interface SavedView {
@@ -17,6 +20,7 @@ export interface SavedView {
   name: string
   filter: IssueFilter
   sort: SortState | null
+  table?: TableConfig
 }
 
 interface SavedViewsState {
@@ -26,7 +30,8 @@ interface SavedViewsState {
     repo: string,
     name: string,
     filter: IssueFilter,
-    sort: SortState | null
+    sort: SortState | null,
+    table?: TableConfig
   ) => SavedView
   deleteView: (repo: string, id: string) => void
 }
@@ -39,8 +44,9 @@ export const useSavedViewsStore = create<SavedViewsState>()(
     persist(
       set => ({
         byRepo: {},
-        saveView: (repo, name, filter, sort) => {
+        saveView: (repo, name, filter, sort, table) => {
           const view: SavedView = { id: newId(), name, filter, sort }
+          if (table !== undefined) view.table = table
           set(
             state => {
               const rest = (state.byRepo[repo] ?? []).filter(
