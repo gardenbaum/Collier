@@ -9,8 +9,7 @@ import { Sidebar } from '@/components/layout/Sidebar'
 import { MainWindowContent } from '@/components/layout/MainWindowContent'
 import { CommandPalette } from '@/components/command-palette/CommandPalette'
 import { PreferencesDialog } from '@/components/preferences/PreferencesDialog'
-import { Toaster } from 'sonner'
-import { useTheme } from '@/hooks/use-theme'
+import { AppToaster } from './AppToaster'
 import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useMainWindowEventListeners } from '@/hooks/useMainWindowEventListeners'
@@ -31,7 +30,6 @@ const LAYOUT = {
 const MAIN_DEFAULT = 100 - LAYOUT.sidebar.default
 
 export function MainWindow() {
-  const { theme } = useTheme()
   const sidebarVisible = useUIStore(s => s.sidebarVisible)
   const repoPath = useWorkspaceStore(s => s.repoPath)
   useMainWindowEventListeners()
@@ -63,24 +61,7 @@ export function MainWindow() {
       </div>
       <CommandPalette />
       <PreferencesDialog />
-      <Toaster
-        position="bottom-right"
-        theme={
-          theme === 'dark' ? 'dark' : theme === 'light' ? 'light' : 'system'
-        }
-        className="toaster group"
-        toastOptions={{
-          classNames: {
-            toast:
-              'group toast group-[.toaster]:bg-[color:var(--popover)] group-[.toaster]:backdrop-blur-xl group-[.toaster]:text-[color:var(--popover-foreground)] group-[.toaster]:border group-[.toaster]:border-[color:var(--border)] group-[.toaster]:shadow-lg',
-            description: 'group-[.toast]:text-[color:var(--muted-foreground)]',
-            actionButton:
-              'group-[.toast]:bg-[color:var(--primary)] group-[.toast]:text-[color:var(--primary-foreground)]',
-            cancelButton:
-              'group-[.toast]:bg-[color:var(--muted)] group-[.toast]:text-[color:var(--muted-foreground)]',
-          },
-        }}
-      />
+      <AppToaster />
     </div>
   )
 }

@@ -45,6 +45,7 @@ import {
   InlineTextFieldEdit,
 } from './InlineDescriptionEdit'
 import { IssueActions } from './IssueActions'
+import { CopyIssueLink } from './CopyIssueLink'
 import { IssueLabelsEdit } from './IssueLabelsEdit'
 
 type Tab = 'description' | 'deps' | 'comments' | 'history'
@@ -187,8 +188,9 @@ export function IssueDetailView({
     <div data-testid="issue-detail-view" style={detailViewContainerStyle}>
       <div style={drawerStyle}>
         <header data-testid="issue-detail-header" style={headerStyle}>
-          <span data-testid="issue-detail-id" style={idStyle}>
-            {issueId}
+          <span style={idStyle}>
+            <span data-testid="issue-detail-id">{issueId}</span>
+            <CopyIssueLink cwd={cwd} issueId={issueId} />
           </span>
 
           {showQuery.isLoading ? (
