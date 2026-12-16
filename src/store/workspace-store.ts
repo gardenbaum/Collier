@@ -192,8 +192,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           // Keep the data of the last few workspaces, not all of
           // them (`workspace-cache`).
           if (queryClient !== null) {
-            if (current !== null) touchWorkspace(queryClient, current)
-            touchWorkspace(queryClient, path)
+            touchWorkspace(queryClient, path, { previous: current })
           }
         },
       }),

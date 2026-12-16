@@ -4,8 +4,11 @@
 //!
 //! Every `bd` invocation through the runner records its subcommand,
 //! duration and outcome; the watcher records each event it emits.
-//! Only the last [`CALL_WINDOW`] calls are kept, so the cost is a few
-//! kilobytes whatever the session length. Nothing is written to disk.
+//! Only the last [`CALL_WINDOW`] calls are kept for percentiles; the
+//! per-minute rates come from per-second counters over the last
+//! minute, so they stay exact however many calls arrive. The cost is
+//! a few kilobytes whatever the session length. Nothing is written to
+//! disk.
 //!
 //! [`bd_measure_startup`] runs `bd --version` a few times in a row: it
 //! does no database work, so its duration is close to bd's pure
@@ -33,11 +36,56 @@ struct CallRecord {
     ok: bool,
 }
 
+/// Calls and failures that finished within one second of uptime.
+struct SecondBucket {
+    second: u64,
+    calls: u32,
+    errors: u32,
+}
+
+/// Seconds a rate looks back.
+const RATE_WINDOW_SECS: u64 = 60;
+
 struct Stats {
     started: Instant,
     calls_total: u32,
     calls: VecDeque<CallRecord>,
+    /// Per-second counts of the last [`RATE_WINDOW_SECS`], oldest first.
+    seconds: VecDeque<SecondBucket>,
     watcher_events: BTreeMap<String, u32>,
+}
+
+impl Stats {
+    fn second_of(&self, at: Instant) -> u64 {
+        at.saturating_duration_since(self.started).as_secs()
+    }
+
+    fn push(&mut self, record: CallRecord) {
+        self.calls_total = self.calls_total.saturating_add(1);
+        let second = self.second_of(record.at);
+        match self.seconds.back_mut() {
+            Some(bucket) if bucket.second == second => {
+                bucket.calls = bucket.calls.saturating_add(1);
+                bucket.errors = bucket.errors.saturating_add(u32::from(!record.ok));
+            }
+            _ => self.seconds.push_back(SecondBucket {
+                second,
+                calls: 1,
+                errors: u32::from(!record.ok),
+            }),
+        }
+        while self
+            .seconds
+            .front()
+            .is_some_and(|b| b.second + RATE_WINDOW_SECS <= second)
+        {
+            self.seconds.pop_front();
+        }
+        if self.calls.len() == CALL_WINDOW {
+            self.calls.pop_front();
+        }
+        self.calls.push_back(record);
+    }
 }
 
 static STATS: LazyLock<Mutex<Stats>> = LazyLock::new(|| {
@@ -45,6 +93,7 @@ static STATS: LazyLock<Mutex<Stats>> = LazyLock::new(|| {
         started: Instant::now(),
         calls_total: 0,
         calls: VecDeque::with_capacity(CALL_WINDOW),
+        seconds: VecDeque::new(),
         watcher_events: BTreeMap::new(),
     })
 });
@@ -79,11 +128,7 @@ pub fn command_name(args: &[&str]) -> String {
 /// Record one finished bd call.
 pub fn record_call(args: &[&str], elapsed: Duration, ok: bool) {
     let Ok(mut stats) = STATS.lock() else { return };
-    stats.calls_total = stats.calls_total.saturating_add(1);
-    if stats.calls.len() == CALL_WINDOW {
-        stats.calls.pop_front();
-    }
-    stats.calls.push_back(CallRecord {
+    stats.push(CallRecord {
         at: Instant::now(),
         millis: millis(elapsed),
         command: command_name(args),
@@ -122,7 +167,8 @@ pub struct EventCount {
     pub count: u32,
 }
 
-/// Snapshot for the diagnostics window. Rates count the last 60 s;
+/// Snapshot for the diagnostics window. Rates count every call of the
+/// last 60 s;
 /// percentiles cover the last [`CALL_WINDOW`] calls.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -141,10 +187,14 @@ pub struct BdDiagnostics {
 }
 
 fn snapshot_at(stats: &Stats, now: Instant) -> BdDiagnostics {
-    let minute_ago = now.checked_sub(Duration::from_secs(60));
-    let recent = |r: &&CallRecord| minute_ago.is_none_or(|t| r.at >= t);
-    let calls_last_minute = stats.calls.iter().filter(recent).count();
-    let errors_last_minute = stats.calls.iter().filter(recent).filter(|r| !r.ok).count();
+    let now_second = stats.second_of(now);
+    let (calls_last_minute, errors_last_minute) = stats
+        .seconds
+        .iter()
+        .filter(|b| b.second + RATE_WINDOW_SECS > now_second)
+        .fold((0u32, 0u32), |(c, e), b| {
+            (c.saturating_add(b.calls), e.saturating_add(b.errors))
+        });
 
     let mut all: Vec<u32> = stats.calls.iter().map(|r| r.millis).collect();
     all.sort_unstable();
@@ -174,8 +224,8 @@ fn snapshot_at(stats: &Stats, now: Instant) -> BdDiagnostics {
         uptime_secs: u32::try_from(now.saturating_duration_since(stats.started).as_secs())
             .unwrap_or(u32::MAX),
         calls_total: stats.calls_total,
-        calls_last_minute: u32::try_from(calls_last_minute).unwrap_or(u32::MAX),
-        errors_last_minute: u32::try_from(errors_last_minute).unwrap_or(u32::MAX),
+        calls_last_minute,
+        errors_last_minute,
         window_size: u32::try_from(stats.calls.len()).unwrap_or(u32::MAX),
         p50_ms: percentile(&all, 50),
         p95_ms: percentile(&all, 95),
@@ -238,11 +288,11 @@ mod tests {
             started: now - Duration::from_secs(120),
             calls_total: 0,
             calls: VecDeque::new(),
+            seconds: VecDeque::new(),
             watcher_events: BTreeMap::new(),
         };
         for (command, ms, ok, secs_ago) in calls {
-            stats.calls_total += 1;
-            stats.calls.push_back(CallRecord {
+            stats.push(CallRecord {
                 at: now - Duration::from_secs(*secs_ago),
                 millis: *ms,
                 command: (*command).to_owned(),
@@ -309,6 +359,19 @@ mod tests {
                 count: 3
             }]
         );
+    }
+
+    #[test]
+    fn rates_count_every_call_of_the_minute_beyond_the_sample_window() {
+        let now = Instant::now() + Duration::from_secs(600);
+        let burst: Vec<(&str, u32, bool, u64)> = (0..700u64)
+            .map(|i| ("list", 5, i % 7 != 0, 30 - i / 100))
+            .collect();
+        let snap = snapshot_at(&stats_with(&burst, now), now);
+        assert_eq!(snap.calls_total, 700);
+        assert_eq!(snap.window_size, 500);
+        assert_eq!(snap.calls_last_minute, 700);
+        assert_eq!(snap.errors_last_minute, 100);
     }
 
     #[test]

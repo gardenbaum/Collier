@@ -21,7 +21,7 @@ describe('workspace-cache', () => {
     touchWorkspace(client, '/c')
     expect(cachedWorkspaces(client)).toEqual(['/c', '/a', '/b', '/d'])
 
-    expect(touchWorkspace(client, '/d', 2)).toEqual(['/a', '/b'])
+    expect(touchWorkspace(client, '/d', { limit: 2 })).toEqual(['/a', '/b'])
     expect(cachedWorkspaces(client)).toEqual(['/d', '/c'])
     expect(client.getQueryData(['preferences'])).toEqual({})
   })
@@ -34,10 +34,24 @@ describe('workspace-cache', () => {
       enabled: false,
     })
     const unsubscribe = observer.subscribe(() => undefined)
-    touchWorkspace(client, '/b', 1)
+    touchWorkspace(client, '/b', { limit: 1 })
     expect(client.getQueryData(['beads', 'list', '/a', {}])).toEqual([])
     expect(client.getQueryData(['beads', 'show', '/a', 'c-1'])).toBeUndefined()
     unsubscribe()
+  })
+
+  it('keeps the workspace being entered and the one being left', () => {
+    // '/a' is the oldest cached workspace; switching back to it from
+    // '/c' must not evict it before it is marked as used.
+    for (const p of ['/a', '/b', '/c']) seed(p)
+    touchWorkspace(client, '/a')
+    touchWorkspace(client, '/b')
+    touchWorkspace(client, '/c')
+    expect(touchWorkspace(client, '/a', { previous: '/c', limit: 2 })).toEqual([
+      '/b',
+    ])
+    expect(cachedWorkspaces(client)).toEqual(['/a', '/c'])
+    expect(touchWorkspace(client, '/a', { previous: '/a' })).toEqual([])
   })
 
   it('counts queries, workspaces and issues in memory', () => {

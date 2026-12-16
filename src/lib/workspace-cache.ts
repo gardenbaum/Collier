@@ -39,15 +39,23 @@ export function cachedWorkspaces(client: QueryClient): string[] {
 
 /**
  * Mark `path` as just used and drop the cached data of workspaces
- * beyond the limit. Returns the evicted paths.
+ * beyond the limit. `previous` (the workspace being left) is marked
+ * used just before `path`, so both rank ahead of everything else
+ * before anything is pruned. Returns the evicted paths.
  */
 export function touchWorkspace(
   client: QueryClient,
   path: string,
-  limit = WORKSPACE_CACHE_LIMIT
+  options: { previous?: string | null; limit?: number } = {}
 ): string[] {
+  const { previous = null, limit = WORKSPACE_CACHE_LIMIT } = options
+  const front =
+    previous !== null && previous !== path ? [path, previous] : [path]
   const recent = usage.get(client) ?? []
-  usage.set(client, [path, ...recent.filter(p => p !== path)].slice(0, 50))
+  usage.set(
+    client,
+    [...front, ...recent.filter(p => !front.includes(p))].slice(0, 50)
+  )
   const evicted = cachedWorkspaces(client).slice(limit)
   for (const old of evicted) {
     client.removeQueries({
