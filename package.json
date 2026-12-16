@@ -36,7 +36,7 @@
     "rust:test": "source ~/.cargo/env && cd src-tauri && cargo test",
     "rust:bindings": "source ~/.cargo/env && cd src-tauri && cargo test export_bindings -- --ignored --nocapture",
     "tauri": "tauri",
-    "tauri:dev": "source ~/.cargo/env && bun run tauri dev",
+    "tauri:dev": "source ~/.cargo/env && bun run tauri dev --config src-tauri/tauri.dev.conf.json",
     "tauri:build": "bun run tauri build",
     "tauri:check": "bun run typecheck && bun run tauri build --check",
     "test:all": "bun run test:run && bun run rust:test",

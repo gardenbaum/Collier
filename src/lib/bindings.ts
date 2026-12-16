@@ -116,6 +116,14 @@ export const commands = {
 	bdExecutablePathCmd: (options?: InvokeOptions) => typedError<string, BdError>(__TAURI_INVOKE("bd_executable_path_cmd", undefined, options)),
 	/** `#[tauri::command]` wrapper for `check_schema_version`. */
 	checkSchemaVersionCmd: (cwd: string, options?: InvokeOptions) => typedError<number, BdError>(__TAURI_INVOKE("check_schema_version_cmd", { cwd }, options)),
+	/** Current statistics of bd calls and watcher events. */
+	bdDiagnostics: (options?: InvokeOptions) => __TAURI_INVOKE<BdDiagnostics>("bd_diagnostics", undefined, options),
+	/**
+	 * Measure bd's process start cost: `bd --version` touches no
+	 * database, so its wall time is spawn + Go runtime start. `runs` is
+	 * clamped to 1–10.
+	 */
+	bdMeasureStartup: (runs: number, options?: InvokeOptions) => typedError<StartupCost, BdError>(__TAURI_INVOKE("bd_measure_startup", { runs }, options)),
 	readIssuesJsonl: (cwd: string, options?: InvokeOptions) => typedError<JsonlResult, BdError>(__TAURI_INVOKE("read_issues_jsonl", { cwd }, options)),
 	/**
 	 * Tauri command wrapper for `detect`. Returns the aggregated
@@ -740,6 +748,24 @@ export type Backend =
  */
 "unknown";
 
+/**
+ *  Snapshot for the diagnostics window. Rates count the last 60 s;
+ *  percentiles cover the last [`CALL_WINDOW`] calls.
+ */
+export type BdDiagnostics = {
+	uptimeSecs: number,
+	callsTotal: number,
+	callsLastMinute: number,
+	errorsLastMinute: number,
+	windowSize: number,
+	p50Ms: number,
+	p95Ms: number,
+	maxMs: number,
+	/**  Busiest subcommands first. */
+	commands: CommandStats[],
+	watcherEvents: EventCount[],
+};
+
 export type BdError = { type: "NotFound"; id: string } | { type: "SchemaMismatch"; message: string } | { type: "BdNotInPath" } | { type: "Timeout"; seconds: number } | { type: "NonZeroExit"; code: number; stdout: string; stderr: string } | { type: "PermissionDenied"; path: string } | { type: "DoltOnly"; message: string } | { type: "ParseError"; message: string } | { type: "IoError"; message: string } | { type: "AlreadyLocked"; repo_path: string } | { type: "NotARepo"; path: string };
 
 /**
@@ -777,6 +803,13 @@ export type BdInfo = {
  *  commands like `bd --version`.
  */
 export type BdOutput = { type: "json"; value: Value } | { type: "text"; value: string };
+
+export type CommandStats = {
+	command: string,
+	count: number,
+	p50Ms: number,
+	p95Ms: number,
+};
 
 export type Comment = {
 	id: string,
@@ -876,6 +909,11 @@ export type Dependency = {
  *  when parsing a [`Dependency`] from bd, see [`BdDependency`].
  */
 export type DependencyType = "blocks" | "parent_child" | "conditional_blocks" | "waits_for" | "related" | "tracks" | "discovered_from" | "caused_by" | "validates" | "supersedes";
+
+export type EventCount = {
+	event: string,
+	count: number,
+};
 
 /**
  *  One row of the `bd gate list --json` response.
@@ -1294,6 +1332,12 @@ export type SetupPlan = {
 	action: string,
 	/**  bd's human-readable reason for that action. */
 	reason: string,
+};
+
+/**  Durations of `runs` back-to-back `bd --version` calls. */
+export type StartupCost = {
+	runsMs: number[],
+	medianMs: number,
 };
 
 /**

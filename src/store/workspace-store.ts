@@ -26,6 +26,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
+import { touchWorkspace } from '@/lib/workspace-cache'
 
 export type WorkspaceView =
   | 'list'
@@ -188,6 +189,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             selectedIssueId: null,
             selectedRowId: null,
           })
+          // Keep the data of the last few workspaces, not all of
+          // them (`workspace-cache`).
+          if (queryClient !== null) {
+            touchWorkspace(queryClient, path, { previous: current })
+          }
         },
       }),
       {

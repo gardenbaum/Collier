@@ -307,5 +307,17 @@ describe('centreOnLayout', () => {
     const viewport = { width: 1200, height: 800 }
     const result = centreOnLayout(layout, viewport)
     expect(result.zoom).toBe(ZOOM_MIN)
+    // Too wide even at ZOOM_MIN: start at the left edge instead of
+    // cropping both ends; the axis that fits stays centred.
+    expect(result.panX).toBe(0)
+    expect(result.panY).toBeCloseTo((56 - 800 / ZOOM_MIN) / 2)
+  })
+
+  it('starts a too-tall layout at its top edge', () => {
+    const layout = { nodes: [], edges: [], width: 100, height: 50_000 }
+    const result = centreOnLayout(layout, { width: 1200, height: 800 })
+    expect(result.zoom).toBe(ZOOM_MIN)
+    expect(result.panY).toBe(0)
+    expect(result.panX).toBeCloseTo((100 - 1200 / ZOOM_MIN) / 2)
   })
 })

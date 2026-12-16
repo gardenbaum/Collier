@@ -304,7 +304,10 @@ export function centreOnLayout(
   // visually centred in the viewport.
   const visibleW = viewport.width / fitZoom
   const visibleH = viewport.height / fitZoom
-  const panX = (layout.width - visibleW) / 2
-  const panY = (layout.height - visibleH) / 2
+  // A layout too large to fit even at ZOOM_MIN starts at its
+  // top-left edge on the overflowing axis: centring would crop both
+  // ends and show an arbitrary middle slice instead of the start.
+  const panX = visibleW >= layout.width ? (layout.width - visibleW) / 2 : 0
+  const panY = visibleH >= layout.height ? (layout.height - visibleH) / 2 : 0
   return { panX, panY, zoom: fitZoom }
 }

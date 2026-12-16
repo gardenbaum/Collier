@@ -752,3 +752,92 @@ describe('useIssueFieldUpdate — onSuccess reconcile', () => {
     ).toEqual(updated)
   })
 })
+
+describe('useIssueFieldUpdate — late answers', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('drops the answer of an earlier edit that finishes last', async () => {
+    let finishFirst: (v: unknown) => void = () => undefined
+    mockBdUpdate
+      .mockImplementationOnce(
+        () => new Promise(resolve => (finishFirst = resolve))
+      )
+      .mockResolvedValueOnce({
+        status: 'ok',
+        data: makeIssue('task-1', { description: 'second' }),
+      })
+    const { Wrapper, client } = makeWrapper()
+    client.setQueryData(['beads', 'list', '/fake', {}], [makeIssue('task-1')])
+    const { result } = renderHook(
+      () =>
+        useIssueFieldUpdate({
+          cwd: '/fake',
+          issueId: 'task-1',
+          buildInput: descriptionBuildInput,
+          applyToIssue: descriptionApplyToIssue,
+        }),
+      { wrapper: Wrapper }
+    )
+
+    let first: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      first = result.current.mutateAsync('first')
+      await result.current.mutateAsync('second')
+    })
+    await act(async () => {
+      finishFirst({
+        status: 'ok',
+        data: makeIssue('task-1', { description: 'first' }),
+      })
+      await first
+    })
+
+    const list = client.getQueryData<Issue[]>(['beads', 'list', '/fake', {}])
+    expect(list?.[0]?.description).toBe('second')
+    expect(
+      client.getQueryData<Issue>(['beads', 'show', '/fake', 'task-1'])
+        ?.description
+    ).toBe('second')
+  })
+
+  it('keeps a cached row that bd stamped later than the answer', async () => {
+    mockBdUpdate.mockResolvedValue({
+      status: 'ok',
+      data: makeIssue('task-1', {
+        description: 'mine',
+        updated_at: '2026-12-16T10:00:00Z',
+      }),
+    })
+    const { Wrapper, client } = makeWrapper()
+    const newer = makeIssue('task-1', {
+      description: 'from watcher',
+      updated_at: '2026-12-16T11:00:00Z',
+    })
+    client.setQueryData(['beads', 'list', '/fake', {}], [newer])
+    client.setQueryData(['beads', 'show', '/fake', 'task-1'], newer)
+    const { result } = renderHook(
+      () =>
+        useIssueFieldUpdate({
+          cwd: '/fake',
+          issueId: 'task-1',
+          buildInput: descriptionBuildInput,
+          // Leave the row alone so it keeps its later stamp.
+          applyToIssue: issue => issue,
+        }),
+      { wrapper: Wrapper }
+    )
+    await act(async () => {
+      await result.current.mutateAsync('mine')
+    })
+    expect(
+      client.getQueryData<Issue[]>(['beads', 'list', '/fake', {}])?.[0]
+        ?.description
+    ).toBe('from watcher')
+    expect(
+      client.getQueryData<Issue>(['beads', 'show', '/fake', 'task-1'])
+        ?.description
+    ).toBe('from watcher')
+  })
+})

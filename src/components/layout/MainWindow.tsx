@@ -1,3 +1,4 @@
+import { DiagnosticsDialog } from '@/components/diagnostics/DiagnosticsDialog'
 import { useEffect } from 'react'
 import {
   ResizablePanelGroup,
@@ -63,6 +64,7 @@ export function MainWindow() {
       </div>
       <CommandPalette />
       <PreferencesDialog />
+      <DiagnosticsDialog />
       <AppToaster />
     </div>
   )

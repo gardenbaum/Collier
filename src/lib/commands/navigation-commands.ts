@@ -1,4 +1,4 @@
-import { ArrowRight, Search, Sidebar, Settings } from 'lucide-react'
+import { Activity, ArrowRight, Search, Sidebar, Settings } from 'lucide-react'
 import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore, WORKSPACE_VIEWS } from '@/store/workspace-store'
 import { focusSearchInput } from '@/hooks/use-keyboard-navigation'
@@ -48,6 +48,19 @@ export const navigationCommands: AppCommand[] = [
 
     execute: context => {
       context.openPreferences()
+    },
+  },
+
+  {
+    id: 'open-diagnostics',
+    labelKey: 'commands.openDiagnostics.label',
+    descriptionKey: 'commands.openDiagnostics.description',
+    icon: Activity,
+    group: 'settings',
+    keywords: ['diagnostics', 'performance', 'bd', 'latency', 'debug'],
+
+    execute: () => {
+      useUIStore.getState().setDiagnosticsOpen(true)
     },
   },
 
