@@ -11,6 +11,10 @@ import type { ActivityEntry } from '@/lib/activity'
 /** Entries kept per workspace; older ones drop off. */
 export const ACTIVITY_LIMIT = 300
 
+/** Workspaces with a feed; the least recently active one drops off
+ *  (Native-01 D03), so the feeds stay bounded across projects too. */
+export const ACTIVITY_REPO_LIMIT = 10
+
 const EMPTY: readonly ActivityEntry[] = []
 
 interface ActivityState {
@@ -27,15 +31,24 @@ export const useActivityStore = create<ActivityState>()(
       recordMany: (repo, entries) => {
         if (entries.length === 0) return
         set(
-          state => ({
-            byRepo: {
-              ...state.byRepo,
-              [repo]: [
-                ...[...entries].reverse(),
-                ...(state.byRepo[repo] ?? EMPTY),
-              ].slice(0, ACTIVITY_LIMIT),
-            },
-          }),
+          state => {
+            const previous = state.byRepo[repo] ?? EMPTY
+            // Most recently active last; the oldest beyond the limit
+            // drop off.
+            const kept = Object.entries(state.byRepo)
+              .filter(([key]) => key !== repo)
+              .slice(-(ACTIVITY_REPO_LIMIT - 1))
+            const feed = [...[...entries].reverse(), ...previous].slice(
+              0,
+              ACTIVITY_LIMIT
+            )
+            return {
+              byRepo: Object.fromEntries([...kept, [repo, feed]]) as Record<
+                string,
+                readonly ActivityEntry[]
+              >,
+            }
+          },
           undefined,
           'recordMany'
         )

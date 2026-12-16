@@ -7,6 +7,7 @@ import {
   isLatestWrite,
   markDeleted,
   resetWritesForTests,
+  trackedWrites,
   wasDeleted,
 } from './issue-revisions'
 
@@ -60,5 +61,18 @@ describe('issue-revisions', () => {
     markDeleted(CWD, 'x')
     expect(hasWriteInFlight(CWD, 'x')).toBe(false)
     expect(wasDeleted(CWD, 'x')).toBe(false)
+  })
+
+  it('forgets every issue once its writes settled (D03)', () => {
+    for (let i = 0; i < 500; i++) {
+      const id = `c-${i % 50}`
+      const seq = beginWrite(CWD, id)
+      if (i % 3 === 0) deferRow(CWD, id)
+      if (i % 7 === 0) markDeleted(CWD, id)
+      endWrite(CWD, id, i % 5 === 0)
+      // A late answer of a settled write finds nothing to apply.
+      expect(isLatestWrite(CWD, id, seq)).toBe(false)
+    }
+    expect(trackedWrites()).toBe(0)
   })
 })

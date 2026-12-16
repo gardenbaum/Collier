@@ -292,6 +292,19 @@ impl WatcherState {
     }
 
     /// The live watcher's refresher for `repo_path` (verbatim match).
+    /// D06: the active watcher's last confirmed snapshot of
+    /// `repo_path`, for evaluations (summary, attention, graph) that
+    /// must not start bd. Shared, immutable: readers hold an `Arc`
+    /// and compute outside every lock, so a slow reader never holds
+    /// up the next diff; the old revision is freed when its last
+    /// reader drops it. `None` when another workspace is watched
+    /// (A → B never answers B with A's data), no read finished yet,
+    /// the watcher stopped, or its last read failed (the snapshot may
+    /// be stale; callers fall back to their own read).
+    pub fn view(&self, repo_path: &str) -> Option<Arc<watch_batch::Snapshot>> {
+        self.refresher_for(repo_path)?.view()
+    }
+
     fn refresher_for(&self, repo_path: &str) -> Option<Refresher<AppHandle>> {
         let guard = self.inner.lock().ok()?;
         let handle = guard.as_ref()?;
@@ -630,6 +643,14 @@ impl<S: EventSink> Refresher<S> {
             started: self.inner.reads_started.load(Ordering::SeqCst),
             last_success: self.inner.last_success.load(Ordering::SeqCst),
         }
+    }
+
+    /// See [`WatcherState::view`].
+    fn view(&self) -> Option<Arc<watch_batch::Snapshot>> {
+        if self.is_stopped() || self.last_read_failed() {
+            return None;
+        }
+        self.inner.snapshot.current()
     }
 
     /// Whether the last finished read failed and should be retried.
@@ -1405,6 +1426,72 @@ mod tests {
         assert_eq!(events[0].1["kind"], "baseline");
         assert_eq!(events[0].1["revision"].as_u64().unwrap(), r1);
         assert_eq!(events[0].1["upserts"][0]["title"], "B");
+    }
+
+    /// D06: a reader that took revision N keeps it while revision
+    /// N+1 lands (no lock is held while it computes), unchanged rows
+    /// are shared, not copied, and N is freed once its reader is done.
+    #[test]
+    fn a_view_stays_consistent_and_is_freed_after_its_last_reader() {
+        let (refresher, _sink) = recording_refresher(Path::new("/repo"));
+        assert!(refresher.view().is_none(), "no read yet");
+        refresher.inner.fold(
+            vec![
+                make_issue("beads-1", "A", ISSUE_STATUS_OPEN.to_string()),
+                make_issue("beads-2", "same", ISSUE_STATUS_OPEN.to_string()),
+            ],
+            false,
+        );
+        let reader = refresher.view().expect("seeded");
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let held = Arc::downgrade(&reader);
+        let slow = {
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                barrier.wait(); // the next revision lands meanwhile
+                barrier.wait();
+                let titles: Vec<_> = reader.rows().iter().map(|i| i.title.clone()).collect();
+                (reader.revision, titles, reader)
+            })
+        };
+        barrier.wait();
+        refresher.inner.fold(
+            vec![
+                make_issue("beads-1", "B", ISSUE_STATUS_OPEN.to_string()),
+                make_issue("beads-2", "same", ISSUE_STATUS_OPEN.to_string()),
+            ],
+            false,
+        );
+        barrier.wait();
+        let (revision, titles, old) = slow.join().unwrap();
+        let new = refresher.view().unwrap();
+        assert_eq!(titles, vec!["A", "same"]);
+        assert_eq!(new.revision, revision + 1);
+        assert!(Arc::ptr_eq(
+            old.get("beads-2").unwrap(),
+            new.get("beads-2").unwrap()
+        ));
+        drop(old);
+        assert!(held.upgrade().is_none(), "old revision freed");
+    }
+
+    /// D06: a failed or stopped watcher offers no view.
+    #[test]
+    fn failed_or_stopped_watchers_offer_no_view() {
+        let (refresher, _sink) = recording_refresher(Path::new("/repo"));
+        refresher.inner.fold(Vec::new(), false);
+        assert!(refresher.view().is_some());
+        refresher
+            .inner
+            .last_read_failed
+            .store(true, Ordering::SeqCst);
+        assert!(refresher.view().is_none());
+        refresher
+            .inner
+            .last_read_failed
+            .store(false, Ordering::SeqCst);
+        refresher.stop();
+        assert!(refresher.view().is_none());
     }
 
     /// C05: 100 quick A → B → A switches with slow reads. After the

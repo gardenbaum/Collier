@@ -1,6 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
-import { cacheStats, cachedWorkspaces, touchWorkspace } from './workspace-cache'
+import {
+  cacheStats,
+  cachedWorkspaces,
+  installWorkspacePruning,
+  touchWorkspace,
+  WORKSPACE_CACHE_LIMIT,
+} from './workspace-cache'
 
 let client: QueryClient
 
@@ -64,6 +70,51 @@ describe('workspace-cache', () => {
       queries: 4,
       workspaces: 2,
       issuesInMemory: 3,
+      writesTracked: 0,
     })
+  })
+
+  it('stays at the limit after 100 switches, also once «All projects» closes (D03)', async () => {
+    vi.useFakeTimers()
+    try {
+      const stop = installWorkspacePruning(client)
+      const paths = Array.from({ length: 10 }, (_, i) => `/p/${i}`)
+      // «All projects» holds every list while it is open.
+      for (const p of paths) seed(p)
+      const observers = paths.map(p =>
+        new QueryObserver(client, {
+          queryKey: ['beads', 'list', p, {}],
+          enabled: false,
+        }).subscribe(() => undefined)
+      )
+      let previous: string | null = null
+      for (let i = 0; i < 100; i++) {
+        const path = paths[(i * 7) % 10] ?? '/p/0'
+        seed(path)
+        client.setQueryData(['beads', 'summary', path], { total: 1 })
+        touchWorkspace(client, path, { previous })
+        previous = path
+      }
+      expect(cachedWorkspaces(client)).toHaveLength(10)
+      for (const unsubscribe of observers) unsubscribe()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(cachedWorkspaces(client)).toHaveLength(WORKSPACE_CACHE_LIMIT)
+      expect(cachedWorkspaces(client)[0]).toBe(previous)
+      // Summaries are tiny and stay.
+      expect(client.getQueryData(['beads', 'summary', '/p/0'])).toEqual({
+        total: 1,
+      })
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('marks the summary of the workspace being left as stale', () => {
+    client.setQueryData(['beads', 'summary', '/a'], { total: 1 })
+    touchWorkspace(client, '/b', { previous: '/a' })
+    expect(
+      client.getQueryState(['beads', 'summary', '/a'])?.isInvalidated
+    ).toBe(true)
   })
 })

@@ -739,7 +739,9 @@
     },
     "current": "aktuell",
     "open": "Öffnen",
-    "loadFailed": "Konnte nicht geladen werden: {{error}}"
+    "loadFailed": "Konnte nicht geladen werden: {{error}}",
+    "refresh": "Aktualisieren",
+    "takenAt": "{{path}} · Stand {{time}}"
   },
   "commands.goToView.projects.label": "Zu allen Projekten",
   "beads.tabs.activity": "Aktivität",
@@ -849,6 +851,7 @@
   "diagnostics.sharedReads": "Mit laufendem Aufruf geteilte Lesezugriffe",
   "diagnostics.issuesInMemory": "Issues im Speicher",
   "diagnostics.queries": "Zwischengespeicherte Abfragen",
+  "diagnostics.writesTracked": "Verfolgte Bearbeitungen",
   "diagnostics.workspaces": "Zwischengespeicherte Workspaces",
   "diagnostics.workspacesValue": "{{count}} von höchstens {{limit}}",
   "diagnostics.watcherEvents": "Watcher-Ereignisse",

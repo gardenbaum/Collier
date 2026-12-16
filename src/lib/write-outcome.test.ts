@@ -21,6 +21,7 @@ const unclear = { type: 'WriteUnclear', repo_path: '/repo', reason: 'timeout' }
 function seeded(): QueryClient {
   const client = new QueryClient()
   client.setQueryData(['beads', 'list', '/repo', {}], [])
+  client.setQueryData(['beads', 'list', '/repo', { status: 'open' }], [])
   client.setQueryData(['beads', 'show', '/repo', 'a-1'], null)
   client.setQueryData(['beads', 'list', '/other', {}], [])
   return client
@@ -48,12 +49,15 @@ describe('isUnclearWrite', () => {
 })
 
 describe('reconcileWorkspace', () => {
-  it('leaves the lists to the watcher when one runs', async () => {
+  it('leaves the unfiltered dataset to the watcher when one runs', async () => {
     mockWatcherRefresh.mockResolvedValue(true)
     const client = seeded()
     await reconcileWorkspace(client, '/repo')
     expect(mockWatcherRefresh).toHaveBeenCalledWith('/repo')
-    expect(invalidated(client)).toEqual(['["beads","show","/repo","a-1"]'])
+    expect(invalidated(client).sort()).toEqual([
+      '["beads","list","/repo",{"status":"open"}]',
+      '["beads","show","/repo","a-1"]',
+    ])
   })
 
   it('refetches every view of the workspace without a watcher', async () => {
@@ -61,6 +65,7 @@ describe('reconcileWorkspace', () => {
     const client = seeded()
     await reconcileWorkspace(client, '/repo')
     expect(invalidated(client).sort()).toEqual([
+      '["beads","list","/repo",{"status":"open"}]',
       '["beads","list","/repo",{}]',
       '["beads","show","/repo","a-1"]',
     ])

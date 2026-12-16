@@ -9,15 +9,22 @@
  */
 import type { QueryClient } from '@tanstack/react-query'
 import type { Issue } from '@/lib/bindings'
+import { trackedWrites } from '@/lib/issue-revisions'
 
 export const WORKSPACE_CACHE_LIMIT = 6
 
 /** Usage order per client, most recent first. */
 const usage = new WeakMap<QueryClient, string[]>()
 
-/** Workspace path of a `['beads', kind, cwd, …]` query key. */
+/**
+ * Workspace path of a `['beads', kind, cwd, …]` query key. Summaries
+ * (`['beads', 'summary', cwd]`, a few counts) are no workspace
+ * dataset: they neither count towards the limit nor get pruned.
+ */
 function workspaceOf(queryKey: readonly unknown[]): string | null {
-  return queryKey[0] === 'beads' && typeof queryKey[2] === 'string'
+  return queryKey[0] === 'beads' &&
+    queryKey[1] !== 'summary' &&
+    typeof queryKey[2] === 'string'
     ? queryKey[2]
     : null
 }
@@ -56,6 +63,26 @@ export function touchWorkspace(
     client,
     [...front, ...recent.filter(p => !front.includes(p))].slice(0, 50)
   )
+  // The workspace being left now shows a summary; the one it held is
+  // from before its last edits.
+  if (previous !== null && previous !== path) {
+    void client.invalidateQueries({
+      queryKey: ['beads', 'summary', previous],
+      refetchType: 'none',
+    })
+  }
+  return pruneWorkspaces(client, limit)
+}
+
+/**
+ * Drop the data of workspaces beyond `limit`, least recently used
+ * first, but never data a mounted view still reads. Returns the
+ * evicted paths.
+ */
+export function pruneWorkspaces(
+  client: QueryClient,
+  limit: number = WORKSPACE_CACHE_LIMIT
+): string[] {
   const evicted = cachedWorkspaces(client).slice(limit)
   for (const old of evicted) {
     client.removeQueries({
@@ -66,10 +93,36 @@ export function touchWorkspace(
   return evicted
 }
 
+/**
+ * Apply the limit again whenever a workspace query loses its last
+ * observer (Native-01 D03): data that a view protected during a
+ * switch (e.g. «All projects») goes once that view is gone, not only
+ * at the next switch. Pruning waits for the current task so a view
+ * that remounts at once keeps its data. Returns the unsubscribe.
+ */
+export function installWorkspacePruning(
+  client: QueryClient,
+  limit: number = WORKSPACE_CACHE_LIMIT
+): () => void {
+  let scheduled = false
+  return client.getQueryCache().subscribe(event => {
+    if (event.type !== 'observerRemoved' || scheduled) return
+    if (workspaceOf(event.query.queryKey) === null) return
+    if (event.query.getObserversCount() > 0) return
+    scheduled = true
+    setTimeout(() => {
+      scheduled = false
+      pruneWorkspaces(client, limit)
+    }, 0)
+  })
+}
+
 export interface CacheStats {
   queries: number
   workspaces: number
   issuesInMemory: number
+  /** Issues with edit state kept for ordering (`issue-revisions`). */
+  writesTracked: number
 }
 
 /** Counts over the TanStack Query cache. */
@@ -87,5 +140,6 @@ export function cacheStats(client: QueryClient): CacheStats {
     queries: all.length,
     workspaces: cachedWorkspaces(client).length,
     issuesInMemory,
+    writesTracked: trackedWrites(),
   }
 }

@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { ACTIVITY_LIMIT, useActivityStore } from './activity-store'
+import {
+  ACTIVITY_LIMIT,
+  ACTIVITY_REPO_LIMIT,
+  useActivityStore,
+} from './activity-store'
 import type { ActivityEntry } from '@/lib/activity'
 
 function entry(n: number): ActivityEntry {
@@ -43,5 +47,18 @@ describe('activity-store', () => {
     clear('/a')
     expect(useActivityStore.getState().byRepo['/a']).toEqual([])
     expect(useActivityStore.getState().byRepo['/b']).toHaveLength(1)
+  })
+
+  it('keeps feeds of the most recently active workspaces only', () => {
+    const { recordMany } = useActivityStore.getState()
+    for (let i = 0; i < 100; i++) {
+      recordMany(`/w/${i % 12}`, [entry(i)])
+    }
+    // /w/0 was active again after the others: it stays.
+    recordMany('/w/0', [entry(100)])
+    const repos = Object.keys(useActivityStore.getState().byRepo)
+    expect(repos).toHaveLength(ACTIVITY_REPO_LIMIT)
+    expect(repos).toContain('/w/0')
+    expect(repos).not.toContain('/w/4')
   })
 })

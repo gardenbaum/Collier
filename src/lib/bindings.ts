@@ -511,6 +511,11 @@ export const commands = {
 	 */
 	bdStatuses: (cwd: string, options?: InvokeOptions) => typedError<StatusCatalog, BdError>(__TAURI_INVOKE("bd_statuses", { cwd }, options)),
 	/**
+	 * Tauri command: counts of `cwd`. Read from the active watcher's
+	 * snapshot when it covers `cwd`, else cold (see the module docs).
+	 */
+	bdWorkspaceSummary: (cwd: string, options?: InvokeOptions) => typedError<WorkspaceSummary, BdError>(__TAURI_INVOKE("bd_workspace_summary", { cwd }, options)),
+	/**
 	 * Run `bd gate list [--all] --json` in `cwd` and return the parsed
 	 * entries. Default scope is open gates (matching the CLI's own
 	 * default); pass `include_closed: true` to opt into the full
@@ -1527,6 +1532,11 @@ export type StatusCatalog = {
 	statusNames: string[],
 };
 
+export type StatusCount = {
+	status: string,
+	count: number,
+};
+
 /**
  *  One status the frontend renders — merged across the built-in and
  *  custom halves of the catalog. `is_builtin` lets the UI render
@@ -1567,6 +1577,14 @@ export type StorageMode =
 "shared_server" | 
 /**  bd's per-workspace proxy in front of a child or external server. */
 "proxied_server";
+
+export type SummarySource = 
+/**  The active watcher's snapshot. */
+"watcher" | 
+/**  `bd count --by-status`. */
+"count" | 
+/**  The full list, reduced to statuses (older bd). */
+"list";
 
 /**  One child issue in a [`SwarmStatus`] group. */
 export type SwarmIssue = {
@@ -1825,6 +1843,21 @@ export type WorkspaceSource =
 "recent" | 
 /**  Listed in `~/.beads/registry.json` but not in recents. */
 "registry";
+
+export type WorkspaceSummary = {
+	open: number,
+	inProgress: number,
+	blocked: number,
+	closed: number,
+	/**  Everything not closed (open, in progress, blocked, custom). */
+	active: number,
+	total: number,
+	/**  Every status with its count, sorted by status name. */
+	byStatus: StatusCount[],
+	source: SummarySource,
+	/**  When the counts were taken, ms since the Unix epoch. */
+	takenAtMs: number | null,
+};
 
 /**  A worktree row for the GUI. */
 export type WorktreeEntry = {

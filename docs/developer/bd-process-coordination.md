@@ -47,3 +47,30 @@ poll don't start a process each.
   until the confirmed read settles it.
 - A bulk command that fails after several ids shows that some issues
   may already have changed.
+
+## Watcher view and workspace summaries (Epic D)
+
+- `WatcherState::view(repo_path)` hands out the active watcher's last
+  confirmed snapshot as an `Arc` (rows are `Arc<Issue>`, shared between
+  revisions). Evaluations compute outside every lock; the old revision
+  is freed when its last reader drops it. No view for another
+  workspace, before the first read, after a stop or after a failed read.
+- `bd_workspace_summary(cwd)` returns status counts only
+  (`WorkspaceSummary`). Sources: the watcher view (no bd call), else
+  `bd count --by-status --exclude-type gate --json` (gates are excluded
+  because `bd list --all` hides them), else the full list reduced to
+  `status` for an older bd. At most 3 cold summaries run at once; an
+  unreachable workspace is an error, never zeros.
+- «All projects» shows the active workspace's counts from its dataset
+  and a summary for every other one, with the time it was taken and a
+  Refresh button. No issue list of an inactive workspace is loaded.
+
+## Bounded memory (D03)
+
+- `installWorkspacePruning` re-applies the six-workspace limit when a
+  workspace query loses its last observer (e.g. after «All projects»
+  closes). Summaries don't count and are never pruned.
+- `issue-revisions` forgets an issue once its writes settled; a late
+  answer of a settled write is never the latest. Diagnostics show the
+  number of tracked edits.
+- Activity feeds: 300 entries per workspace, 10 workspaces.

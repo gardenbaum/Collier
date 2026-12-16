@@ -739,7 +739,9 @@
     },
     "current": "actuel",
     "open": "Ouvrir",
-    "loadFailed": "Chargement impossible : {{error}}"
+    "loadFailed": "Chargement impossible : {{error}}",
+    "refresh": "Actualiser",
+    "takenAt": "{{path}} · état à {{time}}"
   },
   "commands.goToView.projects.label": "Aller à tous les projets",
   "beads.tabs.activity": "Activité",
@@ -849,6 +851,7 @@
   "diagnostics.sharedReads": "Lectures partagées avec un appel en cours",
   "diagnostics.issuesInMemory": "Issues en mémoire",
   "diagnostics.queries": "Requêtes en cache",
+  "diagnostics.writesTracked": "Modifications suivies",
   "diagnostics.workspaces": "Espaces de travail en cache",
   "diagnostics.workspacesValue": "{{count}} sur {{limit}} au plus",
   "diagnostics.watcherEvents": "Événements du watcher",
