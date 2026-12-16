@@ -1,0 +1,99 @@
+name: perf reference
+
+# Native-01 A01 (Collier-67a): reference run for large, active
+# workspaces. Seeds a deterministic fixture (scripts/make-large-
+# fixture.sh), then measures cold and warm full reads, the watcher
+# diff for 0/1/500 changes and real external writes with the
+# production runner (src-tauri/tests/perf_reference.rs). The JSON
+# report is uploaded as an artifact; the same inputs before and after
+# a change make two runs comparable. Hardware-dependent times only
+# compare between runs on the same runner type. The visible update
+# needs the desktop app and is marked "open" in the report.
+
+on:
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: Issue counts to measure (JSON array)
+        default: '[1200, 10000]'
+        required: false
+  schedule:
+    # Mondays 04:23 UTC, before the weekly quality run.
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-reference-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  BEADS_VERSION: v1.4.0
+
+jobs:
+  reference:
+    name: reference (${{ matrix.issues }} issues)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        issues: ${{ fromJSON(github.event.inputs.issues || '[1200, 10000]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: perf-reference
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install Linux Tauri v2 dependencies
+        uses: ./.github/actions/setup-linux-deps
+
+      - name: Install Beads (bd)
+        run: |
+          set -euo pipefail
+          url="https://github.com/steveyegge/beads/releases/download/${BEADS_VERSION}/beads_${BEADS_VERSION#v}_linux_amd64.tar.gz"
+          curl -sSL --fail "$url" | sudo tar xz -C /usr/local/bin bd
+          bd --version
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+
+      - name: Reference run
+        working-directory: src-tauri
+        env:
+          COLLIER_PERF_ISSUES: ${{ matrix.issues }}
+          COLLIER_PERF_RUNS: '30'
+          COLLIER_PERF_OUT: ${{ runner.temp }}/perf-reference-${{ matrix.issues }}.json
+        run: cargo test --release --test perf_reference -- --ignored --nocapture
+
+      - name: Summary
+        if: always()
+        run: |
+          f="${{ runner.temp }}/perf-reference-${{ matrix.issues }}.json"
+          if [ -f "$f" ]; then
+            {
+              echo "### Reference run, ${{ matrix.issues }} issues"
+              echo '```json'
+              cat "$f"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No report: the run failed before writing it." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-reference-${{ matrix.issues }}
+          path: ${{ runner.temp }}/perf-reference-${{ matrix.issues }}.json
+          if-no-files-found: warn

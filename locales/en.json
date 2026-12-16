@@ -855,5 +855,19 @@
   "diagnostics.count": "Calls",
   "diagnostics.measureStartup": "Measure bd start",
   "diagnostics.startupResult": "median {{median}} ms ({{runs}} ms)",
-  "diagnostics.startupHint": "Runs bd --version five times. It does no database work, so this is bd's bare start cost per call."
+  "diagnostics.startupHint": "Runs bd --version five times. It does no database work, so this is bd's bare start cost per call.",
+  "diagnostics.processes": "bd processes",
+  "diagnostics.processesValue": "{{now}} now · {{peak}} at most",
+  "diagnostics.bytes": "Output (last 500 calls)",
+  "diagnostics.reconciles": "Reconciliations",
+  "diagnostics.reconcilesValue": "{{reads}} reads · {{probes}} probes · {{fallbacks}} fallbacks · {{failed}} failed",
+  "diagnostics.reconcileTime": "Read / diff",
+  "diagnostics.reconcileTimeValue": "read p50 {{read50}} / p95 {{read95}} ms · diff p50 {{diff50}} / p95 {{diff95}} ms",
+  "diagnostics.batch": "Changes per batch",
+  "diagnostics.batchValue": "p95 {{p95}} · max {{max}}",
+  "diagnostics.visible": "Event to screen",
+  "diagnostics.visibleValue": "p50 {{p50}} ms · p95 {{p95}} ms ({{count}})",
+  "diagnostics.copyReport": "Copy report",
+  "diagnostics.reportCopied": "Diagnostics report copied",
+  "diagnostics.reportCopyFailed": "Could not copy the report"
 }

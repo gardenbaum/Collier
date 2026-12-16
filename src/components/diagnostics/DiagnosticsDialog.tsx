@@ -6,8 +6,16 @@
  * seconds while open. «Measure bd start» runs `bd --version` five
  * times: bd's bare process start cost, the basis for deciding
  * whether a long-running `bd serve` would pay off.
+ *
+ * Native-01 A05 adds the cost of one reconciliation (full reads,
+ * hash probes, fallbacks, read/diff time, batch size), output bytes,
+ * concurrent bd processes and the event-to-frame time measured here
+ * in the UI. «Copy report» copies everything as JSON. Opening the
+ * dialog only reads counters: it never starts a bd process.
  */
 import { useState } from 'react'
+import { writeText } from '@tauri-apps/plugin-clipboard-manager'
+import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -22,6 +30,7 @@ import { commands } from '@/lib/tauri-bindings'
 import { formatBdError } from '@/lib/error-format'
 import { cacheStats, WORKSPACE_CACHE_LIMIT } from '@/lib/workspace-cache'
 import { useUIStore } from '@/store/ui-store'
+import { visibleLatencyStats } from '@/lib/visible-latency'
 
 const REFRESH_MS = 2000
 
@@ -41,10 +50,12 @@ function DiagnosticsContent() {
   const { t } = useTranslation()
   const client = useQueryClient()
   const [cache, setCache] = useState(() => cacheStats(client))
+  const [visible, setVisible] = useState(visibleLatencyStats)
   const stats = useQuery({
     queryKey: ['diagnostics', 'bd'],
     queryFn: async () => {
       setCache(cacheStats(client))
+      setVisible(visibleLatencyStats())
       return commands.bdDiagnostics()
     },
     refetchInterval: REFRESH_MS,
@@ -59,6 +70,16 @@ function DiagnosticsContent() {
     },
   })
   const data = stats.data
+  const reconcile = data?.reconcile
+  const copyReport = async () => {
+    const report = { bd: data ?? null, visible, cache }
+    try {
+      await writeText(JSON.stringify(report, null, 2))
+      toast.success(t('diagnostics.reportCopied'))
+    } catch {
+      toast.error(t('diagnostics.reportCopyFailed'))
+    }
+  }
 
   return (
     <DialogContent data-testid="diagnostics-dialog" className="sm:max-w-xl">
@@ -119,6 +140,72 @@ function DiagnosticsContent() {
           label={t('diagnostics.watcherEvents')}
           value={data?.watcherEvents.reduce((sum, e) => sum + e.count, 0)}
         />
+        <Metric
+          id="processes"
+          label={t('diagnostics.processes')}
+          value={
+            data
+              ? t('diagnostics.processesValue', {
+                  now: data.inFlight,
+                  peak: data.peakInFlight,
+                })
+              : undefined
+          }
+        />
+        <Metric
+          id="bytes"
+          label={t('diagnostics.bytes')}
+          value={data ? formatBytes(data.bytesWindow ?? 0) : undefined}
+        />
+        <Metric
+          id="reconciles"
+          label={t('diagnostics.reconciles')}
+          value={
+            reconcile
+              ? t('diagnostics.reconcilesValue', {
+                  reads: reconcile.fullReads,
+                  probes: reconcile.hashProbes,
+                  fallbacks: reconcile.probeFallbacks,
+                  failed: reconcile.failed,
+                })
+              : undefined
+          }
+        />
+        <Metric
+          id="reconcile-time"
+          label={t('diagnostics.reconcileTime')}
+          value={
+            reconcile
+              ? t('diagnostics.reconcileTimeValue', {
+                  read50: reconcile.readP50Ms,
+                  read95: reconcile.readP95Ms,
+                  diff50: reconcile.diffP50Ms,
+                  diff95: reconcile.diffP95Ms,
+                })
+              : undefined
+          }
+        />
+        <Metric
+          id="batch"
+          label={t('diagnostics.batch')}
+          value={
+            reconcile
+              ? t('diagnostics.batchValue', {
+                  p95: reconcile.batchP95,
+                  max: reconcile.batchMax,
+                })
+              : undefined
+          }
+        />
+        <Metric
+          id="visible"
+          label={t('diagnostics.visible')}
+          value={t('diagnostics.visibleValue', {
+            p50: visible.p50Ms,
+            p95: visible.p95Ms,
+            count: visible.count,
+          })}
+        />
       </dl>
 
       {data && data.commands.length > 0 ? (
@@ -158,6 +245,14 @@ function DiagnosticsContent() {
           >
             {t('diagnostics.measureStartup')}
           </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="diagnostics-copy-report"
+            onClick={() => void copyReport()}
+          >
+            {t('diagnostics.copyReport')}
+          </Button>
           {startup.data ? (
             <span data-testid="diagnostics-startup">
               {t('diagnostics.startupResult', {
@@ -178,6 +273,12 @@ function DiagnosticsContent() {
       </div>
     </DialogContent>
   )
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${Math.round(bytes)} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 function Metric({

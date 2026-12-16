@@ -366,6 +366,21 @@ fn child_path(bd: &Path, inherited: Option<OsString>) -> OsString {
 /// commands with `kill_on_drop(true)`, and the kill below makes the
 /// timeout path independent of that.
 pub(crate) async fn spawn_and_collect(cmd: &mut Command, timeout_secs: u64) -> BdResult<BdOutput> {
+    spawn_and_collect_measured(cmd, timeout_secs).await.0
+}
+
+/// [`spawn_and_collect`], plus the bytes the child wrote to stdout and
+/// stderr (for the diagnostics; 0 when it never finished).
+async fn spawn_and_collect_measured(
+    cmd: &mut Command,
+    timeout_secs: u64,
+) -> (BdResult<BdOutput>, usize) {
+    let mut bytes = 0;
+    let result = collect(cmd, timeout_secs, &mut bytes).await;
+    (result, bytes)
+}
+
+async fn collect(cmd: &mut Command, timeout_secs: u64, bytes: &mut usize) -> BdResult<BdOutput> {
     let child = cmd.spawn().map_err(|e| {
         // `NotFound` is the OS-level errno when the binary is missing
         // from PATH entirely. Surface this as `BdNotInPath` (a dedicated
@@ -403,6 +418,7 @@ pub(crate) async fn spawn_and_collect(cmd: &mut Command, timeout_secs: u64) -> B
         }
     };
 
+    *bytes = output.stdout.len() + output.stderr.len();
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
 
@@ -469,18 +485,20 @@ fn json_error_message(stdout: &str) -> Option<String> {
 pub async fn run_bd(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
     let mut cmd = build_bd_command(&bd, args, cwd);
-    timed(args, spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS)).await
+    timed(args, spawn_and_collect_measured(&mut cmd, BD_TIMEOUT_SECS)).await
 }
 
 /// Await a bd call and record its duration and outcome for the
 /// diagnostics window (`stats`).
 async fn timed<F>(args: &[&str], call: F) -> BdResult<BdOutput>
 where
-    F: std::future::Future<Output = BdResult<BdOutput>>,
+    F: std::future::Future<Output = (BdResult<BdOutput>, usize)>,
 {
     let started = std::time::Instant::now();
-    let result = call.await;
-    super::stats::record_call(args, started.elapsed(), result.is_ok());
+    let running = super::stats::begin_call();
+    let (result, bytes) = call.await;
+    drop(running);
+    super::stats::record_call(args, started.elapsed(), result.is_ok(), bytes);
     result
 }
 
@@ -493,7 +511,11 @@ pub(crate) const BD_NETWORK_TIMEOUT_SECS: u64 = 900;
 pub async fn run_bd_network(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
     let mut cmd = build_bd_command(&bd, args, cwd);
-    timed(args, spawn_and_collect(&mut cmd, BD_NETWORK_TIMEOUT_SECS)).await
+    timed(
+        args,
+        spawn_and_collect_measured(&mut cmd, BD_NETWORK_TIMEOUT_SECS),
+    )
+    .await
 }
 
 /// Run `bd <args>` in `cwd`, classify the output as a JSON envelope,
