@@ -696,5 +696,20 @@
   "commands.goToView.swarm.label": "Ouvrir les essaims",
   "commands.goToView.sync.label": "Ouvrir la synchronisation et le stockage",
   "commands.goToView.worktree.label": "Ouvrir les worktrees",
-  "commands.goToView.raw.label": "Ouvrir la commande brute"
+  "commands.goToView.raw.label": "Ouvrir la commande brute",
+  "beads.tabs.attention": "À traiter",
+  "beads.views.attention.title": "À traiter",
+  "beads.views.attention.rules": "Portes ouvertes, synchronisations échouées, tickets bloqués depuis {{blocked}} jours ou plus et travail en cours inchangé depuis {{active}} jours ou plus.",
+  "beads.views.attention.allGates": "Toutes les portes",
+  "beads.views.attention.gate": "porte ouverte",
+  "beads.views.attention.blocked_one": "bloqué depuis {{count}} jour",
+  "beads.views.attention.blocked_other": "bloqué depuis {{count}} jours",
+  "beads.views.attention.stale_one": "en cours, inchangé depuis {{count}} jour",
+  "beads.views.attention.stale_other": "en cours, inchangé depuis {{count}} jours",
+  "beads.views.attention.empty.title": "Rien à traiter",
+  "beads.views.attention.empty.body": "Aucune porte ouverte, aucun problème de synchronisation, rien de bloqué.",
+  "beads.views.attention.badge_one": "{{count}} élément à traiter",
+  "beads.views.attention.badge_other": "{{count}} éléments à traiter",
+  "commands.goToView.attention.label": "Aller à « À traiter »",
+  "beads.views.attention.loadFailed": "Impossible de tout vérifier : {{error}}"
 }

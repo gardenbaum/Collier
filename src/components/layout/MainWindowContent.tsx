@@ -46,6 +46,7 @@ const PAGE_TITLE_KEYS: Record<WorkspaceView, string> = {
   worktree: 'beads.views.worktree.title',
   status: 'beads.views.status.title',
   raw: 'beads.views.raw.title',
+  attention: 'beads.views.attention.title',
 }
 
 export function MainWindowContent() {

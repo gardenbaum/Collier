@@ -1,0 +1,90 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { fireEvent, screen } from '@testing-library/react'
+import { render } from '@/test/test-utils'
+import { AttentionView } from './AttentionView'
+import { useWorkspaceStore } from '@/store/workspace-store'
+import { useSyncStore } from '@/store/sync-store'
+
+const { mockBdList, mockBdGateList } = vi.hoisted(() => ({
+  mockBdList: vi.fn(),
+  mockBdGateList: vi.fn(),
+}))
+
+vi.mock('@/lib/tauri-bindings', () => ({
+  commands: { bdList: mockBdList, bdGateList: mockBdGateList },
+}))
+
+const REPO = '/repo'
+const longAgo = new Date(Date.now() - 30 * 86_400_000).toISOString()
+
+beforeEach(() => {
+  useWorkspaceStore.setState({ repoPath: REPO, activeView: 'attention' })
+  useSyncStore.setState({ running: {}, last: {} })
+  mockBdList.mockResolvedValue({ status: 'ok', data: [] })
+  mockBdGateList.mockResolvedValue({ status: 'ok', data: [] })
+})
+
+describe('AttentionView', () => {
+  it('shows the empty state when nothing needs the user', async () => {
+    render(<AttentionView cwd={REPO} onOpenIssue={vi.fn()} />)
+    expect(await screen.findByTestId('attention-empty')).toBeInTheDocument()
+  })
+
+  it('lists a long-blocked issue and opens it on click', async () => {
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [
+        {
+          id: 'c-9',
+          title: 'Stuck',
+          status: 'blocked',
+          priority: 1,
+          issue_type: 'task',
+          created_at: longAgo,
+          updated_at: longAgo,
+        },
+      ],
+    })
+    const onOpenIssue = vi.fn()
+    render(<AttentionView cwd={REPO} onOpenIssue={onOpenIssue} />)
+
+    const row = await screen.findByTestId('attention-item-c-9')
+    expect(row).toHaveAttribute('data-kind', 'blocked')
+    expect(row).toHaveTextContent(/blocked for 30 days/)
+    fireEvent.click(row)
+    expect(onOpenIssue).toHaveBeenCalledWith('c-9')
+  })
+
+  it('surfaces a failed sync and opens the sync view', async () => {
+    useSyncStore.setState({
+      last: {
+        [REPO]: {
+          action: 'sync',
+          remote: 'origin',
+          outcome: 'conflict',
+          message: 'conflicting changes',
+          at: Date.now(),
+        },
+      },
+    })
+    render(<AttentionView cwd={REPO} onOpenIssue={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('attention-item-sync'))
+    expect(useWorkspaceStore.getState().activeView).toBe('sync')
+  })
+
+  it('reports a load error instead of claiming nothing needs the user', async () => {
+    mockBdGateList.mockResolvedValue({
+      status: 'error',
+      error: { type: 'BdNotInPath' },
+    })
+    render(<AttentionView cwd={REPO} onOpenIssue={vi.fn()} />)
+    expect(await screen.findByTestId('attention-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('attention-empty')).toBeNull()
+  })
+
+  it('links to the full gate list', async () => {
+    render(<AttentionView cwd={REPO} onOpenIssue={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('attention-all-gates'))
+    expect(useWorkspaceStore.getState().activeView).toBe('gates')
+  })
+})

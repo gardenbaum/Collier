@@ -3,16 +3,21 @@
  * tool views went. Every `WorkspaceView` stays routable; this file
  * only decides what is a main area.
  *
- *   - Overview (`status`), then the Issues group (`list`, `ready`,
- *     `blocked`, `epic`, `search` plus saved views), then Graph and
- *     Gates.
+ *   - Overview (`status`) and «Braucht dich» (`attention`, with a
+ *     counter), then the Issues group (`list`, `ready`, `blocked`,
+ *     `epic`, `search` plus saved views), then Graph. Gates are part
+ *     of «Braucht dich» (which links to the full gate list) and the
+ *     palette.
  *   - `sync` and `worktree`: workspace menu (sync also in the page
  *     header); `swarm` and `raw`: command palette. Every view has a
  *     palette entry (`go-to-view-*` in navigation-commands.ts).
  */
 import type { WorkspaceView } from '@/store/workspace-store'
 
-export const PRIMARY_VIEWS_BEFORE_ISSUES: readonly WorkspaceView[] = ['status']
+export const PRIMARY_VIEWS_BEFORE_ISSUES: readonly WorkspaceView[] = [
+  'status',
+  'attention',
+]
 
 export const ISSUE_VIEWS: readonly WorkspaceView[] = [
   'list',
@@ -22,10 +27,7 @@ export const ISSUE_VIEWS: readonly WorkspaceView[] = [
   'search',
 ]
 
-export const PRIMARY_VIEWS_AFTER_ISSUES: readonly WorkspaceView[] = [
-  'graph',
-  'gates',
-]
+export const PRIMARY_VIEWS_AFTER_ISSUES: readonly WorkspaceView[] = ['graph']
 
 /** Tool views listed in the workspace menu (all are in the palette). */
 export const WORKSPACE_MENU_VIEWS: readonly WorkspaceView[] = [
@@ -47,4 +49,5 @@ export const NAV_VIEW_LABEL_KEYS: Record<WorkspaceView, string> = {
   worktree: 'beads.tabs.worktree',
   status: 'beads.tabs.status',
   raw: 'beads.tabs.raw',
+  attention: 'beads.tabs.attention',
 }

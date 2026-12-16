@@ -1,0 +1,164 @@
+/**
+ * AttentionView — «Braucht dich»: everything in the workspace that
+ * waits for the user, in one list (see `src/lib/attention.ts` for
+ * the rules). Sync problems open the sync view; gates and issues
+ * open their detail drawer. The full gate list stays one click away
+ * ("All gates").
+ */
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Hourglass,
+  OctagonPause,
+  Timer,
+} from 'lucide-react'
+import { EmptyState } from '@/components/atoms'
+import { Button } from '@/components/ui/button'
+import type { AttentionItem } from '@/lib/attention'
+import { STALE_ACTIVE_DAYS, STALE_BLOCKED_DAYS } from '@/lib/attention'
+import { useAttention } from '@/hooks/useAttention'
+import { useWorkspaceStore } from '@/store/workspace-store'
+import { formatBdError } from '@/lib/error-format'
+
+export interface AttentionViewProps {
+  cwd: string
+  onOpenIssue: (id: string) => void
+}
+
+export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
+  const { t } = useTranslation()
+  const { items, isLoading, error } = useAttention(cwd)
+  const openView = (view: 'sync' | 'gates') =>
+    useWorkspaceStore.getState().setActiveView(view)
+
+  return (
+    <section
+      data-testid="attention-view"
+      aria-busy={isLoading}
+      className="flex flex-col gap-3 overflow-y-auto p-4"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[12px] text-[color:var(--muted-foreground)]">
+          {t('beads.views.attention.rules', {
+            blocked: STALE_BLOCKED_DAYS,
+            active: STALE_ACTIVE_DAYS,
+          })}
+        </p>
+        <Button
+          size="sm"
+          variant="ghost"
+          data-testid="attention-all-gates"
+          onClick={() => openView('gates')}
+        >
+          {t('beads.views.attention.allGates')}
+        </Button>
+      </div>
+
+      {error != null ? (
+        <p
+          role="alert"
+          data-testid="attention-error"
+          className="text-[12px] text-[color:var(--danger)]"
+        >
+          {t('beads.views.attention.loadFailed', {
+            error: formatBdError(error),
+          })}
+        </p>
+      ) : null}
+
+      {!isLoading && error == null && items.length === 0 ? (
+        <EmptyState
+          data-testid="attention-empty"
+          icon={CheckCircle2}
+          title={t('beads.views.attention.empty.title')}
+          body={t('beads.views.attention.empty.body')}
+        />
+      ) : null}
+
+      <ul role="list" className="flex flex-col gap-1">
+        {items.map(item => (
+          <li key={itemKey(item)}>
+            {item.kind === 'sync' ? (
+              <Row
+                testid="attention-item-sync"
+                kind="sync"
+                icon={
+                  <AlertTriangle className="size-4 text-[color:var(--danger)]" />
+                }
+                title={t(`beads.sync.lastRun.${item.record.outcome}`, {
+                  time: new Date(item.record.at).toLocaleTimeString(),
+                })}
+                meta={item.record.message}
+                onClick={() => openView('sync')}
+              />
+            ) : (
+              <Row
+                testid={`attention-item-${item.issue.id}`}
+                kind={item.kind}
+                icon={kindIcon(item.kind)}
+                id={item.issue.id}
+                title={item.issue.title}
+                meta={
+                  item.kind === 'gate'
+                    ? t('beads.views.attention.gate')
+                    : t(`beads.views.attention.${item.kind}`, {
+                        count: item.days,
+                      })
+                }
+                onClick={() => onOpenIssue(item.issue.id)}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function itemKey(item: AttentionItem): string {
+  return item.kind === 'sync' ? 'sync' : `${item.kind}:${item.issue.id}`
+}
+
+function kindIcon(kind: 'gate' | 'blocked' | 'stale'): ReactNode {
+  const cls = 'size-4 text-[color:var(--muted-foreground)]'
+  if (kind === 'gate') return <Hourglass className={cls} />
+  if (kind === 'blocked') return <OctagonPause className={cls} />
+  return <Timer className={cls} />
+}
+
+interface RowProps {
+  testid: string
+  kind: AttentionItem['kind']
+  icon: ReactNode
+  id?: string
+  title: string
+  meta: string
+  onClick: () => void
+}
+
+function Row({ testid, kind, icon, id, title, meta, onClick }: RowProps) {
+  return (
+    <button
+      type="button"
+      data-testid={testid}
+      data-kind={kind}
+      onClick={onClick}
+      className="flex w-full min-w-0 items-center gap-3 rounded-[var(--radius)] border border-[color:var(--border)] px-3 py-2 text-left hover:bg-[color:var(--sidebar-accent)]"
+    >
+      <span aria-hidden="true" className="shrink-0">
+        {icon}
+      </span>
+      {id !== undefined ? (
+        <span className="shrink-0 font-mono text-[11px] text-[color:var(--muted-foreground)]">
+          {id}
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1 truncate text-[13px]">{title}</span>
+      <span className="max-w-[40%] shrink-0 truncate text-[11px] text-[color:var(--muted-foreground)]">
+        {meta}
+      </span>
+    </button>
+  )
+}

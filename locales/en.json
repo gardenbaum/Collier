@@ -696,5 +696,20 @@
   "commands.goToView.swarm.label": "Open Swarms",
   "commands.goToView.sync.label": "Open Sync & Storage",
   "commands.goToView.worktree.label": "Open Worktrees",
-  "commands.goToView.raw.label": "Open Raw Command"
+  "commands.goToView.raw.label": "Open Raw Command",
+  "beads.tabs.attention": "Needs you",
+  "beads.views.attention.title": "Needs you",
+  "beads.views.attention.rules": "Open gates, failed syncs, issues blocked for {{blocked}}+ days and work in progress untouched for {{active}}+ days.",
+  "beads.views.attention.allGates": "All gates",
+  "beads.views.attention.gate": "open gate",
+  "beads.views.attention.blocked_one": "blocked for {{count}} day",
+  "beads.views.attention.blocked_other": "blocked for {{count}} days",
+  "beads.views.attention.stale_one": "in progress, untouched for {{count}} day",
+  "beads.views.attention.stale_other": "in progress, untouched for {{count}} days",
+  "beads.views.attention.empty.title": "Nothing needs you",
+  "beads.views.attention.empty.body": "No open gates, no sync problems, nothing stuck.",
+  "beads.views.attention.badge_one": "{{count}} item needs you",
+  "beads.views.attention.badge_other": "{{count}} items need you",
+  "commands.goToView.attention.label": "Go to Needs You",
+  "beads.views.attention.loadFailed": "Could not check everything: {{error}}"
 }

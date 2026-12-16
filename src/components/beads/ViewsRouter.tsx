@@ -20,6 +20,7 @@ import { SyncStatusView } from './views/SyncStatusView'
 import { WorktreeListView } from './views/WorktreeListView'
 import { StatusOverviewView } from './views/StatusOverviewView'
 import { RawCommandPanel } from './raw/RawCommandPanel'
+import { AttentionView } from './views/AttentionView'
 
 export interface ViewsRouterProps {
   /** Active workspace repository root. */
@@ -56,6 +57,8 @@ export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
       return <StatusOverviewView cwd={cwd} />
     case 'raw':
       return <RawCommandPanel cwd={cwd} />
+    case 'attention':
+      return <AttentionView cwd={cwd} onOpenIssue={onOpenIssue} />
     default:
       return null
   }
