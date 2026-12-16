@@ -167,7 +167,7 @@ function SavedViews({ repo }: { repo: string }) {
             onClick={() =>
               useSavedViewsStore.getState().deleteView(repo, view.id)
             }
-            className="ml-0.5 hidden size-6 shrink-0 items-center justify-center rounded-[var(--radius)] text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] group-hover:flex focus-visible:flex"
+            className="ml-0.5 flex size-6 shrink-0 items-center justify-center rounded-[var(--radius)] text-[color:var(--muted-foreground)] opacity-0 hover:text-[color:var(--foreground)] group-hover:opacity-100 focus-visible:opacity-100"
           >
             <X size={10} aria-hidden="true" />
           </button>

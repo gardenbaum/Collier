@@ -97,6 +97,23 @@ describe('SidebarNavigation — saved views', () => {
     expect(screen.queryByTestId('sidebar-saved-view-X')).toBeNull()
   })
 
+  it('keeps the delete button in the tab order for keyboard users', () => {
+    useSavedViewsStore
+      .getState()
+      .saveView(
+        REPO,
+        'K',
+        { status: [], priority: [], type: [], labels: [], assignees: [] },
+        null
+      )
+    render(<SidebarNavigation />)
+    const del = screen.getByTestId('sidebar-saved-view-K-delete')
+    // Hidden by opacity, not display:none, so Tab still reaches it.
+    expect(del.className).not.toMatch(/(^|\s)hidden(\s|$)/)
+    del.focus()
+    expect(document.activeElement).toBe(del)
+  })
+
   it('Escape closes the name form without saving', () => {
     act(() => useIssueFilterStore.getState().toggleStatus('open'))
     render(<SidebarNavigation />)
