@@ -3,7 +3,7 @@
 # Background: `cargo audit` distinguishes between *vulnerabilities* (which fail
 # the run with a non-zero exit) and *informational warnings* about
 # unmaintained/unsound/yanked crates (which are reported but do not fail by
-# default). Collier currently has zero vulnerability advisories; the 19
+# default). Collier currently has zero vulnerability advisories; the 23
 # warnings listed below are all transitive dependencies pulled in by the
 # Tauri 2 GTK/Linux backend (muda -> gtk-rs) and by Tauri's proc-macro
 # toolchain. None of them expose a security issue we can remediate from
@@ -56,10 +56,23 @@ ignore = [
   "RUSTSEC-2025-0081", # unic-char-property
   "RUSTSEC-2025-0098", # unic-ucd-version
   "RUSTSEC-2025-0100", # unic-ucd-ident
+
+  # zbus 5 helper crates -- flagged unmaintained 2026-10 with no fixed
+  # release. Pulled in on Linux by tauri-plugin-single-instance, -opener
+  # and -notification for D-Bus. No security advisory; replacement is an
+  # upstream Tauri/zbus concern.
+  "RUSTSEC-2026-0370", # zvariant
+  "RUSTSEC-2026-0371", # zbus_names
+  "RUSTSEC-2026-0372", # zvariant_derive
+
+  # chrono 0.4 -- flagged unmaintained 2026-09 with no fixed release.
+  # Used directly for issue timestamps and by specta/tauri. No security
+  # advisory; moving to jiff or time is a separate piece of work.
+  "RUSTSEC-2026-0543", # chrono
 ]
 
 # Still emit informational warnings for these categories so a NEW transitive
-# dependency going unmaintained is visible. The 19 IDs above are the only
+# dependency going unmaintained is visible. The 23 IDs above are the only
 # pre-existing exceptions, and they are pinned individually above.
 informational_warnings = ["unmaintained", "unsound"]
 
