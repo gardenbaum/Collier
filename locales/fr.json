@@ -673,5 +673,8 @@
   "commands.workspaceClose.description": "Revenir à l'écran d'accueil pour choisir un projet",
   "beads.compat.version": "bd {{version}} est installé, mais Collier prend en charge bd {{supported}}. Certaines vues peuvent échouer ou afficher des données erronées.",
   "beads.compat.schema": "Cet espace de travail indique le schéma bd {{schema}} ; Collier comprend le schéma {{supported}}. Les modifications peuvent ne pas se comporter comme prévu.",
-  "beads.compat.dismiss": "Masquer l’avertissement"
+  "beads.compat.dismiss": "Masquer l’avertissement",
+  "deepLink.unknownWorkspace": "Collier ne connaît pas l’espace de travail {{path}}. Ouvrez-le une fois, puis le lien fonctionnera.",
+  "beads.issueDetail.copyLink": "Copier le lien vers ce ticket",
+  "beads.issueDetail.linkCopied": "Lien copié"
 }

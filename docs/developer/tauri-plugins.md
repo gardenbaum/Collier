@@ -70,12 +70,15 @@ installers register it. The single-instance plugin is built with its
 `deep-link` feature, so a second launch with a URL (Windows, Linux) ends
 up in the deep-link plugin's `on_open_url` of the running instance.
 
-Everything runs in Rust (`commands/deep_link.rs`): the URL is parsed and
-validated there, the issue id is parked, the main window comes forward
-and a payload-less `deep-link` event fires. The frontend
-(`useDeepLinks`) takes the id with `commands.takePendingDeepLink()` on
-mount and on each event, because at launch the webview is not listening
-yet. No JS package or capability is needed. Dev builds and AppImages
+Parsing runs in Rust (`commands/deep_link.rs`): the URL is parsed and
+validated there (`collier://issue/<id>[?repo=<absolute path>]`), the
+target is parked, the main window comes forward and a payload-less
+`deep-link` event fires. The frontend (`useDeepLinks`, mounted in
+`App`) takes the target with `commands.takePendingDeepLink()` on mount
+and on each event, because at launch the webview is not listening yet.
+`openDeepLinkTarget` (`lib/deep-link.ts`) switches workspace only to a
+path in `listWorkspaces` (recent repos plus bd's registry), so a link
+from outside cannot make Collier run bd in an arbitrary folder. No JS package or capability is needed. Dev builds and AppImages
 call `register_all()` at startup, since nothing installed them.
 
 Test it with `xdg-open 'collier://issue/<id>'` (Linux),

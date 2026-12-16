@@ -673,5 +673,8 @@
   "commands.workspaceClose.description": "Zurück zum Startbildschirm, um ein Projekt zu wählen",
   "beads.compat.version": "Installiert ist bd {{version}}, Collier unterstützt bd {{supported}}. Manche Ansichten können fehlschlagen oder falsche Daten zeigen.",
   "beads.compat.schema": "Dieser Workspace meldet bd-Schema {{schema}}, Collier versteht Schema {{supported}}. Änderungen verhalten sich eventuell nicht wie erwartet.",
-  "beads.compat.dismiss": "Warnung ausblenden"
+  "beads.compat.dismiss": "Warnung ausblenden",
+  "deepLink.unknownWorkspace": "Collier kennt den Workspace {{path}} nicht. Öffne ihn einmal, danach funktioniert der Link.",
+  "beads.issueDetail.copyLink": "Link zu diesem Issue kopieren",
+  "beads.issueDetail.linkCopied": "Link kopiert"
 }

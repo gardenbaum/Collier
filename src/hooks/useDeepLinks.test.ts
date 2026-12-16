@@ -1,22 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { listen } from '@tauri-apps/api/event'
 import { useDeepLinks } from './useDeepLinks'
 import { useWorkspaceStore } from '@/store/workspace-store'
 
-const { mockTake, mockLogger } = vi.hoisted(() => ({
+const { mockTake, mockOpen, mockLogger } = vi.hoisted(() => ({
   mockTake: vi.fn(),
+  mockOpen: vi.fn(),
   mockLogger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: { takePendingDeepLink: mockTake },
 }))
+vi.mock('@/lib/deep-link', () => ({ openDeepLinkTarget: mockOpen }))
 vi.mock('@/lib/logger', () => ({ logger: mockLogger }))
 
 const mockListen = vi.mocked(listen)
 
 describe('useDeepLinks', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockOpen.mockResolvedValue(true)
+    useWorkspaceStore.setState({ repoPath: '/a', selectedIssueId: null })
+  })
+
   it('listens before it takes the pending link', async () => {
     const order: string[] = []
     mockListen.mockImplementationOnce(() => {
@@ -29,48 +37,51 @@ describe('useDeepLinks', () => {
     })
     renderHook(() => useDeepLinks())
     await waitFor(() => expect(order).toEqual(['listen', 'take']))
+    expect(mockOpen).not.toHaveBeenCalled()
   })
 
-  beforeEach(() => {
-    vi.clearAllMocks()
-    useWorkspaceStore.setState({ selectedIssueId: null })
-  })
-
-  it('opens the issue of a link that arrived before mount', async () => {
-    mockTake.mockResolvedValue('t-1')
+  it('opens a link that arrived before mount', async () => {
+    const target = { issue_id: 't-1', repo: '/b' }
+    mockTake.mockResolvedValue(target)
     renderHook(() => useDeepLinks())
-    await waitFor(() =>
-      expect(useWorkspaceStore.getState().selectedIssueId).toBe('t-1')
-    )
+    await waitFor(() => expect(mockOpen).toHaveBeenCalledWith(target))
   })
 
-  it('does nothing without a pending link', async () => {
-    mockTake.mockResolvedValue(null)
-    renderHook(() => useDeepLinks())
-    await waitFor(() => expect(mockTake).toHaveBeenCalled())
-    expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
-  })
-
-  it('opens the issue on every deep-link event and unlistens on unmount', async () => {
+  it('opens the link of every deep-link event and unlistens on unmount', async () => {
     const unlisten = vi.fn()
     let handler: (() => void) | undefined
     mockListen.mockImplementationOnce((_name, fn) => {
       handler = fn as () => void
       return Promise.resolve(unlisten)
     })
-    mockTake.mockResolvedValueOnce(null).mockResolvedValueOnce('t-2')
+    mockTake
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ issue_id: 't-2' })
     const { unmount } = renderHook(() => useDeepLinks())
     await waitFor(() => expect(handler).toBeDefined())
     expect(mockListen).toHaveBeenCalledWith('deep-link', expect.any(Function))
     handler?.()
     await waitFor(() =>
-      expect(useWorkspaceStore.getState().selectedIssueId).toBe('t-2')
+      expect(mockOpen).toHaveBeenCalledWith({ issue_id: 't-2' })
     )
     unmount()
     expect(unlisten).toHaveBeenCalled()
   })
 
-  it('unlistens right away when unmounted before listen resolves', async () => {
+  it('opens a waiting link once a workspace is open', async () => {
+    useWorkspaceStore.setState({ repoPath: null })
+    mockOpen.mockResolvedValue(false)
+    mockTake.mockResolvedValueOnce({ issue_id: 't-3' })
+    renderHook(() => useDeepLinks())
+    await waitFor(() => expect(mockOpen).toHaveBeenCalled())
+    expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
+    act(() => useWorkspaceStore.setState({ repoPath: '/a' }))
+    await waitFor(() =>
+      expect(useWorkspaceStore.getState().selectedIssueId).toBe('t-3')
+    )
+  })
+
+  it('leaves the link parked when unmounted before listen resolves', async () => {
     const unlisten = vi.fn()
     let resolveListen!: (fn: () => void) => void
     mockListen.mockImplementationOnce(
@@ -79,12 +90,27 @@ describe('useDeepLinks', () => {
           resolveListen = resolve
         })
     )
-    mockTake.mockResolvedValue(null)
     const { unmount } = renderHook(() => useDeepLinks())
     unmount()
     resolveListen(unlisten)
     await waitFor(() => expect(unlisten).toHaveBeenCalled())
     expect(mockTake).not.toHaveBeenCalled()
+  })
+
+  it('drops a link that resolves after unmount', async () => {
+    let resolveTake!: (v: unknown) => void
+    mockTake.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveTake = resolve
+        })
+    )
+    const { unmount } = renderHook(() => useDeepLinks())
+    await waitFor(() => expect(mockTake).toHaveBeenCalled())
+    unmount()
+    resolveTake({ issue_id: 't-4' })
+    await Promise.resolve()
+    expect(mockOpen).not.toHaveBeenCalled()
   })
 
   it('logs when the pending link or the listener fails', async () => {

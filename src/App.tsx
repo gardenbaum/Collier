@@ -41,6 +41,7 @@ import { useWorkspaceStore } from './store/workspace-store'
 import { useIssueFilterStore } from './store/issue-filter-store'
 import { useScrollPositionStore } from './store/scroll-position-store'
 import { attachToWorkspaceStore } from './store/attach-to-workspace-store'
+import { useDeepLinks } from './hooks/useDeepLinks'
 
 /**
  * Run the Tauri updater flow. Lifted to a module-level function so
@@ -135,6 +136,8 @@ function App() {
   const { t } = useTranslation()
   const repoPath = useWorkspaceStore(s => s.repoPath)
   const setRepoPath = useWorkspaceStore(s => s.setRepoPath)
+  // `collier://issue/<id>` links, on the start screen too.
+  useDeepLinks()
 
   // M4: wire the per-workspace stores (filter + scroll position)
   // to the workspace-store so a `switchWorkspace` / `setRepoPath`

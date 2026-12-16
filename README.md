@@ -12,7 +12,7 @@ Built with Tauri v2, Rust, React and TypeScript. Every read and write goes throu
 - Inline editing, bulk close, label, prioritise and assign
 - Detail drawer with description, notes, design, acceptance criteria, comments, history and dependencies; take over an issue in one click
 - Descriptions and notes rendered as Markdown (GitHub flavour: tables, task lists, code)
-- `collier://issue/<id>` links open an issue in the active workspace
+- `collier://issue/<id>?repo=<path>` links open an issue, switching to its workspace; copy one from the detail view
 - Create issues with a parent, add children from the epic view
 - Custom statuses, labels and assignees as bd defines them
 

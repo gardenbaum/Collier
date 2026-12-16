@@ -18,7 +18,6 @@ import { Plus } from 'lucide-react'
 import { useWorkspaceStore, type WorkspaceView } from '@/store/workspace-store'
 import { useBeadsInvalidation } from '@/hooks/useBeadsInvalidation'
 import { useBeadsRealtimeSync } from '@/hooks/useBeadsRealtimeSync'
-import { useDeepLinks } from '@/hooks/useDeepLinks'
 import { useKeyboardNavigation } from '@/hooks/use-keyboard-navigation'
 import { useAutoSync } from '@/hooks/use-remote-sync'
 import { SyncHeaderButton } from '@/components/beads/sync/SyncHeaderButton'
@@ -71,8 +70,6 @@ export function MainWindowContent() {
   //     broad-invalidation safety net
   useBeadsRealtimeSync()
   useBeadsInvalidation()
-  // `collier://issue/<id>` links open the issue in this workspace.
-  useDeepLinks()
   // M5 keyboard navigation: j/k/Enter/Escape/h/l/`/` wired up
   // here so the active view's rows are navigable from anywhere
   // in the main window. The hook handles its own overlay guards

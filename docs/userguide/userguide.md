@@ -112,9 +112,18 @@ rendered. Click the text to edit the source.
 
 A `collier://issue/<id>` link, for example `collier://issue/Collier-8pe`
 in a chat, a note or a terminal, brings Collier to the front and opens
-that issue in the workspace that is open. Installers register the
-`collier://` scheme; the Linux AppImage registers it the first time it
-runs.
+that issue. The link icon next to the issue id in the detail view
+copies a link that also names the workspace
+(`collier://issue/<id>?repo=<path>`): it switches to that workspace
+first, even from the start screen. A link without a workspace opens the
+issue in the workspace that is open, or in the next one you open.
+
+For safety, a link only switches to a workspace Collier already knows
+(one you opened before, or one bd lists in `~/.beads/registry.json`).
+For any other path Collier shows an error and stays where it is.
+
+Installers register the `collier://` scheme; the Linux AppImage
+registers it the first time it runs.
 
 ### bd Version Check
 

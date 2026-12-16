@@ -19,10 +19,10 @@ export const commands = {
 	 */
 	getAppMetadata: (options?: InvokeOptions) => typedError<AppMetadata, string>(__TAURI_INVOKE("get_app_metadata", undefined, options)),
 	/**
-	 * Take the issue id of the last deep link, if the frontend has not
+	 * Take the target of the last deep link, if the frontend has not
 	 * taken it yet.
 	 */
-	takePendingDeepLink: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_pending_deep_link", undefined, options),
+	takePendingDeepLink: (options?: InvokeOptions) => __TAURI_INVOKE<DeepLinkTarget | null>("take_pending_deep_link", undefined, options),
 	/**
 	 * Write one log line. Called from the renderer via the Tauri command
 	 * bridge. Always best-effort: a write failure must never crash the
@@ -834,6 +834,17 @@ export type CreateInput = {
 	 *  `bd create --parent`. Empty string is treated as "not set".
 	 */
 	parent?: string | null,
+};
+
+/**  What a deep link asks the app to open. */
+export type DeepLinkTarget = {
+	/**  The bd issue id. */
+	issue_id: string,
+	/**
+	 *  Absolute path of the workspace the issue lives in; `None` for
+	 *  the active workspace.
+	 */
+	repo?: string | null,
 };
 
 /**
