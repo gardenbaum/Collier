@@ -286,7 +286,7 @@ describe('release pipeline — workflows', () => {
       expect(e2eYml).toMatch(/VITE_E2E:\s*['"]1['"]/)
     })
 
-    it('defines a single `e2e` job', () => {
+    it('defines the `e2e` GUI job and the parallel `sync` job', () => {
       const jobsBlock = getIndentedBlock(e2eYml, 'jobs')
       // Extract immediate children of `jobs:` (2-space indent).
       const topLevelJobNames: string[] = []
@@ -297,7 +297,10 @@ describe('release pipeline — workflows', () => {
           topLevelJobNames.push(m[1])
         }
       }
-      expect(topLevelJobNames).toEqual(['e2e'])
+      expect(topLevelJobNames).toEqual(['e2e', 'sync'])
+      // The bd/Dolt round trips run beside the GUI suite, not in it.
+      const syncBlock = getIndentedBlock(jobsBlock, 'sync')
+      expect(syncBlock).toMatch(/cargo test --lib -- --ignored/)
     })
   })
 })
