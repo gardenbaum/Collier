@@ -23,6 +23,8 @@ interface UIState {
    *  here so the command palette and the app menu can open it. */
   workspaceSwitcherOpen: boolean
   preferencesOpen: boolean
+  /** Whether the diagnostics dialog (bd calls, caches) is open. */
+  diagnosticsOpen: boolean
   /** Whether the "New issue" dialog (IssueCreateForm) is open. */
   createIssueOpen: boolean
   /** Parent preselected in the "New issue" dialog (e.g. the epic
@@ -39,6 +41,7 @@ interface UIState {
   setWorkspaceSwitcherOpen: (open: boolean) => void
   togglePreferences: () => void
   setPreferencesOpen: (open: boolean) => void
+  setDiagnosticsOpen: (open: boolean) => void
   setCreateIssueOpen: (open: boolean, parent?: string | null) => void
   setLastQuickPaneEntry: (text: string) => void
   requestIssueAction: (kind: IssueActionKind, issueId: string) => void
@@ -53,6 +56,7 @@ export const useUIStore = create<UIState>()(
       commandPaletteOpen: false,
       workspaceSwitcherOpen: false,
       preferencesOpen: false,
+      diagnosticsOpen: false,
       createIssueOpen: false,
       createIssueParent: null,
       lastQuickPaneEntry: null,
@@ -94,6 +98,9 @@ export const useUIStore = create<UIState>()(
 
       setPreferencesOpen: open =>
         set({ preferencesOpen: open }, undefined, 'setPreferencesOpen'),
+
+      setDiagnosticsOpen: open =>
+        set({ diagnosticsOpen: open }, undefined, 'setDiagnosticsOpen'),
 
       setCreateIssueOpen: (open, parent = null) =>
         set(

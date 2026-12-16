@@ -541,6 +541,7 @@ trait EventSink: Clone + Send + Sync + 'static {
 
 impl EventSink for AppHandle {
     fn send<P: Serialize + Clone>(&self, event: &str, payload: P) {
+        super::stats::record_watcher_event(event);
         if let Err(e) = self.emit(event, payload) {
             log::warn!("Failed to emit {event}: {e}");
         }

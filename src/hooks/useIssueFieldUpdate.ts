@@ -63,6 +63,7 @@ import type { Issue, UpdateInput } from '@/lib/bindings'
 import { logger } from '@/lib/logger'
 import { formatError } from '@/lib/error-format'
 import i18n from '@/i18n/config'
+import { beginWrite, isLatestWrite, isOlderThan } from '@/lib/issue-revisions'
 
 /**
  * One cache slot's row for this issue: what it held before the
@@ -85,6 +86,8 @@ export interface IssueFieldUpdateContext {
   /** Every list variant (and the show slot) that held the issue,
    *  with the row before and after the optimistic patch. */
   patched: PatchedRow[]
+  /** Sequence number of this write (`issue-revisions`). */
+  seq: number
 }
 
 /**
@@ -157,6 +160,7 @@ export function useIssueFieldUpdate<V>({
     },
     onMutate: async (value: V) => {
       const id = idOf(value)
+      const seq = beginWrite(cwd, id)
       // ponytail: cancel any in-flight refetch for every list
       // variant for this cwd BEFORE we patch. Otherwise a stale
       // refetch from another filter combination could overwrite
@@ -192,7 +196,7 @@ export function useIssueFieldUpdate<V>({
         patched.push({ key: showKey, before, optimistic })
       }
 
-      return { patched }
+      return { patched, seq }
     },
     onError: (err, _value, context) => {
       // ponytail: put back this issue's previous row, but only where
@@ -214,20 +218,25 @@ export function useIssueFieldUpdate<V>({
       logger.error(errorLogMessage, { err })
       toast.error(formatError(err, errorFallback))
     },
-    onSuccess: updated => {
+    onSuccess: (updated, _value, context) => {
       // Patch the list/show caches with the returned issue so the
       // UI is instantly correct; the watcher's targeted
       // `beads-issue-updated` event (handled by
-      // `useBeadsRealtimeSync`) confirms it.
+      // `useBeadsRealtimeSync`) confirms it. A later edit of the
+      // same issue, or a newer row already in the cache, wins over
+      // this answer (`issue-revisions`).
+      if (!isLatestWrite(cwd, updated.id, context.seq)) return
+      const take = (current: Issue) =>
+        current.id === updated.id && !isOlderThan(updated, current)
       queryClient.setQueriesData<Issue[]>(
         { queryKey: ['beads', 'list', cwd] },
-        prev =>
-          prev ? prev.map(i => (i.id === updated.id ? updated : i)) : prev
+        prev => (prev ? prev.map(i => (take(i) ? updated : i)) : prev)
       )
-      queryClient.setQueryData<Issue>(
-        ['beads', 'show', cwd, updated.id],
-        updated
-      )
+      const showKey = ['beads', 'show', cwd, updated.id]
+      const shown = queryClient.getQueryData<Issue>(showKey)
+      if (!shown || !isOlderThan(updated, shown)) {
+        queryClient.setQueryData<Issue>(showKey, updated)
+      }
     },
     onSettled: (_data, error, value) => {
       // The show slot carries more than `bd update` returns (comments,

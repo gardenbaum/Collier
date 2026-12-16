@@ -30,6 +30,12 @@ All data goes through Rust for type safety and security. Use TanStack Query on t
     └── *.json
 ```
 
+`bun run tauri:dev` runs the dev profile (`src-tauri/tauri.dev.conf.json`):
+identifier `com.gardenbaum.collier.dev`, product name «Collier Dev». It
+keeps its own app data directory and webview storage (localStorage), so a
+dev session never touches the preferences, recent workspaces or saved
+views of an installed Collier.
+
 ## Atomic Write Pattern (Critical)
 
 All file writes use atomic operations to prevent corruption:

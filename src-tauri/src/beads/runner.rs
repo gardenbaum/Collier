@@ -454,7 +454,19 @@ fn json_error_message(stdout: &str) -> Option<String> {
 pub async fn run_bd(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
     let mut cmd = build_bd_command(&bd, args, cwd, false);
-    spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS, None).await
+    timed(args, spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS, None)).await
+}
+
+/// Await a bd call and record its duration and outcome for the
+/// diagnostics window (`stats`).
+async fn timed<F>(args: &[&str], call: F) -> BdResult<BdOutput>
+where
+    F: std::future::Future<Output = BdResult<BdOutput>>,
+{
+    let started = std::time::Instant::now();
+    let result = call.await;
+    super::stats::record_call(args, started.elapsed(), result.is_ok());
+    result
 }
 
 /// Timeout for bd calls that move data over the network (`bd sync`,
@@ -466,7 +478,11 @@ pub(crate) const BD_NETWORK_TIMEOUT_SECS: u64 = 900;
 pub async fn run_bd_network(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
     let mut cmd = build_bd_command(&bd, args, cwd, false);
-    spawn_and_collect(&mut cmd, BD_NETWORK_TIMEOUT_SECS, None).await
+    timed(
+        args,
+        spawn_and_collect(&mut cmd, BD_NETWORK_TIMEOUT_SECS, None),
+    )
+    .await
 }
 
 /// Run `bd <args>` in `cwd`, classify the output as a JSON envelope,
@@ -504,7 +520,11 @@ pub async fn run_bd_issues(args: &[&str], cwd: &Path) -> BdResult<Vec<Issue>> {
 pub async fn run_bd_with_input(args: &[&str], cwd: &Path, input: &str) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
     let mut cmd = build_bd_command(&bd, args, cwd, true);
-    spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS, Some(input.as_bytes())).await
+    timed(
+        args,
+        spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS, Some(input.as_bytes())),
+    )
+    .await
 }
 
 /// Parse the `bd --version` output. Real output is e.g.

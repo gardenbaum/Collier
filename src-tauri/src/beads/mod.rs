@@ -11,6 +11,7 @@ pub mod remote_poll;
 pub mod runner;
 pub mod search_query;
 pub mod show_history;
+pub mod stats;
 pub mod statuses;
 pub mod storage;
 pub mod swarm;

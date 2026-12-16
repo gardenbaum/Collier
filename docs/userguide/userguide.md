@@ -200,6 +200,13 @@ to one issue within ten minutes are shown as one row. The list lives
 for the session; **Clear** empties it. bd does not record who made a
 change, so the feed shows what changed, not who changed it.
 
+**Diagnostics** (command palette: "Open diagnostics") shows what
+Collier costs right now: bd calls per minute, their latency (p50/p95)
+overall and per command, watcher events, cached workspaces (Collier
+keeps the data of the six most recently used) and the issues in
+memory. **Measure bd start** runs `bd --version` five times to show
+bd's bare start cost per call.
+
 Filters only cost a moment: the list keeps one copy of the workspace's
 issues and filters it locally.
 
