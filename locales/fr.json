@@ -741,5 +741,24 @@
     "open": "Ouvrir",
     "loadFailed": "Chargement impossible : {{error}}"
   },
-  "commands.goToView.projects.label": "Aller à tous les projets"
+  "commands.goToView.projects.label": "Aller à tous les projets",
+  "beads.tabs.activity": "Activité",
+  "commands.goToView.activity.label": "Aller à Activité",
+  "beads.views.activity.hint": "Modifications depuis que Collier surveille cet espace de travail, quelle qu'en soit la source (Collier, un terminal, une synchronisation).",
+  "beads.views.activity.clear": "Effacer",
+  "beads.views.activity.empty.title": "Aucune modification pour l'instant",
+  "beads.views.activity.empty.body": "Dès qu'un ticket est créé, modifié ou supprimé, il apparaît ici.",
+  "beads.views.activity.none": "aucun",
+  "beads.views.activity.created": "créé",
+  "beads.views.activity.deleted": "supprimé",
+  "beads.views.activity.changed": "modifié",
+  "beads.views.activity.renamed": "renommé",
+  "beads.views.activity.edited": "{{fields}} modifié(s)",
+  "beads.views.activity.change.priority": "priorité {{from}} → {{to}}",
+  "beads.views.activity.change.assignee": "responsable {{from}} → {{to}}",
+  "beads.views.activity.change.parent": "parent {{from}} → {{to}}",
+  "beads.views.activity.field.description": "description",
+  "beads.views.activity.field.notes": "notes",
+  "beads.views.activity.field.design": "conception",
+  "beads.views.activity.field.acceptance_criteria": "critères d'acceptation"
 }

@@ -741,5 +741,24 @@
     "open": "Öffnen",
     "loadFailed": "Konnte nicht geladen werden: {{error}}"
   },
-  "commands.goToView.projects.label": "Zu allen Projekten"
+  "commands.goToView.projects.label": "Zu allen Projekten",
+  "beads.tabs.activity": "Aktivität",
+  "commands.goToView.activity.label": "Zu Aktivität wechseln",
+  "beads.views.activity.hint": "Änderungen, seit Collier diesen Workspace beobachtet, aus jeder Quelle (Collier, Terminal, Sync).",
+  "beads.views.activity.clear": "Leeren",
+  "beads.views.activity.empty.title": "Noch keine Änderungen",
+  "beads.views.activity.empty.body": "Sobald ein Issue erstellt, geändert oder gelöscht wird, erscheint es hier.",
+  "beads.views.activity.none": "keine",
+  "beads.views.activity.created": "erstellt",
+  "beads.views.activity.deleted": "gelöscht",
+  "beads.views.activity.changed": "geändert",
+  "beads.views.activity.renamed": "umbenannt",
+  "beads.views.activity.edited": "{{fields}} bearbeitet",
+  "beads.views.activity.change.priority": "Priorität {{from}} → {{to}}",
+  "beads.views.activity.change.assignee": "Zuständig {{from}} → {{to}}",
+  "beads.views.activity.change.parent": "Übergeordnet {{from}} → {{to}}",
+  "beads.views.activity.field.description": "Beschreibung",
+  "beads.views.activity.field.notes": "Notizen",
+  "beads.views.activity.field.design": "Design",
+  "beads.views.activity.field.acceptance_criteria": "Akzeptanzkriterien"
 }

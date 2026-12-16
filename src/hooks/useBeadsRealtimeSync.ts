@@ -23,6 +23,12 @@
  *                              (a gate, a comment edit); only the
  *                              dependent views below refetch
  *
+ * Created/updated/deleted events are also recorded in the activity
+ * feed (`src/store/activity-store.ts`), diffed against the watcher's
+ * own previous version of the issue (seeded by `beads-data-reset`).
+ * Not against the list cache: Collier's optimistic updates write the
+ * cache before the watcher sees the change, which would hide it.
+ *
  * Every event also marks the workspace's other `['beads', …]`
  * queries stale (gates, graph, ready/blocked, …), because they
  * derive from the same store but can't be patched from one issue
@@ -41,6 +47,8 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { listen } from '@tauri-apps/api/event'
 import type { Issue } from '@/lib/bindings'
 import { logger } from '@/lib/logger'
+import { activityForDelete, activityForUpsert } from '@/lib/activity'
+import { useActivityStore } from '@/store/activity-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 
 interface BeadsIssuePayload {
@@ -82,6 +90,67 @@ function isUnfilteredList(queryKey: readonly unknown[]): boolean {
     filters !== null &&
     Object.values(filters).every(value => value === undefined)
   )
+}
+
+/** The issue as the unfiltered list caches hold it right now. */
+function cachedIssue(
+  queryClient: QueryClient,
+  cwd: string,
+  issueId: string
+): Issue | undefined {
+  const lists = queryClient.getQueriesData<Issue[]>({
+    queryKey: ['beads', 'list', cwd],
+    predicate: query => isUnfilteredList(query.queryKey),
+  })
+  for (const [, issues] of lists) {
+    const hit = issues?.find(issue => issue.id === issueId)
+    if (hit !== undefined) return hit
+  }
+  return undefined
+}
+
+/**
+ * The watcher's last version of each issue per workspace, the base
+ * for the activity diff. Falls back to the list cache for a workspace
+ * whose baseline this hook has not seen.
+ */
+type Shadow = Map<string, Map<string, Issue>>
+
+function previousIssue(
+  shadow: Shadow,
+  queryClient: QueryClient,
+  cwd: string,
+  issueId: string
+): Issue | undefined {
+  const known = shadow.get(cwd)
+  if (known !== undefined) return known.get(issueId)
+  return cachedIssue(queryClient, cwd, issueId)
+}
+
+function recordUpsert(
+  shadow: Shadow,
+  queryClient: QueryClient,
+  cwd: string,
+  issue: Issue,
+  wasCreated: boolean
+): void {
+  const prev = previousIssue(shadow, queryClient, cwd, issue.id)
+  shadow.get(cwd)?.set(issue.id, issue)
+  const entry = activityForUpsert(prev, issue, Date.now(), wasCreated)
+  if (entry !== null) useActivityStore.getState().record(cwd, entry)
+}
+
+function recordDelete(
+  shadow: Shadow,
+  queryClient: QueryClient,
+  cwd: string,
+  issueId: string
+): void {
+  const prev = previousIssue(shadow, queryClient, cwd, issueId)
+  shadow.get(cwd)?.delete(issueId)
+  useActivityStore
+    .getState()
+    .record(cwd, activityForDelete(issueId, prev, Date.now()))
 }
 
 /**
@@ -202,6 +271,7 @@ export function useBeadsRealtimeSync(): void {
   useEffect(() => {
     let isMounted = true
     const unlistenFns: (() => void)[] = []
+    const shadow: Shadow = new Map()
 
     // Dependent views: every `['beads', kind, cwd, …]` query except
     // the unfiltered lists the events patch in place, i.e. filtered
@@ -289,6 +359,10 @@ export function useBeadsRealtimeSync(): void {
       logger.debug('beads-data-reset event received', {
         count: payload.issues.length,
       })
+      shadow.set(
+        payload.repo_path,
+        new Map(payload.issues.map(issue => [issue.id, issue]))
+      )
       void applyBaseline(queryClient, payload.repo_path, payload.issues)
       invalidateDependentViews(payload.repo_path)
     })
@@ -300,6 +374,7 @@ export function useBeadsRealtimeSync(): void {
         bump('droppedRepoMismatch')
         return
       }
+      recordUpsert(shadow, queryClient, payload.repo_path, payload.issue, true)
       patchIssueIntoLists(queryClient, payload.repo_path, payload.issue)
       invalidateDependentViews(payload.repo_path, payload.issue.id)
     })
@@ -312,6 +387,7 @@ export function useBeadsRealtimeSync(): void {
         return
       }
       logger.debug('beads-issue-updated', { id: payload.issue.id })
+      recordUpsert(shadow, queryClient, payload.repo_path, payload.issue, false)
       patchIssueIntoLists(queryClient, payload.repo_path, payload.issue)
       invalidateDependentViews(payload.repo_path, payload.issue.id)
     })
@@ -326,6 +402,7 @@ export function useBeadsRealtimeSync(): void {
           return
         }
         logger.debug('beads-issue-deleted', { id: payload.issue_id })
+        recordDelete(shadow, queryClient, payload.repo_path, payload.issue_id)
         removeIssueFromCaches(queryClient, payload.repo_path, payload.issue_id)
         invalidateDependentViews(payload.repo_path)
       }
