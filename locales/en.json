@@ -823,5 +823,16 @@
   "beads.table.groupNone.label": "Without label",
   "beads.table.groupNone.none": "All",
   "beads.table.reset": "Reset table",
-  "beads.table.hint": "Drag a column header's right edge to change its width. Saved views keep the table layout too."
+  "beads.table.hint": "Drag a column header's right edge to change its width. Saved views keep the table layout too.",
+  "beads.views.graph.criticalLength_one": "critical path: {{count}} issue",
+  "beads.views.graph.criticalLength_other": "critical path: {{count}} issues",
+  "beads.views.graph.layingOut": "laying out…",
+  "beads.views.graph.hideClosed": "Hide closed",
+  "beads.views.graph.showCritical": "Critical path",
+  "beads.views.graph.focusDepth": "Focus depth",
+  "beads.views.graph.focusOn": "Focus: {{id}}",
+  "beads.views.graph.focusClear": "Show all",
+  "beads.views.graph.focusHint": "Alt+click an issue (or press F on it) to focus on its neighbourhood.",
+  "beads.views.graph.filteredEmpty": "No issue matches the current options.",
+  "beads.views.graph.layoutFailed": "The graph could not be laid out."
 }

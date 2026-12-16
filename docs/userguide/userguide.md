@@ -185,6 +185,13 @@ the group. Drag the right edge of a column header to change its width,
 or focus the edge and press ← / →. **Reset table** restores the
 default. A saved view remembers the table layout as well.
 
+**Graph** shows the dependencies. The **critical path** (on by
+default) marks the longest chain of open blockers: the work that holds
+up the most. **Hide closed** removes closed issues. Alt+click an issue
+(or focus it and press F) to show only its neighbourhood, as many
+links deep as **Focus depth** says; **Show all** ends the focus. Large
+graphs are laid out in the background, so the window stays responsive.
+
 **Activity** lists what changed since Collier started watching the
 workspace, from any source (Collier itself, `bd` in a terminal, a
 sync): created, changed and deleted issues with the old and new
