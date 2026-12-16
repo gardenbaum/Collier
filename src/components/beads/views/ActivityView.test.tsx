@@ -97,4 +97,27 @@ describe('ActivityView', () => {
     expect(edited).toHaveTextContent('edited description, notes')
     expect(screen.getByTestId('activity-item-c-3')).toHaveTextContent('changed')
   })
+
+  it('mounts a window of 300 entries and counts the day in full (E03)', async () => {
+    useActivityStore.setState({
+      byRepo: {
+        [REPO]: Array.from({ length: 300 }, (_, i) =>
+          entry({ issueId: `c-${i + 1}`, at: NOW - i * 60_000 * 10 })
+        ),
+      },
+    })
+    render(<ActivityView cwd={REPO} onOpenIssue={vi.fn()} />)
+    const mounted = () => screen.queryAllByTestId(/^activity-item-/).length
+    expect(mounted()).toBeGreaterThan(0)
+    expect(mounted()).toBeLessThan(80)
+    const scroller = screen.getByTestId('activity-list')
+    expect(Number(scroller.getAttribute('data-total'))).toBeGreaterThan(300)
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => 400 * 40,
+    })
+    fireEvent.scroll(scroller)
+    expect(await screen.findByTestId('activity-item-c-300')).toBeInTheDocument()
+    expect(mounted()).toBeLessThan(80)
+  })
 })

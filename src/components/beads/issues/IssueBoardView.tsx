@@ -8,6 +8,10 @@
  * sets its status through the same optimistic update as the inline
  * status cell (per-issue rollback on failure). The sidebar filters
  * apply as in the list (`useFilteredIssues`).
+ *
+ * Every column is virtualized (Collier-Native-01, E01): all cards stay
+ * reachable by scrolling, only the visible ones are mounted, and a
+ * card moved by keyboard is scrolled into view before it gets focus.
  */
 import {
   useEffect,
@@ -16,6 +20,8 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { measureOr, observeRectWithFallback } from '@/lib/virtual'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { Issue, UpdateInput } from '@/lib/bindings'
@@ -24,6 +30,7 @@ import {
   neighbourStatus,
   type BoardColumn,
   type BoardGroup,
+  type BoardLane,
 } from '@/lib/board'
 import { formatBdError } from '@/lib/error-format'
 import { statusLabel } from '@/lib/issue-labels'
@@ -37,8 +44,29 @@ import { PriorityDot } from './badges/PriorityDot'
 import { StatusPill } from './badges/StatusPill'
 import { TypeIcon } from './badges/TypeIcon'
 
-/** Cards rendered per column; the rest are counted. */
-export const BOARD_COLUMN_LIMIT = 100
+/** Estimated card height in px before a card is measured. */
+const CARD_ESTIMATE_PX = 76
+/** Gap between cards in px (matches the former `gap-1`). */
+const CARD_GAP_PX = 4
+/** A column scrolls once its cards are taller than this. */
+export const COLUMN_VIEWPORT_PX = 640
+/** Smallest column body: an empty column stays a usable drop zone. */
+const COLUMN_MIN_PX = 160
+const CARD_OVERSCAN = 6
+/** Lane header plus column header, in px. */
+const LANE_CHROME_PX = 56
+function columnBodyPx(count: number): number {
+  const natural = count * (CARD_ESTIMATE_PX + CARD_GAP_PX)
+  return Math.max(COLUMN_MIN_PX, Math.min(natural, COLUMN_VIEWPORT_PX))
+}
+
+function laneEstimate(lane: BoardLane | undefined, group: BoardGroup): number {
+  const tallest = Math.max(
+    0,
+    ...(lane?.columns ?? []).map(c => c.issues.length)
+  )
+  return (group === 'none' ? 32 : LANE_CHROME_PX) + columnBodyPx(tallest)
+}
 
 const DRAG_TYPE = 'application/x-collier-issue'
 
@@ -59,20 +87,23 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
   const group = useIssueLayoutStore(s => s.boardGroup)
   const lanes = buildBoard(issues, statusNames, group)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
-  const sectionRef = useRef<HTMLElement>(null)
   // A card moved with Alt+←/→ re-mounts in its new column (or back in
-  // the old one after a rollback); keep the keyboard focus on it.
+  // the old one after a rollback); the column holding it scrolls it
+  // into view and gives it the keyboard focus.
   const focusAfterMove = useRef<StatusMove | null>(null)
-  useEffect(() => {
-    const pending = focusAfterMove.current
-    if (pending === null) return
-    const current = issues.find(issue => issue.id === pending.id)
-    if (current?.status !== pending.status) return
-    const card = sectionRef.current?.querySelector<HTMLElement>(
-      `[data-testid="board-card-${CSS.escape(pending.id)}"]`
-    )
-    card?.focus()
-    focusAfterMove.current = null
+
+  // Lanes (assignee/parent groups) are virtualized too: a workspace
+  // with hundreds of assignees or parents mounts only the visible ones.
+  const lanesRef = useRef<HTMLDivElement>(null)
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const laneVirtualizer = useVirtualizer({
+    count: lanes.length,
+    getScrollElement: () => lanesRef.current,
+    estimateSize: index => laneEstimate(lanes[index], group),
+    getItemKey: index => lanes[index]?.key ?? index,
+    overscan: 2,
+    observeElementRect: observeRectWithFallback,
+    measureElement: measureOr(index => laneEstimate(lanes[index], group)),
   })
 
   const move = useIssueFieldUpdate<StatusMove>({
@@ -116,10 +147,9 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
 
   return (
     <section
-      ref={sectionRef}
       data-testid="issue-board-view"
       aria-label={t('beads.board.label')}
-      className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3"
+      className="flex min-h-0 flex-1 flex-col gap-3 p-3"
     >
       <div className="flex items-center gap-2 text-[12px]">
         <label htmlFor="board-group">{t('beads.board.groupBy')}</label>
@@ -152,57 +182,85 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
         </p>
       ) : null}
 
-      {lanes.map(lane => (
+      <div
+        ref={lanesRef}
+        data-testid="board-lanes-scroll"
+        className="min-h-0 flex-1 overflow-auto"
+      >
         <div
-          key={lane.key}
-          data-testid="board-lane"
-          data-lane={lane.key}
-          className="flex flex-col gap-1"
+          className="relative min-w-max"
+          style={{ height: `${laneVirtualizer.getTotalSize()}px` }}
         >
-          {group !== 'none' ? (
-            <h3 className="text-[12px] font-semibold">
-              {lane.key === '' ? t(`beads.board.lane.none.${group}`) : lane.key}{' '}
-              <span className="font-normal text-[color:var(--muted-foreground)]">
-                {lane.count}
-              </span>
-            </h3>
-          ) : null}
-          <div className="flex gap-2">
-            {lane.columns.map(column => {
-              const targetKey = `${lane.key}\u0000${column.status}`
-              return (
-                <Column
-                  key={column.status}
-                  column={column}
-                  dropping={dropTarget === targetKey}
-                  onDragOver={event => {
-                    if (!event.dataTransfer.types.includes(DRAG_TYPE)) return
-                    event.preventDefault()
-                    setDropTarget(targetKey)
-                  }}
-                  onDragLeave={() => setDropTarget(null)}
-                  onDrop={event => onDrop(event, column.status)}
-                  onOpenIssue={onOpenIssue}
-                  onStep={(issue, step) => {
-                    const next = neighbourStatus(
-                      lane.columns,
-                      issue.status,
-                      step
+          {laneVirtualizer.getVirtualItems().map(item => {
+            const lane = lanes[item.index]
+            if (lane === undefined) return null
+            return (
+              <div
+                key={lane.key}
+                ref={laneVirtualizer.measureElement}
+                data-index={item.index}
+                data-testid="board-lane"
+                data-lane={lane.key}
+                className="absolute top-0 left-0 flex flex-col gap-1 pb-3"
+                style={{ transform: `translateY(${item.start}px)` }}
+              >
+                {group !== 'none' ? (
+                  <h3 className="text-[12px] font-semibold">
+                    {lane.key === ''
+                      ? t(`beads.board.lane.none.${group}`)
+                      : lane.key}{' '}
+                    <span className="font-normal text-[color:var(--muted-foreground)]">
+                      {lane.count}
+                    </span>
+                  </h3>
+                ) : null}
+                <div className="flex gap-2">
+                  {lane.columns.map(column => {
+                    const targetKey = `${lane.key}\u0000${column.status}`
+                    return (
+                      <Column
+                        key={column.status}
+                        column={column}
+                        focusRequest={() => focusAfterMove.current}
+                        onFocused={() => {
+                          focusAfterMove.current = null
+                        }}
+                        dropping={dropTarget === targetKey}
+                        onDragOver={event => {
+                          if (!event.dataTransfer.types.includes(DRAG_TYPE))
+                            return
+                          event.preventDefault()
+                          setDropTarget(targetKey)
+                        }}
+                        onDragLeave={() => setDropTarget(null)}
+                        onDrop={event => onDrop(event, column.status)}
+                        onOpenIssue={onOpenIssue}
+                        onStep={(issue, step) => {
+                          const next = neighbourStatus(
+                            lane.columns,
+                            issue.status,
+                            step
+                          )
+                          if (next !== null) moveTo(issue, next, true)
+                        }}
+                      />
                     )
-                    if (next !== null) moveTo(issue, next, true)
-                  }}
-                />
-              )
-            })}
-          </div>
+                  })}
+                </div>
+              </div>
+            )
+          })}
         </div>
-      ))}
+      </div>
     </section>
   )
 }
 
 interface ColumnProps {
   column: BoardColumn
+  /** The pending keyboard move whose card wants the focus. */
+  focusRequest: () => StatusMove | null
+  onFocused: () => void
   dropping: boolean
   onDragOver: (event: DragEvent) => void
   onDragLeave: () => void
@@ -213,6 +271,8 @@ interface ColumnProps {
 
 function Column({
   column,
+  focusRequest,
+  onFocused,
   dropping,
   onDragOver,
   onDragLeave,
@@ -221,8 +281,42 @@ function Column({
   onStep,
 }: ColumnProps) {
   const { t } = useTranslation()
-  const shown = column.issues.slice(0, BOARD_COLUMN_LIMIT)
-  const hidden = column.issues.length - shown.length
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const issues = column.issues
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: issues.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => CARD_ESTIMATE_PX,
+    getItemKey: index => issues[index]?.id ?? index,
+    gap: CARD_GAP_PX,
+    overscan: CARD_OVERSCAN,
+    // Unmeasurable cards (no layout, e.g. hidden) keep the estimate
+    // instead of collapsing to 0 and mounting the whole column.
+    measureElement: measureOr(() => CARD_ESTIMATE_PX),
+  })
+  const virtualizerRef = useRef(virtualizer)
+  virtualizerRef.current = virtualizer
+
+  // Keyboard move: once the moved card sits in this column, scroll
+  // it into view and focus it (the scroll re-renders, this runs again).
+  useEffect(() => {
+    const pending = focusRequest()
+    if (pending?.status !== column.status) return
+    const index = issues.findIndex(issue => issue.id === pending.id)
+    if (index < 0) return
+    const card = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-testid="board-card-${CSS.escape(pending.id)}"]`
+    )
+    if (card) {
+      card.focus()
+      onFocused()
+    } else {
+      virtualizerRef.current.scrollToIndex(index, { align: 'auto' })
+    }
+  })
+
+  const totalSize = virtualizer.getTotalSize()
   return (
     <div
       data-testid={`board-column-${column.status}`}
@@ -238,21 +332,41 @@ function Column({
         <StatusPill status={column.status} />
         <span>{statusLabel(t, column.status)}</span>
         <span className="ml-auto tabular-nums text-[color:var(--muted-foreground)]">
-          {column.issues.length}
+          {issues.length}
         </span>
       </div>
-      <ul role="list" className="flex flex-col gap-1">
-        {shown.map(issue => (
-          <li key={issue.id}>
-            <Card issue={issue} onOpenIssue={onOpenIssue} onStep={onStep} />
-          </li>
-        ))}
-      </ul>
-      {hidden > 0 ? (
-        <p className="px-1 text-[11px] text-[color:var(--muted-foreground)]">
-          {t('beads.board.more', { count: hidden })}
-        </p>
-      ) : null}
+      <div
+        ref={scrollRef}
+        data-testid={`board-column-scroll-${column.status}`}
+        className="overflow-y-auto"
+        style={{
+          height: `${Math.max(COLUMN_MIN_PX, Math.min(totalSize, COLUMN_VIEWPORT_PX))}px`,
+        }}
+      >
+        <ul
+          role="list"
+          className="relative w-full"
+          style={{ height: `${totalSize}px` }}
+        >
+          {virtualizer.getVirtualItems().map(item => {
+            const issue = issues[item.index]
+            if (issue === undefined) return null
+            return (
+              <li
+                key={issue.id}
+                ref={virtualizer.measureElement}
+                data-index={item.index}
+                aria-posinset={item.index + 1}
+                aria-setsize={issues.length}
+                className="absolute top-0 left-0 w-full"
+                style={{ transform: `translateY(${item.start}px)` }}
+              >
+                <Card issue={issue} onOpenIssue={onOpenIssue} onStep={onStep} />
+              </li>
+            )
+          })}
+        </ul>
+      </div>
     </div>
   )
 }

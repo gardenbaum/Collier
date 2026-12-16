@@ -3,7 +3,7 @@
  * waits for the user, in one list (see `src/lib/attention.ts` for
  * the rules). Sync problems open the sync view; gates and issues
  * open their detail drawer. The full gate list stays one click away
- * ("All gates").
+ * ("All gates"). Rows are virtualized (Collier-Native-01, E03).
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +15,7 @@ import {
   OctagonPause,
   Timer,
 } from 'lucide-react'
-import { EmptyState } from '@/components/atoms'
+import { EmptyState, VirtualRows } from '@/components/atoms'
 import { Button } from '@/components/ui/button'
 import type { AttentionItem } from '@/lib/attention'
 import { STALE_BLOCKED_DAYS } from '@/lib/attention'
@@ -41,7 +41,7 @@ export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
     <section
       data-testid="attention-view"
       aria-busy={isLoading}
-      className="flex flex-col gap-3 overflow-y-auto p-4"
+      className="flex min-h-0 flex-1 flex-col gap-3 p-4"
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-[12px] text-[color:var(--muted-foreground)]">
@@ -81,36 +81,38 @@ export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
         />
       ) : null}
 
-      <ul role="list" className="flex flex-col gap-1">
-        {items.map(item => (
-          <li key={itemKey(item)}>
-            {item.kind === 'sync' ? (
-              <Row
-                testid="attention-item-sync"
-                kind="sync"
-                icon={
-                  <AlertTriangle className="size-4 text-[color:var(--danger)]" />
-                }
-                title={t(`beads.sync.lastRun.${item.record.outcome}`, {
-                  time: new Date(item.record.at).toLocaleTimeString(),
-                })}
-                meta={item.record.message}
-                onClick={() => openView('sync')}
-              />
-            ) : (
-              <Row
-                testid={`attention-item-${item.issue.id}`}
-                kind={item.kind}
-                icon={kindIcon(item.kind)}
-                id={item.issue.id}
-                title={item.issue.title}
-                meta={itemMeta(t, item)}
-                onClick={() => onOpenIssue(item.issue.id)}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
+      <VirtualRows
+        testid="attention-list"
+        rows={items}
+        rowKey={itemKey}
+        estimate={() => 38}
+        renderRow={item =>
+          item.kind === 'sync' ? (
+            <Row
+              testid="attention-item-sync"
+              kind="sync"
+              icon={
+                <AlertTriangle className="size-4 text-[color:var(--danger)]" />
+              }
+              title={t(`beads.sync.lastRun.${item.record.outcome}`, {
+                time: new Date(item.record.at).toLocaleTimeString(),
+              })}
+              meta={item.record.message}
+              onClick={() => openView('sync')}
+            />
+          ) : (
+            <Row
+              testid={`attention-item-${item.issue.id}`}
+              kind={item.kind}
+              icon={kindIcon(item.kind)}
+              id={item.issue.id}
+              title={item.issue.title}
+              meta={itemMeta(t, item)}
+              onClick={() => onOpenIssue(item.issue.id)}
+            />
+          )
+        }
+      />
     </section>
   )
 }

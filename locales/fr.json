@@ -775,8 +775,6 @@
   "beads.board.lane.none.parent": "Sans epic",
   "beads.board.hint": "Faites glisser une carte vers une autre colonne, ou appuyez sur Alt+←/→, pour changer son statut.",
   "beads.board.cardHint": "Alt+Gauche ou Alt+Droite passe le ticket au statut précédent ou suivant.",
-  "beads.board.more_one": "{{count}} de plus",
-  "beads.board.more_other": "{{count}} de plus",
   "beads.untouched.hours_one": "en cours, inchangé depuis {{count}} heure",
   "beads.untouched.hours_other": "en cours, inchangé depuis {{count}} heures",
   "beads.untouched.days_one": "en cours, inchangé depuis {{count}} jour",

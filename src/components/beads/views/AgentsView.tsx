@@ -4,13 +4,22 @@
  * time of the last change, orphaned claims and the ready work already
  * assigned to them; below, the ready work nobody holds yet, grouped
  * by epic, which can be started in parallel. Rules: `src/lib/agents.ts`.
+ *
+ * Agents, their work, the parallel groups and their issues form one
+ * virtualized sequence of rows (Collier-Native-01, E03): an agent
+ * with a thousand claims mounts only the rows on screen.
  */
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Bot, CircleAlert, Layers } from 'lucide-react'
-import { EmptyState, PriorityBadge, SectionLabel } from '@/components/atoms'
+import {
+  EmptyState,
+  PriorityBadge,
+  SectionLabel,
+  VirtualRows,
+} from '@/components/atoms'
 import type { Issue } from '@/lib/bindings'
-import type { AgentSummary, ParallelGroup } from '@/lib/agents'
+import type { AgentSummary, AgentWork, ParallelGroup } from '@/lib/agents'
 import { formatBdError } from '@/lib/error-format'
 import { formatUntouched } from '@/lib/untouched-format'
 import { useAgentOverview } from '@/hooks/useAgentOverview'
@@ -20,17 +29,164 @@ export interface AgentsViewProps {
   onOpenIssue: (id: string) => void
 }
 
+type Row =
+  | { kind: 'label'; key: 'working' | 'parallel' }
+  | { kind: 'empty' }
+  | { kind: 'parallelEmpty' }
+  | { kind: 'agent'; agent: AgentSummary }
+  | { kind: 'work'; agent: AgentSummary; work: AgentWork }
+  | { kind: 'nextLabel'; agent: AgentSummary }
+  | { kind: 'next'; agent: AgentSummary; issue: Issue }
+  | { kind: 'group'; group: ParallelGroup }
+  | { kind: 'ready'; group: ParallelGroup; issue: Issue }
+
+function toRows(
+  agents: readonly AgentSummary[],
+  parallel: readonly ParallelGroup[],
+  idle: boolean
+): Row[] {
+  const rows: Row[] = [{ kind: 'label', key: 'working' }]
+  if (idle && agents.length === 0) rows.push({ kind: 'empty' })
+  for (const agent of agents) {
+    rows.push({ kind: 'agent', agent })
+    for (const work of agent.inProgress)
+      rows.push({ kind: 'work', agent, work })
+    if (agent.next.length > 0) {
+      rows.push({ kind: 'nextLabel', agent })
+      for (const issue of agent.next) rows.push({ kind: 'next', agent, issue })
+    }
+  }
+  rows.push({ kind: 'label', key: 'parallel' })
+  if (idle && parallel.length === 0) rows.push({ kind: 'parallelEmpty' })
+  for (const group of parallel) {
+    rows.push({ kind: 'group', group })
+    for (const issue of group.issues) rows.push({ kind: 'ready', group, issue })
+  }
+  return rows
+}
+
+const agentKey = (agent: AgentSummary) => agent.assignee || 'unassigned'
+
+function rowKey(row: Row): string {
+  switch (row.kind) {
+    case 'label':
+      return `label:${row.key}`
+    case 'empty':
+    case 'parallelEmpty':
+      return row.kind
+    case 'agent':
+      return `agent:${agentKey(row.agent)}`
+    case 'work':
+      return `work:${agentKey(row.agent)}:${row.work.issue.id}`
+    case 'nextLabel':
+      return `next:${agentKey(row.agent)}`
+    case 'next':
+      return `next:${agentKey(row.agent)}:${row.issue.id}`
+    case 'group':
+      return `group:${row.group.epic}`
+    case 'ready':
+      return `ready:${row.group.epic}:${row.issue.id}`
+  }
+}
+
+function estimate(row: Row): number {
+  if (row.kind === 'agent') return 52
+  if (row.kind === 'empty') return 140
+  if (row.kind === 'label') return 40
+  return 30
+}
+
 export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
   const { t } = useTranslation()
   const { agents, parallel, isLoading, error, now, orphanHours } =
     useAgentOverview(cwd)
   const idle = !isLoading && error == null
+  const rows = toRows(agents, parallel, idle)
+
+  const renderRow = (row: Row) => {
+    switch (row.kind) {
+      case 'label':
+        return row.key === 'working' ? (
+          <SectionLabel>{t('beads.views.agents.working')}</SectionLabel>
+        ) : (
+          <div
+            data-testid="agents-parallel"
+            className="flex flex-col gap-1 pt-4"
+          >
+            <SectionLabel>{t('beads.views.agents.parallel')}</SectionLabel>
+            <p className="text-[12px] text-[color:var(--muted-foreground)]">
+              {t('beads.views.agents.parallelHint')}
+            </p>
+          </div>
+        )
+      case 'empty':
+        return (
+          <EmptyState
+            data-testid="agents-empty"
+            icon={Bot}
+            title={t('beads.views.agents.empty.title')}
+            body={t('beads.views.agents.empty.body')}
+          />
+        )
+      case 'parallelEmpty':
+        return (
+          <p
+            data-testid="agents-parallel-empty"
+            className="text-[12px] text-[color:var(--muted-foreground)]"
+          >
+            {t('beads.views.agents.parallelEmpty')}
+          </p>
+        )
+      case 'agent':
+        return <AgentHeader agent={row.agent} now={now} />
+      case 'work':
+        return (
+          <IssueLine
+            testid={`agent-work-${row.work.issue.id}`}
+            agent={agentKey(row.agent)}
+            issue={row.work.issue}
+            warning={
+              row.work.orphaned && row.work.hours !== null
+                ? formatUntouched(t, row.work.hours)
+                : undefined
+            }
+            onOpen={onOpenIssue}
+          />
+        )
+      case 'nextLabel':
+        return (
+          <span className="block px-2 pt-1 text-[11px] text-[color:var(--muted-foreground)]">
+            {t('beads.views.agents.next')}
+          </span>
+        )
+      case 'next':
+        return (
+          <IssueLine
+            testid={`agent-next-${row.issue.id}`}
+            agent={agentKey(row.agent)}
+            issue={row.issue}
+            onOpen={onOpenIssue}
+          />
+        )
+      case 'group':
+        return <ParallelGroupHeader group={row.group} />
+      case 'ready':
+        return (
+          <IssueLine
+            testid={`agents-parallel-${row.issue.id}`}
+            group={row.group.epic || 'none'}
+            issue={row.issue}
+            onOpen={onOpenIssue}
+          />
+        )
+    }
+  }
 
   return (
     <section
       data-testid="agents-view"
       aria-busy={isLoading}
-      className="flex flex-col gap-4 overflow-y-auto p-4"
+      className="flex min-h-0 flex-1 flex-col gap-4 p-4"
     >
       <p className="text-[12px] text-[color:var(--muted-foreground)]">
         {t('beads.views.agents.hint', { hours: orphanHours })}
@@ -46,72 +202,39 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
         </p>
       ) : null}
 
-      <div className="flex flex-col gap-2">
-        <SectionLabel>{t('beads.views.agents.working')}</SectionLabel>
-        {idle && agents.length === 0 ? (
-          <EmptyState
-            data-testid="agents-empty"
-            icon={Bot}
-            title={t('beads.views.agents.empty.title')}
-            body={t('beads.views.agents.empty.body')}
-          />
-        ) : null}
-        <ul role="list" className="grid gap-2 md:grid-cols-2">
-          {agents.map(agent => (
-            <li key={agent.assignee}>
-              <AgentCard agent={agent} now={now} onOpenIssue={onOpenIssue} />
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="flex flex-col gap-2" data-testid="agents-parallel">
-        <SectionLabel>{t('beads.views.agents.parallel')}</SectionLabel>
-        <p className="text-[12px] text-[color:var(--muted-foreground)]">
-          {t('beads.views.agents.parallelHint')}
-        </p>
-        {idle && parallel.length === 0 ? (
-          <p
-            data-testid="agents-parallel-empty"
-            className="text-[12px] text-[color:var(--muted-foreground)]"
-          >
-            {t('beads.views.agents.parallelEmpty')}
-          </p>
-        ) : null}
-        {parallel.map(group => (
-          <ParallelGroupBlock
-            key={group.epic}
-            group={group}
-            onOpenIssue={onOpenIssue}
-          />
-        ))}
-      </div>
+      <VirtualRows
+        testid="agents-list"
+        rows={rows}
+        rowKey={rowKey}
+        estimate={estimate}
+        gap={2}
+        renderRow={renderRow}
+      />
     </section>
   )
 }
 
-interface AgentCardProps {
+interface AgentHeaderProps {
   agent: AgentSummary
   now: number
-  onOpenIssue: (id: string) => void
 }
 
-function AgentCard({ agent, now, onOpenIssue }: AgentCardProps) {
+function AgentHeader({ agent, now }: AgentHeaderProps) {
   const { t, i18n } = useTranslation()
   const name =
     agent.assignee === '' ? t('beads.views.agents.unassigned') : agent.assignee
   return (
-    <article
-      data-testid={`agent-card-${agent.assignee || 'unassigned'}`}
+    <header
+      data-testid={`agent-card-${agentKey(agent)}`}
       data-orphaned={agent.orphanedCount}
-      className="flex h-full flex-col gap-2 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
+      className="mt-2 flex flex-col gap-0.5 border-t border-[color:var(--border)] px-2 pt-2"
     >
-      <header className="flex items-baseline justify-between gap-2">
+      <div className="flex items-baseline justify-between gap-2">
         <h3 className="min-w-0 truncate text-[13px] font-semibold">{name}</h3>
         <span className="shrink-0 text-[11px] text-[color:var(--muted-foreground)]">
           {lastChangeLabel(t, i18n.language, agent.lastChange, now)}
         </span>
-      </header>
+      </div>
       <p className="text-[11px] text-[color:var(--muted-foreground)]">
         {t('beads.views.agents.inProgress', {
           count: agent.inProgress.length,
@@ -120,43 +243,7 @@ function AgentCard({ agent, now, onOpenIssue }: AgentCardProps) {
           ? ` · ${t('beads.views.agents.orphaned', { count: agent.orphanedCount })}`
           : ''}
       </p>
-      {agent.inProgress.length > 0 ? (
-        <ul role="list" className="flex flex-col gap-1">
-          {agent.inProgress.map(work => (
-            <li key={work.issue.id}>
-              <IssueLine
-                testid={`agent-work-${work.issue.id}`}
-                issue={work.issue}
-                warning={
-                  work.orphaned && work.hours !== null
-                    ? formatUntouched(t, work.hours)
-                    : undefined
-                }
-                onOpen={onOpenIssue}
-              />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {agent.next.length > 0 ? (
-        <div className="flex flex-col gap-1">
-          <span className="text-[11px] text-[color:var(--muted-foreground)]">
-            {t('beads.views.agents.next')}
-          </span>
-          <ul role="list" className="flex flex-col gap-1">
-            {agent.next.map(issue => (
-              <li key={issue.id}>
-                <IssueLine
-                  testid={`agent-next-${issue.id}`}
-                  issue={issue}
-                  onOpen={onOpenIssue}
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </article>
+    </header>
   )
 }
 
@@ -179,12 +266,7 @@ function lastChangeLabel(
   })
 }
 
-interface ParallelGroupBlockProps {
-  group: ParallelGroup
-  onOpenIssue: (id: string) => void
-}
-
-function ParallelGroupBlock({ group, onOpenIssue }: ParallelGroupBlockProps) {
+function ParallelGroupHeader({ group }: { group: ParallelGroup }) {
   const { t } = useTranslation()
   const heading =
     group.epic === ''
@@ -193,46 +275,46 @@ function ParallelGroupBlock({ group, onOpenIssue }: ParallelGroupBlockProps) {
   return (
     <div
       data-testid={`agents-parallel-group-${group.epic || 'none'}`}
-      className="flex flex-col gap-1"
+      className="flex items-center gap-2 pt-2 text-[12px] font-medium"
     >
-      <div className="flex items-center gap-2 text-[12px] font-medium">
-        <Layers
-          aria-hidden="true"
-          className="size-3.5 text-[color:var(--muted-foreground)]"
-        />
-        <span className="min-w-0 truncate">{heading}</span>
-        <span className="text-[11px] text-[color:var(--muted-foreground)]">
-          {group.issues.length}
-        </span>
-      </div>
-      <ul role="list" className="flex flex-col gap-1">
-        {group.issues.map(issue => (
-          <li key={issue.id}>
-            <IssueLine
-              testid={`agents-parallel-${issue.id}`}
-              issue={issue}
-              onOpen={onOpenIssue}
-            />
-          </li>
-        ))}
-      </ul>
+      <Layers
+        aria-hidden="true"
+        className="size-3.5 text-[color:var(--muted-foreground)]"
+      />
+      <span className="min-w-0 truncate">{heading}</span>
+      <span className="text-[11px] text-[color:var(--muted-foreground)]">
+        {group.issues.length}
+      </span>
     </div>
   )
 }
 
 interface IssueLineProps {
   testid: string
+  /** The agent (assignee or "unassigned") the line belongs to. */
+  agent?: string
+  /** The parallel group (epic id or "none") the line belongs to. */
+  group?: string
   issue: Issue
   /** Shown in red after the title (orphaned claims). */
   warning?: string
   onOpen: (id: string) => void
 }
 
-function IssueLine({ testid, issue, warning, onOpen }: IssueLineProps) {
+function IssueLine({
+  testid,
+  agent,
+  group,
+  issue,
+  warning,
+  onOpen,
+}: IssueLineProps) {
   return (
     <button
       type="button"
       data-testid={testid}
+      data-agent={agent}
+      data-group={group}
       onClick={() => onOpen(issue.id)}
       className="flex w-full min-w-0 items-center gap-2 rounded-[var(--radius)] px-2 py-1 text-left hover:bg-[color:var(--sidebar-accent)]"
     >

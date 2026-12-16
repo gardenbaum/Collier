@@ -32,6 +32,7 @@
  * on the wrapper; this component only asserts its own
  * testid-prefix contract.
  */
+import type { CSSProperties, Ref } from 'react'
 import type { Issue } from '@/lib/bindings'
 import { PriorityDot } from './badges/PriorityDot'
 import { TypeIcon } from './badges/TypeIcon'
@@ -50,15 +51,28 @@ export interface IssueSummaryRowProps {
    * Existing callers pass `"blocked"` or `"ready"`.
    */
   testidPrefix: string
+  /** Virtual lists: measuring ref, position and size of the result. */
+  ref?: Ref<HTMLLIElement>
+  index?: number
+  setSize?: number
+  style?: CSSProperties
 }
 
 export function IssueSummaryRow({
   issue,
   isKeyboardSelected,
   testidPrefix,
+  ref,
+  index,
+  setSize,
+  style,
 }: IssueSummaryRowProps) {
   return (
     <KeyboardNavRow
+      ref={ref}
+      index={index}
+      setSize={setSize}
+      style={style}
       testid={`${testidPrefix}-row`}
       rowId={issue.id}
       isSelected={isKeyboardSelected}

@@ -4,11 +4,15 @@
  * Datenbestand, ein Blick», package 4b). Entries come from the
  * watcher events (see `src/lib/activity.ts`); changes to one issue
  * within a few minutes collapse into one row.
+ *
+ * Day headers and entries are one virtualized sequence
+ * (Collier-Native-01, E03); new entries arriving while the reader is
+ * further down do not move the reading point.
  */
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { CirclePlus, History, PencilLine, Trash2 } from 'lucide-react'
-import { EmptyState, SectionLabel } from '@/components/atoms'
+import { EmptyState, SectionLabel, VirtualRows } from '@/components/atoms'
 import { Button } from '@/components/ui/button'
 import {
   collapseActivity,
@@ -26,12 +30,12 @@ export interface ActivityViewProps {
 export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
   const { t, i18n } = useTranslation()
   const entries = collapseActivity(useActivity(cwd))
-  const days = groupByDay(entries, i18n.language)
+  const rows = toRows(groupByDay(entries, i18n.language))
 
   return (
     <section
       data-testid="activity-view"
-      className="flex flex-col gap-3 overflow-y-auto p-4"
+      className="flex min-h-0 flex-1 flex-col gap-3 p-4"
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-[12px] text-[color:var(--muted-foreground)]">
@@ -58,30 +62,38 @@ export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
         />
       ) : null}
 
-      {days.map(day => (
-        <div key={day.label} className="flex flex-col gap-1">
-          <SectionLabel>{day.label}</SectionLabel>
-          <ul role="list" className="flex flex-col gap-1">
-            {day.entries.map(entry => (
-              <li key={entry.key}>
-                <ActivityRow
-                  entry={entry}
-                  summary={summarize(t, entry)}
-                  time={new Date(entry.at).toLocaleTimeString(i18n.language, {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                  onOpen={
-                    entry.kind === 'deleted'
-                      ? undefined
-                      : () => onOpenIssue(entry.issueId)
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      <VirtualRows
+        testid="activity-list"
+        rows={rows}
+        rowKey={row =>
+          row.kind === 'day' ? `day:${row.label}` : row.entry.key
+        }
+        estimate={row => (row.kind === 'day' ? 28 : 38)}
+        holdReadingPoint
+        renderRow={row =>
+          row.kind === 'day' ? (
+            <div className="pt-2">
+              <SectionLabel>
+                {row.label} <span className="font-normal">({row.count})</span>
+              </SectionLabel>
+            </div>
+          ) : (
+            <ActivityRow
+              entry={row.entry}
+              summary={summarize(t, row.entry)}
+              time={new Date(row.entry.at).toLocaleTimeString(i18n.language, {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+              onOpen={
+                row.entry.kind === 'deleted'
+                  ? undefined
+                  : () => onOpenIssue(row.entry.issueId)
+              }
+            />
+          )
+        }
+      />
     </section>
   )
 }
@@ -147,6 +159,17 @@ function ActivityRow({ entry, summary, time, onOpen }: ActivityRowProps) {
 interface Day {
   label: string
   entries: ActivityEntry[]
+}
+
+type Row =
+  | { kind: 'day'; label: string; count: number }
+  | { kind: 'entry'; entry: ActivityEntry }
+
+function toRows(days: readonly Day[]): Row[] {
+  return days.flatMap((day): Row[] => [
+    { kind: 'day', label: day.label, count: day.entries.length },
+    ...day.entries.map((entry): Row => ({ kind: 'entry', entry })),
+  ])
 }
 
 function groupByDay(entries: readonly ActivityEntry[], locale: string): Day[] {

@@ -775,8 +775,6 @@
   "beads.board.lane.none.parent": "No epic",
   "beads.board.hint": "Drag a card to another column, or press Alt+←/→, to change its status.",
   "beads.board.cardHint": "Alt+Left or Alt+Right moves the issue to the previous or next status.",
-  "beads.board.more_one": "{{count}} more",
-  "beads.board.more_other": "{{count}} more",
   "beads.untouched.hours_one": "in progress, untouched for {{count}} hour",
   "beads.untouched.hours_other": "in progress, untouched for {{count}} hours",
   "beads.untouched.days_one": "in progress, untouched for {{count}} day",

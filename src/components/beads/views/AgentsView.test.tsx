@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import { AgentsView } from './AgentsView'
 import { useAgentPrefsStore } from '@/store/agent-prefs-store'
@@ -107,18 +107,23 @@ describe('AgentsView', () => {
     const card = await screen.findByTestId('agent-card-bot')
     expect(card).toHaveAttribute('data-orphaned', '1')
     expect(card).toHaveTextContent('2 in progress · 1 orphaned')
-    expect(within(card).getByTestId('agent-work-w-2')).toHaveTextContent(
-      'untouched for 30 hours'
-    )
-    expect(within(card).getByTestId('agent-work-w-1')).not.toHaveTextContent(
+    const work2 = screen.getByTestId('agent-work-w-2')
+    expect(work2).toHaveTextContent('untouched for 30 hours')
+    expect(work2).toHaveAttribute('data-agent', 'bot')
+    expect(screen.getByTestId('agent-work-w-1')).not.toHaveTextContent(
       'untouched'
     )
-    expect(
-      await within(card).findByTestId('agent-next-n-1')
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('agent-next-n-1')).toHaveAttribute(
+      'data-agent',
+      'bot'
+    )
 
     const group = screen.getByTestId('agents-parallel-group-e-1')
     expect(group).toHaveTextContent('e-1 · Big epic')
+    expect(screen.getByTestId('agents-parallel-p-1')).toHaveAttribute(
+      'data-group',
+      'e-1'
+    )
     expect(screen.getByTestId('agents-parallel-group-none')).toHaveTextContent(
       'Without epic'
     )
@@ -176,5 +181,48 @@ describe('AgentsView', () => {
     mockBdReady.mockResolvedValue({ status: 'error', error: 'boom' })
     render(<AgentsView cwd={REPO} onOpenIssue={vi.fn()} />)
     expect(await screen.findByTestId('agents-error')).toHaveTextContent('boom')
+  })
+
+  it('mounts a window of an agent with 1000 claims and counts all (E03)', async () => {
+    const ids = Array.from({ length: 1000 }, (_, i) => `w-${i + 1}`)
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: ids.map(id =>
+        issue({
+          id,
+          status: 'in_progress',
+          assignee: 'bot',
+          title: `Work ${id}`,
+        })
+      ),
+    })
+    mockInsights.mockResolvedValue(
+      insights({
+        agents: [
+          {
+            assignee: 'bot',
+            inProgress: ids.map(id => ({ id, hours: 1, orphaned: false })),
+            lastChangeMs: Date.now(),
+            orphanedCount: 0,
+            next: [],
+          },
+        ],
+      })
+    )
+    render(<AgentsView cwd={REPO} onOpenIssue={vi.fn()} />)
+    expect(await screen.findByTestId('agent-card-bot')).toHaveTextContent(
+      '1000 in progress'
+    )
+    const mounted = () => screen.queryAllByTestId(/^agent-work-/).length
+    expect(mounted()).toBeLessThan(80)
+    const scroller = screen.getByTestId('agents-list')
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => 1000 * 40,
+    })
+    fireEvent.scroll(scroller)
+    expect(await screen.findByTestId('agent-work-w-1000')).toBeInTheDocument()
+    expect(screen.getByTestId('agents-parallel-empty')).toBeInTheDocument()
+    expect(mounted()).toBeLessThan(80)
   })
 })
