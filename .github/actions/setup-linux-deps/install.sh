@@ -127,6 +127,10 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 \
   "${archive_opts[@]}" install -y "${packages[@]}"
 # Drop debs a newer runner image no longer needs, so the cache doesn't
 # grow with every image update.
+# Hand the directory back to the runner user: apt leaves a root-only
+# lock file and partial/ behind, which made the cache upload's tar fail.
 if [ -n "${APT_ARCHIVES:-}" ]; then
   sudo DEBIAN_FRONTEND=noninteractive apt-get "${archive_opts[@]}" autoclean -y >/dev/null || true
+  sudo rm -rf "$archives/lock" "$archives/partial"
+  sudo chown -R "$(id -u):$(id -g)" "$archives"
 fi
