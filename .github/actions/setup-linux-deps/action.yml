@@ -14,8 +14,45 @@ inputs:
 runs:
   using: composite
   steps:
+    # The downloaded .deb files are cached per runner image and package
+    # set, so a run normally fetches only the package indexes from the
+    # Ubuntu mirror. A slow Azure mirror once stretched this step to
+    # 17 min (91 MB at 91 kB/s). The prefix restore key reuses the debs
+    # of an older runner image: apt then downloads only what changed.
+    # Only main saves, so PR runs can't evict main's caches.
+    # ImageOS/ImageVersion are runner process variables, not part of
+    # the `env` context, so read them in a shell step. The extra
+    # packages become a dash-joined slug (cache keys can't hold commas
+    # and stay readable this way).
+    - name: Read runner image and package set
+      id: image
+      shell: bash
+      env:
+        EXTRA_PACKAGES: ${{ inputs.extra-packages }}
+      run: |
+        extras="$(echo "$EXTRA_PACKAGES" | xargs | tr ' ' '-')"
+        echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+        echo "extras=${extras:-none}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore apt package cache
+      id: apt_cache
+      uses: actions/cache/restore@v5
+      with:
+        path: ~/.cache/collier-apt
+        key: apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/setup-linux-deps/install.sh') }}-${{ steps.image.outputs.extras }}-${{ steps.image.outputs.version }}
+        restore-keys: |
+          apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/setup-linux-deps/install.sh') }}-${{ steps.image.outputs.extras }}-
+
     - name: Install Tauri Linux dependencies
       shell: bash
       env:
         EXTRA_PACKAGES: ${{ inputs.extra-packages }}
+        APT_ARCHIVES: ~/.cache/collier-apt
       run: bash "$GITHUB_ACTION_PATH/install.sh"
+
+    - name: Save apt package cache
+      if: steps.apt_cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v5
+      with:
+        path: ~/.cache/collier-apt
+        key: ${{ steps.apt_cache.outputs.cache-primary-key }}

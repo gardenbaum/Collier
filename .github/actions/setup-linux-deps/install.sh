@@ -111,4 +111,22 @@ if ! has_ubuntu_archive; then
   fi
 fi
 
-sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y "${packages[@]}"
+# Keep the downloaded .deb files in APT_ARCHIVES (cached by action.yml)
+# so the next run installs from disk instead of the mirror. Root owns
+# the files apt writes; they stay world-readable for the cache upload.
+archive_opts=()
+if [ -n "${APT_ARCHIVES:-}" ]; then
+  archives="${APT_ARCHIVES/#\~/$HOME}"
+  mkdir -p "$archives/partial"
+  cached=$(find "$archives" -maxdepth 1 -name '*.deb' | wc -l)
+  echo "apt archive cache: $archives ($cached cached packages)"
+  archive_opts=(-o "Dir::Cache::Archives=$archives")
+fi
+
+sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 \
+  "${archive_opts[@]}" install -y "${packages[@]}"
+# Drop debs a newer runner image no longer needs, so the cache doesn't
+# grow with every image update.
+if [ -n "${APT_ARCHIVES:-}" ]; then
+  sudo DEBIAN_FRONTEND=noninteractive apt-get "${archive_opts[@]}" autoclean -y >/dev/null || true
+fi

@@ -40,10 +40,14 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      # PR runs only restore: saving is left to main, so PR caches
+      # don't push main's out of the 10 GB repository quota (and PRs
+      # skip the ~1 min upload when Cargo.lock changed).
       - name: Cache Rust dependencies
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install Linux Tauri v2 build dependencies
         uses: ./.github/actions/setup-linux-deps
@@ -164,8 +168,11 @@ jobs:
   # below compiles the same code on the same OSes and bundles it.
   build-check:
     name: build-check (${{ matrix.os }})
+    # Starts right away instead of after `check`: the repository is
+    # public, so the parallel runner minutes cost nothing, and a Rust
+    # PR gets its verdict ~4 min sooner.
     if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
-    needs: [check, changes]
+    needs: changes
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -183,10 +190,15 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      # Same release profile as `build-bundles` on main, so both share
+      # one cache per OS: a PR restores what the last main build
+      # compiled instead of starting cold. Only main saves it.
       - name: Cache Rust dependencies
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+          shared-key: release-build
+          save-if: false
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
@@ -235,10 +247,12 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      # Shared with `build-check` (see there).
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+          shared-key: release-build
 
       - name: Install Linux dependencies
         if: matrix.os == 'ubuntu-22.04'

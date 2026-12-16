@@ -41,10 +41,13 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      # PR runs only restore: saving is left to main, so PR caches
+      # don't push main's out of the 10 GB repository quota.
       - name: Cache Rust dependencies
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Tauri v2 build deps + Xvfb + WebKitWebDriver (the native
       # W3C driver tauri-driver spawns on Linux). The driver's
@@ -74,6 +77,8 @@ jobs:
             | sudo tar xz -C /usr/local/bin bd
           bd --version
 
+      # The Dolt CLI is cheap to fetch; specs that drive remotes can
+      # shell out to it.
       - name: Install Dolt
         run: |
           set -euo pipefail
@@ -81,20 +86,6 @@ jobs:
           curl -sSL --fail "$url" \
             | sudo tar xz -C /usr/local/bin --strip-components=2 dolt-linux-amd64/bin/dolt
           dolt version
-
-      # bd against real remotes (Collier-g3r, Collier-tqb): a file
-      # remote, a git remote (refs/dolt/data), a Dolt remotesapi server
-      # with credentials from .beads/.env, and conflicts on server
-      # storage. The watcher tests check that a remote write on a Dolt
-      # server and an embedded write reach the app. Ignored in the
-      # plain `cargo test` run because they need bd and dolt.
-      - name: Sync round trips and watcher against real bd and Dolt
-        working-directory: src-tauri
-        run: >-
-          cargo test --lib -- --ignored
-          sync_round_trip
-          server_mode_poll_reports_a_remote_write
-          embedded_writes_are_reported
 
       # tauri-driver is a small Rust binary; ~2 min cold compile
       # plus ~30s with the rust cache. Future-friendly: pin to
@@ -168,11 +159,31 @@ jobs:
       # assert against it directly, so we don't need to plumb the
       # count through an env var — the workspace IS the source of
       # truth.
+      #
+      # Seeding is the slowest single step of the job (~2 min, almost
+      # all of it `bd dep add --file` for the 480 parent-child edges),
+      # and its output only depends on the seeder script and the bd
+      # version. So the workspace is cached under that key and only
+      # rebuilt when one of them changes. The cache is saved right
+      # after seeding (actions/cache/save), before any spec can touch
+      # the workspace, so a restored fixture is always pristine. The
+      # sanity check below runs on both paths.
+      - name: Restore large E2E fixture workspace
+        id: large_fixture
+        uses: actions/cache/restore@v5
+        with:
+          path: /tmp/e2e-workspace-large
+          key: e2e-large-fixture-${{ runner.os }}-bd-${{ env.BEADS_VERSION }}-${{ hashFiles('scripts/make-large-fixture.sh') }}
+
       - name: Generate large E2E fixture workspace (M6 perf)
         run: |
           set -euo pipefail
-          rm -rf /tmp/e2e-workspace-large
-          scripts/make-large-fixture.sh /tmp/e2e-workspace-large 1200
+          if [ "$CACHE_HIT" != "true" ]; then
+            rm -rf /tmp/e2e-workspace-large
+            scripts/make-large-fixture.sh /tmp/e2e-workspace-large 1200
+          else
+            echo "Large fixture restored from cache."
+          fi
           # Sanity: must expose >=1000 issues.
           #
           # `bd list --all --json` returns a JSON envelope
@@ -188,6 +199,15 @@ jobs:
             exit 1
           fi
           echo "Large fixture seeded $count issues."
+        env:
+          CACHE_HIT: ${{ steps.large_fixture.outputs.cache-hit }}
+
+      - name: Save large E2E fixture workspace
+        if: steps.large_fixture.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: /tmp/e2e-workspace-large
+          key: ${{ steps.large_fixture.outputs.cache-primary-key }}
 
       # tauri-driver launches the app as a child process, so the
       # child inherits the driver's cwd. The Tauri app reads
@@ -372,3 +392,58 @@ jobs:
             /tmp/tauri-driver.log
           include-hidden-files: true
           if-no-files-found: ignore
+
+  # bd against real remotes (Collier-g3r, Collier-tqb): a file remote,
+  # a git remote (refs/dolt/data), a Dolt remotesapi server with
+  # credentials from .beads/.env, and conflicts on server storage. The
+  # watcher tests check that a remote write on a Dolt server and an
+  # embedded write reach the app. Ignored in the plain `cargo test`
+  # run because they need bd and dolt. A job of its own so it runs in
+  # parallel with the GUI suite instead of in front of it.
+  sync:
+    name: sync round trips (bd + Dolt)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100
+
+      # Borrow the cache of ci.yml's `check` job (key prefix
+      # v0-rust-check): it ran `cargo test` in the same debug test
+      # profile, so only the test binary relinks. Restore only; the
+      # `check` job on main owns and saves it.
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: check
+          save-if: false
+
+      - name: Install Linux Tauri v2 build dependencies
+        uses: ./.github/actions/setup-linux-deps
+
+      - name: Install Beads (bd)
+        run: |
+          set -euo pipefail
+          url="https://github.com/steveyegge/beads/releases/download/${BEADS_VERSION}/beads_${BEADS_VERSION#v}_linux_amd64.tar.gz"
+          curl -sSL --fail "$url" \
+            | sudo tar xz -C /usr/local/bin bd
+          bd --version
+
+      - name: Install Dolt
+        run: |
+          set -euo pipefail
+          url="https://github.com/dolthub/dolt/releases/download/${DOLT_VERSION}/dolt-linux-amd64.tar.gz"
+          curl -sSL --fail "$url" \
+            | sudo tar xz -C /usr/local/bin --strip-components=2 dolt-linux-amd64/bin/dolt
+          dolt version
+
+      - name: Sync round trips and watcher against real bd and Dolt
+        working-directory: src-tauri
+        run: >-
+          cargo test --lib -- --ignored
+          sync_round_trip
+          server_mode_poll_reports_a_remote_write
+          embedded_writes_are_reported

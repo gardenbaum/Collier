@@ -271,6 +271,23 @@ pay the full matrix (`build-bundles`, ~15-20 min per platform
 when the cache is cold) and get the bundles as downloadable workflow
 artifacts.
 
+PR speed rules (keep them when you add jobs):
+
+- `build-check` waits only for `changes`, not for `check`: the repository
+  is public, so parallel runners are free, and the verdict comes sooner.
+- `build-check` and `build-bundles` share one Rust cache per OS
+  (`shared-key: release-build`); main saves it, PRs only restore it.
+- Every other `rust-cache` step saves on `main` only (`save-if`), so PR
+  caches don't evict main's from the 10 GB quota. The `sync` job in
+  `e2e.yml` restores the cache of `check` (`shared-key: check`).
+- `e2e.yml` runs the bd/Dolt sync round trips as their own `sync` job in
+  parallel with the GUI suite, and caches the 1200-issue perf fixture
+  under the hash of `scripts/make-large-fixture.sh` and `BEADS_VERSION`.
+  Changing the seeder rebuilds it once.
+- `.github/actions/setup-linux-deps` caches the downloaded `.deb` files
+  per runner image and package set (saved on `main` only), so a slow
+  Ubuntu mirror no longer stalls the Linux jobs.
+
 #### `build.yml` — manual `workflow_dispatch`
 
 Dispatch from the Actions tab with a `platforms` input (e.g.
