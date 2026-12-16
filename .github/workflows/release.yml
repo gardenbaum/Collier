@@ -9,6 +9,11 @@ on:
         description: 'Release version, e.g. v1.0.0 (leading v optional, must match tauri.conf.json)'
         required: true
         type: string
+      dry_run:
+        description: 'Dry run: check the signing key, the audit and the existing release of this version (smoke tests, updater) without building or publishing'
+        required: false
+        type: boolean
+        default: false
 
 # One release run per tag; a re-pushed tag waits instead of racing.
 concurrency:
@@ -74,6 +79,50 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
+  # Release safeguards that need no build (see docs/developer/releases.md,
+  # "Release safeguards"): the signing key secret must match the updater
+  # pubkey the app embeds, otherwise every installed copy rejects the
+  # update with "Invalid signature". Warns when the key differs from the
+  # last release (installed copies cannot auto-update across a rotation).
+  signing-key:
+    name: signing key matches updater pubkey
+    needs: [resolve-tag]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Check signing key
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Last published release other than this one (none for a first release).
+          PREVIOUS=$(gh api "repos/$REPO/releases?per_page=100" \
+            --jq "map(select(.draft | not) | select(.tag_name != \"$TAG\")) | first | .tag_name // empty")
+          ARGS=()
+          if [ -n "$PREVIOUS" ] && git show "$PREVIOUS:src-tauri/tauri.conf.json" > "$RUNNER_TEMP/previous.conf.json" 2>/dev/null; then
+            echo "Comparing with the updater key of $PREVIOUS"
+            ARGS=(--previous "$RUNNER_TEMP/previous.conf.json")
+          fi
+          bun scripts/release-check.ts signing-key "${ARGS[@]}"
+
+  # bun audit (shipped packages, high+) and cargo audit (audit.toml policy).
+  audit:
+    name: dependency audit
+    needs: [resolve-tag]
+    uses: ./.github/workflows/audit.yml
+
   # Static quality gate. Equivalent to running `bun run check:all`
   # locally — typecheck, lint, ast-grep, format check, rustfmt,
   # clippy -D warnings, vitest, cargo test. A tagged release that
@@ -82,6 +131,7 @@ jobs:
   check-all:
     name: check:all (bun + rust)
     needs: [resolve-tag]
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -118,6 +168,7 @@ jobs:
   e2e:
     name: e2e (xvfb + tauri-driver)
     needs: [resolve-tag]
+    if: ${{ !inputs.dry_run }}
     uses: ./.github/workflows/e2e.yml
 
   # Creates the GitHub Release as a draft once both gates are green.
@@ -125,7 +176,7 @@ jobs:
   # makes it public, so users never see a half-filled release.
   create-release:
     name: create draft release
-    needs: [resolve-tag, check-all, e2e]
+    needs: [resolve-tag, signing-key, audit, check-all, e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -181,7 +232,7 @@ jobs:
     # (fail-fast: false on the matrix itself is intentional — we
     # still want to see all platform failures in one CI log even
     # if one fails first).
-    needs: [resolve-tag, check-all, e2e, create-release]
+    needs: [resolve-tag, signing-key, audit, check-all, e2e, create-release]
     name: build (${{ matrix.name }})
     permissions:
       contents: write
@@ -283,12 +334,231 @@ jobs:
           retryAttempts: 1
           args: ${{ matrix.args }}
 
+  # The release the checks below run against: the fresh draft, or in a
+  # dry run the already published release of this version. The jobs
+  # after it test its result explicitly: in a dry run its skipped
+  # ancestors would otherwise skip them too.
+  target-release:
+    name: locate release
+    needs: [resolve-tag, create-release, publish-tauri]
+    if: ${{ !cancelled() && needs.resolve-tag.result == 'success' && (inputs.dry_run || needs.publish-tauri.result == 'success') }}
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.locate.outputs.release_id }}
+    steps:
+      - name: Locate release
+        id: locate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          DRAFT_ID: ${{ needs.create-release.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          ID="$DRAFT_ID"
+          if [ -z "$ID" ]; then
+            ID=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .id 2>/dev/null || true)
+            if [ -z "$ID" ]; then
+              echo "::error::Dry run: there is no published release $TAG to check."
+              exit 1
+            fi
+            echo "::notice::Dry run against the published release $TAG ($ID)."
+          fi
+          echo "release_id=$ID" >> "$GITHUB_OUTPUT"
+
+  # Installs and starts the packaged Linux builds on a clean runner: the
+  # deb through apt (declared dependencies must resolve) on the build
+  # image and the current LTS, the AppImage on both as well.
+  smoke-linux:
+    name: smoke test (${{ matrix.os }})
+    needs: [target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    # apt mirrors are sometimes very slow; the WebKit stack alone is ~60 MB.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download Linux bundles
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/release-smoke/download-assets.sh \
+            "${{ needs.target-release.outputs.release_id }}" "$RUNNER_TEMP/bundles" \
+            '_amd64[.]deb$' '_amd64[.]AppImage$'
+
+      - name: Install display tools
+        run: |
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get install -y --no-install-recommends xvfb x11-utils xdotool dbus imagemagick
+
+      - name: deb
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke
+          DEBIAN_FRONTEND: noninteractive
+        run: bash scripts/release-smoke/linux.sh deb "$RUNNER_TEMP"/bundles/*_amd64.deb
+
+      - name: AppImage
+        if: ${{ !cancelled() }}
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke
+        run: bash scripts/release-smoke/linux.sh appimage "$RUNNER_TEMP"/bundles/*_amd64.AppImage
+
+      - name: Upload smoke output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-${{ matrix.os }}
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore
+
+  # Silent install, start and uninstall of both Windows installers.
+  smoke-windows:
+    name: smoke test (windows)
+    needs: [target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download Windows installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/release-smoke/download-assets.sh \
+            "${{ needs.target-release.outputs.release_id }}" "$RUNNER_TEMP/bundles" \
+            '_x64-setup[.]exe$' '_x64_[^_]+[.]msi$'
+
+      - name: NSIS installer
+        shell: pwsh
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke
+        run: |
+          $file = Get-ChildItem "$env:RUNNER_TEMP/bundles/*_x64-setup.exe" | Select-Object -First 1
+          ./scripts/release-smoke/windows.ps1 -Kind nsis -File $file.FullName
+
+      - name: MSI installer
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke
+        run: |
+          $file = Get-ChildItem "$env:RUNNER_TEMP/bundles/*.msi" | Select-Object -First 1
+          ./scripts/release-smoke/windows.ps1 -Kind msi -File $file.FullName
+
+      - name: Upload smoke output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-windows
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore
+
+  # Checks latest.json the way an installed app uses it: every platform
+  # present, each bundle downloadable and signed for this version with the
+  # key in tauri.conf.json.
+  updater:
+    name: updater manifest
+    needs: [resolve-tag, target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Verify latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          bash scripts/release-smoke/download-assets.sh \
+            "${{ needs.target-release.outputs.release_id }}" "$RUNNER_TEMP/updater" '^latest[.]json$'
+          bun scripts/release-check.ts updater "$RUNNER_TEMP/updater/latest.json" "$TAG"
+
+  # CycloneDX SBOMs (Rust crates and shipped frontend packages), attached
+  # to the release and kept as a workflow artifact. In a dry run only the
+  # artifact is written.
+  sbom:
+    name: SBOM
+    needs: [resolve-tag, target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install cargo-cyclonedx
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cyclonedx
+
+      - name: Generate SBOMs
+        shell: bash
+        env:
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          mkdir -p "$RUNNER_TEMP/sbom"
+          (cd src-tauri && cargo cyclonedx -f json --spec-version 1.6 --target all \
+            --no-build-deps --override-filename "Collier_${VERSION}_sbom-rust.cdx")
+          mv "src-tauri/Collier_${VERSION}_sbom-rust.cdx.json" "$RUNNER_TEMP/sbom/"
+          bun scripts/release-check.ts sbom-js "$RUNNER_TEMP/sbom/Collier_${VERSION}_sbom-frontend.cdx.json"
+          jq -r '"Rust SBOM: \(.components | length) components"' "$RUNNER_TEMP/sbom/Collier_${VERSION}_sbom-rust.cdx.json"
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/sbom
+
+      - name: Attach SBOMs to the draft release
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.target-release.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          for file in "$RUNNER_TEMP"/sbom/*.cdx.json; do
+            name=$(basename "$file")
+            # Replace an asset left over from an earlier attempt of this run.
+            OLD=$(gh api "repos/$REPO/releases/$RELEASE_ID/assets?per_page=100" \
+              --jq ".[] | select(.name == \"$name\") | .id")
+            if [ -n "$OLD" ]; then gh api -X DELETE "repos/$REPO/releases/assets/$OLD"; fi
+            curl -fsSL -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Content-Type: application/json' \
+              --data-binary @"$file" \
+              "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=$name" \
+              -o /dev/null
+            echo "Attached $name"
+          done
+
   # Publishes the draft only after every platform uploaded its
-  # installers. A failed platform leaves the draft in place so the
-  # run can be re-tried without a public half-release.
+  # installers and the smoke tests, the updater check and the SBOM
+  # succeeded. A failure leaves the draft in place so the run can be
+  # re-tried without a public half-release. Never runs in a dry run.
   publish-release:
     name: publish release
-    needs: [create-release, publish-tauri]
+    needs:
+      [create-release, publish-tauri, smoke-linux, smoke-windows, updater, sbom]
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

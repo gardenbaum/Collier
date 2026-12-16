@@ -211,6 +211,44 @@ describe('release pipeline — workflows', () => {
       }
     })
 
+    it('builds only after the signing key and the dependency audit passed', () => {
+      for (const jobName of ['create-release', 'publish-tauri']) {
+        const needs = getList(getJobBlock(releaseYml, jobName), 'needs')
+        expect(needs).toContain('signing-key')
+        expect(needs).toContain('audit')
+      }
+      expect(getJobBlock(releaseYml, 'signing-key')).toMatch(
+        /release-check\.ts signing-key/
+      )
+      expect(getJobBlock(releaseYml, 'audit')).toMatch(
+        /uses:\s*\.\/\.github\/workflows\/audit\.yml/
+      )
+    })
+
+    it('publishes only after smoke tests, updater check and SBOM, never in a dry run', () => {
+      const job = getJobBlock(releaseYml, 'publish-release')
+      const needs = getList(job, 'needs')
+      for (const gate of [
+        'publish-tauri',
+        'smoke-linux',
+        'smoke-windows',
+        'updater',
+        'sbom',
+      ]) {
+        expect(needs).toContain(gate)
+      }
+      expect(job).toMatch(/if: \$\{\{ !inputs\.dry_run \}\}/)
+      expect(getJobBlock(releaseYml, 'updater')).toMatch(
+        /release-check\.ts updater/
+      )
+      expect(getJobBlock(releaseYml, 'smoke-linux')).toMatch(/linux\.sh deb/)
+      expect(getJobBlock(releaseYml, 'smoke-linux')).toMatch(
+        /linux\.sh appimage/
+      )
+      expect(getJobBlock(releaseYml, 'smoke-windows')).toMatch(/-Kind nsis/)
+      expect(getJobBlock(releaseYml, 'smoke-windows')).toMatch(/-Kind msi/)
+    })
+
     it('reads TAURI_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD from secrets', () => {
       // The Build and release step must reference both
       // secrets by name and pass them via env vars named the

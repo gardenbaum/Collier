@@ -96,44 +96,52 @@ bun audit                      # JS deps (resolves with package.json overrides)
 cargo audit --manifest-path src-tauri/Cargo.toml   # Rust deps
 ```
 
-The CI workflow runs both on every push and PR. Currently:
+`.github/workflows/audit.yml` runs both as a release gate, every Monday,
+and on PRs that change a lockfile. `bun audit --production
+--audit-level=high` fails on high or critical advisories in packages
+that ship in the app; advisories in dev tooling are listed but do not
+fail. Currently:
 
-- **`bun audit`** reports zero advisories. The `jsdom -> undici` chain is
+- **`bun audit --production`** reports zero advisories. The `jsdom -> undici` chain is
   pinned to `^7.28.0` via the `overrides` block in `package.json` to pick up
   the upstream fix for the TLS-validation-bypass (GHSA-vmh5-mc38-953g) and
   related advisories. New advisories fail CI.
 
-- **`cargo audit`** reports zero vulnerabilities. The 19 informational
+- **`cargo audit`** reports zero vulnerabilities. The 23 informational
   warnings it WOULD emit (all `unmaintained`/`unsound` on transitive
   Tauri/gtk-rs deps like `atk`, `gtk`, `glib`, `bincode 1.3.3`,
-  `proc-macro-error`, `paste`, and `unic-*`) are explicitly enumerated and
+  `proc-macro-error`, `paste`, `unic-*`, the zbus helpers and `chrono`) are explicitly enumerated and
   justified in `src-tauri/.cargo/audit.toml`. The full rationale for each
   ignored ID is reproduced below; re-evaluate whenever any of these crates
   is updated upstream or replaced.
 
 ### Acknowledged transitive `cargo audit` advisories
 
-| ID                | Crate                    | Category     | Reason                                                                                                                 |
-| ----------------- | ------------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| RUSTSEC-2024-0411 | gdkwayland-sys 0.18.2    | unmaintained | gtk-rs GTK3 bindings, transitive via muda -> gtk (Tauri 2 Linux dialog backend). Replace is an upstream Tauri concern. |
-| RUSTSEC-2024-0412 | gdk 0.18.2               | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2024-0413 | atk 0.18.2               | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2024-0414 | gdkx11-sys 0.18.2        | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2024-0415 | gtk 0.18.2               | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2024-0416 | atk-sys 0.18.2           | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2024-0417 | gdkx11 0.18.2            | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2024-0418 | gdk-sys 0.18.2           | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2024-0419 | gtk3-macros 0.18.2       | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2024-0420 | gtk-sys 0.18.2           | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2024-0429 | glib 0.18.5              | unsound      | `VariantStrIter` Iterator/DoubleEndedIterator unsoundness. Collier never iterates a glib::Variant as a string.         |
-| RUSTSEC-2025-0141 | bincode 1.3.3            | unmaintained | Pulled in by Tauri internals; Collier does not use bincode directly. Track upstream Tauri migration to bincode 2.      |
-| RUSTSEC-2024-0370 | proc-macro-error 1.0.4   | unmaintained | Build-time only; transitive via the Tauri proc-macro stack.                                                            |
-| RUSTSEC-2024-0436 | paste 1.0.15             | unmaintained | Procedural-macro token-pasting helper used by Tauri internals. Build-time only.                                        |
-| RUSTSEC-2025-0075 | unic-char-range 0.9.0    | unmaintained | Static Unicode tables via the url stack on Linux. No security impact.                                                  |
-| RUSTSEC-2025-0080 | unic-common 0.9.0        | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2025-0081 | unic-char-property 0.9.0 | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2025-0098 | unic-ucd-version 0.9.0   | unmaintained | Same as above.                                                                                                         |
-| RUSTSEC-2025-0100 | unic-ucd-ident 0.9.0     | unmaintained | Same as above.                                                                                                         |
+| ID                | Crate                    | Category     | Reason                                                                                                                      |
+| ----------------- | ------------------------ | ------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| RUSTSEC-2024-0411 | gdkwayland-sys 0.18.2    | unmaintained | gtk-rs GTK3 bindings, transitive via muda -> gtk (Tauri 2 Linux dialog backend). Replace is an upstream Tauri concern.      |
+| RUSTSEC-2024-0412 | gdk 0.18.2               | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2024-0413 | atk 0.18.2               | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2024-0414 | gdkx11-sys 0.18.2        | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2024-0415 | gtk 0.18.2               | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2024-0416 | atk-sys 0.18.2           | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2024-0417 | gdkx11 0.18.2            | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2024-0418 | gdk-sys 0.18.2           | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2024-0419 | gtk3-macros 0.18.2       | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2024-0420 | gtk-sys 0.18.2           | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2024-0429 | glib 0.18.5              | unsound      | `VariantStrIter` Iterator/DoubleEndedIterator unsoundness. Collier never iterates a glib::Variant as a string.              |
+| RUSTSEC-2025-0141 | bincode 1.3.3            | unmaintained | Pulled in by Tauri internals; Collier does not use bincode directly. Track upstream Tauri migration to bincode 2.           |
+| RUSTSEC-2024-0370 | proc-macro-error 1.0.4   | unmaintained | Build-time only; transitive via the Tauri proc-macro stack.                                                                 |
+| RUSTSEC-2024-0436 | paste 1.0.15             | unmaintained | Procedural-macro token-pasting helper used by Tauri internals. Build-time only.                                             |
+| RUSTSEC-2025-0075 | unic-char-range 0.9.0    | unmaintained | Static Unicode tables via the url stack on Linux. No security impact.                                                       |
+| RUSTSEC-2025-0080 | unic-common 0.9.0        | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2025-0081 | unic-char-property 0.9.0 | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2025-0098 | unic-ucd-version 0.9.0   | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2025-0100 | unic-ucd-ident 0.9.0     | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2026-0370 | zvariant 5.15.1          | unmaintained | D-Bus support of tauri-plugin-single-instance, -opener and -notification on Linux. No fixed release; upstream concern.      |
+| RUSTSEC-2026-0371 | zbus_names 4.3.5         | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2026-0372 | zvariant_derive 5.15.1   | unmaintained | Same as above.                                                                                                              |
+| RUSTSEC-2026-0543 | chrono 0.4.46            | unmaintained | Used for issue timestamps and by specta/tauri. No advisory and no fixed release; replacing it (jiff/time) is separate work. |
 
 If `cargo audit` reports a NEW advisory ID that is not in this table,
 investigate before ignoring. Adding to `audit.toml` without justification
