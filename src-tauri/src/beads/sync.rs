@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::beads::lock::WriteLock;
 use crate::beads::storage::{self, RemoteKind, StorageInfo};
 use crate::beads::{envelope, runner, BdError, BdResult};
 
@@ -226,15 +227,30 @@ struct RawSyncResult {
     error: Option<String>,
 }
 
-/// Serialises sync runs: two concurrent pulls into the same embedded
-/// store would only fight over its lock.
-static SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// How long a sync or setup waits for the workspace's write lock.
+/// Edits hold it for one short `bd` call, so this only waits out
+/// writes already running. (The app starts one sync per workspace at
+/// a time, see `runSyncAction`.)
+const SYNC_WRITE_LOCK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Exchange data with the Dolt remote `remote` of the workspace at
 /// `cwd`. Every variant names the remote explicitly, so bd never
 /// adopts a git origin as a new remote behind the user's back.
+///
+/// Holds the workspace's write lock for the whole exchange, so an
+/// edit from the app never runs in the middle of a pull or push.
 #[tauri::command]
 pub async fn bd_sync_run(
+    cwd: String,
+    action: SyncAction,
+    remote: String,
+    write_lock: tauri::State<'_, WriteLock>,
+) -> BdResult<SyncRunResult> {
+    sync_run(&write_lock, cwd, action, remote).await
+}
+
+async fn sync_run(
+    write_lock: &WriteLock,
     cwd: String,
     action: SyncAction,
     remote: String,
@@ -244,8 +260,10 @@ pub async fn bd_sync_run(
             message: format!("invalid remote name: {remote:?}"),
         });
     }
-    let _guard = SYNC_LOCK.lock().await;
     let path = PathBuf::from(&cwd);
+    let _guard = write_lock
+        .try_acquire_write(&path, SYNC_WRITE_LOCK_TIMEOUT)
+        .await?;
     if matches!(
         action,
         SyncAction::PullKeepLocal | SyncAction::PullTakeRemote
@@ -437,9 +455,19 @@ pub async fn bd_setup_plan(cwd: String) -> BdResult<Option<SetupPlan>> {
 /// configured Dolt remote or git origin, restore a backup, import the
 /// git-tracked JSONL, or create an empty database. Never deletes data.
 #[tauri::command]
-pub async fn bd_setup_run(cwd: String) -> BdResult<String> {
-    let _guard = SYNC_LOCK.lock().await;
-    let output = runner::run_bd_network(&["bootstrap", "--yes"], Path::new(&cwd)).await?;
+pub async fn bd_setup_run(
+    cwd: String,
+    write_lock: tauri::State<'_, WriteLock>,
+) -> BdResult<String> {
+    setup_run(&write_lock, cwd).await
+}
+
+async fn setup_run(write_lock: &WriteLock, cwd: String) -> BdResult<String> {
+    let path = Path::new(&cwd);
+    let _guard = write_lock
+        .try_acquire_write(path, SYNC_WRITE_LOCK_TIMEOUT)
+        .await?;
+    let output = runner::run_bd_network(&["bootstrap", "--yes"], path).await?;
     Ok(last_line(&output_text(&output)))
 }
 
@@ -875,7 +903,8 @@ mod tests {
         dir: &Path,
         action: SyncAction,
     ) -> BdResult<SyncRunResult> {
-        rt.block_on(bd_sync_run(
+        rt.block_on(sync_run(
+            &WriteLock::new(),
             dir.display().to_string(),
             action,
             "origin".to_string(),
@@ -1054,7 +1083,7 @@ mod tests {
             .expect("plan")
             .expect("b needs setup");
         assert_eq!(plan.action, "sync", "{plan:?}");
-        rt.block_on(bd_setup_run(b.display().to_string()))
+        rt.block_on(setup_run(&WriteLock::new(), b.display().to_string()))
             .expect("setup b");
         exercise_round_trip(&a, &b, RemoteKind::Git);
     }

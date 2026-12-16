@@ -2,8 +2,9 @@
 
 Project-wide, non-negotiable principles. **Every kanban card must obey this file.**
 Collier is a production-ready, performant Tauri desktop GUI for the **Beads** issue
-tracker (`bd`), built as a replacement for the unmaintained **Beadbox**. Scope:
-Beadbox feature parity **+** Collier's existing extras.
+tracker (`bd`), built as a native, lightweight alternative to **Beadbox**
+(actively maintained, a useful reference: <https://github.com/beadbox/beadbox>).
+Scope: Beadbox feature parity **+** Collier's existing extras.
 
 ## 1. Architecture invariants
 

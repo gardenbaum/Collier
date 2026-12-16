@@ -68,8 +68,13 @@ impl WriteLock {
         repo_path: &Path,
         timeout_dur: Duration,
     ) -> Result<WriteGuard, BdError> {
-        let canonical = repo_path.to_path_buf();
-        let repo_key = canonical.clone();
+        // One key per physical workspace: `./repo`, `repo/` and a
+        // symlinked path must share a lock. A path that doesn't exist
+        // (yet) keeps its spelling. Guard and error keep the caller's
+        // spelling (Windows canonical paths carry a `\\?\` prefix).
+        let canonical =
+            std::fs::canonicalize(repo_path).unwrap_or_else(|_| repo_path.to_path_buf());
+        let repo_key = repo_path.to_path_buf();
 
         // Step 1: get-or-create the per-repo inner mutex under the
         // short-lived outer map lock. We drop the outer guard before
@@ -191,6 +196,23 @@ mod tests {
         // distinct and the inner mutexes are per-path.
         assert_eq!(guard_a.repo_path, path_a);
         assert_eq!(guard_b.repo_path, path_b);
+    }
+
+    #[tokio::test]
+    async fn test_spellings_of_one_repo_share_a_lock() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = dir.path().join("repo");
+        std::fs::create_dir(&repo).expect("mkdir");
+        let lock = WriteLock::new();
+        let _held = lock
+            .try_acquire_write(&repo, Duration::from_millis(50))
+            .await
+            .expect("first");
+        let other_spelling = repo.join(".").join("..").join("repo");
+        let second = lock
+            .try_acquire_write(&other_spelling, Duration::from_millis(50))
+            .await;
+        assert!(matches!(second, Err(BdError::AlreadyLocked { .. })));
     }
 
     #[tokio::test]

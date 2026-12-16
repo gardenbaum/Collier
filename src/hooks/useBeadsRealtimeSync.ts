@@ -13,11 +13,10 @@
  *   - `beads-data-reset`     — the watcher's baseline read (sent
  *                              once per attach); written into the
  *                              list caches, see `applyBaseline`
- *   - `beads-issue-created`  — patch the new issue into every
- *                              cached list variant + show cache
- *   - `beads-issue-updated`  — replace the matching issue in
- *                              every cached list variant + show
- *                              cache
+ *   - `beads-issue-created`  — append the new issue to the
+ *                              unfiltered list caches
+ *   - `beads-issue-updated`  — replace the matching issue in the
+ *                              unfiltered list caches
  *   - `beads-issue-deleted`  — remove the issue from every cached
  *                              list variant + drop its show cache
  *   - `beads-store-changed`  — a write the issue list doesn't show
@@ -27,7 +26,11 @@
  * Every event also marks the workspace's other `['beads', …]`
  * queries stale (gates, graph, ready/blocked, …), because they
  * derive from the same store but can't be patched from one issue
- * payload; see `flushDependentViews`.
+ * payload; see `flushDependentViews`. That includes the filtered
+ * list variants (whether the issue still matches a filter is bd's
+ * call) and the detail (`show`) cache of every changed issue,
+ * because the watcher's `bd list` payload lacks what `bd show`
+ * adds (e.g. dependencies).
  *
  * Sibling to `useBeadsInvalidation` and mounted alongside it
  * inside `MainWindowContent` so every view / drawer benefits
@@ -111,10 +114,8 @@ async function applyBaseline(
 }
 
 /**
- * Patch the matching issue into every cached list variant for
- * `cwd` and update the matching `['beads','show',cwd,id]`
- * cache entry. Used for both `created` and `updated` — the
- * merge semantics are correct for both:
+ * Patch the matching issue into every unfiltered list variant for
+ * `cwd`. Used for both `created` and `updated`:
  *
  *   - If the issue ID is already in the cached list, replace
  *     the matching row (handles the case where the watcher
@@ -123,9 +124,9 @@ async function applyBaseline(
  *   - If the issue ID is NOT in the cached list, append it
  *     (the `created` case).
  *
- * The `show` cache is always overwritten with the freshest
- * payload so a detail drawer already mounted reflects the
- * change instantly.
+ * Filtered lists and the issue's `show` cache are left alone here;
+ * `flushDependentViews` refetches them, because a changed issue may
+ * leave or enter a filter and the list payload is not a full detail.
  */
 function patchIssueIntoLists(
   queryClient: QueryClient,
@@ -133,7 +134,10 @@ function patchIssueIntoLists(
   issue: Issue
 ): void {
   queryClient.setQueriesData<Issue[]>(
-    { queryKey: ['beads', 'list', cwd] },
+    {
+      queryKey: ['beads', 'list', cwd],
+      predicate: query => isUnfilteredList(query.queryKey),
+    },
     prev => {
       if (!prev) return prev
       const idx = prev.findIndex(i => i.id === issue.id)
@@ -145,7 +149,6 @@ function patchIssueIntoLists(
       return next
     }
   )
-  queryClient.setQueryData<Issue>(['beads', 'show', cwd, issue.id], issue)
 }
 
 /**
@@ -173,28 +176,36 @@ export function useBeadsRealtimeSync(): void {
     const unlistenFns: (() => void)[] = []
 
     // Dependent views: every `['beads', kind, cwd, …]` query except
-    // the list/show caches the events patch in place, i.e. gates,
-    // graph, ready, blocked, depList, depTree, labels, assignees,
-    // search, swarms, sync-status, worktrees, statuses, comments and
-    // history (epics and the status overview read the list cache).
+    // the unfiltered lists the events patch in place, i.e. filtered
+    // lists, gates, graph, ready, blocked, depList, depTree, labels,
+    // assignees, search, swarms, sync-status, worktrees, statuses,
+    // comments and history (epics and the status overview read the
+    // list cache), plus the `show` cache of each changed issue.
     // The refetch is silent (no toast, see `useBeadsInvalidation`);
     // only mounted views refetch, the rest on their next mount.
-    const staleRepos = new Set<string>()
+    const staleRepos = new Map<string, Set<string>>()
     let flushScheduled = false
     const flushDependentViews = (): void => {
       flushScheduled = false
       if (!isMounted) return
-      for (const cwd of staleRepos) {
+      for (const [cwd, changedIds] of staleRepos) {
         void queryClient.invalidateQueries({
           queryKey: ['beads'],
-          predicate: ({ queryKey: [, kind, repo] }) =>
-            repo === cwd && kind !== 'list' && kind !== 'show',
+          predicate: ({ queryKey }) => {
+            const [, kind, repo, detail] = queryKey
+            if (repo !== cwd) return false
+            if (kind === 'list') return !isUnfilteredList(queryKey)
+            if (kind === 'show') return changedIds.has(detail as string)
+            return true
+          },
         })
       }
       staleRepos.clear()
     }
-    const invalidateDependentViews = (cwd: string): void => {
-      staleRepos.add(cwd)
+    const invalidateDependentViews = (cwd: string, issueId?: string): void => {
+      const changedIds = staleRepos.get(cwd) ?? new Set<string>()
+      if (issueId !== undefined) changedIds.add(issueId)
+      staleRepos.set(cwd, changedIds)
       if (!flushScheduled) {
         flushScheduled = true
         setTimeout(flushDependentViews, DEPENDENT_VIEWS_DELAY_MS)
@@ -263,7 +274,7 @@ export function useBeadsRealtimeSync(): void {
         return
       }
       patchIssueIntoLists(queryClient, payload.repo_path, payload.issue)
-      invalidateDependentViews(payload.repo_path)
+      invalidateDependentViews(payload.repo_path, payload.issue.id)
     })
 
     // -- beads-issue-updated --
@@ -275,7 +286,7 @@ export function useBeadsRealtimeSync(): void {
       }
       logger.debug('beads-issue-updated', { id: payload.issue.id })
       patchIssueIntoLists(queryClient, payload.repo_path, payload.issue)
-      invalidateDependentViews(payload.repo_path)
+      invalidateDependentViews(payload.repo_path, payload.issue.id)
     })
 
     // -- beads-issue-deleted --

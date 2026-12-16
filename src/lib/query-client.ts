@@ -13,8 +13,10 @@ export const queryClient = new QueryClient({
       gcTime: 1000 * 60 * 10,
     },
     mutations: {
-      // Retry failed mutations 1 time
-      retry: 1,
+      // Never retry writes: bd may have committed before the error
+      // (timeout, unparsable output), so a retry can duplicate an
+      // issue or a comment.
+      retry: 0,
     },
   },
 })
