@@ -17,6 +17,20 @@ vi.mock('@/lib/logger', () => ({ logger: mockLogger }))
 const mockListen = vi.mocked(listen)
 
 describe('useDeepLinks', () => {
+  it('listens before it takes the pending link', async () => {
+    const order: string[] = []
+    mockListen.mockImplementationOnce(() => {
+      order.push('listen')
+      return Promise.resolve(() => undefined)
+    })
+    mockTake.mockImplementation(() => {
+      order.push('take')
+      return Promise.resolve(null)
+    })
+    renderHook(() => useDeepLinks())
+    await waitFor(() => expect(order).toEqual(['listen', 'take']))
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     useWorkspaceStore.setState({ selectedIssueId: null })
@@ -70,6 +84,7 @@ describe('useDeepLinks', () => {
     unmount()
     resolveListen(unlisten)
     await waitFor(() => expect(unlisten).toHaveBeenCalled())
+    expect(mockTake).not.toHaveBeenCalled()
   })
 
   it('logs when the pending link or the listener fails', async () => {

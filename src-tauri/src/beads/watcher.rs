@@ -496,6 +496,11 @@ fn spawn_remote_poll<S: EventSink>(refresher: Refresher<S>) {
             }
             let probe = probe_table_hashes(&refresher.inner.repo_path, &mut tables).await;
             match watch.on_probe(probe, std::time::Instant::now()) {
+                // The read after a moved hash failed: the hashes are
+                // already acknowledged, so retry the read here.
+                remote_poll::PollAction::Idle if refresher.last_read_failed() => {
+                    refresher.request(ChangeSignal::Touched)
+                }
                 remote_poll::PollAction::Idle => {}
                 remote_poll::PollAction::Reread => refresher.request(ChangeSignal::Touched),
                 remote_poll::PollAction::StoreWrite => refresher.request(ChangeSignal::StoreWrite),
@@ -572,6 +577,9 @@ struct RefresherInner<S: EventSink> {
     /// Set when the owning `WatcherHandle` is dropped.
     stopped: Arc<AtomicBool>,
     queue: Mutex<RefreshQueue>,
+    /// The last read failed (e.g. the Dolt server was unreachable).
+    /// The server poll then reads again even if no hash moved.
+    last_read_failed: AtomicBool,
 }
 
 #[derive(Default)]
@@ -600,12 +608,18 @@ impl<S: EventSink> Refresher<S> {
                 snapshot,
                 stopped,
                 queue: Mutex::new(RefreshQueue::default()),
+                last_read_failed: AtomicBool::new(false),
             }),
         }
     }
 
     fn is_stopped(&self) -> bool {
         self.inner.stopped.load(Ordering::SeqCst)
+    }
+
+    /// Whether the last finished read failed and should be retried.
+    fn last_read_failed(&self) -> bool {
+        self.inner.last_read_failed.load(Ordering::SeqCst)
     }
 
     /// Re-read the workspace as soon as no other read is in flight.
@@ -641,6 +655,8 @@ impl<S: EventSink> RefresherInner<S> {
             // A failed read must not be diffed as "every issue was
             // deleted"; keep the baseline and wait for the next request.
             let issues = (self.read)(self.repo_path.clone()).await;
+            self.last_read_failed
+                .store(issues.is_none(), Ordering::SeqCst);
             if !self.stopped.load(Ordering::SeqCst) {
                 let emitted = issues.is_some_and(|issues| self.fold(issues));
                 if store_write && !emitted {
@@ -1362,6 +1378,41 @@ mod tests {
         assert_eq!(events.len(), 1, "{events:?}");
         assert_eq!(events[0].0, "beads-issue-updated");
         assert_eq!(events[0].1["issue"]["status"], ISSUE_STATUS_CLOSED);
+    }
+
+    #[test]
+    fn a_failed_read_is_flagged_until_a_read_succeeds() {
+        use std::sync::atomic::AtomicUsize;
+
+        let open = vec![make_issue("beads-1", "Keep", ISSUE_STATUS_OPEN.to_string())];
+        // Read 1 fails (server unreachable), read 2 succeeds unchanged.
+        let reads = Arc::new(AtomicUsize::new(0));
+        let read: ReadFn = {
+            let (reads, open) = (Arc::clone(&reads), open.clone());
+            Box::new(move |_| {
+                let n = reads.fetch_add(1, Ordering::SeqCst);
+                let result = (n > 0).then(|| open.clone());
+                Box::pin(async move { result })
+            })
+        };
+        let (refresher, sink) = recording_refresher_with(Path::new("/repo"), read);
+        refresher.inner.fold(open);
+        sink.take();
+
+        refresher.request(ChangeSignal::StoreWrite);
+        assert!(wait_until(Duration::from_secs(5), || reads
+            .load(Ordering::SeqCst)
+            == 1
+            && !refresher.inner.lock_queue().running));
+        assert!(refresher.last_read_failed());
+        sink.take();
+
+        refresher.request(ChangeSignal::Touched);
+        assert!(wait_until(Duration::from_secs(5), || reads
+            .load(Ordering::SeqCst)
+            == 2
+            && !refresher.inner.lock_queue().running));
+        assert!(!refresher.last_read_failed());
     }
 
     #[test]
