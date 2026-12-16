@@ -1685,6 +1685,35 @@ describe('IssueListView coverage follow-up', () => {
     })
   })
 
+  it('fetches gates separately while the Gate type filter is active', async () => {
+    // `bd list --all` hides gates; only `--type gate` returns them.
+    mockBdList.mockImplementation((_cwd: string, filters: ListFilters) =>
+      Promise.resolve({
+        status: 'ok',
+        data:
+          filters.issueType?.[0] === 'gate'
+            ? [
+                makeIssue({
+                  id: 'beads-gate',
+                  issue_type: 'gate' as Issue['issue_type'],
+                }),
+              ]
+            : [makeIssue({ id: 'beads-task', issue_type: 'task' })],
+      })
+    )
+    useIssueFilterStore.getState().toggleType('gate')
+
+    const { IssueListView } = await importSut()
+    render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId('issue-row')).toHaveLength(1)
+    })
+    expect(screen.getByTestId('issue-row').getAttribute('data-issue-id')).toBe(
+      'beads-gate'
+    )
+  })
+
   describe('priority filter shapes', () => {
     // The store types priorities as "P0".."P4", but bd emits the
     // bare integer and a value may already be numeric; both match.

@@ -35,10 +35,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { useQuery } from '@tanstack/react-query'
 import { formatBdError } from '@/lib/error-format'
 import { filterIssues } from '@/lib/issue-filter'
 import { sortIssues, type SortKey, type SortState } from '@/lib/issue-sort'
 import type { Issue } from '@/lib/bindings'
+import { commands } from '@/lib/tauri-bindings'
 import { useBeadList } from '@/hooks/useBeadList'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
 import { useScrollPositionStore } from '@/store/scroll-position-store'
@@ -62,6 +64,32 @@ export interface IssueListViewProps {
 const EMPTY_SELECTION: ReadonlySet<string> = new Set()
 const EMPTY_ISSUES: Issue[] = []
 
+/**
+ * `bd list --all` hides gates (they show up only for an explicit
+ * `--type gate`), so the shared dataset never holds them. While the
+ * Gate type filter is active, fetch them separately; the query is a
+ * filtered list variant, so watcher bursts refetch it.
+ */
+function useGateIssues(cwd: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['beads', 'list', cwd, { issueType: ['gate'] }],
+    queryFn: async () => {
+      const result = await commands.bdList(cwd, { issueType: ['gate'] })
+      if (result.status === 'ok') return result.data
+      throw result.error
+    },
+    enabled,
+  })
+}
+
+/** Append gates the dataset doesn't already hold. */
+function withGates(issues: Issue[], gates: Issue[] | undefined): Issue[] {
+  if (!gates || gates.length === 0) return issues
+  const known = new Set(issues.map(i => i.id))
+  const extra = gates.filter(g => !known.has(g.id))
+  return extra.length === 0 ? issues : [...issues, ...extra]
+}
+
 export function IssueListView({
   cwd,
   onOpenIssue,
@@ -84,6 +112,7 @@ export function IssueListView({
   // watcher patches. Filters narrow it locally (`issue-filter.ts`,
   // same semantics as bd), so a chip click costs no bd call.
   const query = useBeadList(cwd)
+  const gates = useGateIssues(cwd, storeType.includes('gate'))
 
   // ponytail: react-virtual — the scrollable container is the only
   // source of truth for scroll position. The virtualizer measures it,
@@ -92,14 +121,14 @@ export function IssueListView({
   const scrollRef = useRef<HTMLDivElement>(null)
   const filteredIssues = useMemo<Issue[]>(
     () =>
-      filterIssues(query.data ?? EMPTY_ISSUES, {
+      filterIssues(withGates(query.data ?? EMPTY_ISSUES, gates.data), {
         status,
         priority,
         type: storeType,
         labels,
         assignees,
       }),
-    [query.data, status, priority, storeType, labels, assignees]
+    [query.data, gates.data, status, priority, storeType, labels, assignees]
   )
   const total = filteredIssues.length
 

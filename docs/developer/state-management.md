@@ -50,7 +50,7 @@ const remoteCheck = useQuery({
 
 #### One issue dataset per workspace
 
-- `useBeadList(cwd)` (`['beads', 'list', cwd, {}]`, `bd list --all`) is the workspace's single issue dataset. The issue list filters and sorts it locally (`src/lib/issue-filter.ts`, `src/lib/issue-sort.ts`, same semantics as `bd list`: OR within status/priority/type/assignee, AND across labels and across dimensions). The sidebar facets, the label editor and the assignee pickers count their values from it (`useLabelFacets`, `useAssigneeFacets`). Don't add a filtered `bd list` query or a separate facet command for data this cache already holds.
+- `useBeadList(cwd)` (`['beads', 'list', cwd, {}]`, `bd list --all`) is the workspace's single issue dataset. The issue list filters and sorts it locally (`src/lib/issue-filter.ts`, `src/lib/issue-sort.ts`, same semantics as `bd list`: OR within status/priority/type/assignee, AND across labels and across dimensions). The sidebar facets, the label editor and the assignee pickers count their values from it (`useLabelFacets`, `useAssigneeFacets`). Don't add a filtered `bd list` query or a separate facet command for data this cache already holds. The one exception is gates: `bd list --all` hides them, so the list fetches `--type gate` separately while the Gate type filter is active.
 
 #### Watcher events and writes
 
