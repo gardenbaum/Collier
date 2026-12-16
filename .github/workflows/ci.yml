@@ -25,8 +25,30 @@ env:
   BEADS_VERSION: v1.4.0
 
 jobs:
-  check:
-    name: check:all (bun + rust)
+  # `check:all` runs as two parallel jobs: the frontend half needs
+  # neither the Rust cache nor the apt packages, so it starts its
+  # checks within seconds, while the Rust half restores its cache and
+  # installs the Tauri build dependencies. `check` below only collects
+  # the verdict, under the job name the ruleset requires; keep that
+  # name. Locally, `bun run check:all` still runs both halves.
+  check-frontend:
+    name: check:frontend (tsc, lint, knip, jscpd, vitest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run check:frontend
+        run: bun run check:frontend
+
+  check-rust:
+    name: check:rust (fmt, clippy, test)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,23 +62,39 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      # PR runs only restore: saving is left to main, so PR caches
-      # don't push main's out of the 10 GB repository quota (and PRs
-      # skip the ~1 min upload when Cargo.lock changed).
+      # Key prefix v0-rust-check: shared with the `sync` job in
+      # e2e.yml, which restores it. Only main saves, so PR caches
+      # don't push main's out of the 10 GB repository quota.
       - name: Cache Rust dependencies
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+          shared-key: check
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install Linux Tauri v2 build dependencies
         uses: ./.github/actions/setup-linux-deps
 
-      - name: Install frontend dependencies
-        run: bun install --frozen-lockfile
+      - name: Run check:rust
+        run: bun run check:rust
 
-      - name: Run check:all
-        run: bun run check:all
+  # Required status check (ruleset): green only when both halves
+  # passed. `!cancelled()` keeps it from turning a failed half into a
+  # skipped (and thus passing) required check.
+  check:
+    name: check:all (bun + rust)
+    needs: [check-frontend, check-rust]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verdict of check:frontend and check:rust
+        env:
+          FRONTEND: ${{ needs.check-frontend.result }}
+          RUST: ${{ needs.check-rust.result }}
+        run: |
+          echo "check:frontend: $FRONTEND, check:rust: $RUST"
+          [ "$FRONTEND" = success ] && [ "$RUST" = success ]
 
   # Workflow lint: actionlint checks every workflow (expressions,
   # job graph, action inputs) and runs shellcheck on each `run:`

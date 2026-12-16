@@ -250,7 +250,7 @@ a helper that reruns jobs GitHub never gave a runner:
 
 | Job             | Trigger             | Runner(s)                        | Purpose                                                                               |
 | --------------- | ------------------- | -------------------------------- | ------------------------------------------------------------------------------------- |
-| `check`         | PR + push           | `ubuntu-latest`                  | `bun run check:all` (typecheck, lint, format, rustfmt, clippy, tests)                 |
+| `check-*`       | PR + push           | `ubuntu-latest`                  | `check:frontend` and `check:rust` in parallel; `check` gates on both (required check) |
 | `actionlint`    | PR + push           | `ubuntu-latest`                  | actionlint + shellcheck on all workflows and composite-action scripts                 |
 | `changes`       | PR + push           | `ubuntu-latest`                  | Classifies changed files and labels; gates `e2e` and `build-check` on PRs             |
 | `e2e`           | PR + push           | (reusable `e2e.yml`)             | Xvfb + tauri-driver + WebdriverIO smoke suite; skipped on docs-only PRs               |
@@ -279,7 +279,13 @@ PR speed rules (keep them when you add jobs):
   (`shared-key: release-build`); main saves it, PRs only restore it.
 - Every other `rust-cache` step saves on `main` only (`save-if`), so PR
   caches don't evict main's from the 10 GB quota. The `sync` job in
-  `e2e.yml` restores the cache of `check` (`shared-key: check`).
+  `e2e.yml` restores the cache of `check-rust` (`shared-key: check`).
+- `check:all` runs as two parallel jobs (`check:frontend`, `check:rust`);
+  the job `check` (name `check:all (bun + rust)`, required by the
+  ruleset) only collects their verdict. Don't rename it.
+- The E2E suite runs in two shards (`wdio --shard`), each on its own
+  runner with its own fixtures. A new spec lands in one of the halves
+  automatically.
 - `e2e.yml` runs the bd/Dolt sync round trips as their own `sync` job in
   parallel with the GUI suite, and caches the 1200-issue perf fixture
   under the hash of `scripts/make-large-fixture.sh` and `BEADS_VERSION`.

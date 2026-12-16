@@ -288,9 +288,15 @@ describe('release pipeline — workflows', () => {
   })
 
   describe('ci.yml', () => {
-    it('has a `check` job that runs `bun run check:all`', () => {
-      const job = getJobBlock(ciYml, 'check')
-      expect(job).toMatch(/bun run check:all/)
+    it('runs both halves of `check:all` and gates on them in `check`', () => {
+      expect(getJobBlock(ciYml, 'check-frontend')).toMatch(
+        /bun run check:frontend/
+      )
+      expect(getJobBlock(ciYml, 'check-rust')).toMatch(/bun run check:rust/)
+      const check = getJobBlock(ciYml, 'check')
+      // The ruleset requires this exact job name.
+      expect(check).toMatch(/name: check:all \(bun \+ rust\)/)
+      expect(check).toMatch(/needs: \[check-frontend, check-rust\]/)
     })
 
     it('has an `e2e` job that uses the reusable workflow', () => {
