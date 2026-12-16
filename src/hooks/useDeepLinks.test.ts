@@ -84,6 +84,7 @@ describe('useDeepLinks', () => {
     unmount()
     resolveListen(unlisten)
     await waitFor(() => expect(unlisten).toHaveBeenCalled())
+    expect(mockTake).not.toHaveBeenCalled()
   })
 
   it('logs when the pending link or the listener fails', async () => {

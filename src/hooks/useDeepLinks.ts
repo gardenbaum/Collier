@@ -23,6 +23,9 @@ export function useDeepLinks(): void {
     let unlisten: (() => void) | undefined
 
     const openPending = async (): Promise<void> => {
+      // Taking the link removes it in Rust: after unmount, leave it
+      // for the next mount.
+      if (!isMounted) return
       try {
         const id = await commands.takePendingDeepLink()
         if (id && isMounted) useWorkspaceStore.getState().openIssue(id)
