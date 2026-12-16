@@ -8,7 +8,7 @@
  * stay encapsulated inside each view.
  */
 import { useWorkspaceStore } from '@/store/workspace-store'
-import { IssueListView } from './issues/IssueListView'
+import { IssuesArea } from './issues/IssuesArea'
 import { ReadyView } from './issues/ReadyView'
 import { BlockedView } from './issues/BlockedView'
 import { SearchView } from './issues/SearchView'
@@ -36,7 +36,7 @@ export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
 
   switch (activeView) {
     case 'list':
-      return <IssueListView cwd={cwd} onOpenIssue={onOpenIssue} />
+      return <IssuesArea cwd={cwd} onOpenIssue={onOpenIssue} />
     case 'ready':
       return <ReadyView cwd={cwd} />
     case 'blocked':

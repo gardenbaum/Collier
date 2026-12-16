@@ -2,7 +2,8 @@
  * IssueListView — virtualized, sortable, columnar table of issues
  * backed by `bd list --json`.
  *
- * Data: one unfiltered dataset per workspace (`useBeadList`, the
+ * Data: one unfiltered dataset per workspace (`useFilteredIssues` over
+ * `useBeadList`, the
  * `['beads', 'list', cwd, {}]` cache that the watcher patches in
  * place). The sidebar's filter selection (`useIssueFilterStore`) and
  * the column sort are applied locally (`src/lib/issue-filter.ts`,
@@ -35,15 +36,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { useQuery } from '@tanstack/react-query'
 import { formatBdError } from '@/lib/error-format'
-import { filterIssues } from '@/lib/issue-filter'
 import { sortIssues, type SortKey } from '@/lib/issue-sort'
-import type { Issue } from '@/lib/bindings'
-import { commands } from '@/lib/tauri-bindings'
-import { useBeadList } from '@/hooks/useBeadList'
-import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
 import { useIssueSortStore } from '@/store/issue-sort-store'
+import { useFilteredIssues } from '@/hooks/useFilteredIssues'
 import { useScrollPositionStore } from '@/store/scroll-position-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { palette, radius, space, type } from '@/lib/design-tokens'
@@ -63,33 +59,6 @@ export interface IssueListViewProps {
 }
 
 const EMPTY_SELECTION: ReadonlySet<string> = new Set()
-const EMPTY_ISSUES: Issue[] = []
-
-/**
- * `bd list --all` hides gates (they show up only for an explicit
- * `--type gate`), so the shared dataset never holds them. While the
- * Gate type filter is active, fetch them separately; the query is a
- * filtered list variant, so watcher bursts refetch it.
- */
-function useGateIssues(cwd: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ['beads', 'list', cwd, { issueType: ['gate'] }],
-    queryFn: async () => {
-      const result = await commands.bdList(cwd, { issueType: ['gate'] })
-      if (result.status === 'ok') return result.data
-      throw result.error
-    },
-    enabled,
-  })
-}
-
-/** Append gates the dataset doesn't already hold. */
-function withGates(issues: Issue[], gates: Issue[] | undefined): Issue[] {
-  if (!gates || gates.length === 0) return issues
-  const known = new Set(issues.map(i => i.id))
-  const extra = gates.filter(g => !known.has(g.id))
-  return extra.length === 0 ? issues : [...issues, ...extra]
-}
 
 export function IssueListView({
   cwd,
@@ -97,40 +66,10 @@ export function IssueListView({
   containerHeight = 600,
 }: IssueListViewProps) {
   const { t } = useTranslation()
-  // The filter selection lives in `useIssueFilterStore` (sidebar
-  // chips). The hook keeps per-field selectors internally, so this
-  // component only re-renders when a field it reads changes.
-  const {
-    status,
-    priority,
-    type: storeType,
-    labels,
-    assignees,
-  } = useIssueFilterStateAndActions()
-
-  // One dataset per workspace: the unfiltered `bd list --all` cache
-  // shared with the overview views, the sidebar facets and the
-  // watcher patches. Filters narrow it locally (`issue-filter.ts`,
-  // same semantics as bd), so a chip click costs no bd call.
-  const query = useBeadList(cwd)
-  const gates = useGateIssues(cwd, storeType.includes('gate'))
-
-  // ponytail: react-virtual — the scrollable container is the only
-  // source of truth for scroll position. The virtualizer measures it,
-  // subscribes to scroll/resize, and computes which indices are in
-  // (or just outside) the viewport. We render only those.
+  // One dataset per workspace, narrowed locally by the sidebar
+  // filters (`useFilteredIssues`, shared with the board).
+  const { query, issues: filteredIssues } = useFilteredIssues(cwd)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const filteredIssues = useMemo<Issue[]>(
-    () =>
-      filterIssues(withGates(query.data ?? EMPTY_ISSUES, gates.data), {
-        status,
-        priority,
-        type: storeType,
-        labels,
-        assignees,
-      }),
-    [query.data, gates.data, status, priority, storeType, labels, assignees]
-  )
   const total = filteredIssues.length
 
   // M5 keyboard navigation: subscribe to the cursor and pass it to
