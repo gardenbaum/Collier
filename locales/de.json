@@ -823,5 +823,16 @@
   "beads.table.groupNone.label": "Ohne Label",
   "beads.table.groupNone.none": "Alle",
   "beads.table.reset": "Tabelle zurücksetzen",
-  "beads.table.hint": "Den rechten Rand eines Spaltenkopfs ziehen, um die Breite zu ändern. Gespeicherte Ansichten merken sich auch die Tabelle."
+  "beads.table.hint": "Den rechten Rand eines Spaltenkopfs ziehen, um die Breite zu ändern. Gespeicherte Ansichten merken sich auch die Tabelle.",
+  "beads.views.graph.criticalLength_one": "kritischer Pfad: {{count}} Issue",
+  "beads.views.graph.criticalLength_other": "kritischer Pfad: {{count}} Issues",
+  "beads.views.graph.layingOut": "wird angeordnet…",
+  "beads.views.graph.hideClosed": "Geschlossene ausblenden",
+  "beads.views.graph.showCritical": "Kritischer Pfad",
+  "beads.views.graph.focusDepth": "Fokustiefe",
+  "beads.views.graph.focusOn": "Fokus: {{id}}",
+  "beads.views.graph.focusClear": "Alle zeigen",
+  "beads.views.graph.focusHint": "Alt+Klick auf ein Issue (oder F darauf) zeigt nur seine Umgebung.",
+  "beads.views.graph.filteredEmpty": "Kein Issue passt zu den aktuellen Optionen.",
+  "beads.views.graph.layoutFailed": "Der Graph konnte nicht angeordnet werden."
 }

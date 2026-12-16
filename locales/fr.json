@@ -823,5 +823,16 @@
   "beads.table.groupNone.label": "Sans label",
   "beads.table.groupNone.none": "Toutes",
   "beads.table.reset": "Réinitialiser le tableau",
-  "beads.table.hint": "Faites glisser le bord droit d'un en-tête pour changer sa largeur. Les vues enregistrées gardent aussi la mise en page."
+  "beads.table.hint": "Faites glisser le bord droit d'un en-tête pour changer sa largeur. Les vues enregistrées gardent aussi la mise en page.",
+  "beads.views.graph.criticalLength_one": "chemin critique : {{count}} issue",
+  "beads.views.graph.criticalLength_other": "chemin critique : {{count}} issues",
+  "beads.views.graph.layingOut": "mise en page…",
+  "beads.views.graph.hideClosed": "Masquer les fermées",
+  "beads.views.graph.showCritical": "Chemin critique",
+  "beads.views.graph.focusDepth": "Profondeur du focus",
+  "beads.views.graph.focusOn": "Focus : {{id}}",
+  "beads.views.graph.focusClear": "Tout afficher",
+  "beads.views.graph.focusHint": "Alt+clic sur une issue (ou F dessus) pour ne voir que son voisinage.",
+  "beads.views.graph.filteredEmpty": "Aucune issue ne correspond aux options actuelles.",
+  "beads.views.graph.layoutFailed": "Le graphe n'a pas pu être mis en page."
 }

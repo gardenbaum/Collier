@@ -29,7 +29,7 @@
  * Rendering: hand-rolled SVG, not `@xyflow/react` / React Flow.
  * See `depGraphLayout.ts` for the rationale + bundle math.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   CSSProperties,
   PointerEvent as ReactPointerEvent,
@@ -45,7 +45,13 @@ import { formatError } from '@/lib/error-format'
 import { viewContainerStyle } from '@/lib/form-styles'
 import { EmptyState } from '@/components/atoms'
 import {
-  computeLayout,
+  criticalEdgeKey,
+  criticalPath,
+  filterGraph,
+} from '@/lib/graph-analysis'
+import { FOCUS_DEPTHS, useGraphPrefsStore } from '@/store/graph-prefs-store'
+import { useGraphLayout } from './useGraphLayout'
+import {
   centreOnLayout,
   edgeKind,
   isBlockedNode,
@@ -53,6 +59,7 @@ import {
   NODE_WIDTH,
   zoomAroundPoint,
   type LaidOutEdge,
+  type LaidOutGraph,
   type LaidOutNode,
 } from './depGraphLayout'
 
@@ -124,6 +131,12 @@ const loadingStyle: CSSProperties = {
 function truncateTitle(title: string): string {
   if (title.length <= 30) return title
   return `${title.slice(0, 29)}…`
+}
+
+/** Style for a node on the critical path: a heavy accent outline. */
+const criticalRectStyle: CSSProperties = {
+  stroke: palette.accent,
+  strokeWidth: 3,
 }
 
 /** Style for the rect of a single node, given its status. */
@@ -264,8 +277,16 @@ function GraphCanvas({
   onPointerUp,
   onWheel,
   onNodeClick,
+  onNodeFocus,
+  criticalIds,
+  criticalEdges,
+  focusId,
 }: {
-  layout: ReturnType<typeof computeLayout>
+  layout: LaidOutGraph
+  criticalIds: ReadonlySet<string>
+  criticalEdges: ReadonlySet<string>
+  focusId: string | null
+  onNodeFocus: (id: string) => void
   panX: number
   panY: number
   zoom: number
@@ -298,7 +319,16 @@ function GraphCanvas({
       <g data-testid="graph-edges">
         {layout.edges.map((edge: LaidOutEdge) => {
           const kind = edgeKind(edge.depType)
-          const style = edgeStrokeStyle(kind)
+          const critical = criticalEdges.has(
+            criticalEdgeKey(edge.source, edge.target)
+          )
+          const style = critical
+            ? {
+                ...edgeStrokeStyle(kind),
+                stroke: palette.accent,
+                strokeWidth: 3,
+              }
+            : edgeStrokeStyle(kind)
           if (edge.points.length === 0) return null
           return (
             <g
@@ -308,6 +338,7 @@ function GraphCanvas({
               data-target={edge.target}
               data-dep-type={toKebab(edge.depType)}
               data-kind={kind}
+              data-critical={critical ? 'true' : 'false'}
             >
               <path
                 d={polylinePath(edge.points)}
@@ -330,7 +361,10 @@ function GraphCanvas({
       <g data-testid="graph-nodes">
         {layout.nodes.map((node: LaidOutNode) => {
           const blocked = isBlockedNode(node.data)
-          const rectStyle = nodeRectStyle(node.data)
+          const critical = criticalIds.has(node.id)
+          const rectStyle = critical
+            ? { ...nodeRectStyle(node.data), ...criticalRectStyle }
+            : nodeRectStyle(node.data)
           const halfW = NODE_WIDTH / 2
           const halfH = NODE_HEIGHT / 2
           // The <rect> is the click target — it carries the
@@ -356,10 +390,24 @@ function GraphCanvas({
                 data-status={node.data.status}
                 data-issue-type={node.data.issueType}
                 data-blocked={blocked ? 'true' : 'false'}
+                data-critical={critical ? 'true' : 'false'}
+                data-focus={focusId === node.id ? 'true' : 'false'}
                 role="button"
                 tabIndex={0}
                 aria-label={`Open issue ${node.id}`}
-                onClick={() => onNodeClick(node.id)}
+                onClick={event => {
+                  if (event.altKey) onNodeFocus(node.id)
+                  else onNodeClick(node.id)
+                }}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    onNodeClick(node.id)
+                  } else if (event.key === 'f' || event.key === 'F') {
+                    event.preventDefault()
+                    onNodeFocus(node.id)
+                  }
+                }}
               />
               <text
                 x={-halfW + 8}
@@ -398,6 +446,87 @@ function GraphCanvas({
   )
 }
 
+const EMPTY_SET: ReadonlySet<string> = new Set()
+
+const filteredEmptyStyle: CSSProperties = {
+  padding: space[4],
+  fontFamily: type.fontFamily.sans,
+  fontSize: type.fontSize.sm,
+  color: palette.textMuted,
+}
+
+/** Graph options: hide closed, critical path, focus depth. */
+function GraphToolbar({
+  focusId,
+  onClearFocus,
+}: {
+  focusId: string | null
+  onClearFocus: () => void
+}) {
+  const { t } = useTranslation()
+  const hideClosed = useGraphPrefsStore(s => s.hideClosed)
+  const showCritical = useGraphPrefsStore(s => s.showCritical)
+  const focusDepth = useGraphPrefsStore(s => s.focusDepth)
+  const prefs = () => useGraphPrefsStore.getState()
+  return (
+    <div
+      data-testid="graph-toolbar"
+      className="flex flex-wrap items-center gap-3 border-b border-[color:var(--border)] px-4 py-1.5 text-[12px]"
+    >
+      <label className="flex items-center gap-1.5">
+        <input
+          type="checkbox"
+          data-testid="graph-hide-closed"
+          checked={hideClosed}
+          onChange={e => prefs().setHideClosed(e.target.checked)}
+        />
+        {t('beads.views.graph.hideClosed')}
+      </label>
+      <label className="flex items-center gap-1.5">
+        <input
+          type="checkbox"
+          data-testid="graph-show-critical"
+          checked={showCritical}
+          onChange={e => prefs().setShowCritical(e.target.checked)}
+        />
+        {t('beads.views.graph.showCritical')}
+      </label>
+      <label className="flex items-center gap-1.5">
+        {t('beads.views.graph.focusDepth')}
+        <select
+          data-testid="graph-focus-depth"
+          value={focusDepth}
+          onChange={e => prefs().setFocusDepth(Number(e.target.value))}
+          className="rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-1 py-0.5"
+        >
+          {FOCUS_DEPTHS.map(depth => (
+            <option key={depth} value={depth}>
+              {depth}
+            </option>
+          ))}
+        </select>
+      </label>
+      {focusId !== null ? (
+        <span className="flex items-center gap-1.5" data-testid="graph-focus">
+          {t('beads.views.graph.focusOn', { id: focusId })}
+          <button
+            type="button"
+            data-testid="graph-focus-clear"
+            onClick={onClearFocus}
+            className="rounded-[var(--radius)] px-1.5 py-0.5 hover:bg-[color:var(--sidebar-accent)]"
+          >
+            {t('beads.views.graph.focusClear')}
+          </button>
+        </span>
+      ) : (
+        <span className="text-[color:var(--muted-foreground)]">
+          {t('beads.views.graph.focusHint')}
+        </span>
+      )}
+    </div>
+  )
+}
+
 export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
   const { t } = useTranslation()
   const { data, isLoading, error } = useQuery({
@@ -410,9 +539,33 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
   })
 
   const graph: Graph | undefined = data
-
-  // Layout is pure: same graph → same x/y coordinates every render.
-  const layout = useMemo(() => (graph ? computeLayout(graph) : null), [graph])
+  const hideClosed = useGraphPrefsStore(s => s.hideClosed)
+  const showCritical = useGraphPrefsStore(s => s.showCritical)
+  const focusDepth = useGraphPrefsStore(s => s.focusDepth)
+  const [focusId, setFocusId] = useState<string | null>(null)
+  // What the view shows: closed issues hidden on request, or only
+  // the neighbourhood of the focused issue (ignored when that issue
+  // is gone). The layout runs in a worker (`useGraphLayout`), so a
+  // big graph never blocks the UI.
+  const visible = useMemo(
+    () =>
+      graph
+        ? filterGraph(graph, {
+            hideClosed,
+            focus: focusId !== null ? { id: focusId, depth: focusDepth } : null,
+          })
+        : null,
+    [graph, hideClosed, focusId, focusDepth]
+  )
+  const focusKnown =
+    visible !== null && visible.nodes.some(n => n.id === focusId)
+  const critical = useMemo(
+    () => (visible && showCritical ? criticalPath(visible) : null),
+    [visible, showCritical]
+  )
+  const criticalIds: ReadonlySet<string> = new Set(critical?.ids ?? [])
+  const criticalEdges: ReadonlySet<string> = critical?.edges ?? EMPTY_SET
+  const { layout, pending, failed } = useGraphLayout(visible)
 
   // Pan / zoom — `useState` per the state-onion rule; nothing in
   // the Zustand store needs this. The transform is exposed on the
@@ -426,13 +579,19 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
     height: 0,
   })
   const containerRef = useRef<HTMLDivElement | null>(null)
+  // The container mounts only once the worker layout arrives, so the
+  // observer effect re-runs when the canvas appears.
+  const hasCanvas = layout !== null
 
   // Observe the container's size. A ResizeObserver is the right
   // tool — CSS-driven size changes (sidebar collapse, window
   // resize, …) wouldn't otherwise re-centre the graph. The ref
   // pattern below keeps the observer's lifetime scoped to the
   // mounted container.
-  useEffect(() => {
+  // Layout effect: measure before paint so the first frame of a
+  // freshly laid-out graph is already centred (nodes don't jump
+  // under the pointer right after they appear).
+  useLayoutEffect(() => {
     const el = containerRef.current
     if (el === null) return undefined
     setViewport({ width: el.clientWidth, height: el.clientHeight })
@@ -446,7 +605,7 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
     return () => {
       ro.disconnect()
     }
-  }, [])
+  }, [hasCanvas])
 
   // Centre the view once we have a valid layout AND a non-zero
   // viewport. We key this off a layout hash so a real data refresh
@@ -517,7 +676,16 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
   // Centre the view once we have a layout AND a viewport size —
   // the useLayoutEffect above handles this declaratively.
 
-  if (isLoading) {
+  if (failed) {
+    return (
+      <section data-testid="dep-graph-view" style={viewContainerStyle}>
+        <div style={errorStyle} data-testid="graph-error" role="alert">
+          {t('beads.views.graph.layoutFailed')}
+        </div>
+      </section>
+    )
+  }
+  if (isLoading || (graph && graph.nodes.length > 0 && layout === null)) {
     return (
       <section
         data-testid="dep-graph-view"
@@ -539,7 +707,7 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
       </section>
     )
   }
-  if (!graph || !layout || layout.nodes.length === 0) {
+  if (!graph || !layout || graph.nodes.length === 0) {
     return (
       <section
         data-testid="dep-graph-view"
@@ -587,7 +755,31 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
             </span>
           </>
         ) : null}
+        {critical !== null && critical.ids.length > 0 ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <span data-testid="graph-critical-length">
+              {t('beads.views.graph.criticalLength', {
+                count: critical.ids.length,
+              })}
+            </span>
+          </>
+        ) : null}
+        {pending ? (
+          <span data-testid="graph-layout-pending">
+            {t('beads.views.graph.layingOut')}
+          </span>
+        ) : null}
       </div>
+      <GraphToolbar
+        focusId={focusKnown ? focusId : null}
+        onClearFocus={() => setFocusId(null)}
+      />
+      {layout.nodes.length === 0 ? (
+        <p data-testid="graph-filtered-empty" style={filteredEmptyStyle}>
+          {t('beads.views.graph.filteredEmpty')}
+        </p>
+      ) : null}
       <div
         style={{ flex: 1, minHeight: 0, position: 'relative' }}
         ref={containerRef}
@@ -603,6 +795,10 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
           onPointerUp={handlePointerUp}
           onWheel={handleWheel}
           onNodeClick={onOpenIssue}
+          onNodeFocus={setFocusId}
+          criticalIds={criticalIds}
+          criticalEdges={criticalEdges}
+          focusId={focusKnown ? focusId : null}
         />
       </div>
     </section>
