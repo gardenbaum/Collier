@@ -129,6 +129,11 @@ const { mockBdSetupPlan } = vi.hoisted(() => ({
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     bdSetupPlan: mockBdSetupPlan,
+    takePendingDeepLink: vi.fn().mockResolvedValue(null),
+    detectBd: vi.fn().mockResolvedValue({
+      status: 'ok',
+      data: { version: [1, 4, 0], schema_version: 1 },
+    }),
     bdSyncRemotes: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
     loadPreferences: vi.fn().mockResolvedValue({
       status: 'ok',

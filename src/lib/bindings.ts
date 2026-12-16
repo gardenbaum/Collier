@@ -19,6 +19,11 @@ export const commands = {
 	 */
 	getAppMetadata: (options?: InvokeOptions) => typedError<AppMetadata, string>(__TAURI_INVOKE("get_app_metadata", undefined, options)),
 	/**
+	 * Take the issue id of the last deep link, if the frontend has not
+	 * taken it yet.
+	 */
+	takePendingDeepLink: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_pending_deep_link", undefined, options),
+	/**
 	 * Write one log line. Called from the renderer via the Tauri command
 	 * bridge. Always best-effort: a write failure must never crash the
 	 * app, because this is the path the renderer takes when the app is
@@ -90,6 +95,10 @@ export const commands = {
 	 * over the bridge as owned `String`s because the tauri-specta IPC
 	 * layer requires owned types; we borrow back to `&str` for the
 	 * runner.
+	 * 
+	 * Anything that may write takes the workspace's write lock like the
+	 * app's own edits; only commands known to be read-only skip it, so
+	 * a quick `bd show` isn't held up by a running sync.
 	 */
 	runBdCommand: (args: string[], cwd: string, options?: InvokeOptions) => typedError<BdOutput, BdError>(__TAURI_INVOKE("run_bd_command", { args, cwd }, options)),
 	/**
@@ -541,6 +550,9 @@ export const commands = {
 	 * Exchange data with the Dolt remote `remote` of the workspace at
 	 * `cwd`. Every variant names the remote explicitly, so bd never
 	 * adopts a git origin as a new remote behind the user's back.
+	 * 
+	 * Holds the workspace's write lock for the whole exchange, so an
+	 * edit from the app never runs in the middle of a pull or push.
 	 */
 	bdSyncRun: (cwd: string, action: SyncAction, remote: string, options?: InvokeOptions) => typedError<SyncRunResult, BdError>(__TAURI_INVOKE("bd_sync_run", { cwd, action, remote }, options)),
 	/**

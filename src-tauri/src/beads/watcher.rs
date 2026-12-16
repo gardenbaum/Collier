@@ -9,8 +9,9 @@
 //! full-list re-render). See `docs/specs/m4-realtime-sync.md` (R10).
 //!
 //! Workspaces backed by a Dolt SQL server (bd server mode) are also
-//! polled every few seconds, because writes from other clients never
-//! touch the local `.beads/` directory.
+//! polled, because writes from other clients never touch the local
+//! `.beads/` directory. A poll compares Dolt table hashes and re-reads
+//! only when one moved; see [`crate::beads::remote_poll`].
 //!
 //! Event surface:
 //!
@@ -53,7 +54,7 @@ use notify_debouncer_mini::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::beads::{storage, Issue};
+use crate::beads::{remote_poll, storage, Issue};
 
 /// Emitted once per watcher, by the read that establishes its
 /// baseline. Carries the full issue list so the React side can
@@ -469,40 +470,62 @@ fn watch_beads_dir<S: EventSink>(
     Ok(debouncer)
 }
 
-/// How often a server-mode workspace is re-read. Remote writes (other
-/// people, other machines) never touch the local `.beads/` directory,
-/// so the filesystem watcher alone cannot see them.
-const REMOTE_POLL_INTERVAL: Duration = Duration::from_secs(5);
-
 /// True when the workspace's issues live on a Dolt SQL server rather
 /// than in the local embedded store (see [`storage::read_storage`]).
 fn is_remote_dolt_workspace(repo_path: &Path) -> bool {
     storage::read_storage(repo_path).is_server()
 }
 
-/// Periodically re-read a server-mode workspace. The reads go through
-/// the watcher's [`Refresher`], so a remote change produces the same
-/// targeted events as a local one, and a tick that finds nothing new
-/// stays silent. Exits once the
-/// owning `WatcherHandle` is dropped (repo switch or app exit).
+/// Poll a server-mode workspace (see [`remote_poll`]). The re-reads
+/// go through the watcher's [`Refresher`], so a remote change produces
+/// the same targeted events as a local one, and a poll that finds
+/// nothing new stays silent. Exits once the owning `WatcherHandle` is
+/// dropped (repo switch or app exit).
 fn spawn_remote_poll<S: EventSink>(refresher: Refresher<S>) {
     log::info!(
-        "Dolt server workspace detected, polling every {}s: {}",
-        REMOTE_POLL_INTERVAL.as_secs(),
+        "Dolt server workspace detected, polling table hashes: {}",
         refresher.inner.repo_path_str
     );
     tauri::async_runtime::spawn(async move {
-        let mut interval = tokio::time::interval(REMOTE_POLL_INTERVAL);
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        interval.tick().await; // first tick is immediate; the attach-time read covers it
+        let mut watch = remote_poll::HashWatch::new(std::time::Instant::now());
+        let mut tables = 0;
         loop {
-            interval.tick().await;
+            remote_poll::wait_for_next_poll().await;
             if refresher.is_stopped() {
                 return;
             }
-            refresher.request(ChangeSignal::Touched);
+            let probe = probe_table_hashes(&refresher.inner.repo_path, &mut tables).await;
+            match watch.on_probe(probe, std::time::Instant::now()) {
+                remote_poll::PollAction::Idle => {}
+                remote_poll::PollAction::Reread => refresher.request(ChangeSignal::Touched),
+                remote_poll::PollAction::StoreWrite => refresher.request(ChangeSignal::StoreWrite),
+            }
         }
     });
+}
+
+/// Ask the server for the hashes of the polled tables, as one
+/// comparable string. `tables` indexes [`remote_poll::table_sets`]:
+/// the widest set that worked so far. `None` when no set works (e.g.
+/// a bd without `bd sql`); the poll then re-reads every time.
+async fn probe_table_hashes(repo_path: &Path, tables: &mut usize) -> Option<String> {
+    let sets = remote_poll::table_sets();
+    while let Some(set) = sets.get(*tables) {
+        let query = remote_poll::hash_query(set);
+        match crate::beads::runner::run_bd(&["sql", "--json", &query], repo_path).await {
+            Ok(crate::beads::runner::BdOutput::Json { value }) => return Some(value.to_string()),
+            Ok(crate::beads::runner::BdOutput::Text { .. }) | Err(_) => {
+                log::debug!(
+                    "beads watcher: hash probe over {set:?} failed for {}",
+                    repo_path.display()
+                );
+                *tables += 1;
+            }
+        }
+    }
+    // Retry the widest set later: the server may have been down.
+    *tables = 0;
+    None
 }
 
 /// Destination of the watcher's events: the app's event bus in
@@ -1807,21 +1830,26 @@ mod tests {
 
         run_ok(bd_in(&remote).args(["update", "--quiet", "--status=in_progress", &id]));
         // One poll interval plus a generous allowance for the `bd list`.
-        wait_for_event(
-            &sink,
-            REMOTE_POLL_INTERVAL + Duration::from_secs(10),
-            |event, p| {
-                event == "beads-issue-updated"
-                    && p["issue"]["id"] == id.as_str()
-                    && p["issue"]["status"] == "in_progress"
-            },
-        );
+        let interval = remote_poll::poll_interval(remote_poll::Activity::Background);
+        wait_for_event(&sink, interval + Duration::from_secs(10), |event, p| {
+            event == "beads-issue-updated"
+                && p["issue"]["id"] == id.as_str()
+                && p["issue"]["status"] == "in_progress"
+        });
         let names: Vec<String> = sink.take().into_iter().map(|(e, _)| e).collect();
         assert_eq!(names, ["beads-issue-updated"]);
 
         // Polls that find nothing new stay silent.
-        std::thread::sleep(REMOTE_POLL_INTERVAL + Duration::from_secs(1));
+        std::thread::sleep(interval + Duration::from_secs(1));
         assert!(sink.take().is_empty(), "an idle poll emitted events");
+
+        // A comment from another client moves the comments hash. bd
+        // 1.4 also counts it in the list; either way it must arrive.
+        run_ok(bd_in(&remote).args(["comment", &id, "from another client"]));
+        wait_for_event(&sink, interval + Duration::from_secs(10), |event, p| {
+            event == "beads-store-changed"
+                || (event == "beads-issue-updated" && p["issue"]["comment_count"] == 1)
+        });
         refresher.inner.stopped.store(true, Ordering::SeqCst);
     }
 

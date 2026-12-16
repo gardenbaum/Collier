@@ -92,7 +92,8 @@ specta-typescript = "=0.0.16"
 time = "=0.3.55"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri-plugin-single-instance = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-deep-link = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"
 

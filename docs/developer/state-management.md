@@ -51,6 +51,7 @@ const remoteCheck = useQuery({
 #### Watcher events and writes
 
 - The watcher's per-issue events patch only the **unfiltered** list caches (`['beads', 'list', cwd, {}]`). Filtered lists and the `show` cache of each changed issue are invalidated once per burst (`flushDependentViews` in `useBeadsRealtimeSync`): whether an issue still matches a filter is bd's call, and the `bd list` payload lacks what `bd show` adds.
+- Optimistic edits (`useIssueFieldUpdate`) keep only the edited issue's previous row per cache slot. On error they put it back only where the cache still holds the optimistic row, so a parallel edit of another issue or a newer watcher value survives the rollback. `onSettled` rereads the issue's `show` slot, after an error also the lists.
 - Mutations never retry (`mutations.retry: 0` in `query-client.ts`). bd may have committed before an error (timeout, unparsable output), so a retry can duplicate an issue or a comment.
 
 ### Layer 2: Zustand (Global UI State)

@@ -11,6 +11,8 @@ Built with Tauri v2, Rust, React and TypeScript. Every read and write goes throu
 - Virtualized issue list with sorting and combined filters (status, priority, type, labels, assignee)
 - Inline editing, bulk close, label, prioritise and assign
 - Detail drawer with description, notes, design, acceptance criteria, comments, history and dependencies; take over an issue in one click
+- Descriptions and notes rendered as Markdown (GitHub flavour: tables, task lists, code)
+- `collier://issue/<id>` links open an issue in the active workspace
 - Create issues with a parent, add children from the epic view
 - Custom statuses, labels and assignees as bd defines them
 
@@ -21,7 +23,8 @@ Built with Tauri v2, Rust, React and TypeScript. Every read and write goes throu
 
 **Live data and sync**
 
-- Live updates from the file watcher (embedded storage) or by polling a Dolt server
+- Live updates from the file watcher (embedded storage) or from a Dolt server, which Collier checks every 2 seconds by table hash (less often while the window is in the background or hidden)
+- Warns when the installed bd or the workspace schema is newer than Collier supports
 - Works with every bd storage and sync setup: local files, git remote refs, Dolt remotes, embedded Dolt and Dolt server
 - Pull, push and sync with conflict handling; set up a freshly cloned repository in one step
 

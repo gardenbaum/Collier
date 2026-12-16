@@ -48,12 +48,16 @@ pub fn run() {
     // When user tries to open a second instance, focus the existing window instead
     #[cfg(desktop)]
     {
+        // With its `deep-link` feature, a second launch with a
+        // `collier://` URL reaches the deep-link plugin's
+        // `on_open_url` below.
         app_builder = app_builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_focus();
                 let _ = window.unminimize();
             }
         }));
+        app_builder = app_builder.plugin(tauri_plugin_deep_link::init());
     }
 
     // Window state plugin - saves/restores window position and size
@@ -202,6 +206,30 @@ pub fn run() {
             // that takes `tauri::State<'_, WriteLock>`.
             app.manage(beads::lock::WriteLock::new());
 
+            // `collier://issue/<id>` deep links (commands::deep_link).
+            #[cfg(desktop)]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+
+                // Installers register the scheme; an AppImage and a dev
+                // build are not installed, so they register it here.
+                #[cfg(any(windows, target_os = "linux"))]
+                if cfg!(debug_assertions) || std::env::var_os("APPIMAGE").is_some() {
+                    if let Err(e) = app.deep_link().register_all() {
+                        log::warn!("Failed to register the collier:// scheme: {e}");
+                    }
+                }
+
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    commands::deep_link::handle_urls(app.handle(), urls.iter().map(|u| u.as_str()));
+                }
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    let urls = event.urls();
+                    commands::deep_link::handle_urls(&handle, urls.iter().map(|u| u.as_str()));
+                });
+            }
+
             // NOTE: Application menu is built from JavaScript for i18n support
             // See src/lib/menu.ts for the menu implementation
 
@@ -211,6 +239,28 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| match &event {
+            // The Dolt server poll follows what the user can see of the
+            // main window (beads::remote_poll).
+            RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::Focused(focused),
+                ..
+            } if label == "main" => {
+                use beads::remote_poll::{set_activity, Activity};
+                if *focused {
+                    set_activity(Activity::Focused);
+                } else {
+                    let hidden = app_handle.get_webview_window("main").is_some_and(|w| {
+                        w.is_minimized().unwrap_or(false) || !w.is_visible().unwrap_or(true)
+                    });
+                    set_activity(if hidden {
+                        Activity::Hidden
+                    } else {
+                        Activity::Background
+                    });
+                }
+            }
+
             // macOS: Hide the main window instead of quitting so the dock icon can reopen it
             // and the quick-pane shortcut works independently of the main window.
             // On other platforms, the close proceeds normally and the app exits.
@@ -234,6 +284,7 @@ pub fn run() {
                     // causes macOS to unhide the entire app, including the main window.
                     if let Some(window) = app_handle.get_webview_window("main") {
                         let _ = window.hide();
+                        beads::remote_poll::set_activity(beads::remote_poll::Activity::Hidden);
                         log::info!("Main window hidden");
                     }
                 }

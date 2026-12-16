@@ -28,8 +28,10 @@
  *
  * The watcher tick (which always fires after a successful bd
  * write) will refetch every list variant and confirm the
- * optimistic value. On mutation error, we revert every patch we
- * made and toast a message via `formatError`.
+ * optimistic value. On mutation error, we put back only this
+ * issue's previous row, and only where our optimistic row is still
+ * in the cache, then toast a message via `formatError`. `onSettled`
+ * rereads the show slot (and, after an error, the lists).
  *
  * Callers supply two functions so the generic hook stays
  * domain-agnostic:
@@ -63,24 +65,36 @@ import { formatError } from '@/lib/error-format'
 import i18n from '@/i18n/config'
 
 /**
- * Snapshot returned from `onMutate` and replayed in `onError`
- * to roll back the optimistic patch. Typed loosely to match
- * what TanStack's `MutationOptions` infers for `context` (which
- * is `unknown` at the public boundary even though we own the
- * shape end-to-end — see the cast in `onError`).
+ * One cache slot's row for this issue: what it held before the
+ * optimistic patch and what the patch wrote.
+ */
+interface PatchedRow {
+  key: readonly unknown[]
+  before: Issue
+  optimistic: Issue
+}
+
+/**
+ * Returned from `onMutate` and replayed in `onError` to roll back
+ * the optimistic patch. Only this issue's row is kept per slot, not
+ * whole lists: rolling back a list snapshot would also undo every
+ * other issue that changed in between (a parallel edit, a watcher
+ * patch).
  */
 export interface IssueFieldUpdateContext {
-  /** Every list-variant cache entry we patched, keyed by its
-   *  full query key, with its pre-update payload. The key set
-   *  is whatever `getQueriesData({ queryKey: ['beads', 'list',
-   *  cwd] })` matched at onMutate time — typically several
-   *  variants when the user has toggled multiple sidebar
-   *  filters. */
-  previousLists: [readonly unknown[], Issue[] | undefined][]
-  /** The single-keyed show slot, or undefined when the detail
-   *  drawer was never mounted (we still patch the list
-   *  variants; the absence is fine). */
-  previousShow: Issue | undefined
+  /** Every list variant (and the show slot) that held the issue,
+   *  with the row before and after the optimistic patch. */
+  patched: PatchedRow[]
+}
+
+/**
+ * Whether two cached rows hold the same data. TanStack's structural
+ * sharing copies changed objects on write, so object identity can't
+ * tell whether the cache still holds our optimistic row. Issues are
+ * plain JSON from bd, so comparing their serialised form is exact.
+ */
+function sameIssue(a: Issue, b: Issue): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
 }
 
 export interface UseIssueFieldUpdateArgs<V> {
@@ -148,51 +162,48 @@ export function useIssueFieldUpdate<V>({
         queryKey: ['beads', 'show', cwd, issueId],
       })
 
-      const showKey = ['beads', 'show', cwd, issueId]
-      const previousShow = queryClient.getQueryData<Issue>(showKey)
-
-      const apply = (issue: Issue): Issue => applyToIssue(issue, value)
-
-      // ponytail: `setQueriesData` returns the POST-update
-      // data, not the pre-update snapshot — confirmed in the
-      // TanStack source (`queryClient.setQueryData` returns
-      // the new value). For the optimistic-patch /
-      // revert-on-error pattern we need the pre-update
-      // snapshot, so we read it from `getQueriesData` first
-      // and feed it to the rollback in `onError`. The filter
-      // payloads differ across variants (status, priority,
-      // type, label, assignee combinations), so the patch
-      // applies correctly whether the user has the
-      // unfiltered list, a status=open list, or any other
-      // open.
-      const previousLists = queryClient.getQueriesData<Issue[]>({
+      const patched: PatchedRow[] = []
+      // ponytail: the filter payloads differ across list variants
+      // (status, priority, type, label, assignee), so every variant
+      // that holds the issue gets the patch.
+      for (const [key, list] of queryClient.getQueriesData<Issue[]>({
         queryKey: ['beads', 'list', cwd],
-      })
-      queryClient.setQueriesData<Issue[]>(
-        { queryKey: ['beads', 'list', cwd] },
-        prev => (prev ? prev.map(i => (i.id === issueId ? apply(i) : i)) : prev)
-      )
-      if (previousShow) {
-        queryClient.setQueryData<Issue>(showKey, apply(previousShow))
+      })) {
+        const before = list?.find(i => i.id === issueId)
+        if (!list || !before) continue
+        const optimistic = applyToIssue(before, value)
+        queryClient.setQueryData<Issue[]>(
+          key,
+          list.map(i => (i === before ? optimistic : i))
+        )
+        patched.push({ key, before, optimistic })
       }
 
-      return { previousLists, previousShow }
+      const showKey = ['beads', 'show', cwd, issueId]
+      const before = queryClient.getQueryData<Issue>(showKey)
+      if (before) {
+        const optimistic = applyToIssue(before, value)
+        queryClient.setQueryData<Issue>(showKey, optimistic)
+        patched.push({ key: showKey, before, optimistic })
+      }
+
+      return { patched }
     },
     onError: (err, _value, context) => {
-      // ponytail: revert every cache slot we touched. The
-      // context is typed as `unknown` by TanStack; we know
-      // the shape because we own onMutate. The cast is the
-      // standard TanStack escape hatch for the same reason.
-      const ctx = context as IssueFieldUpdateContext | undefined
-      if (ctx?.previousLists) {
-        for (const [key, prev] of ctx.previousLists) {
-          queryClient.setQueryData(key, prev)
+      // ponytail: put back this issue's previous row, but only where
+      // the cache still holds our optimistic row. If a watcher event,
+      // a refetch or a later edit replaced it meanwhile, that newer
+      // value wins and stays.
+      for (const { key, before, optimistic } of context?.patched ?? []) {
+        if (key[1] === 'show') {
+          const current = queryClient.getQueryData<Issue>(key)
+          if (current && sameIssue(current, optimistic)) {
+            queryClient.setQueryData(key, before)
+          }
+          continue
         }
-      }
-      if (ctx?.previousShow) {
-        queryClient.setQueryData(
-          ['beads', 'show', cwd, issueId],
-          ctx.previousShow
+        queryClient.setQueryData<Issue[]>(key, list =>
+          list?.map(i => (sameIssue(i, optimistic) ? before : i))
         )
       }
       logger.error(errorLogMessage, { err })
@@ -209,6 +220,20 @@ export function useIssueFieldUpdate<V>({
           prev ? prev.map(i => (i.id === updated.id ? updated : i)) : prev
       )
       queryClient.setQueryData<Issue>(['beads', 'show', cwd, issueId], updated)
+    },
+    onSettled: (_data, error) => {
+      // The show slot carries more than `bd update` returns (comments,
+      // dependency details), so reread it after every write. After a
+      // failure the lists are reread too, because the rollback only
+      // restores what this client knew before the edit.
+      void queryClient.invalidateQueries({
+        queryKey: ['beads', 'show', cwd, issueId],
+      })
+      if (error) {
+        void queryClient.invalidateQueries({
+          queryKey: ['beads', 'list', cwd],
+        })
+      }
     },
   })
 }
