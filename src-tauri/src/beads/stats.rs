@@ -10,6 +10,17 @@
 //! a few kilobytes whatever the session length. Nothing is written to
 //! disk.
 //!
+//! Native-01 A05 (Collier-yhg) adds what one reconciliation costs:
+//! the watcher records every full read, hash probe and probe fallback
+//! with its read and diff time and batch size under a local sequence
+//! number ([`record_reconcile`]); the runner records the stdout bytes
+//! of every call and how many bd processes run at once. All of it is
+//! bounded (the last [`CALL_WINDOW`] calls, the last
+//! [`RECONCILE_WINDOW`] reconciliations) and holds no issue text,
+//! argument values, paths or credentials: a call is reduced to its
+//! subcommand name, a reconciliation to numbers. Reading the
+//! statistics never starts a bd process.
+//!
 //! [`bd_measure_startup`] runs `bd --version` a few times in a row: it
 //! does no database work, so its duration is close to bd's pure
 //! process start cost — the number that decides whether a long-lived
@@ -17,6 +28,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -29,11 +41,61 @@ use super::types::BdError;
 /// Number of recent calls kept for rates and percentiles.
 pub const CALL_WINDOW: usize = 500;
 
+/// Number of recent reconciliations kept.
+pub const RECONCILE_WINDOW: usize = 200;
+
+/// Recent reconciliations the diagnostics window lists.
+const RECENT_RECONCILES: usize = 20;
+
 struct CallRecord {
     at: Instant,
     millis: u32,
     command: String,
     ok: bool,
+    /// Bytes bd wrote to stdout (and stderr, on failure).
+    bytes: u32,
+}
+
+/// How a reconciliation started.
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ReconcileKind {
+    /// A full `bd list` read diffed against the baseline.
+    FullRead,
+    /// A server-mode hash probe that found nothing new.
+    HashProbe,
+    /// A hash probe that failed, so the poll fell back to a full read.
+    ProbeFallback,
+}
+
+/// What a reconciliation ended in.
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ReconcileOutcome {
+    /// The read established the baseline.
+    Baseline,
+    /// Changes were sent to the frontend.
+    Changed,
+    /// Nothing changed.
+    Unchanged,
+    /// The read failed; the baseline was kept.
+    Failed,
+}
+
+/// One reconciliation, as numbers only.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReconcileSample {
+    /// Local sequence number, unique within the app session.
+    pub seq: u32,
+    pub kind: ReconcileKind,
+    pub outcome: ReconcileOutcome,
+    pub read_ms: u32,
+    pub diff_ms: u32,
+    /// Created + updated + deleted issues in the batch.
+    pub batch_size: u32,
+    /// Issues in the read.
+    pub issues: u32,
 }
 
 /// Calls and failures that finished within one second of uptime.
@@ -53,9 +115,39 @@ struct Stats {
     /// Per-second counts of the last [`RATE_WINDOW_SECS`], oldest first.
     seconds: VecDeque<SecondBucket>,
     watcher_events: BTreeMap<String, u32>,
+    reconciles: VecDeque<ReconcileSample>,
+    reconcile_totals: BTreeMap<&'static str, u32>,
 }
 
 impl Stats {
+    fn new(started: Instant) -> Self {
+        Self {
+            started,
+            calls_total: 0,
+            calls: VecDeque::with_capacity(CALL_WINDOW),
+            seconds: VecDeque::new(),
+            watcher_events: BTreeMap::new(),
+            reconciles: VecDeque::with_capacity(RECONCILE_WINDOW),
+            reconcile_totals: BTreeMap::new(),
+        }
+    }
+
+    fn push_reconcile(&mut self, sample: ReconcileSample) {
+        let kind = match sample.kind {
+            ReconcileKind::FullRead => "fullReads",
+            ReconcileKind::HashProbe => "hashProbes",
+            ReconcileKind::ProbeFallback => "probeFallbacks",
+        };
+        *self.reconcile_totals.entry(kind).or_insert(0) += 1;
+        if sample.outcome == ReconcileOutcome::Failed {
+            *self.reconcile_totals.entry("failed").or_insert(0) += 1;
+        }
+        if self.reconciles.len() == RECONCILE_WINDOW {
+            self.reconciles.pop_front();
+        }
+        self.reconciles.push_back(sample);
+    }
+
     fn second_of(&self, at: Instant) -> u64 {
         at.saturating_duration_since(self.started).as_secs()
     }
@@ -88,15 +180,41 @@ impl Stats {
     }
 }
 
-static STATS: LazyLock<Mutex<Stats>> = LazyLock::new(|| {
-    Mutex::new(Stats {
-        started: Instant::now(),
-        calls_total: 0,
-        calls: VecDeque::with_capacity(CALL_WINDOW),
-        seconds: VecDeque::new(),
-        watcher_events: BTreeMap::new(),
-    })
-});
+static STATS: LazyLock<Mutex<Stats>> = LazyLock::new(|| Mutex::new(Stats::new(Instant::now())));
+
+/// bd processes running right now, and the most seen at once.
+static IN_FLIGHT: AtomicU32 = AtomicU32::new(0);
+static PEAK_IN_FLIGHT: AtomicU32 = AtomicU32::new(0);
+
+/// Source of [`ReconcileSample::seq`].
+static RECONCILE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Counts a bd process as running until dropped.
+pub struct InFlight(());
+
+/// Mark one bd process as started; the guard marks it finished.
+pub fn begin_call() -> InFlight {
+    let now = IN_FLIGHT.fetch_add(1, Ordering::SeqCst) + 1;
+    PEAK_IN_FLIGHT.fetch_max(now, Ordering::SeqCst);
+    InFlight(())
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// The next reconciliation sequence number.
+pub fn next_reconcile_seq() -> u32 {
+    u32::try_from(RECONCILE_SEQ.fetch_add(1, Ordering::SeqCst) + 1).unwrap_or(u32::MAX)
+}
+
+/// Record one finished reconciliation.
+pub fn record_reconcile(sample: ReconcileSample) {
+    let Ok(mut stats) = STATS.lock() else { return };
+    stats.push_reconcile(sample);
+}
 
 fn millis(elapsed: Duration) -> u32 {
     u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX)
@@ -125,14 +243,15 @@ pub fn command_name(args: &[&str]) -> String {
     }
 }
 
-/// Record one finished bd call.
-pub fn record_call(args: &[&str], elapsed: Duration, ok: bool) {
+/// Record one finished bd call that returned `bytes` of output.
+pub fn record_call(args: &[&str], elapsed: Duration, ok: bool, bytes: usize) {
     let Ok(mut stats) = STATS.lock() else { return };
     stats.push(CallRecord {
         at: Instant::now(),
         millis: millis(elapsed),
         command: command_name(args),
         ok,
+        bytes: u32::try_from(bytes).unwrap_or(u32::MAX),
     });
 }
 
@@ -151,13 +270,35 @@ fn percentile(sorted: &[u32], pct: u32) -> u32 {
     sorted[rank.min(sorted.len()) - 1]
 }
 
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandStats {
     pub command: String,
     pub count: u32,
     pub p50_ms: u32,
     pub p95_ms: u32,
+    /// Output bytes of this subcommand's calls in the sample window.
+    pub bytes: f64,
+}
+
+/// Cost of the watcher's reconciliations.
+#[derive(Debug, Clone, Serialize, Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReconcileStats {
+    /// Session totals per kind.
+    pub full_reads: u32,
+    pub hash_probes: u32,
+    pub probe_fallbacks: u32,
+    pub failed: u32,
+    /// Percentiles over the last [`RECONCILE_WINDOW`] full reads.
+    pub read_p50_ms: u32,
+    pub read_p95_ms: u32,
+    pub diff_p50_ms: u32,
+    pub diff_p95_ms: u32,
+    pub batch_p95: u32,
+    pub batch_max: u32,
+    /// The most recent reconciliations, newest first.
+    pub recent: Vec<ReconcileSample>,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -170,7 +311,7 @@ pub struct EventCount {
 /// Snapshot for the diagnostics window. Rates count every call of the
 /// last 60 s;
 /// percentiles cover the last [`CALL_WINDOW`] calls.
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BdDiagnostics {
     pub uptime_secs: u32,
@@ -184,6 +325,13 @@ pub struct BdDiagnostics {
     /// Busiest subcommands first.
     pub commands: Vec<CommandStats>,
     pub watcher_events: Vec<EventCount>,
+    /// Output bytes of the calls in the sample window.
+    pub bytes_window: f64,
+    /// bd processes running at the moment of the snapshot.
+    pub in_flight: u32,
+    /// Most bd processes seen running at once this session.
+    pub peak_in_flight: u32,
+    pub reconcile: ReconcileStats,
 }
 
 fn snapshot_at(stats: &Stats, now: Instant) -> BdDiagnostics {
@@ -199,22 +347,22 @@ fn snapshot_at(stats: &Stats, now: Instant) -> BdDiagnostics {
     let mut all: Vec<u32> = stats.calls.iter().map(|r| r.millis).collect();
     all.sort_unstable();
 
-    let mut by_command: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
+    let mut by_command: BTreeMap<&str, (Vec<u32>, f64)> = BTreeMap::new();
     for record in &stats.calls {
-        by_command
-            .entry(record.command.as_str())
-            .or_default()
-            .push(record.millis);
+        let entry = by_command.entry(record.command.as_str()).or_default();
+        entry.0.push(record.millis);
+        entry.1 += f64::from(record.bytes);
     }
     let mut commands: Vec<CommandStats> = by_command
         .into_iter()
-        .map(|(command, mut times)| {
+        .map(|(command, (mut times, bytes))| {
             times.sort_unstable();
             CommandStats {
                 command: command.to_owned(),
                 count: u32::try_from(times.len()).unwrap_or(u32::MAX),
                 p50_ms: percentile(&times, 50),
                 p95_ms: percentile(&times, 95),
+                bytes,
             }
         })
         .collect();
@@ -238,6 +386,46 @@ fn snapshot_at(stats: &Stats, now: Instant) -> BdDiagnostics {
                 event: event.clone(),
                 count: *count,
             })
+            .collect(),
+        bytes_window: stats.calls.iter().map(|r| f64::from(r.bytes)).sum(),
+        in_flight: IN_FLIGHT.load(Ordering::SeqCst),
+        peak_in_flight: PEAK_IN_FLIGHT.load(Ordering::SeqCst),
+        reconcile: reconcile_stats(stats),
+    }
+}
+
+fn reconcile_stats(stats: &Stats) -> ReconcileStats {
+    let reads: Vec<&ReconcileSample> = stats
+        .reconciles
+        .iter()
+        .filter(|r| r.kind == ReconcileKind::FullRead && r.outcome != ReconcileOutcome::Failed)
+        .collect();
+    let sorted = |f: fn(&ReconcileSample) -> u32| {
+        let mut v: Vec<u32> = reads.iter().map(|r| f(r)).collect();
+        v.sort_unstable();
+        v
+    };
+    let read = sorted(|r| r.read_ms);
+    let diff = sorted(|r| r.diff_ms);
+    let batch = sorted(|r| r.batch_size);
+    let total = |key: &str| stats.reconcile_totals.get(key).copied().unwrap_or(0);
+    ReconcileStats {
+        full_reads: total("fullReads"),
+        hash_probes: total("hashProbes"),
+        probe_fallbacks: total("probeFallbacks"),
+        failed: total("failed"),
+        read_p50_ms: percentile(&read, 50),
+        read_p95_ms: percentile(&read, 95),
+        diff_p50_ms: percentile(&diff, 50),
+        diff_p95_ms: percentile(&diff, 95),
+        batch_p95: percentile(&batch, 95),
+        batch_max: batch.last().copied().unwrap_or(0),
+        recent: stats
+            .reconciles
+            .iter()
+            .rev()
+            .take(RECENT_RECONCILES)
+            .cloned()
             .collect(),
     }
 }
@@ -284,19 +472,14 @@ mod tests {
     use super::*;
 
     fn stats_with(calls: &[(&str, u32, bool, u64)], now: Instant) -> Stats {
-        let mut stats = Stats {
-            started: now - Duration::from_secs(120),
-            calls_total: 0,
-            calls: VecDeque::new(),
-            seconds: VecDeque::new(),
-            watcher_events: BTreeMap::new(),
-        };
+        let mut stats = Stats::new(now - Duration::from_secs(120));
         for (command, ms, ok, secs_ago) in calls {
             stats.push(CallRecord {
                 at: now - Duration::from_secs(*secs_ago),
                 millis: *ms,
                 command: (*command).to_owned(),
                 ok: *ok,
+                bytes: 100,
             });
         }
         stats
@@ -349,6 +532,7 @@ mod tests {
                 count: 3,
                 p50_ms: 300,
                 p95_ms: 900,
+                bytes: 300.0,
             }
         );
         assert_eq!(snap.commands[1].command, "update");
@@ -377,7 +561,7 @@ mod tests {
     #[test]
     fn records_calls_and_events_into_the_window() {
         let before = bd_diagnostics().calls_total;
-        record_call(&["show", "c-1"], Duration::from_millis(12), true);
+        record_call(&["show", "c-1"], Duration::from_millis(12), true, 42);
         record_watcher_event("beads-store-changed");
         let snap = bd_diagnostics();
         assert!(snap.calls_total > before);
@@ -386,5 +570,78 @@ mod tests {
             .watcher_events
             .iter()
             .any(|e| e.event == "beads-store-changed"));
+    }
+
+    fn sample(
+        seq: u32,
+        kind: ReconcileKind,
+        outcome: ReconcileOutcome,
+        ms: u32,
+        batch: u32,
+    ) -> ReconcileSample {
+        ReconcileSample {
+            seq,
+            kind,
+            outcome,
+            read_ms: ms,
+            diff_ms: ms / 10,
+            batch_size: batch,
+            issues: 10_000,
+        }
+    }
+
+    /// An empty window reports zeros, not garbage.
+    #[test]
+    fn empty_reconcile_window_is_all_zero() {
+        let stats = Stats::new(Instant::now());
+        let r = reconcile_stats(&stats);
+        assert_eq!((r.full_reads, r.read_p95_ms, r.batch_max), (0, 0, 0));
+        assert!(r.recent.is_empty());
+    }
+
+    /// More than the window: totals stay exact, the history stays
+    /// bounded, probes and failures don't skew read percentiles.
+    #[test]
+    fn reconcile_history_is_bounded_and_totals_are_exact() {
+        let mut stats = Stats::new(Instant::now());
+        for i in 0..600u32 {
+            let (kind, outcome) = match i % 4 {
+                0 => (ReconcileKind::HashProbe, ReconcileOutcome::Unchanged),
+                1 => (ReconcileKind::ProbeFallback, ReconcileOutcome::Failed),
+                _ => (ReconcileKind::FullRead, ReconcileOutcome::Changed),
+            };
+            stats.push_reconcile(sample(i + 1, kind, outcome, 100 + i % 50, i % 500));
+        }
+        assert_eq!(stats.reconciles.len(), RECONCILE_WINDOW);
+        let r = reconcile_stats(&stats);
+        assert_eq!(r.full_reads, 300);
+        assert_eq!(r.hash_probes, 150);
+        assert_eq!(r.probe_fallbacks, 150);
+        assert_eq!(r.failed, 150);
+        assert!(r.read_p50_ms >= 100 && r.read_p95_ms <= 149);
+        assert_eq!(r.recent.len(), RECENT_RECONCILES);
+        assert_eq!(r.recent[0].seq, 600, "newest first");
+    }
+
+    /// More than 500 calls with a simulated clock: the call window
+    /// keeps its size and bytes add up over it.
+    #[test]
+    fn call_window_overflows_without_growing() {
+        let now = Instant::now() + Duration::from_secs(600);
+        let calls: Vec<(&str, u32, bool, u64)> =
+            (0..550u64).map(|_| ("list", 3, true, 1)).collect();
+        let snap = snapshot_at(&stats_with(&calls, now), now);
+        assert_eq!(snap.window_size, 500);
+        assert!((snap.bytes_window - 50_000.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn in_flight_guard_counts_running_processes() {
+        let a = begin_call();
+        let b = begin_call();
+        assert!(IN_FLIGHT.load(Ordering::SeqCst) >= 2);
+        assert!(PEAK_IN_FLIGHT.load(Ordering::SeqCst) >= 2);
+        drop((a, b));
+        assert!(next_reconcile_seq() < next_reconcile_seq());
     }
 }

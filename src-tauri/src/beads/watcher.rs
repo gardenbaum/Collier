@@ -45,7 +45,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{
@@ -54,7 +54,7 @@ use notify_debouncer_mini::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::beads::{remote_poll, storage, Issue};
+use crate::beads::{remote_poll, stats, storage, Issue};
 
 /// Emitted once per watcher, by the read that establishes its
 /// baseline. Carries the full issue list so the React side can
@@ -206,6 +206,12 @@ impl WatcherSnapshot {
             .lock()
             .map(|g| g.len().saturating_sub(1))
             .unwrap_or(0)
+    }
+
+    /// True when the baseline holds no issue.
+    #[allow(dead_code)]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 }
 
@@ -494,8 +500,27 @@ fn spawn_remote_poll<S: EventSink>(refresher: Refresher<S>) {
             if refresher.is_stopped() {
                 return;
             }
+            let probe_started = Instant::now();
             let probe = probe_table_hashes(&refresher.inner.repo_path, &mut tables).await;
-            match watch.on_probe(probe, std::time::Instant::now()) {
+            let probe_ms = elapsed_ms(probe_started);
+            let kind = if probe.is_some() {
+                stats::ReconcileKind::HashProbe
+            } else {
+                stats::ReconcileKind::ProbeFallback
+            };
+            let action = watch.on_probe(probe, std::time::Instant::now());
+            // Probes that lead to a read are counted with that read;
+            // here only the probe itself.
+            stats::record_reconcile(stats::ReconcileSample {
+                seq: stats::next_reconcile_seq(),
+                kind,
+                outcome: stats::ReconcileOutcome::Unchanged,
+                read_ms: probe_ms,
+                diff_ms: 0,
+                batch_size: 0,
+                issues: 0,
+            });
+            match action {
                 // The read after a moved hash failed: the hashes are
                 // already acknowledged, so retry the read here.
                 remote_poll::PollAction::Idle if refresher.last_read_failed() => {
@@ -655,11 +680,27 @@ impl<S: EventSink> RefresherInner<S> {
             let store_write = std::mem::take(&mut self.lock_queue().store_write);
             // A failed read must not be diffed as "every issue was
             // deleted"; keep the baseline and wait for the next request.
+            let seq = stats::next_reconcile_seq();
+            let read_started = Instant::now();
             let issues = (self.read)(self.repo_path.clone()).await;
+            let read_ms = elapsed_ms(read_started);
             self.last_read_failed
                 .store(issues.is_none(), Ordering::SeqCst);
             if !self.stopped.load(Ordering::SeqCst) {
-                let emitted = issues.is_some_and(|issues| self.fold(issues));
+                let folded = match issues {
+                    Some(issues) => self.fold(issues),
+                    None => Folded::failed(),
+                };
+                stats::record_reconcile(stats::ReconcileSample {
+                    seq,
+                    kind: stats::ReconcileKind::FullRead,
+                    outcome: folded.outcome,
+                    read_ms,
+                    diff_ms: folded.diff_ms,
+                    batch_size: folded.batch_size,
+                    issues: folded.issues,
+                });
+                let emitted = folded.emitted();
                 if store_write && !emitted {
                     log::debug!(
                         "beads watcher: store write without an issue-list change for {}",
@@ -685,9 +726,11 @@ impl<S: EventSink> RefresherInner<S> {
     /// Fold one full read into the baseline and push it to the
     /// frontend: the whole list when it establishes the baseline, the
     /// per-issue diff afterwards (see the module docs for why).
-    /// Returns whether it sent anything.
-    fn fold(&self, issues: Vec<Issue>) -> bool {
+    /// Reports what it did, for the diagnostics.
+    fn fold(&self, issues: Vec<Issue>) -> Folded {
         let repo_path = &self.repo_path_str;
+        let count = u32::try_from(issues.len()).unwrap_or(u32::MAX);
+        let diff_started = Instant::now();
         if !self.snapshot.is_seeded() {
             self.snapshot.seed(&issues);
             log::info!(
@@ -701,20 +744,68 @@ impl<S: EventSink> RefresherInner<S> {
                     issues,
                 },
             );
-            return true;
+            return Folded {
+                outcome: stats::ReconcileOutcome::Baseline,
+                diff_ms: elapsed_ms(diff_started),
+                batch_size: count,
+                issues: count,
+            };
         }
         let changes = diff_snapshot(&self.snapshot, &issues);
+        let diff_ms = elapsed_ms(diff_started);
         if changes.is_empty() {
             log::debug!("beads watcher read for {repo_path}: no change against the baseline");
-            return false;
+            return Folded {
+                outcome: stats::ReconcileOutcome::Unchanged,
+                diff_ms,
+                batch_size: 0,
+                issues: count,
+            };
         }
+        let batch_size = u32::try_from(changes.len()).unwrap_or(u32::MAX);
         log::debug!(
             "beads watcher read for {repo_path}: {} changed issues",
             changes.len()
         );
         emit_issue_changes(&self.sink, repo_path, changes);
-        true
+        Folded {
+            outcome: stats::ReconcileOutcome::Changed,
+            diff_ms,
+            batch_size,
+            issues: count,
+        }
     }
+}
+
+/// What one [`RefresherInner::fold`] did, for the diagnostics.
+struct Folded {
+    outcome: stats::ReconcileOutcome,
+    diff_ms: u32,
+    batch_size: u32,
+    issues: u32,
+}
+
+impl Folded {
+    fn failed() -> Self {
+        Self {
+            outcome: stats::ReconcileOutcome::Failed,
+            diff_ms: 0,
+            batch_size: 0,
+            issues: 0,
+        }
+    }
+
+    /// Whether the fold sent anything to the frontend.
+    fn emitted(&self) -> bool {
+        matches!(
+            self.outcome,
+            stats::ReconcileOutcome::Baseline | stats::ReconcileOutcome::Changed
+        )
+    }
+}
+
+fn elapsed_ms(since: Instant) -> u32 {
+    u32::try_from(since.elapsed().as_millis()).unwrap_or(u32::MAX)
 }
 
 /// Emit one targeted event per issue change.

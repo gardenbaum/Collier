@@ -34,6 +34,9 @@
 # issues by their *role* (e.g. `EPIC_AUTH`) without re-discovering
 # them from `bd list`.
 #
+# Sizes used by the Native-01 reference run (A01): 1200, 10000 and
+# optionally 50000.
+#
 # Default issue count is 1200 so the perf spec exercises ~100
 # rows above the spec ceiling (1000) without requiring the script
 # to take more wall-clock than the test budget allows.
@@ -290,9 +293,17 @@ FIRST_CHILD_ID="$(sed -n "$((EPICS + STANDALONES + 1))p" "$ALL_IDS_FILE")"
 LAST_EPIC_ID="$(sed -n "${EPICS}p" "$ALL_IDS_FILE")"
 LAST_CHILD_ID="$(sed -n '$p' "$ALL_IDS_FILE")"
 
+# The payload has no randomness: the same ISSUE_COUNT always yields
+# the same issues (titles, types, statuses, priorities, labels,
+# edges). Its hash lets the reference run (src-tauri/tests/
+# perf_reference.rs) prove two runs used identical input. Only the
+# bd-assigned IDs differ between runs.
+PAYLOAD_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$PAYLOAD_FILE")"
+
 cat >"$TARGET_DIR/.fixture-ids.json" <<JSON
 {
   "ISSUE_COUNT": $ISSUE_COUNT,
+  "payload_sha256": "$PAYLOAD_SHA256",
   "EPICS": $EPICS,
   "CHILDREN": $CHILDREN,
   "STANDALONES": $STANDALONES,

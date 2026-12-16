@@ -855,5 +855,19 @@
   "diagnostics.count": "Aufrufe",
   "diagnostics.measureStartup": "bd-Start messen",
   "diagnostics.startupResult": "Median {{median}} ms ({{runs}} ms)",
-  "diagnostics.startupHint": "Führt bd --version fünfmal aus. Das berührt keine Datenbank, misst also die reinen Startkosten von bd pro Aufruf."
+  "diagnostics.startupHint": "Führt bd --version fünfmal aus. Das berührt keine Datenbank, misst also die reinen Startkosten von bd pro Aufruf.",
+  "diagnostics.processes": "bd-Prozesse",
+  "diagnostics.processesValue": "{{now}} jetzt · höchstens {{peak}}",
+  "diagnostics.bytes": "Ausgabe (letzte 500 Aufrufe)",
+  "diagnostics.reconciles": "Abgleiche",
+  "diagnostics.reconcilesValue": "{{reads}} Reads · {{probes}} Proben · {{fallbacks}} Fallbacks · {{failed}} fehlgeschlagen",
+  "diagnostics.reconcileTime": "Lesen / Diff",
+  "diagnostics.reconcileTimeValue": "Lesen p50 {{read50}} / p95 {{read95}} ms · Diff p50 {{diff50}} / p95 {{diff95}} ms",
+  "diagnostics.batch": "Änderungen pro Batch",
+  "diagnostics.batchValue": "p95 {{p95}} · max {{max}}",
+  "diagnostics.visible": "Event bis Anzeige",
+  "diagnostics.visibleValue": "p50 {{p50}} ms · p95 {{p95}} ms ({{count}})",
+  "diagnostics.copyReport": "Bericht kopieren",
+  "diagnostics.reportCopied": "Diagnosebericht kopiert",
+  "diagnostics.reportCopyFailed": "Bericht konnte nicht kopiert werden"
 }

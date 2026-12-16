@@ -49,6 +49,7 @@ import type { Issue } from '@/lib/bindings'
 import { logger } from '@/lib/logger'
 import { activityForDelete, activityForUpsert } from '@/lib/activity'
 import { useActivityStore } from '@/store/activity-store'
+import { measureUntilVisible } from '@/lib/visible-latency'
 import { useWorkspaceStore } from '@/store/workspace-store'
 
 interface BeadsIssuePayload {
@@ -374,6 +375,7 @@ export function useBeadsRealtimeSync(): void {
         bump('droppedRepoMismatch')
         return
       }
+      measureUntilVisible()
       recordUpsert(shadow, queryClient, payload.repo_path, payload.issue, true)
       patchIssueIntoLists(queryClient, payload.repo_path, payload.issue)
       invalidateDependentViews(payload.repo_path, payload.issue.id)
@@ -387,6 +389,7 @@ export function useBeadsRealtimeSync(): void {
         return
       }
       logger.debug('beads-issue-updated', { id: payload.issue.id })
+      measureUntilVisible()
       recordUpsert(shadow, queryClient, payload.repo_path, payload.issue, false)
       patchIssueIntoLists(queryClient, payload.repo_path, payload.issue)
       invalidateDependentViews(payload.repo_path, payload.issue.id)
@@ -402,6 +405,7 @@ export function useBeadsRealtimeSync(): void {
           return
         }
         logger.debug('beads-issue-deleted', { id: payload.issue_id })
+        measureUntilVisible()
         recordDelete(shadow, queryClient, payload.repo_path, payload.issue_id)
         removeIssueFromCaches(queryClient, payload.repo_path, payload.issue_id)
         invalidateDependentViews(payload.repo_path)

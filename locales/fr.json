@@ -855,5 +855,19 @@
   "diagnostics.count": "Appels",
   "diagnostics.measureStartup": "Mesurer le démarrage de bd",
   "diagnostics.startupResult": "médiane {{median}} ms ({{runs}} ms)",
-  "diagnostics.startupHint": "Exécute bd --version cinq fois. Sans accès à la base, cela mesure le coût de démarrage de bd par appel."
+  "diagnostics.startupHint": "Exécute bd --version cinq fois. Sans accès à la base, cela mesure le coût de démarrage de bd par appel.",
+  "diagnostics.processes": "Processus bd",
+  "diagnostics.processesValue": "{{now}} maintenant · {{peak}} au plus",
+  "diagnostics.bytes": "Sortie (500 derniers appels)",
+  "diagnostics.reconciles": "Synchronisations",
+  "diagnostics.reconcilesValue": "{{reads}} lectures · {{probes}} sondes · {{fallbacks}} replis · {{failed}} échecs",
+  "diagnostics.reconcileTime": "Lecture / diff",
+  "diagnostics.reconcileTimeValue": "lecture p50 {{read50}} / p95 {{read95}} ms · diff p50 {{diff50}} / p95 {{diff95}} ms",
+  "diagnostics.batch": "Changements par lot",
+  "diagnostics.batchValue": "p95 {{p95}} · max {{max}}",
+  "diagnostics.visible": "De l’événement à l’écran",
+  "diagnostics.visibleValue": "p50 {{p50}} ms · p95 {{p95}} ms ({{count}})",
+  "diagnostics.copyReport": "Copier le rapport",
+  "diagnostics.reportCopied": "Rapport de diagnostic copié",
+  "diagnostics.reportCopyFailed": "Impossible de copier le rapport"
 }

@@ -768,6 +768,13 @@ export type BdDiagnostics = {
 	/**  Busiest subcommands first. */
 	commands: CommandStats[],
 	watcherEvents: EventCount[],
+	/**  Output bytes of the calls in the sample window. */
+	bytesWindow: number | null,
+	/**  bd processes running at the moment of the snapshot. */
+	inFlight: number,
+	/**  Most bd processes seen running at once this session. */
+	peakInFlight: number,
+	reconcile: ReconcileStats,
 };
 
 export type BdError = { type: "NotFound"; id: string } | { type: "SchemaMismatch"; message: string } | { type: "BdNotInPath" } | { type: "Timeout"; seconds: number } | { type: "NonZeroExit"; code: number; stdout: string; stderr: string } | { type: "PermissionDenied"; path: string } | { type: "DoltOnly"; message: string } | { type: "ParseError"; message: string } | { type: "IoError"; message: string } | { type: "AlreadyLocked"; repo_path: string } | { type: "NotARepo"; path: string };
@@ -813,6 +820,8 @@ export type CommandStats = {
 	count: number,
 	p50Ms: number,
 	p95Ms: number,
+	/**  Output bytes of this subcommand's calls in the sample window. */
+	bytes: number | null,
 };
 
 export type Comment = {
@@ -1288,6 +1297,58 @@ export type PropagationReport = {
 	added: number,
 	skipped: number,
 	errors: string[],
+};
+
+/**  How a reconciliation started. */
+export type ReconcileKind = 
+/**  A full `bd list` read diffed against the baseline. */
+"fullRead" | 
+/**  A server-mode hash probe that found nothing new. */
+"hashProbe" | 
+/**  A hash probe that failed, so the poll fell back to a full read. */
+"probeFallback";
+
+/**  What a reconciliation ended in. */
+export type ReconcileOutcome = 
+/**  The read established the baseline. */
+"baseline" | 
+/**  Changes were sent to the frontend. */
+"changed" | 
+/**  Nothing changed. */
+"unchanged" | 
+/**  The read failed; the baseline was kept. */
+"failed";
+
+/**  One reconciliation, as numbers only. */
+export type ReconcileSample = {
+	/**  Local sequence number, unique within the app session. */
+	seq: number,
+	kind: ReconcileKind,
+	outcome: ReconcileOutcome,
+	readMs: number,
+	diffMs: number,
+	/**  Created + updated + deleted issues in the batch. */
+	batchSize: number,
+	/**  Issues in the read. */
+	issues: number,
+};
+
+/**  Cost of the watcher's reconciliations. */
+export type ReconcileStats = {
+	/**  Session totals per kind. */
+	fullReads: number,
+	hashProbes: number,
+	probeFallbacks: number,
+	failed: number,
+	/**  Percentiles over the last [`RECONCILE_WINDOW`] full reads. */
+	readP50Ms: number,
+	readP95Ms: number,
+	diffP50Ms: number,
+	diffP95Ms: number,
+	batchP95: number,
+	batchMax: number,
+	/**  The most recent reconciliations, newest first. */
+	recent: ReconcileSample[],
 };
 
 /**  Result of checking one remote with `bd federation status`. */
