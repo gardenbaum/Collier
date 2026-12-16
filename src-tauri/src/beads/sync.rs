@@ -229,8 +229,8 @@ struct RawSyncResult {
 
 /// How long a sync or setup waits for the workspace's write lock.
 /// Edits hold it for one short `bd` call, so this only waits out
-/// writes already running; a second sync of the same workspace
-/// queues behind the first.
+/// writes already running. (The app starts one sync per workspace at
+/// a time, see `runSyncAction`.)
 const SYNC_WRITE_LOCK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Exchange data with the Dolt remote `remote` of the workspace at
