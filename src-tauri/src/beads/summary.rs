@@ -188,12 +188,15 @@ fn json_of(output: runner::BdOutput) -> BdResult<Value> {
 
 /// A summary without a watcher: `bd count`, else the list projection.
 pub async fn cold_summary(path: &Path) -> BdResult<WorkspaceSummary> {
-    with_cold_slot(read_summary(path)).await
+    with_slot(&COLD_SLOTS, read_summary(path)).await
 }
 
-/// Run `work` in one of the [`COLD_SUMMARY_SLOTS`].
-async fn with_cold_slot<T>(work: impl std::future::Future<Output = BdResult<T>>) -> BdResult<T> {
-    let _slot = COLD_SLOTS.acquire().await.map_err(|e| BdError::IoError {
+/// Run `work` in one of `slots` ([`COLD_SUMMARY_SLOTS`] in production).
+async fn with_slot<T>(
+    slots: &Semaphore,
+    work: impl std::future::Future<Output = BdResult<T>>,
+) -> BdResult<T> {
+    let _slot = slots.acquire().await.map_err(|e| BdError::IoError {
         message: format!("summary slots closed: {e}"),
     })?;
     work.await
@@ -353,18 +356,23 @@ mod tests {
     async fn at_most_three_cold_summaries_run_at_once() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Arc;
+        // Own slots: other tests use the shared ones in parallel.
+        let slots = Arc::new(Semaphore::new(COLD_SUMMARY_SLOTS));
         let running = Arc::new(AtomicUsize::new(0));
         let peak = Arc::new(AtomicUsize::new(0));
         let tasks: Vec<_> = (0..10)
             .map(|_| {
-                let (running, peak) = (running.clone(), peak.clone());
-                tokio::spawn(with_cold_slot(async move {
-                    let now = running.fetch_add(1, Ordering::SeqCst) + 1;
-                    peak.fetch_max(now, Ordering::SeqCst);
-                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                    running.fetch_sub(1, Ordering::SeqCst);
-                    Ok::<_, BdError>(())
-                }))
+                let (running, peak, slots) = (running.clone(), peak.clone(), slots.clone());
+                tokio::spawn(async move {
+                    with_slot(&slots, async move {
+                        let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                        peak.fetch_max(now, Ordering::SeqCst);
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                        running.fetch_sub(1, Ordering::SeqCst);
+                        Ok::<_, BdError>(())
+                    })
+                    .await
+                })
             })
             .collect();
         for t in tasks {

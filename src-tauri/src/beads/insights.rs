@@ -1,0 +1,542 @@
+//! Agent and attention rules (Collier-Native-01 D04).
+//!
+//! One deterministic evaluation over the active watcher's snapshot
+//! (D06) answers what the Agents view and «Braucht dich» (view and
+//! sidebar counter) show, so both agree for the same revision:
+//!
+//! - an "agent" is an assignee with work `in_progress` (bd has no
+//!   agent notion; an assignee alone is no running agent, it only
+//!   gets ready work listed as "next");
+//! - a claim is orphaned when it is `in_progress` and untouched for at
+//!   least `orphan_hours` (reaching the threshold exactly counts);
+//! - an issue needs attention when it is `blocked` for at least
+//!   `stale_blocked_days` whole days, or its claim is orphaned;
+//! - ready work comes from `bd ready` (the caller passes its ids, so
+//!   no bd call runs here), grouped by epic when nobody holds it.
+//!
+//! "Touched" is `updated_at`, else `created_at` (bd always sets it).
+//! A timestamp in the future counts as touched now (0 hours).
+//!
+//! The answer carries issue ids, never issues: the frontend resolves
+//! them against the dataset it already holds.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+use crate::beads::{envelope, list::FULL_LIST_ARGV, runner, BdError, BdResult, Issue, IssueType};
+
+const HOUR_MS: i64 = 3_600_000;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct InsightsRequest {
+    /// Ids from `bd ready`, in its order.
+    pub ready_ids: Vec<String>,
+    /// The evaluation time, ms since the Unix epoch.
+    pub now_ms: f64,
+    pub orphan_hours: u32,
+    pub stale_blocked_days: u32,
+    /// Most ready issues listed per assignee as "next".
+    pub next_limit: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AttentionKind {
+    Blocked,
+    Orphaned,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AttentionIssue {
+    pub id: String,
+    pub kind: AttentionKind,
+    /// Whole hours since the last write.
+    pub hours: u32,
+    /// Whole days since the last write.
+    pub days: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentWorkRef {
+    pub id: String,
+    pub hours: u32,
+    pub orphaned: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRow {
+    /// Assignee name; '' collects in-progress work nobody holds.
+    pub assignee: String,
+    pub in_progress: Vec<AgentWorkRef>,
+    /// The newest write among the in-progress issues, ms since epoch.
+    pub last_change_ms: Option<f64>,
+    pub orphaned_count: u32,
+    /// Ready issues assigned to this assignee, not started yet.
+    pub next: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ParallelGroupRef {
+    /// Epic id; '' for issues without a parent.
+    pub epic: String,
+    /// Epic title when the epic is in the dataset.
+    pub title: Option<String>,
+    pub ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentInsights {
+    /// Watcher revision the evaluation used; `None` after a cold read.
+    pub revision: Option<u32>,
+    /// Long-blocked issues (oldest first), then orphaned claims
+    /// (oldest first); ties by id.
+    pub attention: Vec<AttentionIssue>,
+    pub agents: Vec<AgentRow>,
+    pub parallel: Vec<ParallelGroupRef>,
+}
+
+fn touched_at(issue: &Issue) -> DateTime<Utc> {
+    issue.updated_at.unwrap_or(issue.created_at)
+}
+
+fn hours_since(at: DateTime<Utc>, now_ms: i64) -> u32 {
+    let elapsed = now_ms.saturating_sub(at.timestamp_millis()).max(0);
+    u32::try_from(elapsed / HOUR_MS).unwrap_or(u32::MAX)
+}
+
+fn assignee_of(issue: &Issue) -> String {
+    issue
+        .assignee
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("")
+        .to_owned()
+}
+
+fn is_work(issue: &Issue) -> bool {
+    !matches!(issue.issue_type, IssueType::Epic | IssueType::Gate)
+}
+
+fn priority(issue: &Issue) -> u8 {
+    issue.priority as u8
+}
+
+/// The evaluation; pure and deterministic for the same input.
+pub fn evaluate(
+    issues: &[Arc<Issue>],
+    req: &InsightsRequest,
+    revision: Option<u32>,
+) -> AgentInsights {
+    // f64 ms → i64; NaN or out of range counts as the epoch.
+    let now_ms = if req.now_ms.is_finite() {
+        req.now_ms as i64
+    } else {
+        0
+    };
+    let by_id: HashMap<&str, &Issue> = issues.iter().map(|i| (i.id.as_str(), &**i)).collect();
+
+    let mut attention_orphaned = Vec::new();
+    let mut attention_blocked = Vec::new();
+    let mut agents: BTreeMap<String, AgentRow> = BTreeMap::new();
+    let agent_for = |agents: &mut BTreeMap<String, AgentRow>, name: String| {
+        agents
+            .entry(name.clone())
+            .or_insert_with(|| AgentRow {
+                assignee: name,
+                in_progress: Vec::new(),
+                last_change_ms: None,
+                orphaned_count: 0,
+                next: Vec::new(),
+            })
+            .assignee
+            .clone()
+    };
+
+    for issue in issues {
+        let at = touched_at(issue);
+        let hours = hours_since(at, now_ms);
+        let days = hours / 24;
+        match issue.status.as_str() {
+            "in_progress" => {
+                let orphaned = hours >= req.orphan_hours;
+                if orphaned {
+                    attention_orphaned.push(AttentionIssue {
+                        id: issue.id.clone(),
+                        kind: AttentionKind::Orphaned,
+                        hours,
+                        days,
+                    });
+                }
+                let key = agent_for(&mut agents, assignee_of(issue));
+                let agent = agents.get_mut(&key).expect("just inserted");
+                agent.in_progress.push(AgentWorkRef {
+                    id: issue.id.clone(),
+                    hours,
+                    orphaned,
+                });
+                if orphaned {
+                    agent.orphaned_count += 1;
+                }
+                let ms = at.timestamp_millis() as f64;
+                if agent.last_change_ms.is_none_or(|last| ms > last) {
+                    agent.last_change_ms = Some(ms);
+                }
+            }
+            "blocked" if days >= req.stale_blocked_days => {
+                attention_blocked.push(AttentionIssue {
+                    id: issue.id.clone(),
+                    kind: AttentionKind::Blocked,
+                    hours,
+                    days,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    // Ready work: assigned → "next", else grouped by epic.
+    let mut ready: Vec<&Issue> = req
+        .ready_ids
+        .iter()
+        .filter_map(|id| by_id.get(id.as_str()).copied())
+        .filter(|i| i.status == "open" && is_work(i))
+        .collect();
+    ready.sort_by(|a, b| priority(a).cmp(&priority(b)).then_with(|| a.id.cmp(&b.id)));
+    let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for issue in ready {
+        let assignee = assignee_of(issue);
+        if assignee.is_empty() {
+            groups
+                .entry(issue.parent.clone().unwrap_or_default())
+                .or_default()
+                .push(issue.id.clone());
+            continue;
+        }
+        let key = agent_for(&mut agents, assignee);
+        let agent = agents.get_mut(&key).expect("just inserted");
+        if agent.next.len() < req.next_limit as usize {
+            agent.next.push(issue.id.clone());
+        }
+    }
+
+    let mut agents: Vec<AgentRow> = agents.into_values().collect();
+    for agent in &mut agents {
+        agent.in_progress.sort_by(|a, b| {
+            b.orphaned
+                .cmp(&a.orphaned)
+                .then(b.hours.cmp(&a.hours))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+    }
+    agents.sort_by(|a, b| {
+        a.assignee
+            .is_empty()
+            .cmp(&b.assignee.is_empty())
+            .then(b.orphaned_count.cmp(&a.orphaned_count))
+            .then(b.in_progress.len().cmp(&a.in_progress.len()))
+            .then_with(|| a.assignee.cmp(&b.assignee))
+    });
+
+    let mut parallel: Vec<ParallelGroupRef> = groups
+        .into_iter()
+        .map(|(epic, ids)| ParallelGroupRef {
+            title: by_id.get(epic.as_str()).map(|e| e.title.clone()),
+            epic,
+            ids,
+        })
+        .collect();
+    parallel.sort_by(|a, b| {
+        a.epic
+            .is_empty()
+            .cmp(&b.epic.is_empty())
+            .then(b.ids.len().cmp(&a.ids.len()))
+            .then_with(|| a.epic.cmp(&b.epic))
+    });
+
+    let oldest_first = |list: &mut Vec<AttentionIssue>| {
+        list.sort_by(|a, b| b.hours.cmp(&a.hours).then_with(|| a.id.cmp(&b.id)));
+    };
+    oldest_first(&mut attention_orphaned);
+    oldest_first(&mut attention_blocked);
+    let mut attention = attention_blocked;
+    attention.append(&mut attention_orphaned);
+
+    AgentInsights {
+        revision,
+        attention,
+        agents,
+        parallel,
+    }
+}
+
+/// Tauri command: the agent and attention evaluation of `cwd`, on the
+/// active watcher's snapshot (no bd call), else on one full read.
+#[tauri::command]
+pub async fn bd_agent_insights(
+    state: tauri::State<'_, crate::beads::watcher::WatcherState>,
+    cwd: String,
+    request: InsightsRequest,
+) -> BdResult<AgentInsights> {
+    if let Some(view) = state.view(&cwd) {
+        let revision = view.revision;
+        // The evaluation runs on the shared snapshot, off the async
+        // runtime's worker and outside every lock.
+        return tauri::async_runtime::spawn_blocking(move || {
+            evaluate(view.rows(), &request, Some(revision))
+        })
+        .await
+        .map_err(|e| BdError::IoError {
+            message: format!("insights task failed: {e}"),
+        });
+    }
+    let issues = read_issues(Path::new(&cwd)).await?;
+    Ok(evaluate(&issues, &request, None))
+}
+
+/// One full read, for evaluations without a watcher view.
+pub(crate) async fn read_issues(path: &Path) -> BdResult<Vec<Arc<Issue>>> {
+    match runner::run_bd(&FULL_LIST_ARGV, path).await? {
+        runner::BdOutput::Json { value } => Ok(envelope::extract_issues(value)?
+            .into_iter()
+            .map(Arc::new)
+            .collect()),
+        runner::BdOutput::Text { value } => Err(BdError::ParseError {
+            message: format!("expected JSON from bd list, got text: {value}"),
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn now() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, 16, 12, 0, 0).unwrap()
+    }
+
+    fn hours_ago(n: i64) -> DateTime<Utc> {
+        now() - chrono::Duration::hours(n)
+    }
+
+    fn issue(id: &str, status: &str) -> Issue {
+        let mut i = Issue::test_default(id, "t", status.to_string());
+        i.created_at = hours_ago(500);
+        i.updated_at = None;
+        i
+    }
+
+    fn with(mut i: Issue, f: impl FnOnce(&mut Issue)) -> Arc<Issue> {
+        f(&mut i);
+        Arc::new(i)
+    }
+
+    fn req(ready: &[&str], orphan_hours: u32) -> InsightsRequest {
+        InsightsRequest {
+            ready_ids: ready.iter().map(|s| (*s).to_owned()).collect(),
+            now_ms: now().timestamp_millis() as f64,
+            orphan_hours,
+            stale_blocked_days: 7,
+            next_limit: 3,
+        }
+    }
+
+    fn working(id: &str, assignee: Option<&str>, hours: i64) -> Arc<Issue> {
+        with(issue(id, "in_progress"), |i| {
+            i.assignee = assignee.map(str::to_owned);
+            i.updated_at = Some(hours_ago(hours));
+        })
+    }
+
+    #[test]
+    fn orphaned_only_when_in_progress_at_or_past_the_threshold() {
+        let issues = vec![
+            working("at", None, 24),
+            working("below", None, 23),
+            with(issue("open-old", "open"), |i| {
+                i.updated_at = Some(hours_ago(99))
+            }),
+        ];
+        let out = evaluate(&issues, &req(&[], 24), None);
+        let orphaned: Vec<_> = out.attention.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(orphaned, vec!["at"]);
+        // Changing the setting changes the answer.
+        let out = evaluate(&issues, &req(&[], 4), None);
+        assert_eq!(out.attention.len(), 2);
+    }
+
+    #[test]
+    fn falls_back_to_creation_and_treats_the_future_as_now() {
+        let issues = vec![
+            with(issue("created", "in_progress"), |_| {}),
+            with(issue("future", "in_progress"), |i| {
+                i.updated_at = Some(now() + chrono::Duration::hours(5));
+            }),
+        ];
+        let out = evaluate(&issues, &req(&[], 24), None);
+        let work = &out.agents[0].in_progress;
+        assert_eq!(work[0].id, "created");
+        assert_eq!(work[0].hours, 500);
+        assert_eq!(work[1].hours, 0);
+    }
+
+    #[test]
+    fn blocked_for_exactly_the_threshold_needs_attention() {
+        let issues = vec![
+            with(issue("b-7", "blocked"), |i| {
+                i.updated_at = Some(hours_ago(7 * 24))
+            }),
+            with(issue("b-6", "blocked"), |i| {
+                i.updated_at = Some(hours_ago(7 * 24 - 1))
+            }),
+            with(issue("b-30", "blocked"), |i| {
+                i.updated_at = Some(hours_ago(30 * 24))
+            }),
+        ];
+        let out = evaluate(&issues, &req(&[], 24), None);
+        let got: Vec<_> = out
+            .attention
+            .iter()
+            .map(|a| (a.id.as_str(), a.days))
+            .collect();
+        assert_eq!(got, vec![("b-30", 30), ("b-7", 7)]);
+    }
+
+    #[test]
+    fn summarises_work_per_assignee_orphaned_first() {
+        let issues = vec![
+            working("a-1", Some("alice"), 2),
+            working("b-1", Some("bot"), 1),
+            working("b-2", Some("bot"), 30),
+            working("u-1", None, 3),
+            with(issue("done", "closed"), |i| {
+                i.assignee = Some("carol".into())
+            }),
+        ];
+        let out = evaluate(&issues, &req(&[], 24), Some(7));
+        assert_eq!(out.revision, Some(7));
+        let names: Vec<_> = out.agents.iter().map(|a| a.assignee.as_str()).collect();
+        assert_eq!(names, vec!["bot", "alice", ""]);
+        let bot = &out.agents[0];
+        assert_eq!(bot.orphaned_count, 1);
+        let ids: Vec<_> = bot.in_progress.iter().map(|w| w.id.as_str()).collect();
+        assert_eq!(ids, vec!["b-2", "b-1"]);
+        assert_eq!(
+            bot.last_change_ms,
+            Some(hours_ago(1).timestamp_millis() as f64)
+        );
+    }
+
+    #[test]
+    fn an_assignee_alone_is_no_running_agent() {
+        let issues = vec![
+            with(issue("o-1", "open"), |i| i.assignee = Some("alice".into())),
+            with(issue("b-1", "blocked"), |i| i.assignee = Some("bob".into())),
+        ];
+        let out = evaluate(&issues, &req(&[], 24), None);
+        assert!(out.agents.is_empty());
+    }
+
+    #[test]
+    fn lists_assigned_ready_work_as_next_and_the_rest_by_epic() {
+        let p = |id: &str, f: &dyn Fn(&mut Issue)| with(issue(id, "open"), |i| f(i));
+        let issues = vec![
+            p("e-1", &|i| {
+                i.title = "Epic one".into();
+                i.issue_type = IssueType::Epic;
+            }),
+            p("n-2", &|i| {
+                i.assignee = Some("alice".into());
+                i.priority = crate::beads::IssuePriority::P3;
+            }),
+            p("n-1", &|i| {
+                i.assignee = Some("alice".into());
+                i.priority = crate::beads::IssuePriority::P1;
+            }),
+            p("n-3", &|i| i.assignee = Some("alice".into())),
+            p("n-4", &|i| i.assignee = Some("alice".into())),
+            p("p-1", &|i| i.parent = Some("e-1".into())),
+            p("p-2", &|i| {
+                i.parent = Some("e-1".into());
+                i.priority = crate::beads::IssuePriority::P0;
+            }),
+            p("p-3", &|i| i.parent = Some("e-9".into())),
+            p("p-4", &|_| {}),
+            p("skip-epic", &|i| i.issue_type = IssueType::Epic),
+            with(issue("skip-busy", "in_progress"), |_| {}),
+        ];
+        let ready = [
+            "n-2",
+            "n-1",
+            "n-3",
+            "n-4",
+            "p-1",
+            "p-2",
+            "p-3",
+            "p-4",
+            "skip-epic",
+            "skip-busy",
+            "missing",
+        ];
+        let out = evaluate(&issues, &req(&ready, 24), None);
+        let alice = out.agents.iter().find(|a| a.assignee == "alice").unwrap();
+        assert_eq!(alice.next, vec!["n-1", "n-3", "n-4"]);
+        assert!(alice.in_progress.is_empty());
+        let groups: Vec<_> = out
+            .parallel
+            .iter()
+            .map(|g| (g.epic.as_str(), g.title.as_deref(), g.ids.clone()))
+            .collect();
+        assert_eq!(
+            groups,
+            vec![
+                (
+                    "e-1",
+                    Some("Epic one"),
+                    vec!["p-2".to_owned(), "p-1".to_owned()]
+                ),
+                ("e-9", None, vec!["p-3".to_owned()]),
+                ("", None, vec!["p-4".to_owned()]),
+            ]
+        );
+    }
+
+    #[test]
+    fn stable_order_for_equal_groups_and_trimmed_names() {
+        let issues = vec![
+            working("x-2", Some("x"), 3),
+            working("x-1", Some("x"), 3),
+            working("y-1", Some(" y "), 3),
+            with(issue("r-2", "open"), |i| i.parent = Some("e-b".into())),
+            with(issue("r-1", "open"), |i| i.parent = Some("e-a".into())),
+        ];
+        let out = evaluate(&issues, &req(&["r-2", "r-1"], 24), None);
+        let names: Vec<_> = out.agents.iter().map(|a| a.assignee.as_str()).collect();
+        assert_eq!(names, vec!["x", "y"]);
+        let ids: Vec<_> = out.agents[0]
+            .in_progress
+            .iter()
+            .map(|w| w.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["x-1", "x-2"]);
+        let epics: Vec<_> = out.parallel.iter().map(|g| g.epic.as_str()).collect();
+        assert_eq!(epics, vec!["e-a", "e-b"]);
+    }
+
+    #[test]
+    fn is_empty_without_work() {
+        let out = evaluate(&[], &req(&[], 24), None);
+        assert!(out.agents.is_empty() && out.parallel.is_empty() && out.attention.is_empty());
+    }
+}
