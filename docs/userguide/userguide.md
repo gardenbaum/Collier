@@ -145,8 +145,8 @@ the banner with ×; it comes back the next time you open the workspace.
 
 ### Navigation and Saved Views
 
-The sidebar shows the main areas: **Overview**, **Needs you**, the
-**Issues** group (All issues, Ready, Blocked, Epics, Search),
+The sidebar shows the main areas: **Overview**, **Needs you**,
+**Agents**, the **Issues** group (All issues, Ready, Blocked, Epics, Search),
 **Graph** and **Activity**.
 The tool views moved out of the sidebar:
 
@@ -157,9 +157,17 @@ The tool views moved out of the sidebar:
 
 **Needs you** collects what waits for you, with a counter in the
 sidebar: open gates, a failed or conflicting sync, issues blocked for
-7 days or more, and work in progress nobody touched for 14 days. A
-click opens the issue (or the sync view). **All gates** there opens
-the full gate list, which is also in the command palette.
+7 days or more, and orphaned claims: work in progress nobody touched
+for 24 hours (change the threshold under Settings → General →
+Agents). A click opens the issue (or the sync view). **All gates**
+there opens the full gate list, which is also in the command palette.
+
+**Agents** shows who works on what. An agent is any assignee, human
+or not: one card per assignee with the work in progress, the time of
+the last change, orphaned claims (marked red) and the ready work
+already assigned to them. Work in progress without an assignee has its
+own card. Below, **Can start in parallel** lists ready work nobody
+holds yet (no open blockers), grouped by epic.
 
 **All issues** shows the filtered issues as a **List** or a **Board**
 (switch above the issues; Collier remembers the choice). The board has

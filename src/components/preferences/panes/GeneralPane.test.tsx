@@ -16,6 +16,7 @@
  * capture mechanics.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { useAgentPrefsStore } from '@/store/agent-prefs-store'
 import { render, screen, waitFor } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
 import { GeneralPane } from './GeneralPane'
@@ -289,6 +290,21 @@ describe('GeneralPane', () => {
           auto_sync_minutes: null,
         })
       })
+    })
+  })
+
+  describe('orphaned claims', () => {
+    it('stores the chosen threshold and keeps an unlisted value', async () => {
+      useAgentPrefsStore.setState({ orphanHours: 36 })
+      const { user } = setupLoaded()
+      const select = screen.getByTestId('orphan-hours')
+      expect(select).toHaveValue('36')
+      expect(
+        screen.getByRole('option', { name: 'After 36 hours' })
+      ).toBeTruthy()
+
+      await user.selectOptions(select, '8')
+      expect(useAgentPrefsStore.getState().orphanHours).toBe(8)
     })
   })
 
