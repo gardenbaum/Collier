@@ -11,7 +11,8 @@
  * shared rendering surface end-to-end with a mock IPC.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { useWorkspaceStore } from '@/store/workspace-store'
 import { Inbox } from 'lucide-react'
 import { render } from '@/test/test-utils'
 
@@ -304,5 +305,125 @@ describe('StatusListView', () => {
     // The test issues are P2/P3 so no row should reach for accent.
     const html = container.innerHTML.toLowerCase()
     expect(html).not.toContain('c2410c')
+  })
+
+  describe('virtual rows (E02)', () => {
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...issueA,
+        id: `beads-${i + 1}`,
+        title: `Issue ${i + 1}`,
+      }))
+
+    async function renderList(data: () => IssueFixture[], cwd = '/fake') {
+      const queryFn = vi.fn(async () => ({
+        status: 'ok' as const,
+        data: data(),
+      }))
+      const { StatusListView } = await importSut()
+      const view = (path: string) => (
+        <StatusListView
+          cwd={path}
+          queryKey={['beads', 'test-status']}
+          queryFn={queryFn as never}
+          heading="Test Status"
+          testidPrefix="test"
+          emptyIcon={Inbox}
+          emptyTitle="Nothing here"
+          emptyBody="Items matching this status will appear here."
+          errorFallback="Failed to load items."
+        />
+      )
+      const result = render(view(cwd))
+      await screen.findByTestId('test-list')
+      return {
+        ...result,
+        rerenderAt: (path: string) => result.rerender(view(path)),
+      }
+    }
+
+    beforeEach(() => {
+      useWorkspaceStore.getState().setSelectedRowId(null)
+    })
+
+    it('mounts fewer than 100 of 1200 rows and reports the full size', async () => {
+      await renderList(() => many(1200))
+      const rows = screen.getAllByTestId('test-row')
+      expect(rows.length).toBeGreaterThan(0)
+      expect(rows.length).toBeLessThan(100)
+      expect(rows[0]).toHaveAttribute('aria-setsize', '1200')
+      expect(rows[0]).toHaveAttribute('aria-posinset', '1')
+      expect(
+        screen.getByRole('heading', { name: /Test Status \(1200\)/ })
+      ).toBeInTheDocument()
+
+      const scroller = screen.getByTestId('test-scroll')
+      Object.defineProperty(scroller, 'scrollTop', {
+        configurable: true,
+        get: () => 1200 * 44,
+      })
+      fireEvent.scroll(scroller)
+      const last = await waitFor(() => {
+        const row = screen
+          .getAllByTestId('test-row')
+          .find(r => r.getAttribute('data-issue-id') === 'beads-1200')
+        expect(row).toBeDefined()
+        return row
+      })
+      expect(last).toHaveAttribute('aria-posinset', '1200')
+      expect(screen.getAllByTestId('test-row').length).toBeLessThan(100)
+    })
+
+    it('keeps the selection on the same issue after a reorder', async () => {
+      let data = many(5)
+      const { rerenderAt } = await renderList(() => data)
+      act(() => useWorkspaceStore.getState().setSelectedRowId('beads-2'))
+      data = [...data].reverse()
+      rerenderAt('/reordered')
+      await waitFor(() =>
+        expect(screen.getAllByTestId('test-row')[0]).toHaveAttribute(
+          'data-issue-id',
+          'beads-5'
+        )
+      )
+      await waitFor(() =>
+        expect(
+          screen
+            .getAllByTestId('test-row')
+            .filter(r => r.getAttribute('data-row-selected') === 'true')
+            .map(r => r.getAttribute('data-issue-id'))
+        ).toContain('beads-2')
+      )
+      expect(useWorkspaceStore.getState().selectedRowId).toBe('beads-2')
+    })
+
+    it('moves the cursor to the next row when the selected issue leaves', async () => {
+      let data = many(5)
+      const { rerenderAt } = await renderList(() => data)
+      act(() => useWorkspaceStore.getState().setSelectedRowId('beads-3'))
+      data = data.filter(issue => issue.id !== 'beads-3')
+      rerenderAt('/next')
+      await waitFor(() =>
+        expect(useWorkspaceStore.getState().selectedRowId).toBe('beads-4')
+      )
+    })
+
+    it('selects the new last row when the last selected issue leaves', async () => {
+      let data = many(3)
+      const { rerenderAt } = await renderList(() => data)
+      act(() => useWorkspaceStore.getState().setSelectedRowId('beads-3'))
+      data = data.slice(0, 2)
+      rerenderAt('/next')
+      await waitFor(() =>
+        expect(useWorkspaceStore.getState().selectedRowId).toBe('beads-2')
+      )
+    })
+
+    it('leaves a cursor that belongs to another view alone', async () => {
+      await renderList(() => many(3))
+      act(() => useWorkspaceStore.getState().setSelectedRowId('elsewhere-1'))
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(useWorkspaceStore.getState().selectedRowId).toBe('elsewhere-1')
+    })
   })
 })

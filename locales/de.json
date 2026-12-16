@@ -775,8 +775,6 @@
   "beads.board.lane.none.parent": "Ohne Epic",
   "beads.board.hint": "Karte in eine andere Spalte ziehen oder Alt+←/→ drücken, um den Status zu ändern.",
   "beads.board.cardHint": "Alt+Links oder Alt+Rechts setzt das Issue auf den vorherigen oder nächsten Status.",
-  "beads.board.more_one": "{{count}} weiteres",
-  "beads.board.more_other": "{{count}} weitere",
   "beads.untouched.hours_one": "in Bearbeitung, seit {{count}} Stunde unverändert",
   "beads.untouched.hours_other": "in Bearbeitung, seit {{count}} Stunden unverändert",
   "beads.untouched.days_one": "in Bearbeitung, seit {{count}} Tag unverändert",

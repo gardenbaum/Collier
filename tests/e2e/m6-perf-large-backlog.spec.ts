@@ -397,4 +397,219 @@ describe('M6 — large-backlog performance', () => {
     await listTab.waitForDisplayed({ timeout: 5_000 })
     await listTab.click()
   })
+
+  // Collier-Native-01 E01: every board card is reachable and the last
+  // card of a long column can be moved by keyboard (and back, so the
+  // cached fixture stays unchanged).
+  it('board: scrolls to the last card of a long column and moves it by keyboard', async () => {
+    await $('[data-testid="issue-layout-board"]').then(b => b.click())
+    await $('[data-testid="board-column-scroll-open"]').then(c =>
+      c.waitForDisplayed({ timeout: 10_000 })
+    )
+    const total = await browser.execute(() => {
+      const header = document.querySelector(
+        '[data-testid="board-column-open"] .tabular-nums'
+      )
+      return Number(header?.textContent ?? '0')
+    })
+    expect(total).toBeGreaterThan(50)
+    const lastId = await browser.waitUntil(
+      async () =>
+        browser.execute((count: number) => {
+          const scroller = document.querySelector(
+            '[data-testid="board-column-scroll-open"]'
+          ) as HTMLElement | null
+          if (!scroller) return null
+          scroller.scrollTop = scroller.scrollHeight
+          const last = scroller.querySelector(
+            `li[data-index="${count - 1}"] [data-testid^="board-card-"]`
+          )
+          return (
+            last?.getAttribute('data-testid')?.replace('board-card-', '') ??
+            null
+          )
+        }, total),
+      {
+        timeout: 10_000,
+        interval: 200,
+        timeoutMsg: 'last board card never mounted',
+      }
+    )
+    expect(
+      await countElements(
+        '[data-testid="board-column-open"] [data-testid^="board-card-"]'
+      )
+    ).toBeLessThan(60)
+
+    const press = (id: string, key: 'ArrowRight' | 'ArrowLeft') =>
+      browser.execute(
+        (cardId: string, k: string) => {
+          const card = document.querySelector(
+            `[data-testid="board-card-${CSS.escape(cardId)}"]`
+          ) as HTMLElement | null
+          card?.focus()
+          card?.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: k,
+              altKey: true,
+              bubbles: true,
+            })
+          )
+        },
+        id,
+        key
+      )
+    const columnOf = (id: string) =>
+      browser.execute((cardId: string) => {
+        const card = document.querySelector(
+          `[data-testid="board-card-${CSS.escape(cardId)}"]`
+        )
+        return (
+          card
+            ?.closest(
+              '[data-testid^="board-column-"]:not([data-testid^="board-column-scroll"])'
+            )
+            ?.getAttribute('data-testid') ?? null
+        )
+      }, id)
+
+    await press(lastId, 'ArrowRight')
+    await browser.waitUntil(
+      async () => (await columnOf(lastId)) === 'board-column-in_progress',
+      {
+        timeout: 15_000,
+        interval: 250,
+        timeoutMsg: 'card did not reach in_progress',
+      }
+    )
+    await press(lastId, 'ArrowLeft')
+    await browser.waitUntil(
+      async () => (await columnOf(lastId)) === 'board-column-open',
+      {
+        timeout: 15_000,
+        interval: 250,
+        timeoutMsg: 'card did not return to open',
+      }
+    )
+    await $('[data-testid="issue-layout-list"]').then(b => b.click())
+  })
+
+  // Collier-Native-01 E02: Ready and Blocked are virtual lists whose
+  // ARIA size matches the result; the last row opens its own detail.
+  for (const view of ['ready', 'blocked'] as const) {
+    it(`${view}: reaches the last row and opens its detail`, async () => {
+      await browser.execute(() => {
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'k',
+            metaKey: true,
+            bubbles: true,
+            cancelable: true,
+          })
+        )
+      })
+      const input = await $('input[cmdk-input]')
+      await input.waitForDisplayed({ timeout: 5_000 })
+      await input.setValue(view === 'ready' ? 'Go to Ready' : 'Go to Blocked')
+      await browser.keys('Enter')
+      await $(`[data-testid="${view}-view"]`).then(v =>
+        v.waitForDisplayed({ timeout: 10_000 })
+      )
+      const hasRows = await browser.waitUntil(
+        async () =>
+          browser.execute((prefix: string) => {
+            if (document.querySelector(`[data-testid="${prefix}-empty"]`))
+              return 'empty'
+            return document.querySelector(`[data-testid="${prefix}-row"]`)
+              ? 'rows'
+              : null
+          }, view),
+        { timeout: 30_000, interval: 250, timeoutMsg: `${view} never loaded` }
+      )
+      if (hasRows === 'empty') return
+      const size = await browser.execute(
+        (prefix: string) =>
+          Number(
+            document
+              .querySelector(`[data-testid="${prefix}-row"]`)
+              ?.getAttribute('aria-setsize') ?? '0'
+          ),
+        view
+      )
+      const heading = await browser.execute(
+        (prefix: string) =>
+          document.querySelector(`[data-testid="${prefix}-view"] h2`)
+            ?.textContent ?? '',
+        view
+      )
+      expect(heading).toContain(`(${size})`)
+      expect(await countElements(`[data-testid="${view}-row"]`)).toBeLessThan(
+        100
+      )
+
+      const lastId = await browser.waitUntil(
+        async () =>
+          browser.execute(
+            (prefix: string, count: number) => {
+              const scroller = document.querySelector(
+                `[data-testid="${prefix}-scroll"]`
+              ) as HTMLElement | null
+              if (!scroller) return null
+              scroller.scrollTop = scroller.scrollHeight
+              return (
+                document
+                  .querySelector(
+                    `[data-testid="${prefix}-row"][aria-posinset="${count}"]`
+                  )
+                  ?.getAttribute('data-issue-id') ?? null
+              )
+            },
+            view,
+            size
+          ),
+        {
+          timeout: 10_000,
+          interval: 200,
+          timeoutMsg: `last ${view} row never mounted`,
+        }
+      )
+      // `k` without a cursor selects the last mounted row; Enter opens it.
+      await browser.execute(() => {
+        ;(document.activeElement as HTMLElement | null)?.blur()
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'k', bubbles: true })
+        )
+      })
+      await browser.waitUntil(
+        async () =>
+          browser.execute(
+            (prefix: string, id: string) =>
+              document
+                .querySelector(
+                  `[data-testid="${prefix}-row"][data-issue-id="${id}"]`
+                )
+                ?.getAttribute('data-row-selected') === 'true',
+            view,
+            lastId
+          ),
+        { timeout: 5_000, timeoutMsg: `last ${view} row was not selected` }
+      )
+      await browser.execute(() => {
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+        )
+      })
+      const drawer = await $('[data-testid="issue-detail-drawer"]')
+      await drawer.waitForDisplayed({ timeout: 10_000 })
+      await browser.waitUntil(
+        async () => (await drawer.getText()).includes(lastId),
+        {
+          timeout: 10_000,
+          timeoutMsg: `detail drawer did not show ${lastId}`,
+        }
+      )
+      await closeIssueDetail()
+      await $('[data-testid="sidebar-view-list"]').then(t => t.click())
+    })
+  }
 })

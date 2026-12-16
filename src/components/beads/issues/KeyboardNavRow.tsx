@@ -40,7 +40,7 @@
  *   - `./issue-summary-styles` — source of `rowStyle` /
  *     `rowSelectedStyle`.
  */
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, ReactNode, Ref } from 'react'
 import { rowStyle, rowSelectedStyle } from './issue-summary-styles'
 
 export interface KeyboardNavRowProps {
@@ -71,6 +71,12 @@ export interface KeyboardNavRowProps {
    * properties (e.g. add a hover state) without losing the base.
    */
   style?: CSSProperties
+  /** Virtual lists: measuring ref plus position in the whole result. */
+  ref?: Ref<HTMLLIElement>
+  /** Virtual lists: index of the row in the full (unmounted) result. */
+  index?: number
+  /** Virtual lists: total number of rows in the result. */
+  setSize?: number
 }
 
 export function KeyboardNavRow({
@@ -79,9 +85,16 @@ export function KeyboardNavRow({
   isSelected,
   children,
   style,
+  ref,
+  index,
+  setSize,
 }: KeyboardNavRowProps) {
   return (
     <li
+      ref={ref}
+      data-index={index}
+      aria-posinset={index === undefined ? undefined : index + 1}
+      aria-setsize={setSize}
       data-testid={testid}
       data-kbd-nav="row"
       data-row-id={rowId}

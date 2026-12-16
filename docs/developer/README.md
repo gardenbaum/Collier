@@ -49,6 +49,7 @@ Technical documentation for building and extending this app. These docs describe
 
 - [Watcher batches](watcher-batches.md) - one event per reconciliation, ordering, edits in flight
 - [bd process coordination](bd-process-coordination.md) - shared reads, process pools, server poll, unclear writes
+- [Virtual lists and board](virtual-lists.md) - windowed views, counters, keyboard focus, reading point
   | [Bundle Optimization](./bundle-optimization.md) | Bundle size management |
   | [Logging](./logging.md) | Rust and TypeScript logging |
   | [Writing Docs](./writing-docs.md) | Guide for creating and maintaining these docs |

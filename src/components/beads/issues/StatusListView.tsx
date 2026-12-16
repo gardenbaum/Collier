@@ -22,6 +22,12 @@
  * grep and (b) preserve the two separate React component identities
  * that downstream code may key against.
  *
+ * Rows are virtualized (Collier-Native-01, E02): only the visible
+ * window plus overscan is mounted, every row carries its position
+ * (`aria-posinset`/`aria-setsize`) in the whole result, the keyboard
+ * cursor is scrolled into view, and when the selected issue leaves
+ * the result the cursor moves to the row that took its place.
+ *
  * See also
  *   - `./BlockedView` — wrapper for `commands.bdBlocked`.
  *   - `./ReadyView` — wrapper for `commands.bdReady`.
@@ -29,8 +35,10 @@
  *   - `./IssueSummarySkeleton` — the 3-row loading skeleton.
  *   - `./issue-summary-styles` — shared CSSProperties for these views.
  */
-import type { ComponentType, SVGProps } from 'react'
+import { useEffect, useRef, type ComponentType, type SVGProps } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { measureOr, observeRectWithFallback } from '@/lib/virtual'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { formatError } from '@/lib/error-format'
 import { EmptyState } from '@/components/atoms'
@@ -43,6 +51,12 @@ import {
   headingStyle,
   errorStyle,
 } from './issue-summary-styles'
+
+const NO_ISSUES: readonly Issue[] = []
+
+/** Estimated row height in px before a row is measured. */
+const ROW_ESTIMATE_PX = 44
+const ROW_OVERSCAN = 8
 
 /** Icon shape accepted by `lucide-react` (and any compatible set). */
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>
@@ -107,14 +121,55 @@ export function StatusListView({
     },
   })
 
-  const issues = data ?? []
+  const issues = data ?? NO_ISSUES
   const count = issues.length
   // M5 keyboard navigation: the cursor highlights the active row
   // so j/k + Enter are visual as well as functional.
   const selectedRowId = useWorkspaceStore(s => s.selectedRowId)
 
+  const scrollRef = useRef<HTMLDivElement>(null)
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const virtualizer = useVirtualizer({
+    count,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_ESTIMATE_PX,
+    getItemKey: index => issues[index]?.id ?? index,
+    overscan: ROW_OVERSCAN,
+    observeElementRect: observeRectWithFallback,
+    measureElement: measureOr(() => ROW_ESTIMATE_PX),
+  })
+  const virtualizerRef = useRef(virtualizer)
+  virtualizerRef.current = virtualizer
+
+  // Keep the cursor visible (j/k walk the mounted rows, so the rows
+  // around the cursor must stay mounted), and when the selected issue
+  // drops out of the result, select the row that took its place.
+  // A data refresh alone never scrolls: the reading position stays.
+  const lastCursor = useRef<{ id: string; index: number } | null>(null)
+  useEffect(() => {
+    if (selectedRowId === null) {
+      lastCursor.current = null
+      return
+    }
+    const index = issues.findIndex(issue => issue.id === selectedRowId)
+    if (index >= 0) {
+      const moved = lastCursor.current?.id !== selectedRowId
+      lastCursor.current = { id: selectedRowId, index }
+      if (moved) virtualizerRef.current.scrollToIndex(index, { align: 'auto' })
+      return
+    }
+    const last = lastCursor.current
+    if (last?.id !== selectedRowId || isLoading || error) return
+    const replacement = issues[Math.min(last.index, issues.length - 1)]
+    lastCursor.current = null
+    useWorkspaceStore.getState().setSelectedRowId(replacement?.id ?? null)
+  }, [selectedRowId, issues, isLoading, error])
+
   return (
-    <section data-testid={`${testidPrefix}-view`} style={containerStyle}>
+    <section
+      data-testid={`${testidPrefix}-view`}
+      style={{ ...containerStyle, flex: 1, minHeight: 0 }}
+    >
       <h2 style={headingStyle}>
         {heading} ({count})
       </h2>
@@ -138,19 +193,46 @@ export function StatusListView({
       ) : null}
 
       {!isLoading && !error && count > 0 ? (
-        <ul
-          data-testid={`${testidPrefix}-list`}
-          style={{ listStyle: 'none', margin: 0, padding: 0 }}
+        <div
+          ref={scrollRef}
+          data-testid={`${testidPrefix}-scroll`}
+          style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
         >
-          {issues.map(issue => (
-            <IssueSummaryRow
-              key={issue.id}
-              issue={issue}
-              isKeyboardSelected={issue.id === selectedRowId}
-              testidPrefix={testidPrefix}
-            />
-          ))}
-        </ul>
+          <ul
+            data-testid={`${testidPrefix}-list`}
+            aria-label={heading}
+            style={{
+              listStyle: 'none',
+              margin: 0,
+              padding: 0,
+              position: 'relative',
+              height: virtualizer.getTotalSize(),
+            }}
+          >
+            {virtualizer.getVirtualItems().map(item => {
+              const issue = issues[item.index]
+              if (issue === undefined) return null
+              return (
+                <IssueSummaryRow
+                  key={issue.id}
+                  ref={virtualizer.measureElement}
+                  index={item.index}
+                  setSize={count}
+                  issue={issue}
+                  isKeyboardSelected={issue.id === selectedRowId}
+                  testidPrefix={testidPrefix}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${item.start}px)`,
+                  }}
+                />
+              )
+            })}
+          </ul>
+        </div>
       ) : null}
     </section>
   )

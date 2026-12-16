@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import { IssuesArea } from './IssuesArea'
-import { BOARD_COLUMN_LIMIT } from './IssueBoardView'
+import { COLUMN_VIEWPORT_PX } from './IssueBoardView'
 import { useIssueLayoutStore } from '@/store/issue-layout-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import type { Issue } from '@/lib/bindings'
@@ -182,15 +182,165 @@ describe('IssueBoardView', () => {
     expect(useIssueLayoutStore.getState().boardGroup).toBe('none')
   })
 
-  it('counts cards beyond the column limit', async () => {
-    mockBdList.mockResolvedValue({
-      status: 'ok',
-      data: Array.from({ length: BOARD_COLUMN_LIMIT + 3 }, (_, i) =>
-        issue(`c-${i}`)
-      ),
+  describe('virtualized columns (E01)', () => {
+    const many = (count: number, status = 'open') =>
+      Array.from({ length: count }, (_, i) =>
+        issue(`c-${String(i + 1).padStart(3, '0')}`, { status })
+      )
+
+    const scrollColumn = (status: string, top: number) => {
+      const scroller = screen.getByTestId(`board-column-scroll-${status}`)
+      Object.defineProperty(scroller, 'scrollTop', {
+        configurable: true,
+        get: () => top,
+      })
+      fireEvent.scroll(scroller)
+    }
+
+    it('keeps all 501 cards reachable while mounting only a window', async () => {
+      mockBdList.mockResolvedValue({ status: 'ok', data: many(501) })
+      render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+      await screen.findByTestId('board-card-c-001')
+      const column = screen.getByTestId('board-column-open')
+      expect(column).toHaveTextContent('501')
+      const mounted = () =>
+        within(column).queryAllByTestId(/^board-card-/).length
+      expect(mounted()).toBeGreaterThan(0)
+      expect(mounted()).toBeLessThan(40)
+      expect(screen.getByTestId('board-column-scroll-open').style.height).toBe(
+        `${COLUMN_VIEWPORT_PX}px`
+      )
+
+      // Cards 100, 101 and 501 are reachable by scrolling.
+      scrollColumn('open', 99 * 80)
+      expect(await screen.findByTestId('board-card-c-100')).toBeInTheDocument()
+      expect(screen.getByTestId('board-card-c-101')).toBeInTheDocument()
+      expect(screen.queryByTestId('board-card-c-001')).toBeNull()
+      scrollColumn('open', 501 * 80)
+      expect(await screen.findByTestId('board-card-c-501')).toBeInTheDocument()
+      expect(mounted()).toBeLessThan(40)
+      expect(screen.queryByText(/more$/)).toBeNull()
     })
-    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
-    expect(await screen.findByText('3 more')).toBeInTheDocument()
+
+    it('mounts only the visible lanes of a large grouping', async () => {
+      useIssueLayoutStore.setState({ boardGroup: 'assignee' })
+      mockBdList.mockResolvedValue({
+        status: 'ok',
+        data: Array.from({ length: 300 }, (_, i) =>
+          issue(`c-${i}`, { assignee: `a-${String(i).padStart(3, '0')}` })
+        ),
+      })
+      render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+      await screen.findByTestId('board-card-c-0')
+      expect(screen.getAllByTestId('board-lane').length).toBeLessThan(10)
+      const scroller = screen.getByTestId('board-lanes-scroll')
+      Object.defineProperty(scroller, 'scrollTop', {
+        configurable: true,
+        get: () => 300 * 260,
+      })
+      fireEvent.scroll(scroller)
+      expect(await screen.findByTestId('board-card-c-299')).toBeInTheDocument()
+      expect(screen.getAllByTestId('board-lane').length).toBeLessThan(10)
+    })
+
+    it('renders empty and custom status columns', async () => {
+      mockBdStatuses.mockResolvedValue({
+        status: 'ok',
+        data: {
+          builtin: [],
+          custom: [{ name: 'review', category: 'active' }],
+          statusNames: ['open', 'in_progress', 'review', 'closed'],
+        },
+      })
+      mockBdList.mockResolvedValue({
+        status: 'ok',
+        data: [issue('c-1', { status: 'review' })],
+      })
+      render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+      const card = await screen.findByTestId('board-card-c-1')
+      expect(
+        within(screen.getByTestId('board-column-review')).getByTestId(
+          'board-card-c-1'
+        )
+      ).toBe(card)
+      const closed = screen.getByTestId('board-column-closed')
+      expect(within(closed).queryAllByTestId(/^board-card-/)).toHaveLength(0)
+      expect(closed).toHaveTextContent('0')
+    })
+
+    it('moves the last card of a long column by keyboard and keeps focus', async () => {
+      const data = many(501)
+      mockBdList.mockResolvedValue({ status: 'ok', data })
+      mockBdUpdate.mockResolvedValue({
+        status: 'ok',
+        data: issue('c-501', { status: 'in_progress' }),
+      })
+      render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+      await screen.findByTestId('board-card-c-001')
+      scrollColumn('open', 501 * 80)
+      const last = await screen.findByTestId('board-card-c-501')
+      last.focus()
+      fireEvent.keyDown(last, { key: 'ArrowRight', altKey: true })
+      await waitFor(() =>
+        expect(mockBdUpdate).toHaveBeenCalledWith(REPO, 'c-501', {
+          status: 'in_progress',
+        })
+      )
+      await waitFor(() => {
+        const moved = within(
+          screen.getByTestId('board-column-in_progress')
+        ).getByTestId('board-card-c-501')
+        expect(moved).toHaveFocus()
+      })
+    })
+
+    it('scrolls a moved card into view before focusing it', async () => {
+      const scrollTo = vi.fn()
+      Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+        configurable: true,
+        value: scrollTo,
+      })
+      try {
+        // c-000 sorts first in "open"; 300 open cards keep c-300 last.
+        mockBdList.mockResolvedValue({
+          status: 'ok',
+          data: [...many(300), issue('c-999', { status: 'in_progress' })],
+        })
+        mockBdUpdate.mockResolvedValue({
+          status: 'ok',
+          data: issue('c-999', { status: 'open' }),
+        })
+        render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+        const card = await screen.findByTestId('board-card-c-999')
+        // jsdom has no layout: report the virtual height as scrollHeight
+        // so the virtualizer can compute how far the column may scroll.
+        const scroller = screen.getByTestId('board-column-scroll-open')
+        Object.defineProperty(scroller, 'scrollHeight', {
+          configurable: true,
+          get: () =>
+            parseInt(scroller.querySelector('ul')?.style.height ?? '0'),
+        })
+        card.focus()
+        fireEvent.keyDown(card, { key: 'ArrowLeft', altKey: true })
+        // c-999 lands at the end of "open", outside the window: the
+        // column scrolls towards it.
+        const furthest = () =>
+          Math.max(
+            0,
+            ...scrollTo.mock.calls.map(
+              call => (call[0] as { top?: number }).top ?? 0
+            )
+          )
+        await waitFor(() => expect(furthest()).toBeGreaterThan(200 * 76))
+        const top = furthest()
+        scrollColumn('open', top)
+        await waitFor(() =>
+          expect(screen.getByTestId('board-card-c-999')).toHaveFocus()
+        )
+      } finally {
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+      }
+    })
   })
 
   it('shows a load error', async () => {
