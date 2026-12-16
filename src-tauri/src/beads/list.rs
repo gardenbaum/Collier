@@ -8,33 +8,70 @@
 use crate::beads::{runner, BdResult, Issue};
 use crate::bindings::types::ListFilters;
 
-/// Run `bd list <filters> --json` in `cwd` and return the matching issues.
+/// argv of a complete issue list: every status (`--all`) and no row
+/// cap (`--limit 0`), as JSON.
 ///
-/// `ListFilters::to_args` produces the flag argv; the runner's envelope
-/// parsing kicks in because we append `--json`. The envelope is decoded
-/// into `Vec<Issue>` by `runner::run_bd_issues`.
-#[tauri::command]
-pub async fn bd_list(cwd: String, filters: ListFilters) -> BdResult<Vec<Issue>> {
-    // ponytail: pass `--all` so `bd list` returns every issue including
-    // closed ones. Without it, `bd list` hides status=closed by default
-    // (the Beads CLI's "active only" filter), which silently shrinks the
-    // list the user sees and breaks any spec/caller that assumes a
-    // known total (e.g. the M1 e2e specs that wait for the full
-    // 25-issue fixture). The frontend's status filter is the surface for
-    // "hide closed" — the app should never hide them by default.
-    let mut argv: Vec<String> = Vec::with_capacity(filters.to_args().len() + 3);
+/// `--all` alone is already unlimited on bd 1.3.4 and 1.4.x, but a
+/// configured `list.limit` and bd's terminal default (50) are
+/// documented to apply when neither flag is given, so the explicit
+/// `--limit 0` keeps the contract independent of bd's precedence
+/// rules (Collier-7f6). Every reader that needs the whole workspace
+/// (the list command, the watcher, the graph) goes through here.
+///
+/// Gates are the one exception: `bd list --all` hides them and only
+/// an explicit `--type gate` (or bd ≥1.4's `--include-gates`) returns
+/// them, so the frontend fetches them separately while the Gate
+/// filter is active (`useFilteredIssues`).
+pub const FULL_LIST_ARGV: [&str; 5] = ["list", "--all", "--limit", "0", "--json"];
+
+/// argv for `bd list` with `filters`: `--all`, the filter flags, an
+/// explicit `--limit` or `--limit 0`, then `--json`. Never emits a
+/// flag twice.
+pub fn list_argv(filters: &ListFilters) -> Vec<String> {
+    let filter_args = filters.to_args();
+    let mut argv: Vec<String> = Vec::with_capacity(filter_args.len() + 5);
     argv.push("list".to_string());
     argv.push("--all".to_string());
-    argv.extend(filters.to_args());
-    argv.push("--json".to_string());
-    let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let issues = runner::run_bd_issues(&arg_refs, &std::path::PathBuf::from(&cwd)).await?;
-    // Multi-value priority / type / assignee filters cannot be
-    // expressed on the bd CLI (Collier-328); apply them here.
-    if filters.needs_post_filter() {
-        return Ok(issues.into_iter().filter(|i| filters.matches(i)).collect());
+    argv.extend(filter_args);
+    if filters.limit.is_none() {
+        argv.push("--limit".to_string());
+        argv.push("0".to_string());
     }
-    Ok(issues)
+    argv.push("--json".to_string());
+    argv
+}
+
+/// Run `bd list <filters> --json` in `cwd` and return the matching issues.
+///
+/// `--all` makes `bd list` return closed issues too: without it bd
+/// hides them by default, which silently shrinks the list the user
+/// sees. The frontend's status filter is the surface for "hide
+/// closed"; the app never hides them by default.
+#[tauri::command]
+pub async fn bd_list(cwd: String, filters: ListFilters) -> BdResult<Vec<Issue>> {
+    let path = std::path::PathBuf::from(&cwd);
+    // Multi-value priority / type / assignee filters cannot be
+    // expressed on the bd CLI (Collier-328); apply them here. The
+    // limit then has to apply after that filter, or bd would cut the
+    // list before it and return fewer matches than asked for.
+    if filters.needs_post_filter() {
+        let unlimited = ListFilters {
+            limit: None,
+            ..filters.clone()
+        };
+        let argv = list_argv(&unlimited);
+        let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+        let issues = runner::run_bd_issues(&arg_refs, &path).await?;
+        let cap = filters.limit.map_or(usize::MAX, |n| n as usize);
+        return Ok(issues
+            .into_iter()
+            .filter(|i| filters.matches(i))
+            .take(cap)
+            .collect());
+    }
+    let argv = list_argv(&filters);
+    let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    runner::run_bd_issues(&arg_refs, &path).await
 }
 
 #[cfg(test)]
@@ -82,6 +119,32 @@ mod tests {
         };
         let args = filters.to_args();
         assert_eq!(args, vec!["--search", "foo", "--limit", "10"]);
+    }
+
+    /// A complete list asks for every status and no row cap, exactly
+    /// once each (Collier-7f6).
+    #[test]
+    fn full_list_argv_is_unlimited_and_includes_closed() {
+        let argv = list_argv(&ListFilters::default());
+        assert_eq!(argv, FULL_LIST_ARGV.to_vec());
+    }
+
+    /// An explicit limit replaces `--limit 0` instead of adding a
+    /// second `--limit`.
+    #[test]
+    fn explicit_limit_is_kept_and_not_doubled() {
+        let argv = list_argv(&ListFilters {
+            limit: Some(3),
+            search: Some("x".into()),
+            ..Default::default()
+        });
+        assert_eq!(
+            argv,
+            vec!["list", "--all", "--search", "x", "--limit", "3", "--json"]
+        );
+        assert_eq!(argv.iter().filter(|a| *a == "--limit").count(), 1);
+        assert_eq!(argv.iter().filter(|a| *a == "--all").count(), 1);
+        assert_eq!(argv.iter().filter(|a| *a == "--json").count(), 1);
     }
 
     /// Verifies the list envelope shape parses through the shared

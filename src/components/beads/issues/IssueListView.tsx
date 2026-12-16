@@ -40,6 +40,7 @@ import { formatBdError } from '@/lib/error-format'
 import { sortIssues, type SortKey } from '@/lib/issue-sort'
 import { useIssueSortStore } from '@/store/issue-sort-store'
 import { useFilteredIssues } from '@/hooks/useFilteredIssues'
+import { GateQueryNotice } from './GateQueryNotice'
 import { useScrollPositionStore } from '@/store/scroll-position-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { palette, radius, space, type } from '@/lib/design-tokens'
@@ -78,7 +79,7 @@ export function IssueListView({
   const { t } = useTranslation()
   // One dataset per workspace, narrowed locally by the sidebar
   // filters (`useFilteredIssues`, shared with the board).
-  const { query, issues: filteredIssues } = useFilteredIssues(cwd)
+  const { query, gates, issues: filteredIssues } = useFilteredIssues(cwd)
   const scrollRef = useRef<HTMLDivElement>(null)
   const total = filteredIssues.length
   const table = useIssueTableStore(s => s.table)
@@ -254,6 +255,7 @@ export function IssueListView({
           widthOf={id => columnWidth(table, id)}
           onResize={(id, px) => useIssueTableStore.getState().setWidth(id, px)}
         />
+        <GateQueryNotice gates={gates} />
         <div
           ref={scrollRef}
           style={{ ...scrollContainerStyle, height: containerHeight }}

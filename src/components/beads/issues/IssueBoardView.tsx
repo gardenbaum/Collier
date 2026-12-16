@@ -29,6 +29,7 @@ import { formatBdError } from '@/lib/error-format'
 import { statusLabel } from '@/lib/issue-labels'
 import { cn } from '@/lib/utils'
 import { useFilteredIssues } from '@/hooks/useFilteredIssues'
+import { GateQueryNotice } from './GateQueryNotice'
 import { useIssueFieldUpdate } from '@/hooks/useIssueFieldUpdate'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useIssueLayoutStore } from '@/store/issue-layout-store'
@@ -53,7 +54,7 @@ export interface IssueBoardViewProps {
 
 export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
   const { t } = useTranslation()
-  const { query, issues } = useFilteredIssues(cwd)
+  const { query, gates, issues } = useFilteredIssues(cwd)
   const { statusNames } = useStatusCatalog(cwd)
   const group = useIssueLayoutStore(s => s.boardGroup)
   const lanes = buildBoard(issues, statusNames, group)
@@ -142,6 +143,7 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
         </span>
       </div>
 
+      <GateQueryNotice gates={gates} />
       {query.isError ? (
         <p role="alert" data-testid="board-error" className="text-[12px]">
           {t('beads.issueList.loadFailed', {

@@ -375,7 +375,7 @@ async fn settle_on_server(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
-    runner::spawn_and_collect(&mut cmd, SETTLE_TIMEOUT_SECS, None).await?;
+    runner::spawn_and_collect(&mut cmd, SETTLE_TIMEOUT_SECS).await?;
     Ok(SyncRunResult {
         outcome: SyncOutcome::Ok,
         conflicts: Vec::new(),

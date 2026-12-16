@@ -7,6 +7,13 @@
  * `--type gate`), so the shared dataset never holds them. While the
  * Gate type filter is active they are fetched separately; that query
  * is a filtered list variant, so watcher bursts refetch it.
+ *
+ * The gate query keeps its cached data after the Gate filter is
+ * switched off (a disabled TanStack query is not cleared), so the
+ * gates are only merged while the filter selects them. A late gate
+ * answer therefore never reaches a list the user already reset
+ * (Collier-5cn). Its loading and error state is reported separately
+ * so the list and the board can show it.
  */
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -38,9 +45,18 @@ function withGates(issues: Issue[], gates: Issue[] | undefined): Issue[] {
   return extra.length === 0 ? issues : [...issues, ...extra]
 }
 
+/** Loading and error state of the extra gate query, when it runs. */
+export interface GateQueryState {
+  isLoading: boolean
+  isError: boolean
+  error: unknown
+}
+
 export interface FilteredIssues {
   /** The unfiltered dataset query (loading and error state). */
   query: BeadListState
+  /** The gate query while the Gate type filter is active, else null. */
+  gates: GateQueryState | null
   /** Issues matching the sidebar filters, in bd's order. */
   issues: Issue[]
 }
@@ -49,17 +65,26 @@ export function useFilteredIssues(cwd: string): FilteredIssues {
   const { status, priority, type, labels, assignees } =
     useIssueFilterStateAndActions()
   const query = useBeadList(cwd)
-  const gates = useGateIssues(cwd, type.includes('gate'))
+  const gatesActive = type.includes('gate')
+  const gates = useGateIssues(cwd, gatesActive)
+  const gateData = gatesActive ? gates.data : undefined
   const issues = useMemo<Issue[]>(
     () =>
-      filterIssues(withGates(query.data ?? EMPTY_ISSUES, gates.data), {
+      filterIssues(withGates(query.data ?? EMPTY_ISSUES, gateData), {
         status,
         priority,
         type,
         labels,
         assignees,
       }),
-    [query.data, gates.data, status, priority, type, labels, assignees]
+    [query.data, gateData, status, priority, type, labels, assignees]
   )
-  return { query, issues }
+  const gateState: GateQueryState | null = gatesActive
+    ? {
+        isLoading: gates.isLoading,
+        isError: gates.isError,
+        error: gates.error,
+      }
+    : null
+  return { query, gates: gateState, issues }
 }
