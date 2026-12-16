@@ -1,21 +1,15 @@
 /**
- * Graph analysis for the dependency graph (Collier wave «Mensch und
- * Agenten im Blick», package 3): hide closed issues, focus on the
- * neighbourhood of one issue, and find the critical path — the
- * longest chain of open blockers, i.e. the work that decides how
- * long the rest has to wait.
+ * Local filters of the dependency graph (Collier wave «Mensch und
+ * Agenten im Blick», package 3): hide closed issues and focus on the
+ * neighbourhood of one issue. They run on every click, so they stay
+ * here without IPC. The critical path — the longest chain of open
+ * blockers, the work that decides how long the rest has to wait — is
+ * computed in Rust with the graph (Native-01 D05).
  *
  * Edges keep bd's wire orientation here (`source` depends on
- * `target`); "blocker" edges are `blocks`, `conditional_blocks` and
- * `waits_for` (see `edgeKind`).
+ * `target`).
  */
-import type { Graph, GraphEdge } from '@/lib/bindings'
-
-const BLOCKER_TYPES = new Set(['blocks', 'conditional_blocks', 'waits_for'])
-
-export function isBlockerEdge(edge: GraphEdge): boolean {
-  return BLOCKER_TYPES.has(edge.depType)
-}
+import type { Graph } from '@/lib/bindings'
 
 export interface GraphFilter {
   hideClosed: boolean
@@ -74,81 +68,22 @@ export const criticalEdgeKey = (blocker: string, blocked: string) =>
   `${blocker}->${blocked}`
 
 /**
- * Longest chain of blocker edges between open issues (by number of
- * issues; ties go to the chain that starts with the smaller id, so
- * the result is stable). Issues in a dependency cycle (bd refuses to
- * create one, but a sync can merge one in) and what waits on them are
- * left out. Returns an
- * empty path when no open issue blocks another.
+ * The part of the graph's critical path (computed in Rust per graph,
+ * `graph::critical_path`, Native-01 D05) that `visible` shows: its
+ * visible issues, and the edges whose both ends are visible.
  */
-export function criticalPath(graph: Graph): CriticalPath {
-  const open = new Set(
-    graph.nodes.filter(node => node.status !== 'closed').map(node => node.id)
-  )
-  // blocker → issues it blocks
-  const blocks = new Map<string, string[]>()
-  const indegree = new Map<string, number>()
-  for (const id of open) indegree.set(id, 0)
-  for (const edge of graph.edges) {
-    if (!isBlockerEdge(edge)) continue
-    const blocker = edge.target
-    const blocked = edge.source
-    if (!open.has(blocker) || !open.has(blocked) || blocker === blocked)
-      continue
-    const list = blocks.get(blocker)
-    if (list) list.push(blocked)
-    else blocks.set(blocker, [blocked])
-    indegree.set(blocked, (indegree.get(blocked) ?? 0) + 1)
-  }
-
-  // Kahn's order; what never reaches indegree 0 sits in a cycle.
-  const order: string[] = []
-  const queue = [...open].filter(id => indegree.get(id) === 0).sort()
-  while (queue.length > 0) {
-    const id = queue.shift() as string
-    order.push(id)
-    for (const next of blocks.get(id) ?? []) {
-      const left = (indegree.get(next) ?? 0) - 1
-      indegree.set(next, left)
-      if (left === 0) queue.push(next)
-    }
-  }
-
-  // Longest chain ending at each issue, walking forward.
-  const length = new Map<string, number>()
-  const previous = new Map<string, string>()
-  for (const id of order) length.set(id, 1)
-  for (const id of order) {
-    const here = length.get(id) ?? 1
-    for (const next of blocks.get(id) ?? []) {
-      if (!length.has(next)) continue
-      if (here + 1 > (length.get(next) ?? 1)) {
-        length.set(next, here + 1)
-        previous.set(next, id)
-      }
-    }
-  }
-
-  let end: string | null = null
-  let best = 1
-  for (const id of order) {
-    const len = length.get(id) ?? 1
-    if (len > best) {
-      best = len
-      end = id
-    }
-  }
-  if (end === null) return { ids: [], edges: new Set() }
-
-  const ids = [end]
-  let cursor = previous.get(end)
-  while (cursor !== undefined) {
-    ids.unshift(cursor)
-    cursor = previous.get(cursor)
-  }
+export function visibleCriticalPath(
+  path: readonly string[],
+  visible: Graph
+): CriticalPath {
+  const shown = new Set(visible.nodes.map(node => node.id))
   const edges = new Set<string>()
-  for (let i = 1; i < ids.length; i++) {
-    edges.add(criticalEdgeKey(ids[i - 1] as string, ids[i] as string))
+  for (let i = 1; i < path.length; i++) {
+    const blocker = path[i - 1] as string
+    const blocked = path[i] as string
+    if (shown.has(blocker) && shown.has(blocked)) {
+      edges.add(criticalEdgeKey(blocker, blocked))
+    }
   }
-  return { ids, edges }
+  return { ids: path.filter(id => shown.has(id)), edges }
 }

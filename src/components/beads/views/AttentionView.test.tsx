@@ -5,14 +5,25 @@ import { AttentionView } from './AttentionView'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useSyncStore } from '@/store/sync-store'
 
-const { mockBdList, mockBdGateList } = vi.hoisted(() => ({
+const { mockBdList, mockBdGateList, mockInsights } = vi.hoisted(() => ({
   mockBdList: vi.fn(),
   mockBdGateList: vi.fn(),
+  mockInsights: vi.fn(),
 }))
 
+// The rules run in Rust (`beads/insights.rs`, tested there).
 vi.mock('@/lib/tauri-bindings', () => ({
-  commands: { bdList: mockBdList, bdGateList: mockBdGateList },
+  commands: {
+    bdList: mockBdList,
+    bdGateList: mockBdGateList,
+    bdAgentInsights: mockInsights,
+  },
 }))
+
+const stale = (attention: unknown[]) => ({
+  status: 'ok',
+  data: { revision: 1, attention, agents: [], parallel: [] },
+})
 
 const REPO = '/repo'
 const longAgo = new Date(Date.now() - 30 * 86_400_000).toISOString()
@@ -22,6 +33,7 @@ beforeEach(() => {
   useSyncStore.setState({ running: {}, last: {} })
   mockBdList.mockResolvedValue({ status: 'ok', data: [] })
   mockBdGateList.mockResolvedValue({ status: 'ok', data: [] })
+  mockInsights.mockResolvedValue(stale([]))
 })
 
 describe('AttentionView', () => {
@@ -45,6 +57,9 @@ describe('AttentionView', () => {
         },
       ],
     })
+    mockInsights.mockResolvedValue(
+      stale([{ id: 'c-9', kind: 'blocked', hours: 720, days: 30 }])
+    )
     const onOpenIssue = vi.fn()
     render(<AttentionView cwd={REPO} onOpenIssue={onOpenIssue} />)
 
@@ -71,9 +86,17 @@ describe('AttentionView', () => {
         },
       ],
     })
+    mockInsights.mockResolvedValue(
+      stale([{ id: 'c-7', kind: 'orphaned', hours: 30, days: 1 }])
+    )
     render(<AttentionView cwd={REPO} onOpenIssue={vi.fn()} />)
 
     const row = await screen.findByTestId('attention-item-c-7')
+    // The sidebar's evaluation needs no `bd ready`.
+    expect(mockInsights).toHaveBeenCalledWith(
+      REPO,
+      expect.objectContaining({ readyIds: [], orphanHours: 24 })
+    )
     expect(row).toHaveAttribute('data-kind', 'orphaned')
     expect(row).toHaveTextContent(/untouched for 30 hours/)
     expect(screen.getByTestId('attention-view')).toHaveTextContent(

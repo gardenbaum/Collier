@@ -203,6 +203,11 @@ export const commands = {
 	 * issue being depended on (`Dependency.dependency_id`). The
 	 * frontend reverses this for arrow rendering when it wants
 	 * "X blocks Y" semantics.
+	 * 
+	 * With an active watcher for `cwd` the graph comes from its snapshot
+	 * (D06), without a bd call. The critical path is computed here too
+	 * (D05), once per graph; focus and "hide closed" stay local filters
+	 * in the frontend.
 	 */
 	bdGraph: (cwd: string, options?: InvokeOptions) => typedError<Graph, BdError>(__TAURI_INVOKE("bd_graph", { cwd }, options)),
 	/**
@@ -511,6 +516,11 @@ export const commands = {
 	 */
 	bdStatuses: (cwd: string, options?: InvokeOptions) => typedError<StatusCatalog, BdError>(__TAURI_INVOKE("bd_statuses", { cwd }, options)),
 	/**
+	 * Tauri command: the agent and attention evaluation of `cwd`, on the
+	 * active watcher's snapshot (no bd call), else on one full read.
+	 */
+	bdAgentInsights: (cwd: string, request: InsightsRequest, options?: InvokeOptions) => typedError<AgentInsights, BdError>(__TAURI_INVOKE("bd_agent_insights", { cwd, request }, options)),
+	/**
 	 * Tauri command: counts of `cwd`. Read from the active watcher's
 	 * snapshot when it covers `cwd`, else cold (see the module docs).
 	 */
@@ -674,6 +684,35 @@ export type ActivityRecord = {
 	changes: ActivityChange[],
 };
 
+export type AgentInsights = {
+	/**  Watcher revision the evaluation used; `None` after a cold read. */
+	revision?: number | null,
+	/**
+	 *  Long-blocked issues (oldest first), then orphaned claims
+	 *  (oldest first); ties by id.
+	 */
+	attention: AttentionIssue[],
+	agents: AgentRow[],
+	parallel: ParallelGroupRef[],
+};
+
+export type AgentRow = {
+	/**  Assignee name; '' collects in-progress work nobody holds. */
+	assignee: string,
+	inProgress: AgentWorkRef[],
+	/**  The newest write among the in-progress issues, ms since epoch. */
+	lastChangeMs?: number | null,
+	orphanedCount: number,
+	/**  Ready issues assigned to this assignee, not started yet. */
+	next: string[],
+};
+
+export type AgentWorkRef = {
+	id: string,
+	hours: number,
+	orphaned: boolean,
+};
+
 /**
  *  Subset of the build-time Tauri config we expose to the renderer.
  * 
@@ -779,6 +818,17 @@ export type AssigneeWithCount = {
 	assignee: string,
 	count: number,
 };
+
+export type AttentionIssue = {
+	id: string,
+	kind: AttentionKind,
+	/**  Whole hours since the last write. */
+	hours: number,
+	/**  Whole days since the last write. */
+	days: number,
+};
+
+export type AttentionKind = "blocked" | "orphaned";
 
 /**
  *  Which on-disk store the workspace uses. `Unknown` means we found
@@ -1059,6 +1109,11 @@ export type GateEntry = {
 export type Graph = {
 	nodes: GraphNode[],
 	edges: GraphEdge[],
+	/**
+	 *  Ids of the longest chain of open blockers, first blocker
+	 *  first (see `graph::critical_path`).
+	 */
+	criticalPath?: string[],
 };
 
 /**
@@ -1123,6 +1178,17 @@ export type HistoryEntry = {
 	 *  the status. Helps the History tab render a useful one-liner.
 	 */
 	details?: string | null,
+};
+
+export type InsightsRequest = {
+	/**  Ids from `bd ready`, in its order. */
+	readyIds: string[],
+	/**  The evaluation time, ms since the Unix epoch. */
+	nowMs: number | null,
+	orphanHours: number,
+	staleBlockedDays: number,
+	/**  Most ready issues listed per assignee as "next". */
+	nextLimit: number,
 };
 
 export type Issue = {
@@ -1373,6 +1439,14 @@ export type LogLine = {
 	 *  the same path.
 	 */
 	source?: string | null,
+};
+
+export type ParallelGroupRef = {
+	/**  Epic id; '' for issues without a parent. */
+	epic: string,
+	/**  Epic title when the epic is in the dataset. */
+	title?: string | null,
+	ids: string[],
 };
 
 /**

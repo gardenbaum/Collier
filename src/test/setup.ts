@@ -166,5 +166,10 @@ vi.mock('@/lib/tauri-bindings', () => ({
       .mockResolvedValue({ status: 'error', error: 'no watcher' }),
     watcherResync: vi.fn().mockResolvedValue(false),
     watcherRefresh: vi.fn().mockResolvedValue(false),
+    // Rust rules (D04): nothing stale, no agents.
+    bdAgentInsights: vi.fn().mockResolvedValue({
+      status: 'ok',
+      data: { revision: null, attention: [], agents: [], parallel: [] },
+    }),
   },
 }))

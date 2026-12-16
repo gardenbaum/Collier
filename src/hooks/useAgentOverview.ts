@@ -1,18 +1,19 @@
 /**
- * useAgentOverview — the Agents view's data: the shared issue
- * dataset (`useBeadList`) plus `bd ready` under the same key as the
- * Ready view (`['beads', 'ready', cwd]`), so both share one cache
- * entry and the watcher refreshes it like any dependent view.
+ * useAgentOverview — the Agents view's data: the Rust rules
+ * (`useAgentInsights`) over the shared issue dataset, with `bd ready`
+ * under the same key as the Ready view (`['beads', 'ready', cwd]`), so
+ * both share one cache entry and the watcher refreshes it like any
+ * dependent view.
  */
-import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
-import { buildAgentOverview, type AgentOverview } from '@/lib/agents'
-import { useAgentPrefsStore } from '@/store/agent-prefs-store'
+import {
+  EMPTY_OVERVIEW,
+  resolveOverview,
+  type AgentOverview,
+} from '@/lib/agents'
+import { useAgentInsights } from './useAgentInsights'
 import { useBeadList } from './useBeadList'
-import { useNow } from './useAttention'
-
-const TICK_MS = 5 * 60 * 1000
 
 export interface AgentOverviewState extends AgentOverview {
   isLoading: boolean
@@ -31,23 +32,16 @@ export function useAgentOverview(cwd: string): AgentOverviewState {
       throw result.error
     },
   })
-  const orphanHours = useAgentPrefsStore(s => s.orphanHours)
-  const now = useNow(TICK_MS)
-  const overview = useMemo(
-    () =>
-      buildAgentOverview({
-        issues: list.data ?? [],
-        ready: ready.data ?? [],
-        now,
-        orphanHours,
-      }),
-    [list.data, ready.data, now, orphanHours]
-  )
+  const insights = useAgentInsights(cwd, list.data, ready.data)
+  const overview =
+    insights.data === undefined || list.data === undefined
+      ? EMPTY_OVERVIEW
+      : resolveOverview(insights.data, list.data)
   return {
     ...overview,
-    isLoading: list.isLoading || ready.isLoading,
-    error: list.error ?? ready.error ?? null,
-    now,
-    orphanHours,
+    isLoading: list.isLoading || ready.isLoading || insights.isLoading,
+    error: list.error ?? ready.error ?? insights.error ?? null,
+    now: insights.now,
+    orphanHours: insights.orphanHours,
   }
 }

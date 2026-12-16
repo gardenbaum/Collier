@@ -1,36 +1,22 @@
 /**
  * useAttention — the «Braucht dich» items of a workspace.
  *
- * Reads the shared issue dataset (`useBeadList`), the open gates
- * (same query key as the Gates view's default, so both share one
- * cache entry) and the last sync run, and derives the items with
- * `collectAttention`. Ages are in whole hours or days, so `now`
- * ticks every few minutes.
+ * Long-blocked issues and orphaned claims come from the Rust rules
+ * (`useAgentInsights`, the same evaluation the Agents view uses); open
+ * gates (same query key as the Gates view's default, so both share
+ * one cache entry) and the last sync run are added here.
  */
-import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
 import { collectAttention, type AttentionItem } from '@/lib/attention'
 import { useSyncStore } from '@/store/sync-store'
-import { useAgentPrefsStore } from '@/store/agent-prefs-store'
+import { useAgentInsights } from './useAgentInsights'
 import { useBeadList } from './useBeadList'
-
-const TICK_MS = 5 * 60 * 1000
-
-/** Current time, refreshed every `intervalMs`. */
-export function useNow(intervalMs: number): number {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), intervalMs)
-    return () => clearInterval(id)
-  }, [intervalMs])
-  return now
-}
 
 export interface AttentionState {
   items: AttentionItem[]
   isLoading: boolean
-  /** First load error of the issue list or the gate list, else null. */
+  /** First load error of the issue list, the rules or the gates. */
   error: unknown
 }
 
@@ -50,23 +36,17 @@ export function useOpenGates(cwd: string | null) {
 export function useAttention(cwd: string | null): AttentionState {
   const list = useBeadList(cwd)
   const gates = useOpenGates(cwd)
+  const insights = useAgentInsights(cwd, list.data, null)
   const sync = useSyncStore(s => (cwd === null ? undefined : s.last[cwd]))
-  const orphanHours = useAgentPrefsStore(s => s.orphanHours)
-  const now = useNow(TICK_MS)
-  const items = useMemo(
-    () =>
-      collectAttention({
-        issues: list.data ?? [],
-        gates: gates.data ?? [],
-        sync,
-        now,
-        orphanHours,
-      }),
-    [list.data, gates.data, sync, now, orphanHours]
-  )
+  const items = collectAttention({
+    stale: insights.data?.attention ?? [],
+    issues: list.data ?? [],
+    gates: gates.data ?? [],
+    sync,
+  })
   return {
     items,
-    isLoading: list.isLoading || gates.isLoading,
-    error: list.error ?? gates.error ?? null,
+    isLoading: list.isLoading || gates.isLoading || insights.isLoading,
+    error: list.error ?? insights.error ?? gates.error ?? null,
   }
 }
