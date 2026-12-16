@@ -6,9 +6,9 @@
  * per spec R2. It exposes the active filter selection as toggle
  * chips grouped by dimension (Status, Priority, Type, Assignees,
  * Labels). Toggling a chip writes to `useIssueFilterStore`; the
- * IssueListView consumes the same store and re-keys its query, so
- * every chip click is a server-side filter (no client-side list
- * manipulation).
+ * IssueListView consumes the same store and narrows the workspace's
+ * cached issue dataset locally (`src/lib/issue-filter.ts`), so a
+ * chip click costs no bd call.
  *
  * Multiple chips combine with AND (per spec R2). "Clear all"
  * empties every dimension in one click; the chip itself only
@@ -19,7 +19,6 @@
  * rather than visual class so refactors don't break the contract.
  */
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -31,7 +30,6 @@ import {
   type WorkspaceView,
 } from '@/store/workspace-store'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
-import { commands } from '@/lib/tauri-bindings'
 import type {
   AssigneeWithCount,
   IssuePriority,
@@ -39,6 +37,7 @@ import type {
   LabelWithCount,
 } from '@/lib/bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
+import { useAssigneeFacets, useLabelFacets } from '@/hooks/useIssueFacets'
 
 /** i18n key per sidebar view tab (`beads.tabs.*`). */
 const VIEW_LABEL_KEYS: Record<WorkspaceView, string> = {
@@ -114,16 +113,10 @@ export function Sidebar() {
     labels.length > 0 ||
     assignees.length > 0
 
-  const labelsQuery = useQuery({
-    queryKey: ['beads', 'labels', repoPath],
-    queryFn: async () => {
-      if (repoPath === null) return []
-      const r = await commands.bdLabelListAll(repoPath)
-      if (r.status === 'ok') return r.data
-      throw r.error
-    },
-    enabled: repoPath !== null,
-  })
+  // Labels and assignees are counted from the workspace's issue
+  // dataset (`useBeadList`), so they cost no bd call of their own and
+  // update with the same watcher patch as the list.
+  const labelsQuery = useLabelFacets(repoPath)
 
   // ponytail: same parallel query for status catalog — `bd`
   // exposes built-in + custom statuses via `bd statuses --json`
@@ -134,20 +127,7 @@ export function Sidebar() {
   // query is pending so the UI is never blank.
   const statusCatalog = useStatusCatalog(repoPath)
 
-  // ponytail: same parallel query for assignees — `bd` has no
-  // dedicated "assignee list-all" subcommand, so the Rust side
-  // derives the rows from a full `bd list --json` pass
-  // (bd_assignee_list_all). Unassigned issues are excluded.
-  const assigneesQuery = useQuery({
-    queryKey: ['beads', 'assignees', repoPath],
-    queryFn: async () => {
-      if (repoPath === null) return []
-      const r = await commands.bdAssigneeListAll(repoPath)
-      if (r.status === 'ok') return r.data
-      throw r.error
-    },
-    enabled: repoPath !== null,
-  })
+  const assigneesQuery = useAssigneeFacets(repoPath)
 
   const sortedLabels = useMemo<LabelWithCount[]>(
     () =>

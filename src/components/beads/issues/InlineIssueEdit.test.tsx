@@ -10,20 +10,24 @@
  * via `useBeadsInvalidation`. On mutation error, the cache is
  * reverted and an error toast fires.
  */
+import { issuesFromFacetMocks } from '@/test/facet-fixtures'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
 
-const { mockBdUpdate, mockBdAssigneeListAll } = vi.hoisted(() => ({
-  mockBdUpdate: vi.fn(),
-  mockBdAssigneeListAll: vi.fn(),
-}))
+const { mockBdUpdate, mockBdAssigneeListAll, mockBdListFacets } = vi.hoisted(
+  () => ({
+    mockBdUpdate: vi.fn(),
+    mockBdAssigneeListAll: vi.fn(),
+    mockBdListFacets: vi.fn(),
+  })
+)
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     bdUpdate: mockBdUpdate,
-    bdAssigneeListAll: mockBdAssigneeListAll,
+    bdList: mockBdListFacets,
   },
 }))
 
@@ -85,6 +89,10 @@ const baseIssue: Issue = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // Facets are counted from the issue dataset; see facet-fixtures.
+  mockBdListFacets.mockImplementation(() =>
+    issuesFromFacetMocks(vi.fn(), mockBdAssigneeListAll)
+  )
   // default: list-all returns two known assignees
   mockBdAssigneeListAll.mockResolvedValue({
     status: 'ok',

@@ -50,7 +50,7 @@
 import { useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import { useAssignees } from '@/hooks/useAssignees'
+import { useAssigneeFacets } from '@/hooks/useIssueFacets'
 import type { Issue, IssuePriority, UpdateInput } from '@/lib/bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useIssueFieldUpdate } from '@/hooks/useIssueFieldUpdate'
@@ -400,9 +400,9 @@ interface InlineAssigneeEditProps extends InlineCellBaseProps {
 /**
  * InlineAssigneeEdit — clickable assignee cell. Shows the current
  * assignee (or an em-dash for unassigned) plus a native `<select>`
- * overlay. The dropdown is populated from
- * `commands.bdAssigneeListAll` (the same query that powers the
- * sidebar), with an explicit "(unassigned)" option rendered first.
+ * overlay. The dropdown lists the workspace's assignees, derived
+ * from the shared issue dataset (`useAssigneeFacets`, the same source
+ * as the sidebar), with an explicit "(unassigned)" option first.
  */
 export function InlineAssigneeEdit({
   cwd,
@@ -415,11 +415,9 @@ export function InlineAssigneeEdit({
   const [hovered, setHovered] = useState(false)
   const guard = hostGuardProps(swallowHostEvents)
 
-  // ponytail: the dropdown's option list comes from the same
-  // assignees query the sidebar uses. Re-using the query key
-  // (`['beads', 'assignees', cwd]`) lets the React Query deduper
-  // share the result across both consumers — no double-fetch.
-  const assigneesQuery = useAssignees(cwd)
+  // The option list is counted from the cached issue list, so it
+  // costs no extra bd call and follows the watcher's patches.
+  const assigneesQuery = useAssigneeFacets(cwd)
 
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const raw = e.target.value

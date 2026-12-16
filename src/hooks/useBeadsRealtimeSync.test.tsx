@@ -378,6 +378,57 @@ describe('useBeadsRealtimeSync', () => {
     expect(qc.getQueryData<Issue[]>(key)).toEqual([fresh])
   })
 
+  it.each([
+    ['beads-issue-updated', 'updated'],
+    ['beads-issue-deleted', 'deleted'],
+  ])(
+    'does not let an in-flight list fetch undo a %s patch',
+    async (eventName, kind) => {
+      // The fetch read before the change; landing after the patch it
+      // would put the old row back until the next watcher event.
+      const qc = makeQueryClient()
+      const key = ['beads', 'list', REPO, {}]
+      const old = makeIssue({ id: 'beads-1', status: 'open' })
+      const fresh = makeIssue({ id: 'beads-1', status: 'closed' })
+      qc.setQueryData(key, [old])
+      let resolveStale: (issues: Issue[]) => void = () => undefined
+      void qc
+        .fetchQuery({
+          queryKey: key,
+          staleTime: 0,
+          queryFn: () =>
+            new Promise<Issue[]>(resolve => {
+              resolveStale = resolve
+            }),
+        })
+        .catch(() => undefined)
+      useWorkspaceStore.setState({ repoPath: REPO })
+
+      renderWithClient(qc)
+      await act(async () => {
+        await Promise.resolve()
+      })
+
+      await act(async () => {
+        emit(
+          eventName,
+          kind === 'updated'
+            ? { repo_path: REPO, issue: fresh }
+            : { repo_path: REPO, issue_id: 'beads-1' }
+        )
+      })
+      const expected = kind === 'updated' ? [fresh] : []
+      expect(qc.getQueryData<Issue[]>(key)).toEqual(expected)
+
+      await act(async () => {
+        resolveStale([old])
+        await Promise.resolve()
+      })
+      expect(qc.getQueryData<Issue[]>(key)).toEqual(expected)
+      expect(qc.getQueryState(key)?.isInvalidated).toBe(true)
+    }
+  )
+
   it('ignores beads-data-reset for a different repo', async () => {
     const qc = makeQueryClient()
     const key = ['beads', 'list', REPO, {}]

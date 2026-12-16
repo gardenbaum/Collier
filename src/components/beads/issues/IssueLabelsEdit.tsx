@@ -24,7 +24,8 @@ import {
   type FormEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useLabelFacets } from '@/hooks/useIssueFacets'
 import { useTranslation } from 'react-i18next'
 import { commands } from '@/lib/tauri-bindings'
 import type { Issue } from '@/lib/bindings'
@@ -57,14 +58,7 @@ export function IssueLabelsEdit({ cwd, issue }: IssueLabelsEditProps) {
   const current = (issue.labels ?? []).map(l => l.name)
   const isEpic = issue.issue_type === 'epic'
 
-  const allLabelsQuery = useQuery({
-    queryKey: ['beads', 'labels', cwd],
-    queryFn: async () => {
-      const result = await commands.bdLabelListAll(cwd)
-      if (result.status === 'ok') return result.data
-      throw result.error
-    },
-  })
+  const allLabelsQuery = useLabelFacets(cwd)
   const suggestions = (allLabelsQuery.data ?? [])
     .map(l => l.label)
     .filter(l => !current.includes(l))

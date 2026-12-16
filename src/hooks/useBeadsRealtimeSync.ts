@@ -149,6 +149,33 @@ function patchIssueIntoLists(
       return next
     }
   )
+  refetchStaleInFlightLists(queryClient, cwd)
+}
+
+/**
+ * A list fetch that started before the watcher's read would land
+ * after the patch and silently undo it. Cancel such fetches (the
+ * cancel restores the patched data, since a manual cache write
+ * becomes the revert point) and mark them stale, so mounted views
+ * refetch data at least as new as the patch. Idle lists are left
+ * alone.
+ */
+function refetchStaleInFlightLists(
+  queryClient: QueryClient,
+  cwd: string
+): void {
+  const inFlight = queryClient.getQueryCache().findAll({
+    queryKey: ['beads', 'list', cwd],
+    predicate: query => query.state.fetchStatus === 'fetching',
+  })
+  for (const query of inFlight) {
+    void query.cancel({ revert: true }).then(() =>
+      queryClient.invalidateQueries({
+        queryKey: query.queryKey,
+        exact: true,
+      })
+    )
+  }
 }
 
 /**
@@ -165,6 +192,7 @@ function removeIssueFromCaches(
     { queryKey: ['beads', 'list', cwd] },
     prev => (prev ? prev.filter(i => i.id !== issueId) : prev)
   )
+  refetchStaleInFlightLists(queryClient, cwd)
   queryClient.removeQueries({ queryKey: ['beads', 'show', cwd, issueId] })
 }
 
@@ -177,8 +205,7 @@ export function useBeadsRealtimeSync(): void {
 
     // Dependent views: every `['beads', kind, cwd, …]` query except
     // the unfiltered lists the events patch in place, i.e. filtered
-    // lists, gates, graph, ready, blocked, depList, depTree, labels,
-    // assignees, search, swarms, sync-status, worktrees, statuses,
+    // lists, gates, graph, ready, blocked, depList, depTree, search, swarms, sync-status, worktrees, statuses,
     // comments and history (epics and the status overview read the
     // list cache), plus the `show` cache of each changed issue.
     // The refetch is silent (no toast, see `useBeadsInvalidation`);

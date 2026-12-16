@@ -14,12 +14,7 @@
  * is covered by IssueListView.test.tsx.
  */
 import { render, screen, act } from '@/test/test-utils'
-import { render as renderRaw } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { ReactNode } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { I18nextProvider } from 'react-i18next'
-import i18n from '@/i18n/config'
 import { Sidebar } from './Sidebar'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
@@ -28,6 +23,7 @@ import type {
   LabelWithCount,
   ListFilters,
 } from '@/lib/bindings'
+import { issuesFromFacetMocks } from '@/test/facet-fixtures'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fns.
 // The Sidebar fires `bdLabelListAll`, `bdAssigneeListAll`, and
@@ -40,17 +36,27 @@ import type {
 // test suite covers the built-in label path. Tests that want to
 // exercise a custom status (the `statusLabelFor` fallback branch in
 // Sidebar.tsx line 74) override `mockBdStatuses` with `mockResolvedValueOnce`.
-const { mockBdLabelListAll, mockBdAssigneeListAll, mockBdStatuses } =
-  vi.hoisted(() => ({
-    mockBdLabelListAll: vi.fn(),
-    mockBdAssigneeListAll: vi.fn(),
-    mockBdStatuses: vi.fn(),
-  }))
+//
+// The label and assignee facets are counted from the workspace's
+// issue dataset (`bdList`). The two facet mocks below describe the
+// rows a test wants; `mockBdList` turns them into matching issues
+// (or returns the first error), so each test still states its
+// fixture as facet rows.
+const {
+  mockBdLabelListAll,
+  mockBdAssigneeListAll,
+  mockBdStatuses,
+  mockBdList,
+} = vi.hoisted(() => ({
+  mockBdLabelListAll: vi.fn(),
+  mockBdAssigneeListAll: vi.fn(),
+  mockBdStatuses: vi.fn(),
+  mockBdList: vi.fn(),
+}))
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
-    bdLabelListAll: mockBdLabelListAll,
-    bdAssigneeListAll: mockBdAssigneeListAll,
+    bdList: mockBdList,
     bdStatuses: mockBdStatuses,
   },
 }))
@@ -66,6 +72,9 @@ vi.mock('@/lib/logger', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockBdList.mockImplementation(() =>
+    issuesFromFacetMocks(mockBdLabelListAll, mockBdAssigneeListAll)
+  )
   // ponytail: each test starts from a clean filter state. The store
   // has `persist` middleware so a previous test's localStorage entry
   // could leak into the next test via rehydration; clear both.
@@ -372,7 +381,7 @@ describe('Sidebar — labels section', () => {
     mockBdLabelListAll.mockResolvedValue({ status: 'ok', data: SAMPLE_LABELS })
   })
 
-  it('renders one button per label from bdLabelListAll', async () => {
+  it('renders one button per label from the issue dataset', async () => {
     render(<Sidebar />)
     // Wait for the query to resolve and React to commit the rows.
     for (const label of SAMPLE_LABELS) {
@@ -402,7 +411,7 @@ describe('Sidebar — labels section', () => {
     expect(useIssueFilterStore.getState().labels).toEqual([])
   })
 
-  it('shows the error placeholder and renders no label rows when bdLabelListAll returns an error status', async () => {
+  it('shows the error placeholder and renders no label rows when the issue dataset fails', async () => {
     // ponytail: cover the `throw r.error` branch in
     // `bdLabelListAll` queryFn (Sidebar.tsx line 153). When the
     // Rust side returns `{status:'error', error: ...}` the
@@ -431,7 +440,7 @@ describe('Sidebar — labels section', () => {
     expect(screen.queryByTestId('sidebar-labels-empty')).not.toBeInTheDocument()
   })
 
-  it('renders the empty placeholder when bdLabelListAll returns an empty list', async () => {
+  it('renders the empty placeholder when no issue has a label', async () => {
     // ponytail: cover the `sortedLabels.length === 0` branch in
     // Sidebar.tsx line 393. When a workspace has zero labels the
     // Sidebar shows the same `—` placeholder used for the error
@@ -462,7 +471,7 @@ describe('Sidebar — assignees section', () => {
     })
   })
 
-  it('renders one button per assignee from bdAssigneeListAll', async () => {
+  it('renders one button per assignee from the issue dataset', async () => {
     render(<Sidebar />)
     for (const a of SAMPLE_ASSIGNEES) {
       expect(
@@ -497,7 +506,7 @@ describe('Sidebar — assignees section', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows the error placeholder and renders no assignee rows when bdAssigneeListAll returns an error status', async () => {
+  it('shows the error placeholder and renders no assignee rows when the issue dataset fails', async () => {
     // ponytail: cover the `throw r.error` branch in
     // `bdAssigneeListAll` queryFn (Sidebar.tsx line 177). Same
     // mock shape as the labels error path: when bd-side returns
@@ -727,85 +736,14 @@ describe('Sidebar — chip payload shape (AND composition proof)', () => {
   })
 })
 
-describe('Sidebar — queryFn defensive null guard', () => {
-  // The `enabled: repoPath !== null` gate on both `labelsQuery` and
-  // `assigneesQuery` keeps the queryFn from running automatically
-  // while no workspace is selected, but the queryFn itself still
-  // carries the same null-check (Sidebar.tsx L150 and L174) — the
-  // comment in the file calls it a defensive backstop for a future
-  // regression of the `enabled` gate. These tests exercise that
-  // backstop directly by rendering the Sidebar with repoPath=null
-  // (which seeds a cache entry whose queryFn closure captures
-  // repoPath=null) and then invoking the registered queryFn out of
-  // band. The resolved `[]` is the only observable proof that the
-  // inner guard still fires — without it, a regression that flipped
-  // or removed the guard would silently compile and only surface as
-  // a runtime crash from the wired `bdLabelListAll` / `bdAssigneeListAll`
-  // call with a null repo path.
-  function renderWithClient(
-    client: QueryClient,
-    ui: React.ReactElement
-  ): { rerender: (ui: React.ReactElement) => void; unmount: () => void } {
-    function Wrapper({ children }: { children: ReactNode }) {
-      return (
-        <QueryClientProvider client={client}>
-          <I18nextProvider i18n={i18n}>{children}</I18nextProvider>
-        </QueryClientProvider>
-      )
-    }
-    return renderRaw(ui, { wrapper: Wrapper })
-  }
-
-  it('labelsQuery queryFn returns [] when repoPath is null', async () => {
-    const client = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false, gcTime: 0 },
-      },
-    })
+describe('Sidebar — no workspace', () => {
+  it('runs no bd call for the facets when repoPath is null', async () => {
     useWorkspaceStore.setState({ repoPath: null })
-    renderWithClient(client, <Sidebar />)
-
-    const query = client
-      .getQueryCache()
-      .find({ queryKey: ['beads', 'labels', null] })
-    // Belt and braces: confirm the entry registered with repoPath=null
-    // — otherwise the test below would silently cover a stale cache
-    // from a prior render.
-    if (!query) throw new Error('expected query entry for labels / null')
-    const queryFn = query.options.queryFn as () => Promise<unknown>
-    expect(queryFn).toBeDefined()
-    // The registered queryFn is the same closure the hook wires up
-    // — invoking it out of band drives the L150 guard with
-    // repoPath=null captured in scope. The return [] must surface
-    // unchanged to the caller's `data` channel if the `enabled` gate
-    // ever regressed.
-    await expect(queryFn()).resolves.toEqual([])
-    // The guard must short-circuit before any `commands.bdLabelListAll`
-    // call — otherwise a regression that flipped the order would
-    // still hit the wire and burn a real repo roundtrip from the
-    // defensive path.
-    expect(mockBdLabelListAll).not.toHaveBeenCalled()
-  })
-
-  it('assigneesQuery queryFn returns [] when repoPath is null', async () => {
-    // See companion test above for the rationale. Same pattern,
-    // different queryFn — Sidebar.tsx L174 covers the assignees
-    // query; L150 covers the labels query.
-    const client = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false, gcTime: 0 },
-      },
-    })
-    useWorkspaceStore.setState({ repoPath: null })
-    renderWithClient(client, <Sidebar />)
-
-    const query = client
-      .getQueryCache()
-      .find({ queryKey: ['beads', 'assignees', null] })
-    if (!query) throw new Error('expected query entry for assignees / null')
-    const queryFn = query.options.queryFn as () => Promise<unknown>
-    expect(queryFn).toBeDefined()
-    await expect(queryFn()).resolves.toEqual([])
-    expect(mockBdAssigneeListAll).not.toHaveBeenCalled()
+    render(<Sidebar />)
+    expect(
+      await screen.findByTestId('sidebar-labels-empty')
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('sidebar-assignees-empty')).toBeInTheDocument()
+    expect(mockBdList).not.toHaveBeenCalled()
   })
 })

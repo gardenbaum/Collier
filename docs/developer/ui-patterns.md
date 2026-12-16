@@ -465,7 +465,7 @@ The main window uses a **2-panel shell** (`Sidebar` + `MainWindowContent`) insid
 
 This replaces the older 3-panel layout (left sidebar / center / right sidebar) where filters and labels lived in their own collapsible rails. The 1-rail-3-sections pattern keeps all navigation reachable from one place, removes a resize handle, and gives the design system a single surface to make translucent (`backdrop-blur-xl` + `@supports` vibrancy).
 
-**Where it lives:** `src/components/layout/Sidebar.tsx`. **State sources:** `useWorkspaceStore.activeView` (VIEWS), `useIssueFilterStore` (FILTERS), `useQuery({ queryKey: ['beads', 'labels', repoPath] })` (LABELS).
+**Where it lives:** `src/components/layout/Sidebar.tsx`. **State sources:** `useWorkspaceStore.activeView` (VIEWS), `useIssueFilterStore` (FILTERS), `useLabelFacets(repoPath)` / `useAssigneeFacets(repoPath)`, counted from the shared issue dataset (LABELS, ASSIGNEES).
 
 **Adding a new section:** append a `<SectionLabel>` + `<ul>` block to `Sidebar.tsx`. Keep the existing `gap-0.5`, `h-7`, `rounded-[var(--radius)]` button pattern so row heights and radii stay consistent with the rest of the rail.
 
