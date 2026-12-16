@@ -85,11 +85,16 @@ jobs:
       # bd against real remotes (Collier-g3r, Collier-tqb): a file
       # remote, a git remote (refs/dolt/data), a Dolt remotesapi server
       # with credentials from .beads/.env, and conflicts on server
-      # storage. Ignored in the plain `cargo test` run because they need
-      # bd and dolt.
-      - name: Sync round trips against real remotes
+      # storage. The watcher tests check that a remote write on a Dolt
+      # server and an embedded write reach the app. Ignored in the
+      # plain `cargo test` run because they need bd and dolt.
+      - name: Sync round trips and watcher against real bd and Dolt
         working-directory: src-tauri
-        run: cargo test --lib sync_round_trip -- --ignored
+        run: >-
+          cargo test --lib -- --ignored
+          sync_round_trip
+          server_mode_poll_reports_a_remote_write
+          embedded_writes_are_reported
 
       # tauri-driver is a small Rust binary; ~2 min cold compile
       # plus ~30s with the rust cache. Future-friendly: pin to

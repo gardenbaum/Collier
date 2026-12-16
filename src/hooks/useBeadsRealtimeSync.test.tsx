@@ -137,12 +137,13 @@ describe('useBeadsRealtimeSync', () => {
     expect(listeners.has('beads-store-changed')).toBe(true)
   })
 
-  it('patches the matching issue into the list cache on beads-issue-updated', async () => {
+  it('patches only unfiltered lists on beads-issue-updated and refetches filtered lists and the detail', async () => {
     const qc = makeQueryClient()
     const initial = makeIssue({ id: 'beads-1', status: 'open' })
     const updated = makeIssue({ id: 'beads-1', status: 'closed' })
+    const openOnly = ['beads', 'list', REPO, { status: ['open'] }]
     qc.setQueryData<Issue[]>(['beads', 'list', REPO, {}], [initial])
-    qc.setQueryData<Issue[]>(['beads', 'list', REPO, 'filtered'], [initial])
+    qc.setQueryData<Issue[]>(openOnly, [initial])
     qc.setQueryData<Issue>(['beads', 'show', REPO, 'beads-1'], initial)
     useWorkspaceStore.setState({ repoPath: REPO })
 
@@ -155,15 +156,54 @@ describe('useBeadsRealtimeSync', () => {
       emit('beads-issue-updated', { repo_path: REPO, issue: updated })
     })
 
-    // Both list variants patched
+    // The unfiltered list takes the payload.
     const listA = qc.getQueryData<Issue[]>(['beads', 'list', REPO, {}])
-    const listB = qc.getQueryData<Issue[]>(['beads', 'list', REPO, 'filtered'])
     expect(listA?.[0]?.status).toBe('closed')
-    expect(listB?.[0]?.status).toBe('closed')
 
-    // Show cache patched
-    const show = qc.getQueryData<Issue>(['beads', 'show', REPO, 'beads-1'])
-    expect(show?.status).toBe('closed')
+    // A closed issue must not show up as `closed` in an open-only
+    // list: the filtered variant and the detail (whose `bd show`
+    // payload is richer than the list's) are refetched instead.
+    expect(qc.getQueryData<Issue[]>(openOnly)?.[0]?.status).toBe('open')
+    expect(
+      qc.getQueryData<Issue>(['beads', 'show', REPO, 'beads-1'])?.status
+    ).toBe('open')
+    await act(async () => {
+      await new Promise(resolve =>
+        setTimeout(resolve, DEPENDENT_VIEWS_DELAY_MS + 20)
+      )
+    })
+    expect(qc.getQueryState(openOnly)?.isInvalidated).toBe(true)
+    expect(
+      qc.getQueryState(['beads', 'show', REPO, 'beads-1'])?.isInvalidated
+    ).toBe(true)
+    expect(qc.getQueryState(['beads', 'list', REPO, {}])?.isInvalidated).toBe(
+      false
+    )
+  })
+
+  it('does not append a created issue to filtered lists', async () => {
+    const qc = makeQueryClient()
+    const openOnly = ['beads', 'list', REPO, { status: ['open'] }]
+    qc.setQueryData<Issue[]>(['beads', 'list', REPO, {}], [])
+    qc.setQueryData<Issue[]>(openOnly, [])
+    useWorkspaceStore.setState({ repoPath: REPO })
+
+    renderWithClient(qc)
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    await act(async () => {
+      emit('beads-issue-created', {
+        repo_path: REPO,
+        issue: makeIssue({ id: 'beads-7', status: 'closed' }),
+      })
+    })
+
+    expect(qc.getQueryData<Issue[]>(['beads', 'list', REPO, {}])).toHaveLength(
+      1
+    )
+    expect(qc.getQueryData<Issue[]>(openOnly)).toHaveLength(0)
   })
 
   it('inserts a new issue into the list cache on beads-issue-created', async () => {
@@ -567,12 +607,14 @@ describe('useBeadsRealtimeSync', () => {
     // (TanStack Query treats undefined data as "delete"), so we
     // have to reach into the cache directly.
     qc.getQueryCache().build(qc, {
-      queryKey: ['beads', 'list', REPO],
+      queryKey: ['beads', 'list', REPO, {}],
     })
     // Belt-and-braces: confirm the entry registered with
     // undefined data — otherwise the assertions below would
     // silently exercise a different branch.
-    expect(qc.getQueryData<Issue[]>(['beads', 'list', REPO])).toBeUndefined()
+    expect(
+      qc.getQueryData<Issue[]>(['beads', 'list', REPO, {}])
+    ).toBeUndefined()
     useWorkspaceStore.setState({ repoPath: REPO })
 
     renderWithClient(qc)
@@ -593,19 +635,16 @@ describe('useBeadsRealtimeSync', () => {
     // rather than letting TanStack Query's setData see an
     // undefined result and silently delete the entry on a
     // refactor that drops the guard.
-    expect(qc.getQueryData<Issue[]>(['beads', 'list', REPO])).toBeUndefined()
     expect(
-      qc.getQueryCache().find({ queryKey: ['beads', 'list', REPO] })
+      qc.getQueryData<Issue[]>(['beads', 'list', REPO, {}])
+    ).toBeUndefined()
+    expect(
+      qc.getQueryCache().find({ queryKey: ['beads', 'list', REPO, {}] })
     ).toBeDefined()
-    // The unrelated show-cache write at L90 of the source is
-    // permitted to run (it operates on a different key), so the
-    // show cache should now hold the freshly-emitted issue — this
-    // guards against a future regression where the L80 guard
-    // accidentally short-circuits the whole patchIssueIntoLists
-    // call instead of just the list iteration.
+    // The detail cache is never written from the list payload.
     expect(
-      qc.getQueryData<Issue>(['beads', 'show', REPO, 'beads-1'])?.status
-    ).toBe('closed')
+      qc.getQueryData<Issue>(['beads', 'show', REPO, 'beads-1'])
+    ).toBeUndefined()
   })
 
   it('short-circuits removeIssueFromCaches when setQueriesData finds a matching query with undefined data', async () => {
@@ -710,6 +749,7 @@ describe('useBeadsRealtimeSync', () => {
   describe('dependent views (Collier-7yt)', () => {
     const OTHER = '/tmp/other-workspace'
     const dependentKeys = [
+      ['beads', 'list', REPO, { status: ['open'] }],
       ['beads', 'gates', REPO, true],
       ['beads', 'graph', REPO],
       ['beads', 'ready', REPO],
@@ -723,10 +763,7 @@ describe('useBeadsRealtimeSync', () => {
       ['beads', 'comments', REPO, 'beads-1'],
       ['beads', 'history', REPO, 'beads-1'],
     ]
-    const patchedKeys = [
-      ['beads', 'list', REPO, {}],
-      ['beads', 'show', REPO, 'beads-1'],
-    ]
+    const patchedKeys = [['beads', 'list', REPO, {}]]
     const otherRepoKey = ['beads', 'graph', OTHER]
 
     function seed(qc: QueryClient): void {
@@ -825,7 +862,29 @@ describe('useBeadsRealtimeSync', () => {
       expect(gatesFn).toHaveBeenCalledTimes(3)
     })
 
-    it('leaves the patched list/show caches alone', async () => {
+    it('refetches the detail of the changed issue only', async () => {
+      const qc = makeQueryClient()
+      qc.setQueryData(['beads', 'show', REPO, 'beads-1'], makeIssue())
+      qc.setQueryData(
+        ['beads', 'show', REPO, 'beads-2'],
+        makeIssue({ id: 'beads-2' })
+      )
+      await attach(qc)
+
+      await act(async () => {
+        emit('beads-issue-updated', { repo_path: REPO, issue: makeIssue() })
+      })
+      await elapse(DEPENDENT_VIEWS_DELAY_MS)
+
+      expect(
+        qc.getQueryState(['beads', 'show', REPO, 'beads-1'])?.isInvalidated
+      ).toBe(true)
+      expect(
+        qc.getQueryState(['beads', 'show', REPO, 'beads-2'])?.isInvalidated
+      ).toBe(false)
+    })
+
+    it('leaves the patched unfiltered list alone', async () => {
       const qc = makeQueryClient()
       seed(qc)
       await attach(qc)

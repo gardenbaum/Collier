@@ -258,12 +258,17 @@ pub async fn bd_comments(cwd: String, id: String) -> BdResult<Vec<Comment>> {
 /// is treated as success — the runner's `NonZeroExit` handles real
 /// failures (id not found, body validation, etc.).
 #[tauri::command]
-pub async fn bd_add_comment(cwd: String, id: String, body: String) -> BdResult<()> {
+pub async fn bd_add_comment(
+    cwd: String,
+    id: String,
+    body: String,
+    write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+) -> BdResult<()> {
     let path = PathBuf::from(&cwd);
     // ponytail: real CLI syntax is `bd comment <id> <text...>`, NOT
     // `bd comment add <id> ...` — `add` is a subcommand of `bd comments`,
     // not of `bd comment`. Verified against `bd comment --help`.
-    let output = runner::run_bd(&["comment", &id, &body], &path).await?;
+    let output = runner::run_bd_locked(&write_lock, &["comment", &id, &body], &path).await?;
     match output {
         runner::BdOutput::Json { .. } | runner::BdOutput::Text { .. } => Ok(()),
     }

@@ -600,11 +600,46 @@ pub async fn run_bd_locked(
 /// over the bridge as owned `String`s because the tauri-specta IPC
 /// layer requires owned types; we borrow back to `&str` for the
 /// runner.
+///
+/// Anything that may write takes the workspace's write lock like the
+/// app's own edits; only commands known to be read-only skip it, so
+/// a quick `bd show` isn't held up by a running sync.
 #[tauri::command]
-pub async fn run_bd_command(args: Vec<String>, cwd: String) -> Result<BdOutput, BdError> {
+pub async fn run_bd_command(
+    args: Vec<String>,
+    cwd: String,
+    write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+) -> Result<BdOutput, BdError> {
     let path = std::path::PathBuf::from(&cwd);
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    run_bd(&arg_refs, &path).await
+    if is_read_only_command(&arg_refs) {
+        run_bd(&arg_refs, &path).await
+    } else {
+        run_bd_locked(&write_lock, &arg_refs, &path).await
+    }
+}
+
+/// Whether `bd <args>` only reads. Unknown commands count as writes.
+fn is_read_only_command(args: &[&str]) -> bool {
+    let mut words = args.iter().copied().filter(|a| !a.starts_with('-'));
+    let Some(command) = words.next() else {
+        // `bd --version`, `bd --help`
+        return true;
+    };
+    let sub = words.next();
+    match command {
+        "list" | "show" | "ready" | "blocked" | "search" | "stats" | "status" | "count"
+        | "info" | "help" | "version" | "where" | "graph" | "stale" | "orphans" | "statuses"
+        | "history" | "diff" => true,
+        "dep" => matches!(sub, Some("list" | "tree" | "cycles")),
+        "gate" => matches!(sub, Some("list" | "show")),
+        "label" => matches!(sub, Some("list" | "list-all")),
+        "config" => matches!(sub, Some("get" | "list")),
+        "comments" => !matches!(sub, Some("add" | "delete" | "edit")),
+        "swarm" => matches!(sub, Some("list" | "status")),
+        "worktree" => matches!(sub, Some("list" | "info")),
+        _ => false,
+    }
 }
 
 /// `#[tauri::command]` wrapper for `check_bd_version`. Returns the
@@ -635,6 +670,33 @@ pub async fn check_schema_version_cmd(cwd: String) -> Result<u32, BdError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raw_reads_skip_the_write_lock_and_writes_take_it() {
+        for read in [
+            vec!["list", "--json"],
+            vec!["show", "c-1"],
+            vec!["--json", "ready"],
+            vec!["dep", "tree", "c-1"],
+            vec!["comments", "c-1"],
+            vec!["--version"],
+        ] {
+            assert!(is_read_only_command(&read), "{read:?}");
+        }
+        for write in [
+            vec!["create", "x"],
+            vec!["update", "c-1", "--status", "closed"],
+            vec!["comment", "c-1", "hi"],
+            vec!["comments", "add", "c-1", "hi"],
+            vec!["dep", "add", "c-1", "c-2"],
+            vec!["gate", "resolve", "g-1"],
+            vec!["config", "set", "k", "v"],
+            vec!["dolt", "push"],
+            vec!["--db", "/x", "list"],
+        ] {
+            assert!(!is_read_only_command(&write), "{write:?}");
+        }
+    }
     use std::path::PathBuf;
     use std::process::Command as StdCommand;
 

@@ -48,6 +48,11 @@ const remoteCheck = useQuery({
 // <Button onClick={() => void remoteCheck.refetch()}>
 ```
 
+#### Watcher events and writes
+
+- The watcher's per-issue events patch only the **unfiltered** list caches (`['beads', 'list', cwd, {}]`). Filtered lists and the `show` cache of each changed issue are invalidated once per burst (`flushDependentViews` in `useBeadsRealtimeSync`): whether an issue still matches a filter is bd's call, and the `bd list` payload lacks what `bd show` adds.
+- Mutations never retry (`mutations.retry: 0` in `query-client.ts`). bd may have committed before an error (timeout, unparsable output), so a retry can duplicate an issue or a comment.
+
 ### Layer 2: Zustand (Global UI State)
 
 Use for transient global state:

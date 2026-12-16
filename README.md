@@ -1,92 +1,54 @@
 # Collier
 
-Collier is a cross-platform desktop application that provides a graphical user interface for **Beads**. Built with **Tauri v2**, **React**, and **TypeScript**, following opinionated patterns that help both human developers and AI coding agents build well-architected apps.
+Collier is a cross-platform desktop app for **[Beads](https://github.com/gastownhall/beads)** (`bd`), the issue tracker that humans and AI coding agents share. It shows the same issues your agents read and write, updates live while they work, and lets you triage, edit and plan without leaving the keyboard.
 
-## About Collier
+Built with Tauri v2, Rust, React and TypeScript. Every read and write goes through the `bd` CLI, so Collier never drifts from what your agents see.
 
-Collier is a working application, not a starter template. The patterns below are the established conventions — see [AGENTS.md](AGENTS.md) for the AI-agent version of the same guide:
+## Features
 
-- **Type-safe Rust-TypeScript bridge** via tauri-specta with auto-generated bindings + ESM-style exports
-- **Performance patterns enforced by tooling** - linting plus ast-grep for common anti-patterns
-- **Multi-window architecture** (quick pane with global shortcut)
-- **Cross-platform ready** with platform-specific title bars and window controls
-- **i18n built-in** (English, German, French)
-- **Beads integration** - all issue/dependency data flows through the bd CLI subprocess
+**Issues**
+
+- Virtualized issue list with sorting and combined filters (status, priority, type, labels, assignee)
+- Inline editing, bulk close, label, prioritise and assign
+- Detail drawer with description, notes, design, acceptance criteria, comments, history and dependencies; take over an issue in one click
+- Create issues with a parent, add children from the epic view
+- Custom statuses, labels and assignees as bd defines them
+
+**Planning views**
+
+- Epic tree, dependency graph, ready and blocked work, search
+- Gates (resolve them from the app), swarms, status overview, worktrees
+
+**Live data and sync**
+
+- Live updates from the file watcher (embedded storage) or by polling a Dolt server
+- Works with every bd storage and sync setup: local files, git remote refs, Dolt remotes, embedded Dolt and Dolt server
+- Pull, push and sync with conflict handling; set up a freshly cloned repository in one step
+
+**Workspace and keyboard**
+
+- Open, switch and close workspaces from the title bar, menu or command palette
+- Command palette (`Cmd/Ctrl+K`), keyboard navigation, a global quick pane
+- Raw `bd` command panel for everything else
+
+**App**
+
+- English, German and French
+- Light and dark theme, native menus, notifications
+- Signed in-app updates from GitHub Releases; installers for macOS (Apple silicon), Windows and Linux
 
 ## Stack
 
-| Layer    | Technologies                                    |
-| -------- | ----------------------------------------------- |
-| Frontend | React 19, TypeScript, Vite 7                    |
-| UI       | shadcn/ui v4, Tailwind CSS v4, Lucide React     |
-| State    | Zustand v5, TanStack Query v5                   |
-| Backend  | Tauri v2, Rust                                  |
-| Testing  | Vitest v4, Testing Library                      |
-| Quality  | ESLint, Prettier, ast-grep, knip, jscpd, clippy |
+| Layer    | Technologies                                                |
+| -------- | ----------------------------------------------------------- |
+| Frontend | React 19, TypeScript 6, Vite 8                              |
+| UI       | shadcn/ui, Tailwind CSS 4, Radix, Lucide                    |
+| State    | Zustand 5, TanStack Query 5, TanStack Virtual               |
+| Backend  | Tauri 2, Rust, the `bd` CLI                                 |
+| Testing  | Vitest 5, Testing Library, WebdriverIO + tauri-driver (E2E) |
+| Quality  | ESLint, Prettier, ast-grep, knip, jscpd, clippy, rustfmt    |
 
-## What's Already Built
-
-The template includes a working application with these features implemented:
-
-### Core Features
-
-- **Command Palette** (`Cmd+K`) - Searchable command launcher with keyboard navigation
-- **Quick Pane** - Global shortcut (`Cmd+Shift+.`) opens a floating window from any app, even fullscreen. Uses native NSPanel on macOS for proper fullscreen overlay behavior.
-- **Keyboard Shortcuts** - Platform-aware shortcuts with automatic menu integration
-- **Native Menus** - File, Edit, View menus built from JavaScript with full i18n support
-- **Preferences System** - Settings dialog with Rust-side persistence, React hooks, and type-safe access throughout
-- **Collapsible Sidebars** - Empty left and right sidebars with state persistence via resizable panels
-- **Theme System** - Light/dark mode with system preference detection, synced across windows
-- **Notifications** - Toast notifications for in-app feedback, plus native system notifications
-- **Auto-updates** - Tauri updater plugin configured with GitHub Releases integration and update checking on launch
-- **Logging** - Structured logging utilities for both Rust and TypeScript with consistent formatting
-- **Crash Recovery** - Emergency data persistence for recovering unsaved work after unexpected exits
-
-### Architecture Patterns
-
-- **Three-layer state management** - Clear decision tree: `useState` (component) → `Zustand` (global UI) → `TanStack Query` (persistent data "not owned by the app)
-- **Event-driven Rust-React bridge** - Menus, shortcuts, and command palette all route through the same command system
-- **React Compiler** - Automatic memoization means no manual `useMemo`/`useCallback` needed
-
-### Cross-Platform
-
-| Platform | Title Bar            | Window Controls | Bundle Format |
-| -------- | -------------------- | --------------- | ------------- |
-| macOS    | Custom with vibrancy | Traffic lights  | `.dmg`        |
-| Windows  | Custom               | Right side      | `.msi`        |
-| Linux    | Native + toolbar     | Native          | `.AppImage`   |
-
-Platform detection utilities, platform-specific UI strings ("Reveal in Finder" vs "Show in Explorer"), and separate Tauri configs per platform are all set up.
-
-### Developer Experience
-
-- **Type-safe Tauri commands** - tauri-specta generates TypeScript bindings from Rust, with full autocomplete and compile-time checking
-- **Static analysis** - ESLint, Prettier, ast-grep (architecture enforcement), knip (unused code), jscpd (duplication)
-- **Single quality gate** - `bun run check:all` runs TypeScript, ESLint, Prettier, ast-grep, clippy, and all tests
-- **Testing patterns** - Vitest setup with Tauri command mocking
-
-## Tauri Plugins Included
-
-| Plugin            | Purpose                          |
-| ----------------- | -------------------------------- |
-| single-instance   | Prevent multiple app instances   |
-| window-state      | Remember window position/size    |
-| fs                | File system access               |
-| dialog            | Native open/save dialogs         |
-| notification      | System notifications             |
-| clipboard-manager | Clipboard access                 |
-| global-shortcut   | System-wide keyboard shortcuts   |
-| updater           | In-app auto-updates              |
-| opener            | Open URLs/files with default app |
-| tauri-nspanel     | macOS floating panel behavior    |
-
-## AI-Ready Development
-
-This template is designed to work well with AI coding agents like Claude Code:
-
-- **Comprehensive documentation** in `docs/developer/` covering all patterns. Human readable but really designed to explain the "why" of certain patterns to AI agents. Not slop.
-- **Claude Code integration** - Custom commands (`/check`, `/cleanup`) and a couple of specialized agents
-- **Sensible file organization** - React code in `src/` with clear separation (components, hooks, stores, services), Rust in `src-tauri/src/` with modular command organization. Predictable structure for both humans and AI.
+Architecture, patterns and conventions for contributors (human or AI agent) are in [AGENTS.md](AGENTS.md) and [docs/developer/](docs/developer/).
 
 ## Getting Started
 
@@ -140,8 +102,9 @@ through the same command.
 | `bun run jscpd`         | Detect duplicated code                                           |
 
 The quality gate `bun run check:all` runs, in order: typecheck, ESLint
-(`--max-warnings 0`), ast-grep, Prettier (`--check`), rustfmt
-(`--check`), `cargo clippy -- -D warnings`, Vitest, and `cargo test`.
+(`--max-warnings 0`), ast-grep, Prettier (`--check`), knip (also
+`--production`), jscpd (source and tests), rustfmt (`--check`),
+`cargo clippy -- -D warnings`, Vitest with coverage, and `cargo test`.
 It MUST exit 0 on every PR and before any release; the release
 workflow gates on it.
 
@@ -253,9 +216,8 @@ bunx @tauri-apps/cli signer generate -w ~/.tauri/collier.key
 2. If you set a password during generation, store it in
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 3. Copy the printed public key into
-   `src-tauri/tauri.conf.json` under `plugins.updater.pubkey`,
-   replacing the current `REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY`
-   placeholder. The public key is safe to commit.
+   `src-tauri/tauri.conf.json` under `plugins.updater.pubkey`.
+   The public key is safe to commit.
 
 The endpoint `plugins.updater.endpoints` must point at the same
 GitHub Releases path the workflow uses (`includeUpdaterJson: true`
@@ -282,9 +244,8 @@ implementation details and the upstream-updater-flow diagram.
 ## Documentation
 
 - **[Developer Docs](docs/developer/)** - Architecture, patterns, and detailed guides
-- **[User Guide](docs/userguide/)** - End-user documentation template
+- **[User Guide](docs/userguide/)** - How to use Collier
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** - Setup, branch / commit / PR conventions, quality-gate requirements
-- **[Using This Template](docs/USING_THIS_TEMPLATE.md)** - Archive: setup notes from when Collier was a starter template. Keep for historical reference; new contributors should read CONTRIBUTING.md instead.
 - **[CHANGELOG.md](CHANGELOG.md)** - Release notes (Keep a Changelog format)
 - **[SECURITY.md](SECURITY.md)** - Vulnerability reporting and security model
 

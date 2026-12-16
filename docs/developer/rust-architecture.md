@@ -161,6 +161,10 @@ app_builder = app_builder
 | String formatting | `format!("{variable}")` not `format!("{}", variable)`         |
 | App handle        | Pass `AppHandle` not `Window` when possible                   |
 
+## Writes to a Workspace
+
+Every `bd` call that may write takes the per-workspace `WriteLock` (`beads/lock.rs`), keyed by the canonical repo path: edits through `runner::run_bd_locked` (2 s wait), sync and setup in `beads/sync.rs` for the whole exchange (30 s wait), raw commands unless `is_read_only_command` knows them as reads. A new write command takes `write_lock: tauri::State<'_, WriteLock>` and goes through `run_bd_locked`. Agents outside the app don't see this lock; bd's own locking and the watcher cover them.
+
 ## Expanding This Architecture
 
 When adding new features:
