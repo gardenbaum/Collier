@@ -18,6 +18,7 @@ import { Plus } from 'lucide-react'
 import { useWorkspaceStore, type WorkspaceView } from '@/store/workspace-store'
 import { useBeadsInvalidation } from '@/hooks/useBeadsInvalidation'
 import { useBeadsRealtimeSync } from '@/hooks/useBeadsRealtimeSync'
+import { useDeepLinks } from '@/hooks/useDeepLinks'
 import { useKeyboardNavigation } from '@/hooks/use-keyboard-navigation'
 import { useAutoSync } from '@/hooks/use-remote-sync'
 import { SyncHeaderButton } from '@/components/beads/sync/SyncHeaderButton'
@@ -25,6 +26,7 @@ import { WorkspaceSetupPanel } from '@/components/beads/sync/WorkspaceSetupPanel
 import { setupPlanQueryKey } from '@/lib/remote-sync'
 import { commands } from '@/lib/tauri-bindings'
 import { ViewsRouter } from '@/components/beads/ViewsRouter'
+import { BdCompatibilityBanner } from '@/components/beads/bootstrap/BdCompatibilityBanner'
 import { IssueDetailDrawer } from '@/components/beads/IssueDetailDrawer'
 import { IssueCreateForm } from '@/components/beads/issues/IssueCreateForm'
 import { Button } from '@/components/ui/button'
@@ -69,6 +71,8 @@ export function MainWindowContent() {
   //     broad-invalidation safety net
   useBeadsRealtimeSync()
   useBeadsInvalidation()
+  // `collier://issue/<id>` links open the issue in this workspace.
+  useDeepLinks()
   // M5 keyboard navigation: j/k/Enter/Escape/h/l/`/` wired up
   // here so the active view's rows are navigable from anywhere
   // in the main window. The hook handles its own overlay guards
@@ -144,6 +148,8 @@ export function MainWindowContent() {
           ) : null}
         </div>
       </header>
+
+      <BdCompatibilityBanner cwd={repoPath} />
 
       <div
         className="flex flex-1 flex-col overflow-hidden"

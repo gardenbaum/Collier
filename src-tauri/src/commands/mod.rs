@@ -4,6 +4,7 @@
 //! Import specific commands via their submodule (e.g., `commands::preferences::greet`).
 
 pub mod app_metadata;
+pub mod deep_link;
 pub mod diagnostic_log;
 pub mod notifications;
 pub mod preferences;

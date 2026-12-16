@@ -48,6 +48,7 @@ import { useIssueFieldUpdate } from '@/hooks/useIssueFieldUpdate'
 import { formatError } from '@/lib/error-format'
 import { palette, space, type } from '@/lib/design-tokens'
 import { primaryButtonStyle, textareaStyle } from '@/lib/form-styles'
+import { MarkdownText } from './MarkdownText'
 
 export interface InlineDescriptionEditProps {
   /** Repository root — passed to `commands.bdUpdate`. */
@@ -315,9 +316,7 @@ export function InlineTextFieldEdit({
     <div data-testid={`inline-${field}-display`} style={displayStyle}>
       {heading}
       {hasValue ? (
-        <p data-testid={`${field}-text`} style={descriptionTextStyle}>
-          {current}
-        </p>
+        <MarkdownText text={current ?? ''} testId={`${field}-text`} />
       ) : (
         <p data-testid={`${field}-empty-text`} style={emptyStyle}>
           {k('empty')}
@@ -354,16 +353,6 @@ const displayStyle: CSSProperties = {
   flexDirection: 'column',
   gap: space[2],
   alignItems: 'flex-start',
-}
-
-const descriptionTextStyle: CSSProperties = {
-  fontFamily: type.fontFamily.sans,
-  fontSize: type.fontSize.sm,
-  color: palette.textPrimary,
-  whiteSpace: 'pre-wrap',
-  margin: 0,
-  padding: 0,
-  width: '100%',
 }
 
 const emptyStyle: CSSProperties = {

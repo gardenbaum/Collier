@@ -8,10 +8,12 @@
  *     `result.error` on non-ok.
  *   - onMutate: cancels every `['beads', 'list', cwd]` variant
  *     + the `['beads', 'show', cwd, issueId]` slot, snapshots
- *     them, and applies `applyToIssue(issue, value)` across
- *     both. Returns `{ previousLists, previousShow }` so onError
+ *     this issue's row in them, and applies
+ *     `applyToIssue(issue, value)` across both. Returns
+ *     `{ patched }` (per slot: row before and after) so onError
  *     can revert.
- *   - onError: reverts every patched slot, calls
+ *   - onError: puts back this issue's row where the optimistic
+ *     row is still cached (other rows untouched), calls
  *     `logger.error(errorLogMessage, ...)`, and toasts
  *     `formatError(err, errorFallback)`.
  *   - onSuccess: sets the freshly-returned issue into both
@@ -322,20 +324,14 @@ describe('useIssueFieldUpdate — onMutate optimistic patch', () => {
     })
   })
 
-  it('leaves an undefined list value unchanged in the optimistic updater', async () => {
-    // ponytail: setQueriesData only calls its updater for existing
-    // query entries. Invoke the captured updater with undefined to
-    // cover the false side of the onMutate `prev ? ... : prev`
-    // ternary when the list keyspace has no cached entries.
+  it('skips list variants that have no data or do not hold the issue', async () => {
+    const issueB = makeIssue('task-2')
     const { Wrapper, client } = makeWrapper()
-    const setQueriesData = vi.spyOn(client, 'setQueriesData')
-    let resolveUpdate!: (v: { status: 'ok'; data: Issue }) => void
-    mockBdUpdate.mockImplementation(
-      () =>
-        new Promise(resolve => {
-          resolveUpdate = resolve
-        })
-    )
+    const otherKey = ['beads', 'list', '/fake', { status: 'closed' }]
+    const pendingKey = ['beads', 'list', '/fake', { status: 'blocked' }]
+    client.setQueryData(otherKey, [issueB])
+    client.getQueryCache().build(client, { queryKey: pendingKey })
+    mockBdUpdate.mockResolvedValue({ status: 'ok', data: makeIssue('task-1') })
 
     const { result } = renderHook(
       () =>
@@ -347,25 +343,10 @@ describe('useIssueFieldUpdate — onMutate optimistic patch', () => {
         }),
       { wrapper: Wrapper }
     )
+    await act(() => result.current.mutateAsync('new'))
 
-    act(() => {
-      result.current.mutate('new')
-    })
-
-    await waitFor(() => {
-      expect(setQueriesData).toHaveBeenCalledTimes(1)
-    })
-
-    const updater = setQueriesData.mock.calls[0]?.[1] as (
-      previous: Issue[] | undefined
-    ) => Issue[] | undefined
-    expect(updater(undefined)).toBeUndefined()
-
-    setQueriesData.mockRestore()
-    await act(async () => {
-      resolveUpdate({ status: 'ok', data: makeIssue('task-1') })
-      await Promise.resolve()
-    })
+    expect(client.getQueryData(otherKey)).toEqual([issueB])
+    expect(client.getQueryData(pendingKey)).toBeUndefined()
   })
 })
 
@@ -477,7 +458,7 @@ describe('useIssueFieldUpdate — onError revert', () => {
   it('logs and toasts without touching the cache when mutation context is undefined', async () => {
     // ponytail: remove onMutate from the built mutation so TanStack
     // invokes onError with an undefined context. This exercises the
-    // false side of `ctx?.previousLists` without relying on an
+    // false side of `context?.patched` without relying on an
     // impossible public mutation path that skips onMutate.
     const issueA = makeIssue('task-1')
     const { Wrapper, client } = makeWrapper()
@@ -526,6 +507,159 @@ describe('useIssueFieldUpdate — onError revert', () => {
     expect(mockToast.error).toHaveBeenCalledWith(
       expect.stringContaining('context missing')
     )
+  })
+})
+
+describe('useIssueFieldUpdate — per-issue rollback', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function renderUpdate(
+    issueId: string,
+    Wrapper: ReturnType<typeof makeWrapper>['Wrapper']
+  ) {
+    return renderHook(
+      () =>
+        useIssueFieldUpdate({
+          cwd: '/fake',
+          issueId,
+          buildInput: descriptionBuildInput,
+          applyToIssue: descriptionApplyToIssue,
+        }),
+      { wrapper: Wrapper }
+    )
+  }
+
+  it('keeps a parallel edit of another issue when one edit fails', async () => {
+    const { Wrapper, client } = makeWrapper()
+    const listKey = ['beads', 'list', '/fake', {}]
+    client.setQueryData(listKey, [makeIssue('task-1'), makeIssue('task-2')])
+
+    let rejectFirst!: (e: unknown) => void
+    mockBdUpdate.mockImplementation((_cwd: string, id: string) =>
+      id === 'task-1'
+        ? new Promise((_resolve, reject) => {
+            rejectFirst = reject
+          })
+        : Promise.resolve({
+            status: 'ok',
+            data: makeIssue('task-2', { description: 'saved' }),
+          })
+    )
+
+    const first = renderUpdate('task-1', Wrapper)
+    const second = renderUpdate('task-2', Wrapper)
+
+    let failed!: Promise<unknown>
+    await act(async () => {
+      failed = first.result.current.mutateAsync('lost').catch(() => undefined)
+      await Promise.resolve()
+    })
+    await act(() => second.result.current.mutateAsync('saved'))
+    await act(async () => {
+      rejectFirst({ type: 'NonZeroExit', stderr: 'locked' })
+      await failed
+    })
+
+    const list = client.getQueryData<Issue[]>(listKey)
+    expect(list?.find(i => i.id === 'task-1')?.description).toBeNull()
+    expect(list?.find(i => i.id === 'task-2')?.description).toBe('saved')
+  })
+
+  it('does not clobber a newer row that replaced the optimistic one', async () => {
+    const { Wrapper, client } = makeWrapper()
+    const listKey = ['beads', 'list', '/fake', {}]
+    const showKey = ['beads', 'show', '/fake', 'task-1']
+    client.setQueryData(listKey, [makeIssue('task-1')])
+    client.setQueryData(showKey, makeIssue('task-1'))
+
+    let reject!: (e: unknown) => void
+    mockBdUpdate.mockImplementation(
+      () =>
+        new Promise((_resolve, rej) => {
+          reject = rej
+        })
+    )
+    const { result } = renderUpdate('task-1', Wrapper)
+
+    let failed!: Promise<unknown>
+    await act(async () => {
+      failed = result.current.mutateAsync('mine').catch(() => undefined)
+      await Promise.resolve()
+    })
+    await waitFor(() =>
+      expect(client.getQueryData<Issue>(showKey)?.description).toBe('mine')
+    )
+
+    // A watcher event lands with someone else's write.
+    const theirs = makeIssue('task-1', { description: 'theirs' })
+    client.setQueryData(listKey, [theirs])
+    client.setQueryData(showKey, theirs)
+
+    await act(async () => {
+      reject({ type: 'NonZeroExit', stderr: 'conflict' })
+      await failed
+    })
+
+    expect(client.getQueryData<Issue[]>(listKey)?.[0]?.description).toBe(
+      'theirs'
+    )
+    expect(client.getQueryData<Issue>(showKey)?.description).toBe('theirs')
+  })
+
+  it('rolls back into a list that was emptied meanwhile without crashing', async () => {
+    const { Wrapper, client } = makeWrapper()
+    const listKey = ['beads', 'list', '/fake', {}]
+    client.setQueryData(listKey, [makeIssue('task-1')])
+    let reject!: (e: unknown) => void
+    mockBdUpdate.mockImplementation(
+      () =>
+        new Promise((_resolve, rej) => {
+          reject = rej
+        })
+    )
+    const { result } = renderUpdate('task-1', Wrapper)
+    let failed!: Promise<unknown>
+    await act(async () => {
+      failed = result.current.mutateAsync('mine').catch(() => undefined)
+      await Promise.resolve()
+    })
+    await waitFor(() =>
+      expect(client.getQueryData<Issue[]>(listKey)?.[0]?.description).toBe(
+        'mine'
+      )
+    )
+    client.removeQueries({ queryKey: listKey })
+
+    await act(async () => {
+      reject({ type: 'NonZeroExit', stderr: 'gone' })
+      await failed
+    })
+    expect(client.getQueryData(listKey)).toBeUndefined()
+    expect(mockToast.error).toHaveBeenCalled()
+  })
+
+  it('invalidates the show slot after a write and the lists after a failure', async () => {
+    const { Wrapper, client } = makeWrapper()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    mockBdUpdate.mockResolvedValueOnce({
+      status: 'ok',
+      data: makeIssue('task-1'),
+    })
+    const { result } = renderUpdate('task-1', Wrapper)
+    await act(() => result.current.mutateAsync('ok'))
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['beads', 'show', '/fake', 'task-1'],
+    })
+
+    invalidate.mockClear()
+    mockBdUpdate.mockRejectedValueOnce({ type: 'NonZeroExit', stderr: 'x' })
+    await act(() => result.current.mutateAsync('bad').catch(() => undefined))
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['beads', 'list', '/fake'],
+    })
   })
 })
 
@@ -607,9 +741,9 @@ describe('useIssueFieldUpdate — onSuccess reconcile', () => {
     })
 
     await waitFor(() => {
-      expect(setQueriesData).toHaveBeenCalledTimes(2)
+      expect(setQueriesData).toHaveBeenCalledTimes(1)
     })
-    const updater = setQueriesData.mock.calls[1]?.[1] as (
+    const updater = setQueriesData.mock.calls[0]?.[1] as (
       previous: Issue[] | undefined
     ) => Issue[] | undefined
     expect(updater(undefined)).toBeUndefined()

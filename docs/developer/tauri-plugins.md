@@ -30,6 +30,7 @@ Guide to all Tauri plugins installed in this app, plus built-in features and gui
 | **os**                | OS information                    | `@tauri-apps/plugin-os`                |
 | **global-shortcut**   | System-wide keyboard shortcuts    | None (configured in Rust)              |
 | **updater**           | In-app updates                    | `@tauri-apps/plugin-updater`           |
+| **deep-link**         | `collier://` URL scheme           | None (handled in Rust)                 |
 
 ### Platform-Specific
 
@@ -60,6 +61,26 @@ Prevents multiple instances of your app from running. When a user tries to open 
 ```
 
 **Important**: This plugin must be registered FIRST in the plugin chain.
+
+### Deep Link
+
+`collier://issue/<id>` opens an issue. The scheme is declared under
+`plugins.deep-link.desktop.schemes` in `tauri.conf.json`, which makes the
+installers register it. The single-instance plugin is built with its
+`deep-link` feature, so a second launch with a URL (Windows, Linux) ends
+up in the deep-link plugin's `on_open_url` of the running instance.
+
+Everything runs in Rust (`commands/deep_link.rs`): the URL is parsed and
+validated there, the issue id is parked, the main window comes forward
+and a payload-less `deep-link` event fires. The frontend
+(`useDeepLinks`) takes the id with `commands.takePendingDeepLink()` on
+mount and on each event, because at launch the webview is not listening
+yet. No JS package or capability is needed. Dev builds and AppImages
+call `register_all()` at startup, since nothing installed them.
+
+Test it with `xdg-open 'collier://issue/<id>'` (Linux),
+`open 'collier://issue/<id>'` (macOS, installed app only) or
+`start collier://issue/<id>` (Windows).
 
 ### Window State
 

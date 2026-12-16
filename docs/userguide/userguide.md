@@ -71,8 +71,11 @@ can run it:
   the repository. Changes from other machines arrive only through a Dolt
   remote, so they need a sync.
 - **Dolt SQL server** (`bd init --server`, shared or proxied server):
-  the issues live on the server. Collier re-reads them every few
-  seconds, so changes from other clients appear without a sync.
+  the issues live on the server. Collier checks the server every 2
+  seconds and re-reads the issues only when a table changed, so changes
+  from other clients appear without a sync. While the window is in the
+  background it checks every 10 seconds, while it is hidden or
+  minimised every 30 seconds, and right away when you return to it.
 
 A database can sync with one or more Dolt remotes: a git repository
 (Dolt keeps its data on `refs/dolt/data`, next to your code), a
@@ -97,6 +100,29 @@ database yet, Collier offers **Set up**, which runs `bd bootstrap`: it
 clones from the configured Dolt remote or from `refs/dolt/data` on git
 origin, restores a backup, imports a git-tracked `.beads/issues.jsonl`,
 or creates an empty database. It never deletes data.
+
+### Markdown
+
+Descriptions, notes, design and acceptance criteria are shown as
+Markdown in GitHub's flavour: headings, lists, task lists, tables, code
+and links. Links open in your browser. Raw HTML and images are not
+rendered. Click the text to edit the source.
+
+### Links to Issues
+
+A `collier://issue/<id>` link, for example `collier://issue/Collier-8pe`
+in a chat, a note or a terminal, brings Collier to the front and opens
+that issue in the workspace that is open. Installers register the
+`collier://` scheme; the Linux AppImage registers it the first time it
+runs.
+
+### bd Version Check
+
+When a workspace opens, Collier asks bd for its version and its data
+format. If bd is a newer major version than 1.x, or the data format is
+one Collier doesn't know, a banner above the issues says so: views may
+show wrong or missing data until Collier supports that version. Close
+the banner with ×; it comes back the next time you open the workspace.
 
 ## Layout
 

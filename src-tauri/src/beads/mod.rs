@@ -7,6 +7,7 @@ pub mod list;
 pub mod lock;
 pub mod mutations;
 pub mod ready_blocked;
+pub mod remote_poll;
 pub mod runner;
 pub mod search_query;
 pub mod show_history;

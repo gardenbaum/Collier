@@ -670,5 +670,8 @@
   "commands.workspaceSwitch.label": "Workspace wechseln",
   "commands.workspaceSwitch.description": "Anderen zuletzt verwendeten oder registrierten Workspace wählen",
   "commands.workspaceClose.label": "Workspace schliessen",
-  "commands.workspaceClose.description": "Zurück zum Startbildschirm, um ein Projekt zu wählen"
+  "commands.workspaceClose.description": "Zurück zum Startbildschirm, um ein Projekt zu wählen",
+  "beads.compat.version": "Installiert ist bd {{version}}, Collier unterstützt bd {{supported}}. Manche Ansichten können fehlschlagen oder falsche Daten zeigen.",
+  "beads.compat.schema": "Dieser Workspace meldet bd-Schema {{schema}}, Collier versteht Schema {{supported}}. Änderungen verhalten sich eventuell nicht wie erwartet.",
+  "beads.compat.dismiss": "Warnung ausblenden"
 }
