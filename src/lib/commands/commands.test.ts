@@ -26,6 +26,20 @@ const mockWorkspaceStore = {
 // machinery from the real store.
 vi.mock('@/store/workspace-store', () => ({
   useWorkspaceStore: mockWorkspaceStore,
+  WORKSPACE_VIEWS: [
+    'list',
+    'ready',
+    'blocked',
+    'search',
+    'epic',
+    'graph',
+    'gates',
+    'swarm',
+    'sync',
+    'worktree',
+    'status',
+    'raw',
+  ],
 }))
 
 const focusSearchInput = vi.fn()
@@ -197,6 +211,31 @@ describe('Simplified Command System', () => {
       expect(result.success).toBe(true)
       expect(setActiveView).toHaveBeenCalledWith('search')
       expect(focusSearchInput).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['swarm', 'raw', 'sync', 'worktree', 'status', 'epic'])(
+      'go-to-view-%s switches to that view',
+      async view => {
+        const setActiveView = vi.fn()
+        mockWorkspaceStore.getState.mockReturnValue({
+          setActiveView,
+          repoPath: '/repo',
+        } as never)
+
+        const result = await executeCommand(`go-to-view-${view}`, mockContext)
+
+        expect(result.success).toBe(true)
+        expect(setActiveView).toHaveBeenCalledWith(view)
+      }
+    )
+
+    it('hides the view commands without a workspace', () => {
+      mockWorkspaceStore.getState.mockReturnValue({
+        setActiveView: vi.fn(),
+        repoPath: null,
+      } as never)
+      const ids = getAllCommands(mockContext).map(c => c.id)
+      expect(ids).not.toContain('go-to-view-swarm')
     })
   })
 

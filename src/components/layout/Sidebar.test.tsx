@@ -105,30 +105,34 @@ const SAMPLE_ASSIGNEES: AssigneeWithCount[] = [
 ]
 
 describe('Sidebar — views', () => {
-  it('renders all 11 view names', () => {
+  it('shows the main areas and keeps the tool views out of the sidebar', () => {
     render(<Sidebar />)
-    const views = [
+    for (const view of [
+      'status',
       'list',
       'ready',
       'blocked',
-      'search',
       'epic',
+      'search',
       'graph',
-      'swarm',
-      'sync',
-      'worktree',
-      'status',
-      'raw',
-    ] as const
-    for (const view of views) {
+      'gates',
+    ]) {
       expect(screen.getByTestId(`sidebar-view-${view}`)).toBeInTheDocument()
     }
+    // Sync and worktrees moved to the workspace menu, swarms and the
+    // raw command panel to the command palette.
+    for (const view of ['sync', 'worktree', 'swarm', 'raw']) {
+      expect(screen.queryByTestId(`sidebar-view-${view}`)).toBeNull()
+    }
+    expect(screen.getByTestId('sidebar-area-issues')).toBeInTheDocument()
   })
 
   it('highlights the active view', () => {
+    useWorkspaceStore.setState({ activeView: 'list' })
     render(<Sidebar />)
-    const listItem = screen.getByRole('tab', { name: /List/ })
-    expect(listItem.getAttribute('data-active')).toBe('true')
+    expect(
+      screen.getByTestId('sidebar-view-list').getAttribute('data-active')
+    ).toBe('true')
   })
 
   it('clicking a sidebar view tab switches the active view in workspace-store', () => {

@@ -24,11 +24,7 @@ import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { statusLabel } from '@/lib/issue-labels'
 import { SectionLabel } from '@/components/atoms'
-import {
-  useWorkspaceStore,
-  WORKSPACE_VIEWS,
-  type WorkspaceView,
-} from '@/store/workspace-store'
+import { useWorkspaceStore } from '@/store/workspace-store'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
 import type {
   AssigneeWithCount,
@@ -38,22 +34,7 @@ import type {
 } from '@/lib/bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useAssigneeFacets, useLabelFacets } from '@/hooks/useIssueFacets'
-
-/** i18n key per sidebar view tab (`beads.tabs.*`). */
-const VIEW_LABEL_KEYS: Record<WorkspaceView, string> = {
-  list: 'beads.tabs.list',
-  ready: 'beads.tabs.ready',
-  blocked: 'beads.tabs.blocked',
-  search: 'beads.tabs.search',
-  epic: 'beads.tabs.epic',
-  graph: 'beads.tabs.graph',
-  gates: 'beads.tabs.gates',
-  swarm: 'beads.tabs.swarm',
-  sync: 'beads.tabs.sync',
-  worktree: 'beads.tabs.worktree',
-  status: 'beads.tabs.status',
-  raw: 'beads.tabs.raw',
-}
+import { SidebarNavigation } from './SidebarNavigation'
 
 /** All priorities P0..P4. Closed enum per the constitution. */
 const ALL_PRIORITIES: readonly IssuePriority[] = ['P0', 'P1', 'P2', 'P3', 'P4']
@@ -80,8 +61,6 @@ const PRIORITY_LABEL_KEYS: Record<IssuePriority, string> = {
 
 export function Sidebar() {
   const { t } = useTranslation()
-  const activeView = useWorkspaceStore(s => s.activeView)
-  const setActiveView = useWorkspaceStore(s => s.setActiveView)
   const repoPath = useWorkspaceStore(s => s.repoPath)
 
   // ponytail: collapsed from 11 inline selectors into one hook
@@ -156,32 +135,7 @@ export function Sidebar() {
       data-testid="sidebar"
     >
       <div className="flex-1 overflow-y-auto px-2 py-3">
-        <SectionLabel>{t('sidebar.sections.views')}</SectionLabel>
-        <ul role="list" className="flex flex-col gap-0.5">
-          {WORKSPACE_VIEWS.map(view => {
-            const isActive = view === activeView
-            return (
-              <li key={view}>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  data-active={isActive}
-                  data-testid={`sidebar-view-${view}`}
-                  onClick={() => setActiveView(view)}
-                  className={cn(
-                    'flex w-full items-center justify-between h-7 px-2 rounded-[var(--radius)] text-[12px] transition-colors',
-                    isActive
-                      ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
-                      : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
-                  )}
-                >
-                  <span>{t(VIEW_LABEL_KEYS[view])}</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+        <SidebarNavigation />
 
         <SectionLabel>{t('sidebar.sections.filters')}</SectionLabel>
         {hasAnyFilter ? (

@@ -404,6 +404,22 @@ describe('WorkspaceSwitcher', () => {
       expect(mockActions.closeWorkspace).toHaveBeenCalledTimes(1)
     })
 
+    it.each(['sync', 'worktree'])(
+      'opens the %s tool view from the workspace menu',
+      async view => {
+        const user = userEvent.setup()
+        withOnlyCurrent()
+        useWorkspaceStore.setState({ activeView: 'list' })
+        render(<WorkspaceSwitcher />)
+        await user.click(screen.getByTestId('workspace-switcher-trigger'))
+        await user.click(
+          await screen.findByTestId(`workspace-switcher-view-${view}`)
+        )
+        expect(useWorkspaceStore.getState().activeView).toBe(view)
+        expect(useUIStore.getState().workspaceSwitcherOpen).toBe(false)
+      }
+    )
+
     it('switches through openWorkspace (remembers the repo) by default', async () => {
       const user = userEvent.setup()
       useWorkspaceStore.setState({ repoPath: '/cur' })

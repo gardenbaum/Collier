@@ -123,11 +123,11 @@
   "beads.tabs.epic": "Epics",
   "beads.tabs.gates": "Gates",
   "beads.tabs.graph": "Graph",
-  "beads.tabs.list": "List",
+  "beads.tabs.list": "All issues",
   "beads.tabs.raw": "Raw",
   "beads.tabs.ready": "Ready",
   "beads.tabs.search": "Search",
-  "beads.tabs.status": "Status",
+  "beads.tabs.status": "Overview",
   "beads.tabs.swarm": "Swarm",
   "beads.tabs.sync": "Sync",
   "beads.tabs.worktree": "Worktree",
@@ -381,7 +381,15 @@
     "labelFilterAria_one": "{{label}} label, {{count}} issue, filter",
     "labelFilterAria_other": "{{label}} label, {{count}} issues, filter",
     "labelFilterAriaActive_one": "{{label}} label, {{count}} issue, filter, active",
-    "labelFilterAriaActive_other": "{{label}} label, {{count}} issues, filter, active"
+    "labelFilterAriaActive_other": "{{label}} label, {{count}} issues, filter, active",
+    "areas": {
+      "issues": "Issues"
+    },
+    "savedViews": {
+      "save": "Save current view",
+      "namePlaceholder": "View name",
+      "delete": "Delete view {{name}}"
+    }
   },
   "titlebar": {
     "default": "Collier",
@@ -419,7 +427,8 @@
     "openFolder": "Open folder…",
     "closeWorkspace": "Close workspace",
     "noOthers": "No other workspaces yet. Open a folder to add one.",
-    "openFailed": "Could not open the folder: {{message}}"
+    "openFailed": "Could not open the folder: {{message}}",
+    "toolsSection": "Tools"
   },
   "toast.error.fullscreenEnterFailed": "Failed to enter fullscreen: {{message}}",
   "toast.error.fullscreenExitFailed": "Failed to exit fullscreen: {{message}}",
@@ -676,5 +685,16 @@
   "beads.compat.dismiss": "Dismiss warning",
   "deepLink.unknownWorkspace": "Collier doesn't know the workspace {{path}}. Open it once, then the link works.",
   "beads.issueDetail.copyLink": "Copy link to this issue",
-  "beads.issueDetail.linkCopied": "Link copied"
+  "beads.issueDetail.linkCopied": "Link copied",
+  "commands.goToView.list.label": "Go to All Issues",
+  "commands.goToView.ready.label": "Go to Ready",
+  "commands.goToView.blocked.label": "Go to Blocked",
+  "commands.goToView.epic.label": "Go to Epics",
+  "commands.goToView.status.label": "Go to Overview",
+  "commands.goToView.graph.label": "Go to Graph",
+  "commands.goToView.gates.label": "Go to Gates",
+  "commands.goToView.swarm.label": "Open Swarms",
+  "commands.goToView.sync.label": "Open Sync & Storage",
+  "commands.goToView.worktree.label": "Open Worktrees",
+  "commands.goToView.raw.label": "Open Raw Command"
 }
