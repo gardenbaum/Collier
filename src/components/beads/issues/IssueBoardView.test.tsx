@@ -130,6 +130,38 @@ describe('IssueBoardView', () => {
     expect(onOpenIssue).toHaveBeenCalledWith('c-1')
   })
 
+  it('keeps the focus on a card moved with the keyboard', async () => {
+    mockBdUpdate.mockResolvedValue({
+      status: 'ok',
+      data: issue('c-2', { status: 'open', assignee: 'amy' }),
+    })
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    const card = await screen.findByTestId('board-card-c-2')
+    card.focus()
+    fireEvent.keyDown(card, { key: 'ArrowLeft', altKey: true })
+    await waitFor(() => {
+      const moved = within(screen.getByTestId('board-column-open')).getByTestId(
+        'board-card-c-2'
+      )
+      expect(moved).toHaveFocus()
+    })
+  })
+
+  it('returns the focus to the card after a failed keyboard move', async () => {
+    mockBdUpdate.mockResolvedValue({ status: 'error', error: 'nope' })
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    const card = await screen.findByTestId('board-card-c-2')
+    card.focus()
+    fireEvent.keyDown(card, { key: 'ArrowLeft', altKey: true })
+    await waitFor(() => expect(mockBdUpdate).toHaveBeenCalled())
+    await waitFor(() => {
+      const back = within(
+        screen.getByTestId('board-column-in_progress')
+      ).getByTestId('board-card-c-2')
+      expect(back).toHaveFocus()
+    })
+  })
+
   it('does not move past the first column', async () => {
     render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
     const card = await screen.findByTestId('board-card-c-1')

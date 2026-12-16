@@ -64,10 +64,12 @@ describe('buildBoard', () => {
 
   it('splits lanes by parent and keeps one empty lane without issues', () => {
     expect(
-      buildBoard([issue('c-1', { parent: 'e-1' })], STATUSES, 'parent').map(
-        l => l.key
-      )
-    ).toEqual(['e-1'])
+      buildBoard(
+        [issue('c-1', { parent: 'e-1' }), issue('c-2')],
+        STATUSES,
+        'parent'
+      ).map(l => l.key)
+    ).toEqual(['e-1', ''])
     expect(buildBoard([], STATUSES, 'assignee')).toHaveLength(1)
   })
 })

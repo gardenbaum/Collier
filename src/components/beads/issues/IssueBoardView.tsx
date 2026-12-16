@@ -9,7 +9,13 @@
  * status cell (per-issue rollback on failure). The sidebar filters
  * apply as in the list (`useFilteredIssues`).
  */
-import { useState, type DragEvent, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { Issue, UpdateInput } from '@/lib/bindings'
@@ -52,6 +58,21 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
   const group = useIssueLayoutStore(s => s.boardGroup)
   const lanes = buildBoard(issues, statusNames, group)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const sectionRef = useRef<HTMLElement>(null)
+  // A card moved with Alt+←/→ re-mounts in its new column (or back in
+  // the old one after a rollback); keep the keyboard focus on it.
+  const focusAfterMove = useRef<StatusMove | null>(null)
+  useEffect(() => {
+    const pending = focusAfterMove.current
+    if (pending === null) return
+    const current = issues.find(issue => issue.id === pending.id)
+    if (current?.status !== pending.status) return
+    const card = sectionRef.current?.querySelector<HTMLElement>(
+      `[data-testid="board-card-${CSS.escape(pending.id)}"]`
+    )
+    card?.focus()
+    focusAfterMove.current = null
+  })
 
   const move = useIssueFieldUpdate<StatusMove>({
     cwd,
@@ -62,11 +83,17 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
     errorFallback: t('beads.common.updateFailed'),
   })
 
-  const moveTo = (issue: Issue, status: string) => {
+  const moveTo = (issue: Issue, status: string, keepFocus = false) => {
     if (issue.status === status) return
+    if (keepFocus) focusAfterMove.current = { id: issue.id, status }
     move.mutate(
       { id: issue.id, status },
       {
+        onError: () => {
+          if (keepFocus) {
+            focusAfterMove.current = { id: issue.id, status: issue.status }
+          }
+        },
         onSuccess: () =>
           toast.success(
             t('beads.inlineEdit.statusChanged', {
@@ -88,6 +115,7 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
 
   return (
     <section
+      ref={sectionRef}
       data-testid="issue-board-view"
       aria-label={t('beads.board.label')}
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3"
@@ -159,7 +187,7 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
                       issue.status,
                       step
                     )
-                    if (next !== null) moveTo(issue, next)
+                    if (next !== null) moveTo(issue, next, true)
                   }}
                 />
               )

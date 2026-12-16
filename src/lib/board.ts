@@ -55,13 +55,12 @@ export function buildBoard(
     else lanes.set(key, [issue])
   }
   if (lanes.size === 0) lanes.set('', [])
-  const keys = [...lanes.keys()].sort((a, b) => {
+  const sorted = [...lanes.entries()].sort(([a], [b]) => {
     if (a === '') return 1
     if (b === '') return -1
     return a.localeCompare(b)
   })
-  return keys.map(key => {
-    const laneIssues = lanes.get(key) ?? []
+  return sorted.map(([key, laneIssues]) => {
     return {
       key,
       count: laneIssues.length,
