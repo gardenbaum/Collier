@@ -128,22 +128,21 @@ two do not match, every existing user gets an "Invalid
 signature" error on the next update check and the auto-updater
 is effectively bricked until a fixed release ships.
 
-```bash
-# Extract the public key from the keyfile and update tauri.conf.json:
-PUBKEY=$(tauri signer sign --help 2>/dev/null | head -1) # placeholder
-# (use whatever extraction the @tauri-apps/cli version supports;
-#  the printed public key from `signer generate` is what goes
-#  into the `pubkey` field)
-```
-
-Verify the pairing locally:
+`tauri signer generate` writes the public key to
+`~/.tauri/collier.key.pub`; its content (one base64 line) is the
+`pubkey` value. To check a key against the embedded pubkey, or to get
+the pubkey of an existing key, run:
 
 ```bash
-# Quick sanity check — the public key embedded in tauri.conf.json
-# should match the one derived from the private key in
-# ~/.tauri/collier.key:
-grep '"pubkey"' src-tauri/tauri.conf.json
+TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/collier.key)" \
+TAURI_SIGNING_PRIVATE_KEY_PASSWORD='<password>' \
+  bun scripts/release-check.ts signing-key
 ```
+
+It passes when the key matches; otherwise it prints the pubkey that
+belongs to the key. The release workflow runs the same check with the
+secrets (job `signing-key`), and a dry run (below) does it without
+building anything.
 
 ### 4. Pin the updater endpoint
 
@@ -167,6 +166,39 @@ a fork's `latest.json`) silently misroutes updates.
 The release-hardening E2E spec asserts this endpoint is the
 one bundled into the running app's `tauri.conf.json` (via
 `commands.getAppMetadata()`'s `updaterEndpoint`).
+
+## Release safeguards
+
+Besides `check-all` and `e2e`, the release workflow checks what the
+user actually receives. Builds start only when the first two pass; the
+draft is published only when the rest pass.
+
+| Job             | When          | Checks                                                                                                                                                                                                              |
+| --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signing-key`   | before builds | The signing key secret derives to `plugins.updater.pubkey`. Warns when the pubkey differs from the last published release, because installed copies of that release cannot auto-update across a key rotation.       |
+| `audit`         | before builds | `.github/workflows/audit.yml`: `bun audit --production --audit-level=high` and `cargo audit` with `src-tauri/.cargo/audit.toml`. Also weekly and on PRs that change a lockfile.                                     |
+| `smoke-linux`   | after builds  | On ubuntu-22.04 and 24.04: `apt-get install` of the deb (declared dependencies must resolve), start under Xvfb, a window titled "Collier" within 60 s that stays 10 s, `apt-get remove`; the same for the AppImage. |
+| `smoke-windows` | after builds  | Silent NSIS (`/S`) and MSI (`/qn`) install, start with the same window check, silent uninstall.                                                                                                                     |
+| `updater`       | after builds  | `latest.json` of the draft has every platform and the release version, and each bundle downloads (as the updater does, `Accept: application/octet-stream`) and verifies against the embedded pubkey.                |
+| `sbom`          | after builds  | CycloneDX 1.6 SBOMs `Collier_X.Y.Z_sbom-rust.cdx.json` (`cargo cyclonedx`, all targets, no build deps) and `Collier_X.Y.Z_sbom-frontend.cdx.json` (shipped packages from `bun.lock`), attached to the release.      |
+
+Smoke-test logs and screenshots are uploaded as `smoke-*` artifacts.
+The check logic lives in `scripts/release-check.ts`
+(`scripts/updater-signing.ts`, `scripts/sbom-lib.ts`, tested in
+`src/lib/release-checks.test.ts`) and `scripts/release-smoke/`.
+
+### Dry run
+
+```bash
+gh workflow run release.yml --ref main -f version=v0.2.0 -f dry_run=true
+```
+
+A dry run needs the version that is currently in the four version files
+and an already published release of it. It runs `signing-key` and
+`audit`, skips `check-all`, `e2e` and the builds, and runs the smoke
+tests, the updater check and the SBOM against the published release.
+It never changes a release. Use it after touching the release jobs or
+the signing secrets.
 
 ## Release Process
 
@@ -319,16 +351,21 @@ For `.rpm`, add the bundle name to the `args:` line of the
 - `SECURITY.md` covers vulnerability reporting, not signing
   key rotation. To rotate: regenerate the key, upload the new
   private key to GitHub Secrets, replace `pubkey` in
-  `tauri.conf.json`, ship a release. Existing users pick up
-  the new pubkey with the next update check.
+  `tauri.conf.json`, ship a release. Installed copies still
+  embed the old pubkey and reject that release, so their users
+  must install it by hand once; `signing-key` warns about this.
+- v0.1.0 to v0.2.0 embedded pubkey `04837D3BFC71259E` but were
+  signed with key `41D48FA555EDEC5C`, so their auto-update never
+  worked. v0.3.0 switched the pubkey to the signing key; users of
+  earlier versions install v0.3.0 by hand once.
 
 ## Troubleshooting
 
-| Issue                         | Solution                                                                                                  |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Workflow doesn't trigger      | Check `gh auth status`; `bun run release` starts it via `gh workflow run`                                 |
-| `bun run release` refuses     | Fix every listed problem (branch, tracked changes, sync with `origin/main`, `gh` login) and run it again  |
-| `check:all` gate fails        | Run `bun run check:all` locally and fix the reported file                                                 |
-| `e2e` gate times out          | The xvfb harness takes 5-10 min cold; check the `e2e-diagnostics` artifact (app log + `tauri-driver.log`) |
-| `Invalid signature` on update | `TAURI_PRIVATE_KEY` and `tauri.conf.json::pubkey` are out of sync — see step 3 above                      |
-| Updates not detected          | Verify `plugins.updater.endpoints` points at the right GitHub repo's `latest.json`                        |
+| Issue                         | Solution                                                                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Workflow doesn't trigger      | Check `gh auth status`; `bun run release` starts it via `gh workflow run`                                                   |
+| `bun run release` refuses     | Fix every listed problem (branch, tracked changes, sync with `origin/main`, `gh` login) and run it again                    |
+| `check:all` gate fails        | Run `bun run check:all` locally and fix the reported file                                                                   |
+| `e2e` gate times out          | The xvfb harness takes 5-10 min cold; check the `e2e-diagnostics` artifact (app log + `tauri-driver.log`)                   |
+| `Invalid signature` on update | `TAURI_PRIVATE_KEY` and `tauri.conf.json::pubkey` are out of sync — run a dry run; `signing-key` prints the matching pubkey |
+| Updates not detected          | Verify `plugins.updater.endpoints` points at the right GitHub repo's `latest.json`                                          |

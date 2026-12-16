@@ -15,7 +15,7 @@ import {
   InlinePriorityEdit,
   InlineStatusEdit,
 } from './InlineIssueEdit'
-import { GRID_TEMPLATE, ROW_HEIGHT } from './issue-list-layout'
+import type { ColumnId } from '@/lib/table-columns'
 
 export interface IssueRowProps {
   issue: Issue
@@ -48,6 +48,10 @@ export interface IssueRowProps {
    * agnostic of the grid layout).
    */
   rowIndex: number
+  /** Visible columns in display order. */
+  columns: readonly ColumnId[]
+  /** Grid template shared with the header row. */
+  template: string
 }
 
 export function IssueRow({
@@ -59,6 +63,8 @@ export function IssueRow({
   isChecked,
   onToggleChecked,
   rowIndex,
+  columns,
+  template,
 }: IssueRowProps) {
   const { t } = useTranslation()
   const [hovered, setHovered] = useState(false)
@@ -118,94 +124,140 @@ export function IssueRow({
       data-row-selected={isKeyboardSelected ? 'true' : 'false'}
       style={{
         ...rowStyle,
+        gridTemplateColumns: template,
         ...(hovered ? rowHoverStyle : null),
         ...(isKeyboardSelected ? rowSelectedStyle : null),
         ...positionStyle,
       }}
     >
-      <div
-        role="gridcell"
-        aria-colindex={1}
-        data-column="id"
-        style={idCellStyle}
-      >
-        <input
-          type="checkbox"
-          data-testid="issue-row-check"
-          checked={isChecked}
-          onChange={onToggleChecked}
-          onClick={e => e.stopPropagation()}
-          onKeyDown={e => e.stopPropagation()}
-          aria-label={t('beads.bulk.selectIssue', { id: issue.id })}
-          style={checkboxStyle}
+      {columns.map((column, index) => (
+        <Cell
+          key={column}
+          column={column}
+          colIndex={index + 1}
+          issue={issue}
+          cwd={cwd}
+          isChecked={isChecked}
+          onToggleChecked={onToggleChecked}
         />
-        <span style={idTextStyle}>{issue.id}</span>
-      </div>
-      <div
-        role="gridcell"
-        aria-colindex={2}
-        data-column="title"
-        style={titleCellStyle}
-      >
-        <span style={titleTextStyle}>{issue.title}</span>
-        {(issue.labels ?? []).length > 0 ? (
-          <span style={labelsStyle}>
-            {(issue.labels ?? []).map(l => (
-              <LabelChip key={l.name} label={l.name} />
-            ))}
-          </span>
-        ) : null}
-        {(issue.dependency_count ?? 0) > 0 ||
-        (issue.dependent_count ?? 0) > 0 ? (
-          <span style={depBadgeSlotStyle}>
-            <DependencyBadge
-              blockedBy={issue.dependency_count ?? 0}
-              blocks={issue.dependent_count ?? 0}
-            />
-          </span>
-        ) : null}
-      </div>
-      <div
-        role="gridcell"
-        aria-colindex={3}
-        data-column="status"
-        style={badgeCellStyle}
-      >
-        <InlineStatusEdit cwd={cwd} issue={issue} swallowHostEvents />
-      </div>
-      <div
-        role="gridcell"
-        aria-colindex={4}
-        data-column="priority"
-        style={badgeCellStyle}
-      >
-        <InlinePriorityEdit cwd={cwd} issue={issue} swallowHostEvents />
-      </div>
-      <div
-        role="gridcell"
-        aria-colindex={5}
-        data-column="type"
-        style={badgeCellStyle}
-      >
-        <TypeIcon type={issue.issue_type} />
-      </div>
-      <div
-        role="gridcell"
-        aria-colindex={6}
-        data-column="assignee"
-        style={assigneeCellStyle}
-      >
-        <InlineAssigneeEdit cwd={cwd} issue={issue} swallowHostEvents />
-      </div>
+      ))}
     </div>
   )
 }
 
+interface CellProps {
+  column: ColumnId
+  colIndex: number
+  issue: Issue
+  cwd: string
+  isChecked: boolean
+  onToggleChecked: () => void
+}
+
+function Cell({
+  column,
+  colIndex,
+  issue,
+  cwd,
+  isChecked,
+  onToggleChecked,
+}: CellProps) {
+  const { t, i18n } = useTranslation()
+  const common = {
+    role: 'gridcell',
+    'aria-colindex': colIndex,
+    'data-column': column,
+  } as const
+  switch (column) {
+    case 'id':
+      return (
+        <div {...common} style={idCellStyle}>
+          <input
+            type="checkbox"
+            data-testid="issue-row-check"
+            checked={isChecked}
+            onChange={onToggleChecked}
+            onClick={e => e.stopPropagation()}
+            onKeyDown={e => e.stopPropagation()}
+            aria-label={t('beads.bulk.selectIssue', { id: issue.id })}
+            style={checkboxStyle}
+          />
+          <span style={idTextStyle}>{issue.id}</span>
+        </div>
+      )
+    case 'title':
+      return (
+        <div {...common} style={titleCellStyle}>
+          <span style={titleTextStyle}>{issue.title}</span>
+          {(issue.labels ?? []).length > 0 ? (
+            <span style={labelsStyle}>
+              {(issue.labels ?? []).map(l => (
+                <LabelChip key={l.name} label={l.name} />
+              ))}
+            </span>
+          ) : null}
+          {(issue.dependency_count ?? 0) > 0 ||
+          (issue.dependent_count ?? 0) > 0 ? (
+            <span style={depBadgeSlotStyle}>
+              <DependencyBadge
+                blockedBy={issue.dependency_count ?? 0}
+                blocks={issue.dependent_count ?? 0}
+              />
+            </span>
+          ) : null}
+        </div>
+      )
+    case 'status':
+      return (
+        <div {...common} style={badgeCellStyle}>
+          <InlineStatusEdit cwd={cwd} issue={issue} swallowHostEvents />
+        </div>
+      )
+    case 'priority':
+      return (
+        <div {...common} style={badgeCellStyle}>
+          <InlinePriorityEdit cwd={cwd} issue={issue} swallowHostEvents />
+        </div>
+      )
+    case 'type':
+      return (
+        <div {...common} style={badgeCellStyle}>
+          <TypeIcon type={issue.issue_type} />
+        </div>
+      )
+    case 'assignee':
+      return (
+        <div {...common} style={assigneeCellStyle}>
+          <InlineAssigneeEdit cwd={cwd} issue={issue} swallowHostEvents />
+        </div>
+      )
+    case 'parent':
+      return (
+        <div {...common} style={{ ...assigneeCellStyle, ...monoStyle }}>
+          {issue.parent ?? ''}
+        </div>
+      )
+    case 'updated':
+      return (
+        <div {...common} style={assigneeCellStyle}>
+          {formatDate(issue.updated_at ?? issue.created_at, i18n.language)}
+        </div>
+      )
+  }
+}
+
+function formatDate(stamp: string, language: string): string {
+  const at = new Date(stamp)
+  return Number.isNaN(at.getTime()) ? '' : at.toLocaleDateString(language)
+}
+
+const monoStyle: CSSProperties = {
+  fontFamily: 'ui-monospace, SFMono-Regular, monospace',
+}
+
 const rowStyle: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: GRID_TEMPLATE,
   alignItems: 'center',
-  height: ROW_HEIGHT,
   paddingInline: space[3],
   backgroundColor: 'transparent',
   cursor: 'pointer',

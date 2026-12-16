@@ -7,6 +7,7 @@
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,10 +18,12 @@ import {
 import { EmptyState } from '@/components/atoms'
 import { Button } from '@/components/ui/button'
 import type { AttentionItem } from '@/lib/attention'
-import { STALE_ACTIVE_DAYS, STALE_BLOCKED_DAYS } from '@/lib/attention'
+import { STALE_BLOCKED_DAYS } from '@/lib/attention'
 import { useAttention } from '@/hooks/useAttention'
+import { useAgentPrefsStore } from '@/store/agent-prefs-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { formatBdError } from '@/lib/error-format'
+import { formatUntouched } from '@/lib/untouched-format'
 
 export interface AttentionViewProps {
   cwd: string
@@ -30,6 +33,7 @@ export interface AttentionViewProps {
 export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
   const { t } = useTranslation()
   const { items, isLoading, error } = useAttention(cwd)
+  const orphanHours = useAgentPrefsStore(s => s.orphanHours)
   const openView = (view: 'sync' | 'gates') =>
     useWorkspaceStore.getState().setActiveView(view)
 
@@ -43,7 +47,7 @@ export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
         <p className="text-[12px] text-[color:var(--muted-foreground)]">
           {t('beads.views.attention.rules', {
             blocked: STALE_BLOCKED_DAYS,
-            active: STALE_ACTIVE_DAYS,
+            hours: orphanHours,
           })}
         </p>
         <Button
@@ -100,13 +104,7 @@ export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
                 icon={kindIcon(item.kind)}
                 id={item.issue.id}
                 title={item.issue.title}
-                meta={
-                  item.kind === 'gate'
-                    ? t('beads.views.attention.gate')
-                    : t(`beads.views.attention.${item.kind}`, {
-                        count: item.days,
-                      })
-                }
+                meta={itemMeta(t, item)}
                 onClick={() => onOpenIssue(item.issue.id)}
               />
             )}
@@ -117,11 +115,21 @@ export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
   )
 }
 
+type IssueItem = Exclude<AttentionItem, { kind: 'sync' }>
+
+function itemMeta(t: TFunction, item: IssueItem): string {
+  if (item.kind === 'gate') return t('beads.views.attention.gate')
+  if (item.kind === 'blocked') {
+    return t('beads.views.attention.blocked', { count: item.days })
+  }
+  return formatUntouched(t, item.hours)
+}
+
 function itemKey(item: AttentionItem): string {
   return item.kind === 'sync' ? 'sync' : `${item.kind}:${item.issue.id}`
 }
 
-function kindIcon(kind: 'gate' | 'blocked' | 'stale'): ReactNode {
+function kindIcon(kind: IssueItem['kind']): ReactNode {
   const cls = 'size-4 text-[color:var(--muted-foreground)]'
   if (kind === 'gate') return <Hourglass className={cls} />
   if (kind === 'blocked') return <OctagonPause className={cls} />

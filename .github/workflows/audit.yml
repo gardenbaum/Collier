@@ -1,0 +1,58 @@
+name: 'Dependency audit'
+
+# bun audit (shipped frontend packages) and cargo audit (Rust crates,
+# policy in src-tauri/.cargo/audit.toml). Runs as a release gate
+# (release.yml calls it), weekly so new advisories surface between
+# releases, and on PRs that change a lockfile (e.g. Dependabot).
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 5 * * 1'
+  pull_request:
+    paths:
+      - 'bun.lock'
+      - 'package.json'
+      - 'src-tauri/Cargo.lock'
+      - 'src-tauri/Cargo.toml'
+      - 'src-tauri/.cargo/audit.toml'
+      - '.github/workflows/audit.yml'
+
+concurrency:
+  group: audit-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: audit (bun + cargo)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      # Only packages that ship in the app count as a gate: high and
+      # critical advisories fail. Dev tooling is listed for information.
+      - name: bun audit (production dependencies)
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          bun audit --production --audit-level=high
+          echo '--- all dependencies, for information ---'
+          bun audit || true
+
+      # Fails on any vulnerability and on unmaintained/unsound warnings
+      # that src-tauri/.cargo/audit.toml does not list with a reason.
+      - name: cargo audit
+        working-directory: src-tauri
+        run: cargo audit

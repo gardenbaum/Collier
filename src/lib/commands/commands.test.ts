@@ -42,6 +42,7 @@ vi.mock('@/store/workspace-store', () => ({
     'attention',
     'projects',
     'activity',
+    'agents',
   ],
 }))
 

@@ -145,8 +145,8 @@ the banner with ×; it comes back the next time you open the workspace.
 
 ### Navigation and Saved Views
 
-The sidebar shows the main areas: **Overview**, **Needs you**, the
-**Issues** group (All issues, Ready, Blocked, Epics, Search),
+The sidebar shows the main areas: **Overview**, **Needs you**,
+**Agents**, the **Issues** group (All issues, Ready, Blocked, Epics, Search),
 **Graph** and **Activity**.
 The tool views moved out of the sidebar:
 
@@ -157,9 +157,17 @@ The tool views moved out of the sidebar:
 
 **Needs you** collects what waits for you, with a counter in the
 sidebar: open gates, a failed or conflicting sync, issues blocked for
-7 days or more, and work in progress nobody touched for 14 days. A
-click opens the issue (or the sync view). **All gates** there opens
-the full gate list, which is also in the command palette.
+7 days or more, and orphaned claims: work in progress nobody touched
+for 24 hours (change the threshold under Settings → General →
+Agents). A click opens the issue (or the sync view). **All gates**
+there opens the full gate list, which is also in the command palette.
+
+**Agents** shows who works on what. An agent is any assignee, human
+or not: one card per assignee with the work in progress, the time of
+the last change, orphaned claims (marked red) and the ready work
+already assigned to them. Work in progress without an assignee has its
+own card. Below, **Can start in parallel** lists ready work nobody
+holds yet (no open blockers), grouped by epic.
 
 **All issues** shows the filtered issues as a **List** or a **Board**
 (switch above the issues; Collier remembers the choice). The board has
@@ -167,6 +175,15 @@ one column per status, custom statuses included. Drag a card to
 another column, or focus it and press Alt+← / Alt+→, to change its
 status. **Lanes** splits the board by assignee or by epic. The sidebar
 filters apply to the board as well.
+
+**Columns** (next to the switch, in the list) sets up the table: show
+or hide columns (ID and title always show; **Parent** and **Last
+change** are off by default), move them left or right, pick compact or
+comfortable rows and group the rows by status, assignee, epic or label
+(an issue sits under its first label). A click on a group header folds
+the group. Drag the right edge of a column header to change its width,
+or focus the edge and press ← / →. **Reset table** restores the
+default. A saved view remembers the table layout as well.
 
 **Activity** lists what changed since Collier started watching the
 workspace, from any source (Collier itself, `bd` in a terminal, a

@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GateEntry, Issue } from '@/lib/bindings'
 import type { SyncRunRecord } from '@/store/sync-store'
-import {
-  collectAttention,
-  daysSinceTouched,
-  syncNeedsAttention,
-} from './attention'
+import { collectAttention, syncNeedsAttention } from './attention'
 
 const NOW = Date.parse('2026-12-16T12:00:00Z')
 const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString()
@@ -30,12 +26,6 @@ const record = (outcome: SyncRunRecord['outcome']): SyncRunRecord => ({
 })
 
 describe('attention', () => {
-  it('counts days since the last write, falling back to creation', () => {
-    expect(daysSinceTouched(issue({ updated_at: daysAgo(3) }), NOW)).toBe(3)
-    expect(daysSinceTouched(issue({}), NOW)).toBe(100)
-    expect(daysSinceTouched(issue({ created_at: 'nope' }), NOW)).toBeNull()
-  })
-
   it('flags only failed or conflicting sync runs', () => {
     expect(syncNeedsAttention(undefined)).toBe(false)
     expect(syncNeedsAttention(record('ok'))).toBe(false)
@@ -43,7 +33,7 @@ describe('attention', () => {
     expect(syncNeedsAttention(record('error'))).toBe(true)
   })
 
-  it('collects sync, open gates, long-blocked and stalled work in that order', () => {
+  it('collects sync, open gates, long-blocked issues and orphaned claims in that order', () => {
     const gates: GateEntry[] = [
       {
         issue: issue({
@@ -65,14 +55,21 @@ describe('attention', () => {
       issue({ id: 'b-8', status: 'blocked', updated_at: daysAgo(8) }),
       issue({ id: 'b-30', status: 'blocked', updated_at: daysAgo(30) }),
       issue({ id: 'w-20', status: 'in_progress', updated_at: daysAgo(20) }),
-      issue({ id: 'w-5', status: 'in_progress', updated_at: daysAgo(5) }),
+      issue({ id: 'w-2', status: 'in_progress', updated_at: daysAgo(2) }),
+      issue({
+        id: 'w-fresh',
+        status: 'in_progress',
+        updated_at: new Date(NOW - 3 * 3_600_000).toISOString(),
+      }),
       issue({ id: 'open-old', status: 'open', updated_at: daysAgo(90) }),
+      issue({ id: 'no-date', status: 'blocked', created_at: 'nope' }),
     ]
     const items = collectAttention({
       issues,
       gates,
       sync: record('error'),
       now: NOW,
+      orphanHours: 24,
     })
     expect(
       items.map(i => (i.kind === 'sync' ? 'sync' : `${i.kind}:${i.issue.id}`))
@@ -81,13 +78,21 @@ describe('attention', () => {
       'gate:g-open',
       'blocked:b-30',
       'blocked:b-8',
-      'stale:w-20',
+      'orphaned:w-20',
+      'orphaned:w-2',
     ])
+    expect(items.at(-1)).toMatchObject({ kind: 'orphaned', hours: 48 })
   })
 
   it('is empty when nothing waits', () => {
     expect(
-      collectAttention({ issues: [], gates: [], sync: record('ok'), now: NOW })
+      collectAttention({
+        issues: [],
+        gates: [],
+        sync: record('ok'),
+        now: NOW,
+        orphanHours: 24,
+      })
     ).toEqual([])
   })
 })

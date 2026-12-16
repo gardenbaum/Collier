@@ -3,8 +3,8 @@
  * tool views went. Every `WorkspaceView` stays routable; this file
  * only decides what is a main area.
  *
- *   - Overview (`status`) and «Braucht dich» (`attention`, with a
- *     counter), then the Issues group (`list`, `ready`, `blocked`,
+ *   - Overview (`status`), «Braucht dich» (`attention`, with a
+ *     counter) and Agents (`agents`), then the Issues group (`list`, `ready`, `blocked`,
  *     `epic`, `search` plus saved views), then Graph and Activity. Gates are part
  *     of «Braucht dich» (which links to the full gate list) and the
  *     palette.
@@ -17,6 +17,7 @@ import type { WorkspaceView } from '@/store/workspace-store'
 export const PRIMARY_VIEWS_BEFORE_ISSUES: readonly WorkspaceView[] = [
   'status',
   'attention',
+  'agents',
 ]
 
 export const ISSUE_VIEWS: readonly WorkspaceView[] = [
@@ -55,4 +56,5 @@ export const NAV_VIEW_LABEL_KEYS: Record<WorkspaceView, string> = {
   attention: 'beads.tabs.attention',
   projects: 'projects.title',
   activity: 'beads.tabs.activity',
+  agents: 'beads.tabs.agents',
 }

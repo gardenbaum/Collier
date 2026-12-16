@@ -55,6 +55,32 @@ describe('AttentionView', () => {
     expect(onOpenIssue).toHaveBeenCalledWith('c-9')
   })
 
+  it('lists an orphaned claim after the configured hours', async () => {
+    const at = new Date(Date.now() - 30 * 3_600_000).toISOString()
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [
+        {
+          id: 'c-7',
+          title: 'Claimed and gone',
+          status: 'in_progress',
+          priority: 1,
+          issue_type: 'task',
+          created_at: at,
+          updated_at: at,
+        },
+      ],
+    })
+    render(<AttentionView cwd={REPO} onOpenIssue={vi.fn()} />)
+
+    const row = await screen.findByTestId('attention-item-c-7')
+    expect(row).toHaveAttribute('data-kind', 'orphaned')
+    expect(row).toHaveTextContent(/untouched for 30 hours/)
+    expect(screen.getByTestId('attention-view')).toHaveTextContent(
+      'untouched for 24+ hours'
+    )
+  })
+
   it('surfaces a failed sync and opens the sync view', async () => {
     useSyncStore.setState({
       last: {
