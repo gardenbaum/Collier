@@ -127,4 +127,46 @@ describe('WorkspaceRail', () => {
     fireEvent.click(await screen.findByTestId('workspace-rail-projects'))
     expect(useWorkspaceStore.getState().activeView).toBe('projects')
   })
+
+  it('leaves «All projects» when a workspace is picked, also the active one', async () => {
+    useWorkspaceStore.setState({ activeView: 'projects' })
+    renderRail()
+    const items = await screen.findAllByTestId('workspace-rail-item')
+    fireEvent.click(items[0] as HTMLElement)
+    expect(mockOpenWorkspace).not.toHaveBeenCalled()
+    expect(useWorkspaceStore.getState().activeView).toBe('status')
+
+    useWorkspaceStore.setState({ activeView: 'projects' })
+    fireEvent.click(items[1] as HTMLElement)
+    await waitFor(() => {
+      expect(useWorkspaceStore.getState().activeView).toBe('status')
+    })
+  })
+
+  it('keeps the current view when switching outside «All projects»', async () => {
+    renderRail()
+    const items = await screen.findAllByTestId('workspace-rail-item')
+    fireEvent.click(items[1] as HTMLElement)
+    await waitFor(() => expect(mockOpenWorkspace).toHaveBeenCalled())
+    expect(useWorkspaceStore.getState().activeView).toBe('list')
+  })
+
+  it("holds no query observer on other workspaces' datasets", async () => {
+    const client = new QueryClient()
+    client.setQueryData(['beads', 'list', '/w/my-app', {}], [])
+    renderRail(client)
+    await screen.findAllByTestId('workspace-rail-item')
+    const query = client
+      .getQueryCache()
+      .find({ queryKey: ['beads', 'list', '/w/my-app', {}], exact: true })
+    expect(query?.getObserversCount()).toBe(0)
+
+    act(() => {
+      client.setQueryData(
+        ['beads', 'list', '/w/my-app', {}],
+        [{ status: 'open' }]
+      )
+    })
+    expect(screen.getByTestId('workspace-rail-count')).toHaveTextContent('1')
+  })
 })

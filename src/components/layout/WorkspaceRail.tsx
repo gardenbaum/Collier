@@ -26,7 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { useBeadList } from '@/hooks/useBeadList'
+import { useCachedBeadList } from '@/hooks/useBeadList'
 import {
   useOrderedWorkspaces,
   type DisplayWorkspace,
@@ -93,9 +93,10 @@ interface RailButtonProps {
 function RailButton({ workspace, active, onEdit }: RailButtonProps) {
   const { t } = useTranslation()
   const path = workspace.entry.path
-  // Cached data only: never load a workspace just to draw its badge.
-  const list = useBeadList(path, { enabled: false })
-  const counts = list.data ? workspaceCounts(list.data) : null
+  // Cached data only: never load a workspace just to draw its badge,
+  // and never hold its dataset in the cache (no query observer).
+  const cached = useCachedBeadList(path)
+  const counts = cached ? workspaceCounts(cached) : null
   const title = [
     workspace.label,
     path,
@@ -121,10 +122,21 @@ function RailButton({ workspace, active, onEdit }: RailButtonProps) {
       aria-label={workspace.label}
       title={title}
       onClick={() => {
-        if (active) return
-        openWorkspace(path).catch((error: unknown) => {
-          logger.error('openWorkspace failed', { error })
-        })
+        // From «All projects», a rail click goes to that workspace's
+        // overview, also for the workspace that is already active.
+        const leaveProjects = () => {
+          const store = useWorkspaceStore.getState()
+          if (store.activeView === 'projects') store.setActiveView('status')
+        }
+        if (active) {
+          leaveProjects()
+          return
+        }
+        openWorkspace(path)
+          .then(leaveProjects)
+          .catch((error: unknown) => {
+            logger.error('openWorkspace failed', { error })
+          })
       }}
       onContextMenu={e => {
         e.preventDefault()

@@ -38,7 +38,8 @@
  * (`useIssueFacets`). Every consumer shares the same cache entry,
  * so a workspace costs one `bd list` per refresh, not one per view.
  */
-import { useQuery } from '@tanstack/react-query'
+import { useSyncExternalStore } from 'react'
+import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
 import type { Issue } from '@/lib/bindings'
 
@@ -72,10 +73,7 @@ export interface BeadListState {
  * stays in sync without a per-view subscription. `{}` is a
  * stable identity so the key doesn't reshuffle between renders.
  */
-export function useBeadList(
-  cwd: string | null,
-  options: { enabled?: boolean } = {}
-): BeadListState {
+export function useBeadList(cwd: string | null): BeadListState {
   return useQuery({
     queryKey: ['beads', 'list', cwd, {}],
     queryFn: async () => {
@@ -89,8 +87,26 @@ export function useBeadList(
       if (result.status === 'ok') return result.data
       throw result.error
     },
-    // `enabled: false` reads only what is cached (the workspace rail
-    // shows counts for workspaces without loading each one).
-    enabled: cwd !== null && (options.enabled ?? true),
+    enabled: cwd !== null,
   })
+}
+
+/**
+ * The cached bead list for `cwd`, without loading it and without a
+ * query observer: the workspace rail shows counts for every
+ * workspace, and an observer per workspace would keep each dataset
+ * from being garbage-collected after `gcTime`. Re-renders on cache
+ * changes for that key only.
+ */
+export function useCachedBeadList(cwd: string): Issue[] | undefined {
+  const queryClient = useQueryClient()
+  const queryKey = ['beads', 'list', cwd, {}]
+  const queryHash = hashKey(queryKey)
+  return useSyncExternalStore(
+    onChange =>
+      queryClient.getQueryCache().subscribe(event => {
+        if (event.query.queryHash === queryHash) onChange()
+      }),
+    () => queryClient.getQueryData<Issue[]>(queryKey)
+  )
 }
