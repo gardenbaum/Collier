@@ -59,6 +59,9 @@ export function IssueGroupRow({
           aria-expanded={!collapsed}
           data-testid={`issue-group-toggle-${groupKey || 'none'}`}
           onClick={onToggle}
+          // Keep Enter/Space on the button: the global list navigation
+          // listens on document and would open the selected issue instead.
+          onKeyDown={event => event.stopPropagation()}
           style={buttonStyle}
         >
           <Icon size={12} aria-hidden="true" />

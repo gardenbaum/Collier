@@ -160,6 +160,25 @@ describe('configurable issue table', () => {
     expect(useIssueTableStore.getState().table.density).toBe('compact')
   })
 
+  it('keeps Enter on a group toggle away from global navigation', async () => {
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    await screen.findAllByTestId('issue-row')
+    fireEvent.click(screen.getByTestId('table-settings-toggle'))
+    fireEvent.change(screen.getByTestId('table-group'), {
+      target: { value: 'epic' },
+    })
+    const onDocumentKey = vi.fn()
+    document.addEventListener('keydown', onDocumentKey)
+    try {
+      fireEvent.keyDown(screen.getByTestId('issue-group-toggle-none'), {
+        key: 'Enter',
+      })
+      expect(onDocumentKey).not.toHaveBeenCalled()
+    } finally {
+      document.removeEventListener('keydown', onDocumentKey)
+    }
+  })
+
   it('hides the column settings on the board', async () => {
     useIssueLayoutStore.setState({ layout: 'board' })
     render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
