@@ -475,12 +475,19 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
+      # Without a signing key secret, publish-tauri builds installers only
+      # (no latest.json); there is then nothing to verify.
       - name: Verify latest.json
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.resolve-tag.outputs.tag }}
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' || secrets.TAURI_PRIVATE_KEY != '' }}
         run: |
           set -euo pipefail
+          if [ "$HAS_SIGNING_KEY" != "true" ]; then
+            echo "::warning::No updater signing key secret -- installer-only release, skipping the updater check."
+            exit 0
+          fi
           bash scripts/release-smoke/download-assets.sh \
             "${{ needs.target-release.outputs.release_id }}" "$RUNNER_TEMP/updater" '^latest[.]json$'
           bun scripts/release-check.ts updater "$RUNNER_TEMP/updater/latest.json" "$TAG"
