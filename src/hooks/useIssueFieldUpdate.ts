@@ -62,6 +62,7 @@ import { toast } from 'sonner'
 import { commands } from '@/lib/tauri-bindings'
 import type { Issue, UpdateInput } from '@/lib/bindings'
 import { logger } from '@/lib/logger'
+import { isUnclearWrite } from '@/lib/write-outcome'
 import { formatError } from '@/lib/error-format'
 import i18n from '@/i18n/config'
 import {
@@ -206,6 +207,13 @@ export function useIssueFieldUpdate<V>({
       return { patched, seq }
     },
     onError: (err, _value, context) => {
+      // An unclear write may have committed: keep the optimistic row
+      // until the confirmed read settles it, and leave the message to
+      // the global handler (`write-outcome`).
+      if (isUnclearWrite(err)) {
+        logger.warn(errorLogMessage, { err })
+        return
+      }
       // ponytail: put back this issue's previous row, but only where
       // the cache still holds our optimistic row. If a watcher event,
       // a refetch or a later edit replaced it meanwhile, that newer

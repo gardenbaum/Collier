@@ -846,6 +846,7 @@
   "diagnostics.latency": "Latency",
   "diagnostics.latencyValue": "p50 {{p50}} ms · p95 {{p95}} ms · max {{max}} ms",
   "diagnostics.callsTotal": "bd calls this session",
+  "diagnostics.sharedReads": "Reads shared with a running call",
   "diagnostics.issuesInMemory": "Issues in memory",
   "diagnostics.queries": "Cached queries",
   "diagnostics.workspaces": "Cached workspaces",
@@ -865,9 +866,12 @@
   "diagnostics.reconcileTimeValue": "read p50 {{read50}} / p95 {{read95}} ms · diff p50 {{diff50}} / p95 {{diff95}} ms",
   "diagnostics.batch": "Changes per batch",
   "diagnostics.batchValue": "p95 {{p95}} · max {{max}}",
-  "diagnostics.visible": "Event to screen",
+  "diagnostics.visible": "Event to list rows",
   "diagnostics.visibleValue": "p50 {{p50}} ms · p95 {{p95}} ms ({{count}})",
   "diagnostics.copyReport": "Copy report",
   "diagnostics.reportCopied": "Diagnostics report copied",
-  "diagnostics.reportCopyFailed": "Could not copy the report"
+  "diagnostics.reportCopyFailed": "Could not copy the report",
+  "errors.bd.writeUnclear": "Collier could not confirm whether the change was saved in {{path}}. It is checking the current state.",
+  "errors.writeUnclear.reconcile": "Check now",
+  "beads.bulk.partial": "Some issues were changed before the error. The list shows the current state."
 }

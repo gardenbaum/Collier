@@ -67,6 +67,8 @@ const BD_ERROR_MESSAGES: Record<BdError['type'], (e: BdErrorFields) => string> =
     Timeout: e => i18n.t('errors.bd.timeout', { seconds: e.seconds ?? '?' }),
     AlreadyLocked: e =>
       i18n.t('errors.bd.alreadyLocked', { path: e.repo_path ?? '?' }),
+    WriteUnclear: e =>
+      i18n.t('errors.bd.writeUnclear', { path: e.repo_path ?? '?' }),
     BdNotInPath: () => i18n.t('beads.bootstrap.bdNotInPath'),
     SchemaMismatch: e =>
       i18n.t('errors.bd.schemaMismatch', { message: e.message ?? '' }),

@@ -1,0 +1,49 @@
+# bd process coordination (Native-01 Epic C)
+
+How Collier runs `bd` so that many views, the watcher and the server
+poll don't start a process each.
+
+## Shared reads (`beads/read_share.rs`)
+
+- A read is shared when the canonical workspace, the argv and the
+  workspace's _generation_ match a read that is still running. 20
+  identical reads start one process; every caller gets the same answer
+  (or the same error, which is never kept).
+- The generation goes up before and after every write, on every network
+  call (sync, pull, push) and on every watcher change signal. A read
+  that started before a write is never handed to a caller after it.
+- Two bounded pools: 4 slots for interactive reads (`run_bd`), 2 for
+  background work (`run_bd_background`: watcher reads, hash probes).
+  Background work can't take interactive slots.
+- When the last waiter goes away (query cancelled), the process is
+  aborted. Diagnostics show the number of shared reads.
+
+## Server poll (`beads/remote_poll.rs`, `HashPoller`)
+
+- Probes `dolt_hashof_table` over the tracked tables. If bd or the
+  server lacks a table, it narrows the set; if probing is unsupported,
+  it falls back to a full read every 10 s and checks the capability
+  again every 5 min.
+- Failures back off 2, 4, 8 … 60 s. Hashes count as seen only after a
+  read that _started after_ the probe succeeded, so a failed read is
+  retried on the next tick.
+
+## Lifetimes
+
+- `WatcherHandle` drop stops its refresher (stop `Notify`): a pending
+  read or retry sleep ends at once, so fast workspace switches leave only
+  the active watcher.
+- The per-workspace write-lock table drops an entry as soon as no owner
+  or waiter holds it.
+
+## Writes with an unknown outcome (C06)
+
+- A write that timed out or answered with unparsable success output is
+  `BdError::WriteUnclear { repo_path, reason }`. It may have committed,
+  so it is never retried (`mutations.retry: 0`).
+- The global `MutationCache.onError` (`src/lib/write-outcome.ts`)
+  reconciles the workspace (watcher read, else refetch) and shows a
+  warning with "Check now". Field edits keep their optimistic row
+  until the confirmed read settles it.
+- A bulk command that fails after several ids shows that some issues
+  may already have changed.

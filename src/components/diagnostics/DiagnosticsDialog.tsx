@@ -118,6 +118,11 @@ function DiagnosticsContent() {
           value={data?.callsTotal}
         />
         <Metric
+          id="shared-reads"
+          label={t('diagnostics.sharedReads')}
+          value={data?.sharedReads}
+        />
+        <Metric
           id="issues"
           label={t('diagnostics.issuesInMemory')}
           value={cache.issuesInMemory}

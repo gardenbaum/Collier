@@ -502,6 +502,30 @@ describe('useBeadsRealtimeSync', () => {
       expect(list(qc)?.map(i => i.title)).toEqual(['mine (bd)', 'other'])
     })
 
+    it('holds a confirmation row back while a newer edit runs', async () => {
+      const qc = makeQueryClient()
+      qc.setQueryData(LIST, [makeIssue({ id: 'a', title: 'second' })])
+      await mount(qc)
+      await send(baseline(list(qc) ?? []))
+      // The first edit settled; a second one started before the
+      // confirmation read came back.
+      beginWrite(REPO, 'a')
+      vi.mocked(commands.watcherConfirm).mockResolvedValueOnce({
+        status: 'ok',
+        data: {
+          session: SESSION,
+          revision: 2,
+          issues: [makeIssue({ id: 'a', title: 'first' })],
+        },
+      })
+      await act(async () => {
+        expect(await confirmIssues(qc, REPO, ['a'])).toBe(true)
+      })
+      expect(list(qc)?.map(i => i.title)).toEqual(['second'])
+      // The second edit's settle asks for its own confirmation.
+      expect(endWrite(REPO, 'a', false)).toBe(true)
+    })
+
     it('keeps a deleted issue deleted, also when an edit was running', async () => {
       const qc = makeQueryClient()
       qc.setQueryData(LIST, [makeIssue({ id: 'a' })])

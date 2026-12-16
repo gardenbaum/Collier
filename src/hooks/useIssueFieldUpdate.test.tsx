@@ -888,4 +888,33 @@ describe('useIssueFieldUpdate — late answers', () => {
         ?.description
     ).toBe('committed')
   })
+  it('keeps the optimistic row and its own toast quiet on an unclear write', async () => {
+    mockBdUpdate.mockRejectedValueOnce({
+      type: 'WriteUnclear',
+      repo_path: '/fake',
+      reason: 'timeout',
+    })
+    const { Wrapper, client } = makeWrapper()
+    const listKey = ['beads', 'list', '/fake', {}]
+    client.setQueryData(listKey, [makeIssue('task-1')])
+    const { result } = renderHook(
+      () =>
+        useIssueFieldUpdate({
+          cwd: '/fake',
+          issueId: 'task-1',
+          buildInput: descriptionBuildInput,
+          applyToIssue: descriptionApplyToIssue,
+        }),
+      { wrapper: Wrapper }
+    )
+    await act(async () => {
+      await result.current.mutateAsync('maybe').catch(() => undefined)
+    })
+    expect(mockBdUpdate).toHaveBeenCalledTimes(1)
+    expect(client.getQueryData<Issue[]>(listKey)?.[0]?.description).toBe(
+      'maybe'
+    )
+    expect(mockToast.error).not.toHaveBeenCalled()
+    expect(mockLogger.warn).toHaveBeenCalled()
+  })
 })

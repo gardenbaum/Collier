@@ -19,43 +19,59 @@ use tokio::time::timeout;
 
 use crate::beads::types::BdError;
 
-/// A guard that releases the per-repo inner mutex on `Drop`.
+/// A guard that releases the per-repo inner mutex on `Drop`, and
+/// removes the path's entry once nobody holds or waits for it.
 ///
-/// Holding the guard across `.await` is safe — `_inner_guard` is an
-/// `OwnedMutexGuard<()>` which owns the lock and is released on drop
-/// (RAII). The `locks` arc is kept so we can clean up the map entry
-/// on drop (the map is shared, so the entry survives until the
-/// `WriteLock` itself is dropped, but the guard's role is purely
-/// "hold the inner mutex until I'm done").
+/// Holding the guard across `.await` is safe: the inner guard is an
+/// `OwnedMutexGuard<()>` that owns the lock until drop (RAII).
 pub struct WriteGuard {
     pub repo_path: PathBuf,
-    // Kept for symmetry with the type signature in the plan; the
-    // guard's job is to release `_inner_guard` on Drop. Holding a
-    // strong ref to the map here is harmless (no cycles) and lets a
-    // future "unregister idle entries" pass access the same map.
-    #[allow(dead_code)]
-    locks: Arc<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>>,
-    _inner_guard: OwnedMutexGuard<()>,
+    /// The map key (canonical path) this guard holds.
+    key: PathBuf,
+    locks: Locks,
+    inner_guard: Option<OwnedMutexGuard<()>>,
 }
 
 impl Drop for WriteGuard {
     fn drop(&mut self) {
         log::debug!("Releasing write lock for {}", self.repo_path.display());
+        // Release first, then forget the entry if nobody else holds
+        // or waits for it (C05: the table must not grow per path).
+        drop(self.inner_guard.take());
+        prune(&self.locks, &self.key);
     }
 }
 
-/// Keyed map of per-repo inner mutexes. The outer `Mutex<HashMap>`
-/// protects concurrent insertion of new entries; the inner
-/// `Arc<Mutex<()>>` per path serializes writes to that specific repo.
+type Locks = Arc<std::sync::Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>>;
+
+/// Drop `key`'s entry when the map's reference is the only one left:
+/// no owner (its guard holds one) and no waiter (each holds a clone).
+fn prune(locks: &Locks, key: &Path) {
+    if let Ok(mut map) = locks.lock() {
+        if map.get(key).is_some_and(|m| Arc::strong_count(m) == 1) {
+            map.remove(key);
+        }
+    }
+}
+
+/// Keyed map of per-repo inner mutexes. The outer map lock is only
+/// held to look up or prune an entry, never across an await; the
+/// inner `Arc<Mutex<()>>` per path serializes writes to that repo.
 pub struct WriteLock {
-    locks: Arc<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>>,
+    locks: Locks,
 }
 
 impl WriteLock {
     pub fn new() -> Self {
         Self {
-            locks: Arc::new(Mutex::new(HashMap::new())),
+            locks: Arc::new(std::sync::Mutex::new(HashMap::new())),
         }
+    }
+
+    /// Paths with an owner or a waiter right now.
+    #[cfg(test)]
+    pub fn entries(&self) -> usize {
+        self.locks.lock().map(|m| m.len()).unwrap_or(0)
     }
 
     /// Try to acquire the per-repo write lock within `timeout_dur`.
@@ -76,27 +92,28 @@ impl WriteLock {
             std::fs::canonicalize(repo_path).unwrap_or_else(|_| repo_path.to_path_buf());
         let repo_key = repo_path.to_path_buf();
 
-        // Step 1: get-or-create the per-repo inner mutex under the
-        // short-lived outer map lock. We drop the outer guard before
-        // awaiting on the inner lock so two writers to *different*
-        // repos never serialize on the map.
         let inner = {
-            let mut map = self.locks.lock().await;
-            map.entry(canonical)
+            let mut map = self.locks.lock().expect("write lock map poisoned");
+            map.entry(canonical.clone())
                 .or_insert_with(|| Arc::new(Mutex::new(())))
                 .clone()
         };
 
-        // Step 2: race the inner lock acquisition against the timeout.
         match timeout(timeout_dur, inner.lock_owned()).await {
-            Ok(_guard) => Ok(WriteGuard {
+            Ok(guard) => Ok(WriteGuard {
                 repo_path: repo_key,
+                key: canonical,
                 locks: Arc::clone(&self.locks),
-                _inner_guard: _guard,
+                inner_guard: Some(guard),
             }),
-            Err(_) => Err(BdError::AlreadyLocked {
-                repo_path: repo_key.to_string_lossy().into_owned(),
-            }),
+            Err(_) => {
+                // `inner` (this waiter's reference) is gone after the
+                // timeout future; forget the entry if it was the last.
+                prune(&self.locks, &canonical);
+                Err(BdError::AlreadyLocked {
+                    repo_path: repo_key.to_string_lossy().into_owned(),
+                })
+            }
         }
     }
 }
@@ -213,6 +230,44 @@ mod tests {
             .try_acquire_write(&other_spelling, Duration::from_millis(50))
             .await;
         assert!(matches!(second, Err(BdError::AlreadyLocked { .. })));
+    }
+
+    #[tokio::test]
+    async fn entries_go_away_once_no_owner_or_waiter_is_left() {
+        let lock = Arc::new(WriteLock::new());
+        let dir = tempfile::tempdir().expect("tempdir");
+        let held = lock
+            .try_acquire_write(dir.path(), Duration::from_millis(50))
+            .await
+            .expect("first");
+        // A waiter that times out leaves the owner's entry alone.
+        let waiter = lock
+            .try_acquire_write(dir.path(), Duration::from_millis(20))
+            .await;
+        assert!(waiter.is_err());
+        assert_eq!(lock.entries(), 1);
+        // A waiter still queued keeps the entry after the owner leaves.
+        let queued = {
+            let lock = Arc::clone(&lock);
+            let path = dir.path().to_path_buf();
+            tokio::spawn(async move {
+                lock.try_acquire_write(&path, Duration::from_secs(2))
+                    .await
+                    .map(drop)
+            })
+        };
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        drop(held);
+        queued.await.expect("join").expect("queued writer");
+        assert_eq!(lock.entries(), 0);
+        for i in 0..100 {
+            let path = dir.path().join(format!("r{i}"));
+            drop(
+                lock.try_acquire_write(&path, Duration::from_millis(50))
+                    .await,
+            );
+        }
+        assert_eq!(lock.entries(), 0, "the table must not grow");
     }
 
     #[tokio::test]

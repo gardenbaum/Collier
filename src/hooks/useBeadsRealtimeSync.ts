@@ -180,6 +180,12 @@ export async function confirmIssues(
   const upserts = new Map<string, Issue>()
   const deleted = new Set<string>()
   ids.forEach((id, index) => {
+    // A newer edit of this issue started while the read ran: the row
+    // may predate it. Hold it back; that edit confirms on its settle.
+    if (hasWriteInFlight(cwd, id)) {
+      deferRow(cwd, id)
+      return
+    }
     const row = issues[index]
     if (row === null || row === undefined) deleted.add(id)
     else upserts.set(id, row)

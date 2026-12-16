@@ -7,6 +7,7 @@
 //! `BdError` so the frontend can branch on the error type rather than
 //! parsing free-form strings.
 
+use super::read_share;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -267,7 +268,7 @@ const BD_TIMEOUT_SECS: u64 = 120;
 /// with `BD_JSON_ENVELOPE=1`) and bare legacy JSON (pre-envelope CLI
 /// behavior). The Text variant is the fallback for human-readable
 /// commands like `bd --version`.
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BdOutput {
     Json { value: Value },
@@ -482,7 +483,45 @@ fn json_error_message(stdout: &str) -> Option<String> {
 /// the parsed output. Fails fast with `BdError::BdNotInPath` when no
 /// `bd` install can be found, so the frontend can show a clear
 /// "install beads" error.
+///
+/// Read-only commands share one process with identical reads of the
+/// same workspace generation already in flight and run in a bounded
+/// pool (`read_share`, C02). Every other command bumps the
+/// workspace's generation before and after it runs, so no read that
+/// started before it is handed to a caller that asked after it.
 pub async fn run_bd(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
+    run_bd_with_priority(args, cwd, read_share::Priority::Interactive).await
+}
+
+/// [`run_bd`] for the watcher and the server poll: reads run in the
+/// background pool, so they never take a view's slot.
+pub async fn run_bd_background(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
+    run_bd_with_priority(args, cwd, read_share::Priority::Background).await
+}
+
+async fn run_bd_with_priority(
+    args: &[&str],
+    cwd: &Path,
+    priority: read_share::Priority,
+) -> BdResult<BdOutput> {
+    if !is_read_only_command(args) && !is_hash_probe(args) {
+        read_share::bump_generation(cwd);
+        let result = run_bd_unshared(args, cwd).await;
+        read_share::bump_generation(cwd);
+        return result;
+    }
+    let owned: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    let dir = cwd.to_path_buf();
+    read_share::shared_read(cwd, args, priority, move || async move {
+        let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+        run_bd_unshared(&refs, &dir).await
+    })
+    .await
+}
+
+/// Spawn exactly one bd process for `args`, never shared (raw
+/// commands, writes).
+async fn run_bd_unshared(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
     let mut cmd = build_bd_command(&bd, args, cwd);
     timed(args, spawn_and_collect_measured(&mut cmd, BD_TIMEOUT_SECS)).await
@@ -508,14 +547,18 @@ where
 pub(crate) const BD_NETWORK_TIMEOUT_SECS: u64 = 900;
 
 /// [`run_bd`] with the longer [`BD_NETWORK_TIMEOUT_SECS`].
+/// Never shared: sync moves data, so it also bumps the generation.
 pub async fn run_bd_network(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
     let mut cmd = build_bd_command(&bd, args, cwd);
-    timed(
+    read_share::bump_generation(cwd);
+    let result = timed(
         args,
         spawn_and_collect_measured(&mut cmd, BD_NETWORK_TIMEOUT_SECS),
     )
-    .await
+    .await;
+    read_share::bump_generation(cwd);
+    result
 }
 
 /// Run `bd <args>` in `cwd`, classify the output as a JSON envelope,
@@ -627,7 +670,36 @@ pub async fn run_bd_locked(
     let _guard = write_lock
         .try_acquire_write(cwd, crate::beads::lock::DEFAULT_WRITE_LOCK_TIMEOUT)
         .await?;
-    run_bd(args, cwd).await
+    match run_bd(args, cwd).await {
+        // The child ran (and was killed, or vanished) without an
+        // answer: it may have committed (C06).
+        Err(BdError::Timeout { .. }) => Err(unclear(cwd, "timeout")),
+        Err(BdError::IoError { message }) if message.starts_with("failed to wait") => {
+            Err(unclear(cwd, "timeout"))
+        }
+        other => other,
+    }
+}
+
+fn unclear(cwd: &Path, reason: &str) -> BdError {
+    BdError::WriteUnclear {
+        repo_path: cwd.to_string_lossy().into_owned(),
+        reason: reason.to_owned(),
+    }
+}
+
+/// The parsed answer of a write that bd reported as successful. An
+/// answer that doesn't parse leaves the outcome unknown: the write
+/// exited 0, so it most likely committed, but Collier can't show what
+/// it wrote (C06).
+pub fn settle_write<T>(cwd: &Path, parsed: BdResult<T>) -> BdResult<T> {
+    match parsed {
+        Err(BdError::ParseError { message }) => {
+            log::warn!("bd write answered with an unreadable result: {message}");
+            Err(unclear(cwd, "invalid_response"))
+        }
+        other => other,
+    }
 }
 
 // ============================================================================
@@ -649,11 +721,18 @@ pub async fn run_bd_command(
 ) -> Result<BdOutput, BdError> {
     let path = std::path::PathBuf::from(&cwd);
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    // Raw commands are never shared with other reads (C02).
     if is_read_only_command(&arg_refs) {
-        run_bd(&arg_refs, &path).await
+        run_bd_unshared(&arg_refs, &path).await
     } else {
         run_bd_locked(&write_lock, &arg_refs, &path).await
     }
+}
+
+/// The server poll's `bd sql --json "SELECT DOLT_HASHOF_TABLE(…)"`
+/// (`remote_poll::hash_query`): read-only, but `sql` in general is not.
+fn is_hash_probe(args: &[&str]) -> bool {
+    matches!(args, ["sql", "--json", query] if query.starts_with("SELECT DOLT_HASHOF_TABLE("))
 }
 
 /// Whether `bd <args>` only reads. Unknown commands count as writes.
@@ -707,6 +786,38 @@ pub async fn check_schema_version_cmd(cwd: String) -> Result<u32, BdError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unreadable_write_answer_is_unclear_not_a_failure() {
+        let cwd = Path::new("/repo");
+        let parsed: BdResult<u8> = Err(BdError::ParseError {
+            message: "missing data".into(),
+        });
+        assert_eq!(
+            settle_write(cwd, parsed),
+            Err(BdError::WriteUnclear {
+                repo_path: "/repo".into(),
+                reason: "invalid_response".into(),
+            })
+        );
+        assert_eq!(settle_write(cwd, Ok(1u8)), Ok(1));
+        let rejected: BdResult<u8> = Err(BdError::NotFound { id: "x".into() });
+        assert_eq!(settle_write(cwd, rejected.clone()), rejected);
+    }
+
+    #[test]
+    fn only_the_hash_probe_counts_as_a_read_only_sql() {
+        assert!(is_hash_probe(&[
+            "sql",
+            "--json",
+            "SELECT DOLT_HASHOF_TABLE('issues') AS h0"
+        ]));
+        assert!(!is_hash_probe(&["sql", "--json", "DELETE FROM issues"]));
+        assert!(!is_hash_probe(&[
+            "sql",
+            "SELECT DOLT_HASHOF_TABLE('issues')"
+        ]));
+    }
 
     #[test]
     fn raw_reads_skip_the_write_lock_and_writes_take_it() {
