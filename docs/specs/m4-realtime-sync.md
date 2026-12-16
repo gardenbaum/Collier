@@ -28,6 +28,10 @@ explicitly (`src/components/beads/issues/InlineIssueEdit.tsx` line
 TanStack will refetch every list variant." The card replaces that
 generic invalidation with per-issue cache patches.
 
+> **Superseded (2026-12, Collier-Native-01 epic B):** the per-issue
+> events below were replaced by one `beads-watcher-batch` event per
+> reconciliation. See `docs/developer/watcher-batches.md`.
+
 ## Requirements
 
 ### R10 — Per-issue real-time sync

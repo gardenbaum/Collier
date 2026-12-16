@@ -6,7 +6,7 @@
 //! (`DOLT_HASHOF_TABLE`, one cheap `bd sql` call) and re-reads the
 //! issue list only when a hash moved. That also catches writes the
 //! issue list doesn't show (comments, gates' dependencies, labels),
-//! which then reach the frontend as `beads-store-changed`.
+//! which then reach the frontend as a `store` batch (`beads-watcher-batch`).
 //!
 //! The poll interval follows the main window: short while it has
 //! focus, longer in the background, long while it is hidden or

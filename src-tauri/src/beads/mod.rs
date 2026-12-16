@@ -17,6 +17,7 @@ pub mod storage;
 pub mod swarm;
 pub mod sync;
 pub mod types;
+pub mod watch_batch;
 pub mod watcher;
 pub mod worktree;
 

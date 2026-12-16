@@ -46,9 +46,11 @@ Technical documentation for building and extending this app. These docs describe
 | [Writing ast-grep Rules](./writing-ast-grep-rules.md) | AI reference for creating custom rules                  |
 | [Testing](./testing.md)                               | Test patterns, Tauri mocking                            |
 | [Performance reference](./performance-reference.md)   | Reference run for large workspaces, baseline numbers    |
-| [Bundle Optimization](./bundle-optimization.md)       | Bundle size management                                  |
-| [Logging](./logging.md)                               | Rust and TypeScript logging                             |
-| [Writing Docs](./writing-docs.md)                     | Guide for creating and maintaining these docs           |
+
+- [Watcher batches](watcher-batches.md) - one event per reconciliation, ordering, edits in flight
+  | [Bundle Optimization](./bundle-optimization.md) | Bundle size management |
+  | [Logging](./logging.md) | Rust and TypeScript logging |
+  | [Writing Docs](./writing-docs.md) | Guide for creating and maintaining these docs |
 
 ## Release & Distribution
 

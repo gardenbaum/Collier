@@ -160,5 +160,11 @@ vi.mock('@/lib/tauri-bindings', () => ({
       .fn()
       .mockResolvedValue({ status: 'ok', data: null }),
     writeLogLine: vi.fn().mockResolvedValue({ status: 'ok', data: null }),
+    // No watcher in unit tests: confirmations fall back to a refetch.
+    watcherConfirm: vi
+      .fn()
+      .mockResolvedValue({ status: 'error', error: 'no watcher' }),
+    watcherResync: vi.fn().mockResolvedValue(false),
+    watcherRefresh: vi.fn().mockResolvedValue(false),
   },
 }))

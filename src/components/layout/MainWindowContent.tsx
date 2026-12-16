@@ -67,11 +67,9 @@ export function MainWindowContent() {
 
   // Single fs-watch subscription per main window. Views / drawer all
   // benefit from the invalidation without each one re-subscribing.
-  // R10 split the broadcast event into targeted per-issue events:
-  //   - useBeadsRealtimeSync handles beads-issue-* + beads-data-reset
-  //     (patches the matching TanStack Query cache in-place)
-  //   - useBeadsInvalidation is the silent window-focus
-  //     broad-invalidation safety net
+  //   - useBeadsRealtimeSync applies the watcher's batches
+  //     (`beads-watcher-batch`) to the TanStack Query cache in place
+  //   - useBeadsInvalidation is the silent window-focus safety net
   useBeadsRealtimeSync()
   useBeadsInvalidation()
   // M5 keyboard navigation: j/k/Enter/Escape/h/l/`/` wired up

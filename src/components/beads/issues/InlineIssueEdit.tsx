@@ -14,8 +14,8 @@
  *      the new value immediately — this is the "optimistic" half.
  *   3. The `bd update` Tauri command runs in the background. On
  *      success, `onSuccess` patches the list/show caches with the
- *      returned issue; the watcher's targeted `beads-issue-updated`
- *      event (handled by `useBeadsRealtimeSync`) confirms it. On
+ *      returned issue; the watcher's next batch (handled by
+ *      `useBeadsRealtimeSync`) confirms it. On
  *      error, we revert the cache patch and toast a message.
  *
  * Each subcomponent renders the existing badge / pill (StatusPill,

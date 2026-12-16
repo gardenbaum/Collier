@@ -26,9 +26,8 @@
  * when the watcher has already patched the cache. Reading the
  * cache directly via the page-context `queryClient` bypasses the
  * virtualizer entirely — the cache always holds every issue
- * regardless of what's in the DOM, and `beads-issue-updated` /
- * `beads-issue-created` / `beads-issue-deleted` patch it
- * synchronously. The handle is exposed by `src/main.tsx` under
+ * regardless of what's in the DOM, and the watcher's batches
+ * (`beads-watcher-batch`) patch it synchronously. The handle is exposed by `src/main.tsx` under
  * the build-time `VITE_E2E` flag (production builds do not ship
  * the handle).
  */

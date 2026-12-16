@@ -51,10 +51,9 @@ installQueryClient(queryClient)
 if (import.meta.env.VITE_E2E === '1') {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).__collierQueryClient__ = queryClient
-  // ponytail: diag surface — track every targeted watcher event
-  // the React side processes. `useBeadsRealtimeSync` increments
-  // these counters from its `beads-issue-updated` / `created` /
-  // `deleted` handlers so an E2E failure points at the layer
+  // ponytail: diag surface — track every watcher batch the React
+  // side processes. `useBeadsRealtimeSync` increments these
+  // counters per batch (and per created/updated/deleted row) so an E2E failure points at the layer
   // that dropped the event (zero counters = watcher never
   // fired vs. counter incremented but cache not patched = patch
   // logic dropped the event on a repo_path mismatch). Counters
@@ -62,6 +61,9 @@ if (import.meta.env.VITE_E2E === '1') {
   // the queryClient handle.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).__collierDiag__ = {
+    batches: 0,
+    droppedStale: 0,
+    resync: 0,
     issueUpdated: 0,
     issueCreated: 0,
     issueDeleted: 0,
@@ -175,7 +177,7 @@ if (import.meta.env.VITE_E2E === '1') {
     const updated = result.data
     // ponytail: patch every cached list variant + the show slot
     // in lockstep with `useIssueFieldUpdate.onSuccess`. The
-    // watcher tick will re-emit `beads-issue-updated` within ~1s
+    // watcher's next batch will carry the same row within ~1s
     // and patch again with the same value, which is a no-op —
     // we just want the React Query state to be immediately
     // consistent with the disk state so the test's `waitUntil`

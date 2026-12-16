@@ -516,7 +516,7 @@ mod tests {
             ],
             now,
         );
-        stats.watcher_events.insert("beads-issue-updated".into(), 3);
+        stats.watcher_events.insert("batch:delta".into(), 3);
         let snap = snapshot_at(&stats, now);
         assert_eq!(snap.calls_total, 4);
         assert_eq!(snap.calls_last_minute, 3);
@@ -539,7 +539,7 @@ mod tests {
         assert_eq!(
             snap.watcher_events,
             vec![EventCount {
-                event: "beads-issue-updated".into(),
+                event: "batch:delta".into(),
                 count: 3
             }]
         );
@@ -562,14 +562,11 @@ mod tests {
     fn records_calls_and_events_into_the_window() {
         let before = bd_diagnostics().calls_total;
         record_call(&["show", "c-1"], Duration::from_millis(12), true, 42);
-        record_watcher_event("beads-store-changed");
+        record_watcher_event("batch:store");
         let snap = bd_diagnostics();
         assert!(snap.calls_total > before);
         assert!(snap.commands.iter().any(|c| c.command == "show"));
-        assert!(snap
-            .watcher_events
-            .iter()
-            .any(|e| e.event == "beads-store-changed"));
+        assert!(snap.watcher_events.iter().any(|e| e.event == "batch:store"));
     }
 
     fn sample(

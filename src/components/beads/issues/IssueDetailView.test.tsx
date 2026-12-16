@@ -18,7 +18,10 @@ import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { listen } from '@tauri-apps/api/event'
 import { render } from '@/test/test-utils'
 import i18n from '@/i18n/config'
-import { useBeadsRealtimeSync } from '@/hooks/useBeadsRealtimeSync'
+import {
+  resetWatcherPositionsForTests,
+  useBeadsRealtimeSync,
+} from '@/hooks/useBeadsRealtimeSync'
 import { useWorkspaceStore } from '@/store/workspace-store'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fn.
@@ -137,6 +140,7 @@ const historyFixture = [
 ]
 
 beforeEach(() => {
+  resetWatcherPositionsForTests()
   vi.clearAllMocks()
   mockBdShow.mockResolvedValue({ status: 'ok', data: issueFixture })
   mockBdComments.mockResolvedValue({ status: 'ok', data: commentsFixture })
@@ -426,7 +430,7 @@ describe('IssueDetailView', () => {
   })
 
   // Collier-0zf: `bd comments add` from a shell reaches the app as a
-  // watcher `beads-issue-updated` (new comment_count); the open tab
+  // watcher batch (new comment_count); the open tab
   // must refetch without a reload.
   describe('external changes to an open tab', () => {
     async function renderWithRealtimeSync() {
@@ -443,12 +447,30 @@ describe('IssueDetailView', () => {
       }
       render(<Harness />)
       await waitFor(() => {
-        expect(handlers.has('beads-issue-updated')).toBe(true)
+        expect(handlers.has('beads-watcher-batch')).toBe(true)
       })
+      const batch = (revision: number, kind: string, issue: object) => ({
+        payload: {
+          repoPath: '/repo',
+          session: 1,
+          revision,
+          kind,
+          upserts: [issue],
+          created: [],
+          deleted: [],
+          activity: [],
+          categories: {
+            rows: true,
+            dependencies: false,
+            labels: false,
+            comments: true,
+            store: kind === 'baseline',
+          },
+        },
+      })
+      handlers.get('beads-watcher-batch')?.(batch(1, 'baseline', issueFixture))
       return (issue: object) =>
-        handlers.get('beads-issue-updated')?.({
-          payload: { repo_path: '/repo', issue },
-        })
+        handlers.get('beads-watcher-batch')?.(batch(2, 'delta', issue))
     }
 
     it('shows a comment added outside the app', async () => {
