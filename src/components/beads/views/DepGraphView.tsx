@@ -579,6 +579,10 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
     height: 0,
   })
   const containerRef = useRef<HTMLDivElement | null>(null)
+  // The container mounts only once the worker layout arrives, so the
+  // observer effect re-runs when the canvas appears. ResizeObserver
+  // reports the initial size on observe(), which seeds the viewport.
+  const hasCanvas = layout !== null
 
   // Observe the container's size. A ResizeObserver is the right
   // tool — CSS-driven size changes (sidebar collapse, window
@@ -588,7 +592,6 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
   useEffect(() => {
     const el = containerRef.current
     if (el === null) return undefined
-    setViewport({ width: el.clientWidth, height: el.clientHeight })
     const ro = new ResizeObserver(entries => {
       for (const entry of entries) {
         const r = entry.contentRect
@@ -599,7 +602,7 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
     return () => {
       ro.disconnect()
     }
-  }, [])
+  }, [hasCanvas])
 
   // Centre the view once we have a valid layout AND a non-zero
   // viewport. We key this off a layout hash so a real data refresh

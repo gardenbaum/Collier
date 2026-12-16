@@ -11,9 +11,11 @@ vi.mock('@/lib/tauri-bindings', () => ({
   commands: { bdGraph: mockBdGraph },
 }))
 
+const observed: Element[] = []
+
 beforeAll(() => {
   globalThis.ResizeObserver = class {
-    observe = vi.fn()
+    observe = vi.fn((el: Element) => observed.push(el))
     unobserve = vi.fn()
     disconnect = vi.fn()
   } as unknown as typeof ResizeObserver
@@ -157,8 +159,11 @@ describe('DepGraphView options', () => {
       expect(await screen.findByTestId('graph-loading')).toBeInTheDocument()
       await waitFor(() => expect(workers[0]?.posted).toHaveLength(1))
       expect(screen.getByTestId('graph-loading')).toBeInTheDocument()
+      observed.length = 0
       answer(0)
       expect(screen.getAllByTestId('graph-node')).toHaveLength(4)
+      // The canvas container mounts only now; its size must be observed.
+      expect(observed).toHaveLength(1)
       fireEvent.click(screen.getByTestId('graph-hide-closed'))
       expect(screen.getByTestId('graph-layout-pending')).toBeInTheDocument()
       expect(screen.getAllByTestId('graph-node')).toHaveLength(4)
