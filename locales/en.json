@@ -741,5 +741,24 @@
     "open": "Open",
     "loadFailed": "Could not load: {{error}}"
   },
-  "commands.goToView.projects.label": "Go to All Projects"
+  "commands.goToView.projects.label": "Go to All Projects",
+  "beads.tabs.activity": "Activity",
+  "commands.goToView.activity.label": "Go to Activity",
+  "beads.views.activity.hint": "Changes since Collier started watching this workspace, from any source (Collier, a terminal, a sync).",
+  "beads.views.activity.clear": "Clear",
+  "beads.views.activity.empty.title": "No changes yet",
+  "beads.views.activity.empty.body": "As soon as an issue is created, changed or deleted, it shows up here.",
+  "beads.views.activity.none": "none",
+  "beads.views.activity.created": "created",
+  "beads.views.activity.deleted": "deleted",
+  "beads.views.activity.changed": "changed",
+  "beads.views.activity.renamed": "renamed",
+  "beads.views.activity.edited": "edited {{fields}}",
+  "beads.views.activity.change.priority": "priority {{from}} → {{to}}",
+  "beads.views.activity.change.assignee": "assignee {{from}} → {{to}}",
+  "beads.views.activity.change.parent": "parent {{from}} → {{to}}",
+  "beads.views.activity.field.description": "description",
+  "beads.views.activity.field.notes": "notes",
+  "beads.views.activity.field.design": "design",
+  "beads.views.activity.field.acceptance_criteria": "acceptance criteria"
 }

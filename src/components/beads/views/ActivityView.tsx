@@ -1,0 +1,209 @@
+/**
+ * ActivityView — what changed in the workspace since Collier started
+ * watching it, newest first and grouped by day (Collier wave «Ein
+ * Datenbestand, ein Blick», package 4b). Entries come from the
+ * watcher events (see `src/lib/activity.ts`); changes to one issue
+ * within a few minutes collapse into one row.
+ */
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
+import { CirclePlus, History, PencilLine, Trash2 } from 'lucide-react'
+import { EmptyState, SectionLabel } from '@/components/atoms'
+import { Button } from '@/components/ui/button'
+import {
+  collapseActivity,
+  type ActivityChange,
+  type ActivityEntry,
+} from '@/lib/activity'
+import { statusLabel, typeLabel } from '@/lib/issue-labels'
+import { useActivity, useActivityStore } from '@/store/activity-store'
+
+export interface ActivityViewProps {
+  cwd: string
+  onOpenIssue: (id: string) => void
+}
+
+export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
+  const { t, i18n } = useTranslation()
+  const entries = collapseActivity(useActivity(cwd))
+  const days = groupByDay(entries, i18n.language)
+
+  return (
+    <section
+      data-testid="activity-view"
+      className="flex flex-col gap-3 overflow-y-auto p-4"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[12px] text-[color:var(--muted-foreground)]">
+          {t('beads.views.activity.hint')}
+        </p>
+        {entries.length > 0 ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            data-testid="activity-clear"
+            onClick={() => useActivityStore.getState().clear(cwd)}
+          >
+            {t('beads.views.activity.clear')}
+          </Button>
+        ) : null}
+      </div>
+
+      {entries.length === 0 ? (
+        <EmptyState
+          data-testid="activity-empty"
+          icon={History}
+          title={t('beads.views.activity.empty.title')}
+          body={t('beads.views.activity.empty.body')}
+        />
+      ) : null}
+
+      {days.map(day => (
+        <div key={day.label} className="flex flex-col gap-1">
+          <SectionLabel>{day.label}</SectionLabel>
+          <ul role="list" className="flex flex-col gap-1">
+            {day.entries.map(entry => (
+              <li key={entry.key}>
+                <ActivityRow
+                  entry={entry}
+                  summary={summarize(t, entry)}
+                  time={new Date(entry.at).toLocaleTimeString(i18n.language, {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                  onOpen={
+                    entry.kind === 'deleted'
+                      ? undefined
+                      : () => onOpenIssue(entry.issueId)
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+interface ActivityRowProps {
+  entry: ActivityEntry
+  summary: string
+  time: string
+  onOpen: (() => void) | undefined
+}
+
+function ActivityRow({ entry, summary, time, onOpen }: ActivityRowProps) {
+  const Icon =
+    entry.kind === 'created'
+      ? CirclePlus
+      : entry.kind === 'deleted'
+        ? Trash2
+        : PencilLine
+  const content = (
+    <>
+      <span className="w-10 shrink-0 text-[11px] tabular-nums text-[color:var(--muted-foreground)]">
+        {time}
+      </span>
+      <Icon
+        aria-hidden="true"
+        className="size-4 shrink-0 text-[color:var(--muted-foreground)]"
+      />
+      <span className="shrink-0 font-mono text-[11px] text-[color:var(--muted-foreground)]">
+        {entry.issueId}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-[13px]">{entry.title}</span>
+      <span className="max-w-[50%] shrink-0 truncate text-[11px] text-[color:var(--muted-foreground)]">
+        {summary}
+      </span>
+    </>
+  )
+  const className =
+    'flex w-full min-w-0 items-center gap-3 rounded-[var(--radius)] border border-[color:var(--border)] px-3 py-2 text-left'
+  if (onOpen === undefined) {
+    return (
+      <div
+        data-testid={`activity-item-${entry.issueId}`}
+        data-kind={entry.kind}
+        className={className}
+      >
+        {content}
+      </div>
+    )
+  }
+  return (
+    <button
+      type="button"
+      data-testid={`activity-item-${entry.issueId}`}
+      data-kind={entry.kind}
+      onClick={onOpen}
+      className={`${className} hover:bg-[color:var(--sidebar-accent)]`}
+    >
+      {content}
+    </button>
+  )
+}
+
+interface Day {
+  label: string
+  entries: ActivityEntry[]
+}
+
+function groupByDay(entries: readonly ActivityEntry[], locale: string): Day[] {
+  const days: Day[] = []
+  for (const entry of entries) {
+    const label = new Date(entry.at).toLocaleDateString(locale, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    })
+    const last = days[days.length - 1]
+    if (last?.label === label) last.entries.push(entry)
+    else days.push({ label, entries: [entry] })
+  }
+  return days
+}
+
+function shown(t: TFunction, value: string | null): string {
+  return value ?? t('beads.views.activity.none')
+}
+
+function describeChange(t: TFunction, change: ActivityChange): string {
+  switch (change.field) {
+    case 'labels':
+      return [
+        ...change.added.map(name => `+${name}`),
+        ...change.removed.map(name => `−${name}`),
+      ].join(' ')
+    case 'details':
+      return t('beads.views.activity.edited', {
+        fields: change.names
+          .map(name => t(`beads.views.activity.field.${name}`))
+          .join(', '),
+      })
+    case 'title':
+      return t('beads.views.activity.renamed')
+    case 'status':
+      return `${shown(t, change.from && statusLabel(t, change.from))} → ${shown(
+        t,
+        change.to && statusLabel(t, change.to)
+      )}`
+    case 'issue_type':
+      return `${shown(t, change.from && typeLabel(t, change.from))} → ${shown(
+        t,
+        change.to && typeLabel(t, change.to)
+      )}`
+    default:
+      return t(`beads.views.activity.change.${change.field}`, {
+        from: shown(t, change.from),
+        to: shown(t, change.to),
+      })
+  }
+}
+
+function summarize(t: TFunction, entry: ActivityEntry): string {
+  if (entry.kind === 'created') return t('beads.views.activity.created')
+  if (entry.kind === 'deleted') return t('beads.views.activity.deleted')
+  if (entry.changes.length === 0) return t('beads.views.activity.changed')
+  return entry.changes.map(change => describeChange(t, change)).join(' · ')
+}

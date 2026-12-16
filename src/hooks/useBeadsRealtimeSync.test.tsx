@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 import { listen } from '@tauri-apps/api/event'
 import { useWorkspaceStore } from '@/store/workspace-store'
+import { useActivityStore } from '@/store/activity-store'
 import type { Issue } from '@/lib/bindings'
 
 vi.mock('@/lib/logger', () => ({
@@ -981,6 +982,79 @@ describe('useBeadsRealtimeSync', () => {
       expect(qc.getQueryState(['beads', 'graph', REPO])?.isInvalidated).toBe(
         false
       )
+    })
+  })
+
+  describe('activity feed', () => {
+    beforeEach(() => {
+      useActivityStore.setState({ byRepo: {} })
+      useWorkspaceStore.setState({ repoPath: REPO })
+    })
+
+    async function mount(qc: QueryClient) {
+      renderWithClient(qc)
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+
+    it('diffs an update against the watcher baseline, not the optimistic cache', async () => {
+      const qc = makeQueryClient()
+      const before = makeIssue({ id: 'beads-1', status: 'open' })
+      const after = makeIssue({ id: 'beads-1', status: 'closed' })
+      await mount(qc)
+      await act(async () => {
+        emit('beads-data-reset', { repo_path: REPO, issues: [before] })
+      })
+      // Collier's own optimistic update already wrote the new status.
+      qc.setQueryData<Issue[]>(['beads', 'list', REPO, {}], [after])
+      await act(async () => {
+        emit('beads-issue-updated', { repo_path: REPO, issue: after })
+      })
+
+      const feed = useActivityStore.getState().byRepo[REPO] ?? []
+      expect(feed).toHaveLength(1)
+      expect(feed[0]).toMatchObject({
+        issueId: 'beads-1',
+        kind: 'updated',
+        changes: [{ field: 'status', from: 'open', to: 'closed' }],
+      })
+    })
+
+    it('records creations and deletions with the last known title', async () => {
+      const qc = makeQueryClient()
+      await mount(qc)
+      await act(async () => {
+        emit('beads-data-reset', { repo_path: REPO, issues: [] })
+        emit('beads-issue-created', {
+          repo_path: REPO,
+          issue: makeIssue({ id: 'beads-2', title: 'New one' }),
+        })
+        emit('beads-issue-deleted', { repo_path: REPO, issue_id: 'beads-2' })
+      })
+
+      const feed = useActivityStore.getState().byRepo[REPO] ?? []
+      expect(feed.map(entry => [entry.kind, entry.title])).toEqual([
+        ['deleted', 'New one'],
+        ['created', 'New one'],
+      ])
+    })
+
+    it('ignores a re-sent unchanged issue and events from other repos', async () => {
+      const qc = makeQueryClient()
+      const issue = makeIssue({ id: 'beads-1' })
+      await mount(qc)
+      await act(async () => {
+        emit('beads-data-reset', { repo_path: REPO, issues: [issue] })
+        emit('beads-issue-updated', { repo_path: REPO, issue })
+        emit('beads-issue-updated', {
+          repo_path: '/other',
+          issue: makeIssue({ id: 'beads-1', status: 'closed' }),
+        })
+      })
+
+      expect(useActivityStore.getState().byRepo[REPO]).toBeUndefined()
+      expect(useActivityStore.getState().byRepo['/other']).toBeUndefined()
     })
   })
 })

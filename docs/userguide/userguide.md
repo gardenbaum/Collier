@@ -146,8 +146,8 @@ the banner with ×; it comes back the next time you open the workspace.
 ### Navigation and Saved Views
 
 The sidebar shows the main areas: **Overview**, **Needs you**, the
-**Issues** group (All issues, Ready, Blocked, Epics, Search) and
-**Graph**.
+**Issues** group (All issues, Ready, Blocked, Epics, Search),
+**Graph** and **Activity**.
 The tool views moved out of the sidebar:
 
 - **Sync** and **Worktrees**: workspace menu in the title bar (Sync
@@ -160,6 +160,14 @@ sidebar: open gates, a failed or conflicting sync, issues blocked for
 7 days or more, and work in progress nobody touched for 14 days. A
 click opens the issue (or the sync view). **All gates** there opens
 the full gate list, which is also in the command palette.
+
+**Activity** lists what changed since Collier started watching the
+workspace, from any source (Collier itself, `bd` in a terminal, a
+sync): created, changed and deleted issues with the old and new
+status, priority, assignee, parent and labels, grouped by day. Changes
+to one issue within ten minutes are shown as one row. The list lives
+for the session; **Clear** empties it. bd does not record who made a
+change, so the feed shows what changed, not who changed it.
 
 Filters only cost a moment: the list keeps one copy of the workspace's
 issues and filters it locally.

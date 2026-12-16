@@ -260,6 +260,7 @@ describe('MainWindowContent — page title', () => {
     { view: 'raw', title: 'Raw command' },
     { view: 'attention', title: 'Needs you' },
     { view: 'projects', title: 'All projects' },
+    { view: 'activity', title: 'Activity' },
   ]
 
   it('covers every WorkspaceView', () => {

@@ -22,6 +22,7 @@ import { StatusOverviewView } from './views/StatusOverviewView'
 import { RawCommandPanel } from './raw/RawCommandPanel'
 import { AttentionView } from './views/AttentionView'
 import { ProjectsView } from './views/ProjectsView'
+import { ActivityView } from './views/ActivityView'
 
 export interface ViewsRouterProps {
   /** Active workspace repository root. */
@@ -62,6 +63,8 @@ export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
       return <AttentionView cwd={cwd} onOpenIssue={onOpenIssue} />
     case 'projects':
       return <ProjectsView cwd={cwd} />
+    case 'activity':
+      return <ActivityView cwd={cwd} onOpenIssue={onOpenIssue} />
     default:
       return null
   }
