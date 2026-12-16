@@ -34,11 +34,11 @@ export function parseBunLock(text: string): BunLock {
   let out = ''
   let inString = false
   for (let i = 0; i < text.length; i += 1) {
-    const char = text[i] ?? ''
+    const char = text.charAt(i)
     if (inString) {
       out += char
       if (char === '\\') {
-        out += text[i + 1] ?? ''
+        out += text.charAt(i + 1)
         i += 1
       } else if (char === '"') {
         inString = false
@@ -50,8 +50,8 @@ export function parseBunLock(text: string): BunLock {
     } else if (char === ',') {
       // Drop a comma that only precedes whitespace and a closing bracket.
       let j = i + 1
-      while (j < text.length && /\s/.test(text[j] ?? '')) j += 1
-      if (text[j] === '}' || text[j] === ']') continue
+      while (/\s/.test(text.charAt(j))) j += 1
+      if (text.charAt(j) === '}' || text.charAt(j) === ']') continue
     }
     out += char
   }
@@ -60,29 +60,19 @@ export function parseBunLock(text: string): BunLock {
 
 /** `@scope/a/b` → `['@scope/a', 'b']`. */
 function splitKey(key: string): string[] {
-  const parts = key.split('/')
-  const names: string[] = []
-  for (let i = 0; i < parts.length; i += 1) {
-    const part = parts[i] ?? ''
-    if (part.startsWith('@') && i + 1 < parts.length) {
-      names.push(`${part}/${parts[i + 1] ?? ''}`)
-      i += 1
-    } else {
-      names.push(part)
-    }
-  }
-  return names
+  return key.match(/(?:@[^/]+\/)?[^/]+/g) ?? []
 }
 
 function resolveKey(
   packages: Record<string, LockEntry>,
   parentKey: string,
   dependency: string
-): string | undefined {
+): [string, LockEntry] | undefined {
   const parents = splitKey(parentKey)
   for (let length = parents.length; length >= 0; length -= 1) {
     const candidate = [...parents.slice(0, length), dependency].join('/')
-    if (packages[candidate]) return candidate
+    const entry = packages[candidate]
+    if (entry) return [candidate, entry]
   }
   return undefined
 }
@@ -102,13 +92,16 @@ export function npmPurl(name: string, version: string): string {
 function integrityHash(integrity: unknown) {
   if (typeof integrity !== 'string') return []
   const match = /^sha(512|384|256|1)-(.+)$/.exec(integrity)
-  if (!match?.[1] || !match[2]) return []
-  const alg = match[1] === '1' ? 'SHA-1' : `SHA-${match[1]}`
-  return [{ alg, content: Buffer.from(match[2], 'base64').toString('hex') }]
+  if (!match) return []
+  const [, bits, digest] = match as unknown as [string, string, string]
+  const alg = bits === '1' ? 'SHA-1' : `SHA-${bits}`
+  return [{ alg, content: Buffer.from(digest, 'base64').toString('hex') }]
 }
 
 export interface ShippedPackage {
   key: string
+  /** npm purl, also the CycloneDX bom-ref. */
+  ref: string
   name: string
   version: string
   integrity?: string
@@ -120,26 +113,29 @@ export function shippedPackages(lock: BunLock): ShippedPackage[] {
   const packages = lock.packages ?? {}
   const root = lock.workspaces?.['']?.dependencies ?? {}
   const seen = new Map<string, ShippedPackage>()
-  const queue: string[] = []
-  const enqueue = (key: string | undefined) => {
-    if (key && !seen.has(key)) {
-      const entry = packages[key]
-      if (!entry) return
-      const [name, version] = splitIdent(entry[0])
-      const integrity = entry.find(
-        (value, i) =>
-          i > 0 && typeof value === 'string' && /^sha\d+-/.test(value)
-      ) as string | undefined
-      seen.set(key, { key, name, version, integrity, dependsOn: [] })
-      queue.push(key)
+  const queue: [ShippedPackage, LockEntry][] = []
+  const enqueue = (resolved: [string, LockEntry] | undefined) => {
+    if (!resolved || seen.has(resolved[0])) return
+    const [key, entry] = resolved
+    const [name, version] = splitIdent(entry[0])
+    const integrity = entry.find(
+      (value, i) => i > 0 && typeof value === 'string' && /^sha\d+-/.test(value)
+    ) as string | undefined
+    const ref = npmPurl(name, version)
+    const pkg: ShippedPackage = {
+      key,
+      ref,
+      name,
+      version,
+      integrity,
+      dependsOn: [],
     }
+    seen.set(key, pkg)
+    queue.push([pkg, entry])
   }
   for (const name of Object.keys(root)) enqueue(resolveKey(packages, '', name))
-  while (queue.length > 0) {
-    const key = queue.shift() ?? ''
-    const entry = packages[key]
-    const pkg = seen.get(key)
-    if (!entry || !pkg) continue
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const [pkg, entry] = next
     const meta = (entry.find(
       (value, i) => i > 0 && typeof value === 'object' && value !== null
     ) ?? {}) as LockMeta
@@ -152,10 +148,10 @@ export function shippedPackages(lock: BunLock): ShippedPackage[] {
       ),
     ]
     for (const name of names) {
-      const child = resolveKey(packages, key, name)
+      const child = resolveKey(packages, pkg.key, name)
       if (!child) continue
       enqueue(child)
-      if (!pkg.dependsOn.includes(child)) pkg.dependsOn.push(child)
+      pkg.dependsOn.push(child[0])
     }
   }
   return [...seen.values()].sort((a, b) => a.key.localeCompare(b.key))
@@ -172,39 +168,27 @@ export interface SbomOptions {
 /** CycloneDX 1.6 JSON for the shipped frontend packages. */
 export function buildJsSbom(lockText: string, options: SbomOptions) {
   const lock = parseBunLock(lockText)
+  const packages = lock.packages ?? {}
   const shipped = shippedPackages(lock)
-  const refOf = new Map(
-    shipped.map(pkg => [pkg.key, npmPurl(pkg.name, pkg.version)])
-  )
+  const refOf = new Map(shipped.map(pkg => [pkg.key, pkg.ref]))
   const appRef = `collier-frontend@${options.appVersion}`
-  const rootDeps = Object.keys(lock.workspaces?.['']?.dependencies ?? {})
-    .map(name => refOf.get(resolveKey(lock.packages ?? {}, '', name) ?? ''))
-    .filter((ref): ref is string => Boolean(ref))
+  const rootDeps = new Set<string>()
+  for (const name of Object.keys(lock.workspaces?.['']?.dependencies ?? {})) {
+    const ref = refOf.get(resolveKey(packages, '', name)?.[0] ?? '')
+    if (ref) rootDeps.add(ref)
+  }
   // Nested copies of the same name@version collapse into one component.
-  const byRef = new Map<
-    string,
-    {
-      ref: string
-      name: string
-      version: string
-      integrity?: string
-      dependsOn: Set<string>
-    }
-  >()
+  const byRef = new Map<string, ShippedPackage & { children: Set<string> }>()
   for (const pkg of shipped) {
-    const ref = refOf.get(pkg.key) ?? ''
-    const component = byRef.get(ref) ?? {
-      ref,
-      name: pkg.name,
-      version: pkg.version,
-      integrity: pkg.integrity,
-      dependsOn: new Set<string>(),
+    const component = byRef.get(pkg.ref) ?? {
+      ...pkg,
+      children: new Set<string>(),
     }
     for (const key of pkg.dependsOn) {
       const child = refOf.get(key)
-      if (child && child !== ref) component.dependsOn.add(child)
+      if (child && child !== pkg.ref) component.children.add(child)
     }
-    byRef.set(ref, component)
+    byRef.set(pkg.ref, component)
   }
   return {
     bomFormat: 'CycloneDX',
@@ -232,10 +216,10 @@ export function buildJsSbom(lockText: string, options: SbomOptions) {
       hashes: integrityHash(pkg.integrity),
     })),
     dependencies: [
-      { ref: appRef, dependsOn: [...new Set(rootDeps)] },
+      { ref: appRef, dependsOn: [...rootDeps] },
       ...[...byRef.values()].map(pkg => ({
         ref: pkg.ref,
-        dependsOn: [...pkg.dependsOn].sort(),
+        dependsOn: [...pkg.children].sort(),
       })),
     ],
   }

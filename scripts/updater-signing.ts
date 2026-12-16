@@ -42,7 +42,7 @@ export function formatKeyId(keyId: Buffer): string {
   return Buffer.from(keyId).reverse().toString('hex').toUpperCase()
 }
 
-function decodeBox(value: string, what: string): string[] {
+function decodeBox(value: string, what: string): [string, string, ...string[]] {
   const text = Buffer.from(value.trim(), 'base64').toString('utf8')
   const lines = text
     .split(/\r?\n/)
@@ -51,12 +51,12 @@ function decodeBox(value: string, what: string): string[] {
   if (!lines[0]?.startsWith('untrusted comment:') || lines.length < 2) {
     throw new Error(`${what} is not a base64-encoded minisign file`)
   }
-  return lines
+  return lines as [string, string, ...string[]]
 }
 
 export function parsePublicKey(value: string): MinisignPublicKey {
   const lines = decodeBox(value, 'Public key')
-  const raw = Buffer.from(lines[1] ?? '', 'base64')
+  const raw = Buffer.from(lines[1], 'base64')
   if (
     raw.length !== PUBLIC_KEY_BYTES ||
     raw.toString('latin1', 0, 2) !== 'Ed'
@@ -68,7 +68,7 @@ export function parsePublicKey(value: string): MinisignPublicKey {
 
 export function parseSignature(value: string): MinisignSignature {
   const lines = decodeBox(value, 'Signature')
-  const raw = Buffer.from(lines[1] ?? '', 'base64')
+  const raw = Buffer.from(lines[1], 'base64')
   const algorithm = raw.toString('latin1', 0, 2)
   if (
     raw.length !== SIGNATURE_BYTES ||
@@ -159,7 +159,7 @@ export function scryptParams(opslimit: number, memlimit: number) {
  */
 export function derivePublicKey(secretKey: string, password: string): string {
   const lines = decodeBox(secretKey, 'Signing key')
-  const raw = Buffer.from(lines[1] ?? '', 'base64')
+  const raw = Buffer.from(lines[1], 'base64')
   if (
     raw.length !== SECRET_KEY_HEADER_BYTES + ENCRYPTED_KEYNUM_BYTES ||
     raw.toString('latin1', 0, 2) !== 'Ed'
@@ -180,7 +180,7 @@ export function derivePublicKey(secretKey: string, password: string): string {
       p,
       maxmem: 256 * N * r,
     })
-    keynum = Buffer.from(keynum.map((byte, i) => byte ^ (stream[i] ?? 0)))
+    keynum = Buffer.from(keynum.map((byte, i) => byte ^ stream.readUInt8(i)))
   } else if (kdf !== '\0\0') {
     throw new Error(`Signing key uses an unknown key derivation (${kdf})`)
   }

@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
@@ -275,5 +276,162 @@ describe('frontend SBOM', () => {
     expect(new Set(sbom.components.map(c => c['bom-ref'])).size).toBe(
       names.length
     )
+  })
+})
+
+describe('minisign edge cases', () => {
+  const box = (comment: string, ...lines: string[]) =>
+    Buffer.from(
+      [`untrusted comment: ${comment}`, ...lines, ''].join('\n')
+    ).toString('base64')
+  const keyId = Buffer.from('0102030405060708', 'hex')
+  const pair = generateKeyPairSync('ed25519')
+  const raw = Buffer.from(
+    pair.publicKey.export({ format: 'jwk' }).x ?? '',
+    'base64url'
+  )
+  const publicKey = box(
+    'k',
+    Buffer.concat([Buffer.from('Ed'), keyId, raw]).toString('base64')
+  )
+
+  function legacySignature(data: Buffer, comment = 'file:x') {
+    const sig = sign(null, data, pair.privateKey)
+    const global = sign(
+      null,
+      Buffer.concat([sig, Buffer.from(comment)]),
+      pair.privateKey
+    )
+    return box(
+      's',
+      Buffer.concat([Buffer.from('Ed'), keyId, sig]).toString('base64'),
+      `trusted comment: ${comment}`,
+      global.toString('base64')
+    )
+  }
+
+  it('verifies legacy signatures over the raw bytes', () => {
+    const data = Buffer.from('raw')
+    const signature = parseSignature(legacySignature(data))
+    expect(signature.algorithm).toBe('Ed')
+    expect(
+      verifySignature(parsePublicKey(publicKey), signature, data)
+    ).toBeNull()
+  })
+
+  it('reads an unencrypted signing key', () => {
+    const seed = Buffer.alloc(32, 7)
+    const secret = box(
+      's',
+      Buffer.concat([
+        Buffer.from('Ed\0\0B2'),
+        Buffer.alloc(48),
+        keyId,
+        seed,
+        raw,
+        Buffer.alloc(32),
+      ]).toString('base64')
+    )
+    expect(parsePublicKey(derivePublicKey(secret, '')).key.equals(raw)).toBe(
+      true
+    )
+    const unknown = Buffer.from(
+      Buffer.from(secret, 'base64')
+        .toString()
+        .replace(/\n(.+)\n$/, (_, b64: string) => {
+          const bytes = Buffer.from(b64, 'base64')
+          bytes.write('Xx', 2, 'latin1')
+          return `\n${bytes.toString('base64')}\n`
+        })
+    ).toString('base64')
+    expect(() => derivePublicKey(unknown, '')).toThrow(/unknown key derivation/)
+  })
+
+  it('rejects malformed keys and signatures', () => {
+    expect(() => parsePublicKey(box('k', 'AAAA'))).toThrow(/unexpected length/)
+    expect(() => parseSignature(box('s', 'AAAA'))).toThrow(/unexpected length/)
+    const noTrusted = Buffer.from(legacySignature(Buffer.from('x')), 'base64')
+      .toString()
+      .split('\n')
+      .slice(0, 2)
+      .join('\n')
+    expect(() =>
+      parseSignature(Buffer.from(noTrusted).toString('base64'))
+    ).toThrow(/no trusted comment/)
+  })
+
+  it('ignores trusted comment parts without a value', () => {
+    expect(trustedCommentFields('timestamp:1\tnoise\tversion:2')).toEqual({
+      timestamp: '1',
+      version: '2',
+    })
+  })
+
+  it('accepts a v-prefixed manifest version and uses the default platforms', async () => {
+    const data = Buffer.from('bundle')
+    const signature = legacySignature(data, 'version:1.0.0')
+    const entry = { url: 'https://example.test/b', signature }
+    const result = await checkUpdaterManifest({
+      manifest: {
+        version: 'v1.0.0',
+        platforms: {
+          'linux-x86_64': entry,
+          'windows-x86_64': entry,
+          'darwin-aarch64': entry,
+        },
+      },
+      version: '1.0.0',
+      publicKey: parsePublicKey(publicKey),
+      download: async () => data,
+    })
+    expect(result.problems).toEqual([])
+    const empty = await checkUpdaterManifest({
+      manifest: {},
+      version: '1.0.0',
+      publicKey: parsePublicKey(publicKey),
+      download: async () => data,
+    })
+    expect(empty.problems).toHaveLength(4)
+  })
+})
+
+describe('frontend SBOM edge cases', () => {
+  it('keeps escaped quotes inside strings', () => {
+    expect(parseBunLock('{ "a": "x\\",}", }')).toEqual({ a: 'x",}' })
+  })
+
+  it('handles an ident without version and an empty lockfile', () => {
+    expect(splitIdent('plain')).toEqual(['plain', ''])
+    expect(shippedPackages({})).toEqual([])
+  })
+
+  it('skips unresolvable dependencies and unknown hash formats', () => {
+    const lock = `{
+      "workspaces": { "": { "dependencies": { "a": "1", "missing": "1" } } },
+      "packages": {
+        "a": ["a@1.0.0", { "dependencies": { "gone": "1", "a": "1", "b": "1" } }, "sha3-xyz"],
+        "b": ["b@1.0.0"]
+      }
+    }`
+    const sbom = buildJsSbom(lock, { appName: 'App', appVersion: '1.0.0' })
+    expect(sbom.components.map(c => c.name)).toEqual(['a', 'b'])
+    expect(sbom.components.slice(0, 1)).toEqual([
+      {
+        type: 'library',
+        'bom-ref': 'pkg:npm/a@1.0.0',
+        name: 'a',
+        version: '1.0.0',
+        purl: 'pkg:npm/a@1.0.0',
+        hashes: [],
+      },
+    ])
+    expect(sbom.dependencies[1]).toEqual({
+      ref: 'pkg:npm/a@1.0.0',
+      dependsOn: ['pkg:npm/b@1.0.0'],
+    })
+    expect(
+      buildJsSbom('{}', { appName: 'App', appVersion: '1' }).components
+    ).toEqual([])
+    expect(sbom.serialNumber).toMatch(/^urn:uuid:[0-9a-f-]{36}$/)
   })
 })
