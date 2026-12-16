@@ -64,8 +64,10 @@ pub async fn bd_create(
     let mut argv: Vec<&str> = vec!["create"];
     argv.extend(arg_refs.iter().copied());
     let output = runner::run_bd_locked(&write_lock, &argv, &path).await?;
-    let value = parse_envelope(output)?;
-    parse_issue_or_array(value, "bd create")
+    runner::settle_write(
+        &path,
+        parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd create")),
+    )
 }
 
 /// Run `bd update <id> <flags> --json` in `cwd` and return the
@@ -95,8 +97,10 @@ pub async fn bd_update(
     let mut argv: Vec<&str> = vec!["update", &id];
     argv.extend(arg_refs.iter().copied());
     let output = runner::run_bd_locked(&write_lock, &argv, &path).await?;
-    let value = parse_envelope(output)?;
-    parse_issue_or_array(value, "bd update")
+    runner::settle_write(
+        &path,
+        parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd update")),
+    )
 }
 
 /// Run `bd close <id> --json` in `cwd` and return the closed issue.
@@ -116,8 +120,10 @@ pub async fn bd_close(
     let argv = close_argv(&id, reason.as_deref());
     let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     let output = runner::run_bd_locked(&write_lock, &arg_refs, &path).await?;
-    let value = parse_envelope(output)?;
-    parse_issue_or_array(value, "bd close")
+    runner::settle_write(
+        &path,
+        parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd close")),
+    )
 }
 
 /// `bd close <id> [--reason <reason>] --json`. A blank reason is left
@@ -146,8 +152,10 @@ pub async fn bd_reopen(
 ) -> BdResult<Issue> {
     let path = PathBuf::from(&cwd);
     let output = runner::run_bd_locked(&write_lock, &["reopen", &id, "--json"], &path).await?;
-    let value = parse_envelope(output)?;
-    parse_issue_or_array(value, "bd reopen")
+    runner::settle_write(
+        &path,
+        parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd reopen")),
+    )
 }
 
 /// Run `bd delete <id> --force --json` in `cwd` and return ().

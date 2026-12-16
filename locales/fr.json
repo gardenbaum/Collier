@@ -846,6 +846,7 @@
   "diagnostics.latency": "Latence",
   "diagnostics.latencyValue": "p50 {{p50}} ms · p95 {{p95}} ms · max {{max}} ms",
   "diagnostics.callsTotal": "Appels bd dans cette session",
+  "diagnostics.sharedReads": "Lectures partagées avec un appel en cours",
   "diagnostics.issuesInMemory": "Issues en mémoire",
   "diagnostics.queries": "Requêtes en cache",
   "diagnostics.workspaces": "Espaces de travail en cache",
@@ -865,9 +866,12 @@
   "diagnostics.reconcileTimeValue": "lecture p50 {{read50}} / p95 {{read95}} ms · diff p50 {{diff50}} / p95 {{diff95}} ms",
   "diagnostics.batch": "Changements par lot",
   "diagnostics.batchValue": "p95 {{p95}} · max {{max}}",
-  "diagnostics.visible": "De l’événement à l’écran",
+  "diagnostics.visible": "De l’événement aux lignes de liste",
   "diagnostics.visibleValue": "p50 {{p50}} ms · p95 {{p95}} ms ({{count}})",
   "diagnostics.copyReport": "Copier le rapport",
   "diagnostics.reportCopied": "Rapport de diagnostic copié",
-  "diagnostics.reportCopyFailed": "Impossible de copier le rapport"
+  "diagnostics.reportCopyFailed": "Impossible de copier le rapport",
+  "errors.bd.writeUnclear": "Collier n'a pas pu confirmer si la modification a été enregistrée dans {{path}}. L'état actuel est en cours de vérification.",
+  "errors.writeUnclear.reconcile": "Vérifier maintenant",
+  "beads.bulk.partial": "Certains tickets ont été modifiés avant l'erreur. La liste affiche l'état actuel."
 }

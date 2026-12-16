@@ -582,7 +582,7 @@ export const commands = {
 	/**
 	 * Tauri command: replace the live beads watcher with one rooted
 	 * at `repo_path`. Called from the React side whenever the active
-	 * repo changes so `beads-issue-*` events carry the right
+	 * repo changes so the batches carry the right
 	 * `repo_path` payload (the frontend filters on
 	 * `event.payload.repo_path === activeRepoPath`).
 	 */
@@ -827,10 +827,18 @@ export type BdDiagnostics = {
 	inFlight: number,
 	/**  Most bd processes seen running at once this session. */
 	peakInFlight: number,
+	/**  Reads this session that joined an identical read in flight. */
+	sharedReads: number,
 	reconcile: ReconcileStats,
 };
 
-export type BdError = { type: "NotFound"; id: string } | { type: "SchemaMismatch"; message: string } | { type: "BdNotInPath" } | { type: "Timeout"; seconds: number } | { type: "NonZeroExit"; code: number; stdout: string; stderr: string } | { type: "PermissionDenied"; path: string } | { type: "DoltOnly"; message: string } | { type: "ParseError"; message: string } | { type: "IoError"; message: string } | { type: "AlreadyLocked"; repo_path: string } | { type: "NotARepo"; path: string };
+export type BdError = { type: "NotFound"; id: string } | { type: "SchemaMismatch"; message: string } | { type: "BdNotInPath" } | { type: "Timeout"; seconds: number } | { type: "NonZeroExit"; code: number; stdout: string; stderr: string } | { type: "PermissionDenied"; path: string } | { type: "DoltOnly"; message: string } | { type: "ParseError"; message: string } | { type: "IoError"; message: string } | { type: "AlreadyLocked"; repo_path: string } | { type: "NotARepo"; path: string } | 
+/**
+ *  A write ran but its outcome is unknown (C06): it may or may
+ *  not have committed (`reason`: `timeout`, `invalid_response`).
+ *  Never retried automatically; the UI reconciles `repo_path`.
+ */
+{ type: "WriteUnclear"; repo_path: string; reason: string };
 
 /**
  *  Aggregated facts about a Beads workspace, returned by `detect`.

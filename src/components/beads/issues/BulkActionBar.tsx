@@ -223,9 +223,26 @@ export function BulkActionBar({
       {mutation.isError ? (
         <div data-testid="bulk-error" role="alert" style={errorStyle}>
           {formatError(mutation.error, t('beads.bulk.failed'))}
+          {isPartialFailure(mutation.error, count) ? (
+            <div data-testid="bulk-partial">{t('beads.bulk.partial')}</div>
+          ) : null}
         </div>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * bd applies a bulk command issue by issue, so a non-zero exit after
+ * several ids may have changed some of them (C06). The lists refetch
+ * on settle; the hint says why some rows already changed.
+ */
+function isPartialFailure(err: unknown, count: number): boolean {
+  return (
+    count > 1 &&
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { type?: unknown }).type === 'NonZeroExit'
   )
 }
 

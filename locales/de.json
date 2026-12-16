@@ -846,6 +846,7 @@
   "diagnostics.latency": "Latenz",
   "diagnostics.latencyValue": "p50 {{p50}} ms · p95 {{p95}} ms · max {{max}} ms",
   "diagnostics.callsTotal": "bd-Aufrufe in dieser Sitzung",
+  "diagnostics.sharedReads": "Mit laufendem Aufruf geteilte Lesezugriffe",
   "diagnostics.issuesInMemory": "Issues im Speicher",
   "diagnostics.queries": "Zwischengespeicherte Abfragen",
   "diagnostics.workspaces": "Zwischengespeicherte Workspaces",
@@ -865,9 +866,12 @@
   "diagnostics.reconcileTimeValue": "Lesen p50 {{read50}} / p95 {{read95}} ms · Diff p50 {{diff50}} / p95 {{diff95}} ms",
   "diagnostics.batch": "Änderungen pro Batch",
   "diagnostics.batchValue": "p95 {{p95}} · max {{max}}",
-  "diagnostics.visible": "Event bis Anzeige",
+  "diagnostics.visible": "Event bis Listenzeilen",
   "diagnostics.visibleValue": "p50 {{p50}} ms · p95 {{p95}} ms ({{count}})",
   "diagnostics.copyReport": "Bericht kopieren",
   "diagnostics.reportCopied": "Diagnosebericht kopiert",
-  "diagnostics.reportCopyFailed": "Bericht konnte nicht kopiert werden"
+  "diagnostics.reportCopyFailed": "Bericht konnte nicht kopiert werden",
+  "errors.bd.writeUnclear": "Collier konnte nicht bestätigen, ob die Änderung in {{path}} gespeichert wurde. Der aktuelle Stand wird geprüft.",
+  "errors.writeUnclear.reconcile": "Jetzt prüfen",
+  "beads.bulk.partial": "Einige Issues wurden vor dem Fehler geändert. Die Liste zeigt den aktuellen Stand."
 }

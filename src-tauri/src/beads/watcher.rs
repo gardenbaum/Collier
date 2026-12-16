@@ -46,7 +46,7 @@ use notify_debouncer_mini::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::beads::{remote_poll, stats, storage, watch_batch, Issue};
+use crate::beads::{remote_poll, stats, storage, watch_batch, BdError, Issue};
 
 /// One entry in the diff result computed by
 /// [`diff_snapshot`] against the current `.beads/issues.jsonl`.
@@ -211,6 +211,9 @@ impl WatcherHandle {
 impl Drop for WatcherHandle {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::SeqCst);
+        if let Some(refresher) = &self.refresher {
+            refresher.stop();
+        }
         log::info!("Stopping beads watcher for {}", self.repo_path.display());
     }
 }
@@ -413,39 +416,49 @@ fn spawn_remote_poll<S: EventSink>(refresher: Refresher<S>) {
         refresher.inner.repo_path_str
     );
     tauri::async_runtime::spawn(async move {
-        let mut watch = remote_poll::HashWatch::new(std::time::Instant::now());
-        let mut tables = 0;
+        let mut poller = remote_poll::HashPoller::new(Instant::now());
+        let mut wait = None;
         loop {
-            remote_poll::wait_for_next_poll().await;
+            tokio::select! {
+                () = remote_poll::wait_for_next_poll(wait) => {}
+                () = refresher.until_stopped() => return,
+            }
             if refresher.is_stopped() {
                 return;
             }
-            let probe_started = Instant::now();
-            let probe = probe_table_hashes(&refresher.inner.repo_path, &mut tables).await;
-            let probe_ms = elapsed_ms(probe_started);
-            let kind = if probe.is_some() {
-                stats::ReconcileKind::HashProbe
-            } else {
-                stats::ReconcileKind::ProbeFallback
-            };
-            let action = watch.on_probe(probe, std::time::Instant::now());
-            // Probes that lead to a read are counted with that read;
-            // here only the probe itself.
-            stats::record_reconcile(stats::ReconcileSample {
-                seq: stats::next_reconcile_seq(),
-                kind,
-                outcome: stats::ReconcileOutcome::Unchanged,
-                read_ms: probe_ms,
-                diff_ms: 0,
-                batch_size: 0,
-                issues: 0,
-            });
-            match action {
-                // The read after a moved hash failed: the hashes are
-                // already acknowledged, so retry the read here.
-                remote_poll::PollAction::Idle if refresher.last_read_failed() => {
-                    refresher.request(ChangeSignal::Touched)
+            let step = match poller.probe_set(Instant::now()) {
+                None => poller.on_skipped_probe(Instant::now()),
+                Some(first) => {
+                    let mut set = first;
+                    loop {
+                        let probe_started = Instant::now();
+                        let outcome = tokio::select! {
+                            o = probe_table_hashes(&refresher.inner.repo_path, set) => o,
+                            () = refresher.until_stopped() => return,
+                        };
+                        stats::record_reconcile(stats::ReconcileSample {
+                            seq: stats::next_reconcile_seq(),
+                            kind: match outcome {
+                                remote_poll::ProbeOutcome::Hashes(_) => {
+                                    stats::ReconcileKind::HashProbe
+                                }
+                                _ => stats::ReconcileKind::ProbeFallback,
+                            },
+                            outcome: stats::ReconcileOutcome::Unchanged,
+                            read_ms: elapsed_ms(probe_started),
+                            diff_ms: 0,
+                            batch_size: 0,
+                            issues: 0,
+                        });
+                        match poller.on_probe(set, outcome, Instant::now(), refresher.progress()) {
+                            Some(step) => break step,
+                            None => set += 1,
+                        }
+                    }
                 }
+            };
+            wait = step.wait;
+            match step.action {
                 remote_poll::PollAction::Idle => {}
                 remote_poll::PollAction::Reread => refresher.request(ChangeSignal::Touched),
                 remote_poll::PollAction::StoreWrite => refresher.request(ChangeSignal::StoreWrite),
@@ -454,28 +467,47 @@ fn spawn_remote_poll<S: EventSink>(refresher: Refresher<S>) {
     });
 }
 
-/// Ask the server for the hashes of the polled tables, as one
-/// comparable string. `tables` indexes [`remote_poll::table_sets`]:
-/// the widest set that worked so far. `None` when no set works (e.g.
-/// a bd without `bd sql`); the poll then re-reads every time.
-async fn probe_table_hashes(repo_path: &Path, tables: &mut usize) -> Option<String> {
-    let sets = remote_poll::table_sets();
-    while let Some(set) = sets.get(*tables) {
-        let query = remote_poll::hash_query(set);
-        match crate::beads::runner::run_bd(&["sql", "--json", &query], repo_path).await {
-            Ok(crate::beads::runner::BdOutput::Json { value }) => return Some(value.to_string()),
-            Ok(crate::beads::runner::BdOutput::Text { .. }) | Err(_) => {
-                log::debug!(
-                    "beads watcher: hash probe over {set:?} failed for {}",
-                    repo_path.display()
-                );
-                *tables += 1;
+/// Probe the hashes of table set `set` ([`remote_poll::table_sets`]).
+/// Only the expected aliases count; an answer without them is a
+/// failure, not a change (C04).
+async fn probe_table_hashes(repo_path: &Path, set: usize) -> remote_poll::ProbeOutcome {
+    use remote_poll::ProbeOutcome;
+    let Some(tables) = remote_poll::table_sets().get(set).copied() else {
+        return ProbeOutcome::Unsupported;
+    };
+    let query = remote_poll::hash_query(tables);
+    let outcome = match crate::beads::runner::run_bd_background(
+        &["sql", "--json", &query],
+        repo_path,
+    )
+    .await
+    {
+        Ok(crate::beads::runner::BdOutput::Json { value }) => {
+            match remote_poll::parse_hashes(&value, tables.len()) {
+                Some(hashes) => ProbeOutcome::Hashes(hashes),
+                None => ProbeOutcome::Failed,
             }
         }
+        // No JSON at all: this bd can't answer SQL as JSON.
+        Ok(crate::beads::runner::BdOutput::Text { .. }) => ProbeOutcome::Unsupported,
+        Err(BdError::NonZeroExit { stderr, stdout, .. }) => {
+            if remote_poll::is_transient_failure(&stderr)
+                || remote_poll::is_transient_failure(&stdout)
+            {
+                ProbeOutcome::Failed
+            } else {
+                ProbeOutcome::Unsupported
+            }
+        }
+        Err(_) => ProbeOutcome::Failed,
+    };
+    if outcome != ProbeOutcome::Failed && !matches!(outcome, ProbeOutcome::Hashes(_)) {
+        log::debug!(
+            "beads watcher: hash probe over {tables:?} unsupported for {}",
+            repo_path.display()
+        );
     }
-    // Retry the widest set later: the server may have been down.
-    *tables = 0;
-    None
+    outcome
 }
 
 /// Destination of the watcher's events: the app's event bus in
@@ -532,6 +564,10 @@ struct RefresherInner<S: EventSink> {
     read_finished: tokio::sync::Notify,
     /// Consecutive failed reads, for the retry backoff.
     failures: std::sync::atomic::AtomicU32,
+    /// Number of the last read that succeeded (0: none yet).
+    last_success: std::sync::atomic::AtomicU64,
+    /// Wakes everything waiting on this watcher when it stops (C05).
+    stop: tokio::sync::Notify,
 }
 
 #[derive(Default)]
@@ -565,12 +601,35 @@ impl<S: EventSink> Refresher<S> {
                 reads_done: std::sync::atomic::AtomicU64::new(0),
                 read_finished: tokio::sync::Notify::new(),
                 failures: std::sync::atomic::AtomicU32::new(0),
+                last_success: std::sync::atomic::AtomicU64::new(0),
+                stop: tokio::sync::Notify::new(),
             }),
         }
     }
 
     fn is_stopped(&self) -> bool {
         self.inner.stopped.load(Ordering::SeqCst)
+    }
+
+    /// Stop this watcher: a running read is dropped (its bd process
+    /// killed unless another caller shares it), the server poll and
+    /// any retry wake up and exit (C05).
+    fn stop(&self) {
+        self.inner.stopped.store(true, Ordering::SeqCst);
+        self.inner.stop.notify_waiters();
+    }
+
+    /// Resolves once the watcher is stopped.
+    async fn until_stopped(&self) {
+        self.inner.until_stopped().await;
+    }
+
+    /// Reads started and the last one that succeeded, for the poll.
+    fn progress(&self) -> remote_poll::ReadProgress {
+        remote_poll::ReadProgress {
+            started: self.inner.reads_started.load(Ordering::SeqCst),
+            last_success: self.inner.last_success.load(Ordering::SeqCst),
+        }
     }
 
     /// Whether the last finished read failed and should be retried.
@@ -585,6 +644,9 @@ impl<S: EventSink> Refresher<S> {
         if self.is_stopped() {
             return;
         }
+        // Something changed on disk: reads started before must not be
+        // shared with reads asked for from now on (C02).
+        crate::beads::read_share::bump_generation(&self.inner.repo_path);
         let mut queue = self.inner.lock_queue();
         queue.store_write |= signal == ChangeSignal::StoreWrite;
         if queue.running {
@@ -646,6 +708,16 @@ impl<S: EventSink> RefresherInner<S> {
         self.queue.lock().expect("refresh queue poisoned")
     }
 
+    async fn until_stopped(&self) {
+        loop {
+            let notified = self.stop.notified();
+            if self.stopped.load(Ordering::SeqCst) {
+                return;
+            }
+            notified.await;
+        }
+    }
+
     async fn run(self: Arc<Self>) {
         loop {
             // Taken before the read, so a write signalled during it is
@@ -654,7 +726,17 @@ impl<S: EventSink> RefresherInner<S> {
             let seq = stats::next_reconcile_seq();
             let number = self.reads_started.fetch_add(1, Ordering::SeqCst) + 1;
             let read_started = Instant::now();
-            let issues = (self.read)(self.repo_path.clone()).await;
+            let read = (self.read)(self.repo_path.clone());
+            let issues = tokio::select! {
+                issues = read => issues,
+                () = self.until_stopped() => {
+                    // Stopped mid-read: drop it, send nothing.
+                    self.reads_done.store(number, Ordering::SeqCst);
+                    self.read_finished.notify_waiters();
+                    self.lock_queue().running = false;
+                    return;
+                }
+            };
             let read_ms = elapsed_ms(read_started);
             self.last_read_failed
                 .store(issues.is_none(), Ordering::SeqCst);
@@ -662,7 +744,9 @@ impl<S: EventSink> RefresherInner<S> {
                 let folded = match issues {
                     Some(issues) => {
                         self.failures.store(0, Ordering::SeqCst);
-                        self.fold(issues, store_write)
+                        let folded = self.fold(issues, store_write);
+                        self.last_success.store(number, Ordering::SeqCst);
+                        folded
                     }
                     None => {
                         // A failed read must not be diffed as "every
@@ -702,7 +786,10 @@ impl<S: EventSink> RefresherInner<S> {
         let delay = Duration::from_secs((2u64 << failures.min(5)).min(60));
         let inner = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(delay).await;
+            tokio::select! {
+                () = tokio::time::sleep(delay) => {}
+                () = inner.until_stopped() => return,
+            }
             if inner.stopped.load(Ordering::SeqCst) {
                 return;
             }
@@ -814,7 +901,9 @@ fn elapsed_ms(since: Instant) -> u32 {
 /// against the baseline would report every issue as deleted (a real
 /// risk with a flaky network link to a Dolt server).
 async fn read_issues_via_bd(repo_path: &Path) -> Option<Vec<Issue>> {
-    match crate::beads::runner::run_bd(&crate::beads::list::FULL_LIST_ARGV, repo_path).await {
+    match crate::beads::runner::run_bd_background(&crate::beads::list::FULL_LIST_ARGV, repo_path)
+        .await
+    {
         Ok(crate::beads::runner::BdOutput::Json { value }) => {
             match crate::beads::envelope::extract_issues(value) {
                 Ok(issues) => Some(issues),
@@ -1316,6 +1405,79 @@ mod tests {
         assert_eq!(events[0].1["kind"], "baseline");
         assert_eq!(events[0].1["revision"].as_u64().unwrap(), r1);
         assert_eq!(events[0].1["upserts"][0]["title"], "B");
+    }
+
+    /// C05: 100 quick A → B → A switches with slow reads. After the
+    /// dust settles only the last watcher reads, stopped ones sent
+    /// nothing after their stop, and no shared read is left behind.
+    #[test]
+    fn rapid_workspace_switches_leave_only_the_active_watcher() {
+        use std::sync::atomic::AtomicUsize;
+        let dirs = [TempDir::new().unwrap(), TempDir::new().unwrap()];
+        let live_reads = Arc::new(AtomicUsize::new(0));
+        let slow_read = |live: Arc<AtomicUsize>| -> ReadFn {
+            Box::new(move |path: PathBuf| {
+                let live = Arc::clone(&live);
+                Box::pin(async move {
+                    let argv = ["list", "--all", "--limit", "0", "--json"];
+                    let out = crate::beads::read_share::shared_read(
+                        &path,
+                        &argv,
+                        crate::beads::read_share::Priority::Background,
+                        move || async move {
+                            live.fetch_add(1, Ordering::SeqCst);
+                            let _done = Decrement(live);
+                            tokio::time::sleep(Duration::from_millis(300)).await;
+                            Ok(crate::beads::runner::BdOutput::Text {
+                                value: String::new(),
+                            })
+                        },
+                    )
+                    .await;
+                    out.ok().map(|_| Vec::new())
+                })
+            })
+        };
+        let mut stopped = Vec::new();
+        let mut active = None;
+        for i in 0..100 {
+            let dir = dirs[i % 2].path();
+            if let Some((r, sink)) = active.take() {
+                let r: Refresher<Recorder> = r;
+                r.stop();
+                stopped.push((r, sink));
+            }
+            let (r, sink) = recording_refresher_with(dir, slow_read(Arc::clone(&live_reads)));
+            r.request(ChangeSignal::Touched);
+            active = Some((r, sink));
+        }
+        for (_, sink) in &stopped {
+            sink.take();
+        }
+        let (active, active_sink) = active.unwrap();
+        assert!(wait_until(Duration::from_secs(5), || !active
+            .inner
+            .lock_queue()
+            .running));
+        assert!(wait_until(Duration::from_secs(5), || live_reads
+            .load(Ordering::SeqCst)
+            == 0));
+        for (r, sink) in &stopped {
+            assert!(
+                !r.inner.lock_queue().running,
+                "a stopped watcher still reads"
+            );
+            assert!(sink.take().is_empty(), "a stopped watcher sent an event");
+        }
+        assert_eq!(active_sink.take().len(), 1, "the active watcher's baseline");
+    }
+
+    /// Decrements a counter when dropped (also on cancellation).
+    struct Decrement(Arc<std::sync::atomic::AtomicUsize>);
+    impl Drop for Decrement {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 
     #[test]

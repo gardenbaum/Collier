@@ -60,7 +60,7 @@ pub(super) fn extract_list<T: DeserializeOwned>(output: Value, what: &str) -> Bd
 
 /// Extract the `data: Vec<Issue>` array from a bd JSON envelope
 /// (`data: null` is an empty list).
-pub(super) fn extract_issues(output: Value) -> BdResult<Vec<Issue>> {
+pub fn extract_issues(output: Value) -> BdResult<Vec<Issue>> {
     Ok(extract::<Option<Vec<Issue>>>(output)?.unwrap_or_default())
 }
 

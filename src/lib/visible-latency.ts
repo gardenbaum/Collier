@@ -1,8 +1,11 @@
 /**
- * Time from a watcher event reaching the frontend to the next frame
- * that shows it (Native-01 A05, Collier-yhg). Rust measures read and
- * diff cost; this is the part only the UI can see. Kept in memory,
- * bounded, numbers only.
+ * Time from a watcher batch reaching the frontend to the next frame
+ * after its rows were patched into the cached lists (Native-01 A05,
+ * Collier-yhg). Since Epic B the batch carries the rows, so the lists
+ * need no refetch and this frame shows them. Dependent views (detail,
+ * comments, gates) refetch later and are not part of this number.
+ * Rust measures read and diff cost; this is the part only the UI can
+ * see. Kept in memory, bounded, numbers only.
  */
 
 export const VISIBLE_LATENCY_WINDOW = 200

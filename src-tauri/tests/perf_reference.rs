@@ -31,7 +31,7 @@ use std::time::Instant;
 
 use serde_json::{json, Value};
 use tauri_app_lib::beads_export_for_tests::{
-    diff_snapshot, runner, Issue, WatcherSnapshot, FULL_LIST_ARGV,
+    diff_snapshot, envelope, runner, Issue, WatcherSnapshot, FULL_LIST_ARGV,
 };
 use tempfile::TempDir;
 
@@ -89,14 +89,21 @@ fn ms_since(t: Instant) -> f64 {
     t.elapsed().as_secs_f64() * 1000.0
 }
 
-async fn read(dir: &Path) -> (Vec<Issue>, usize) {
+/// One full read the way the watcher does it (`bd list` + the
+/// production `extract_issues`). Returns the issues, the answer's size
+/// in bytes and the read's duration; the byte count is taken outside
+/// the timed spans.
+async fn read(dir: &Path) -> (Vec<Issue>, usize, f64) {
+    let started = Instant::now();
     let out = runner::run_bd(&FULL_LIST_ARGV, dir).await.expect("bd list");
+    let run_ms = ms_since(started);
     let runner::BdOutput::Json { value } = out else {
         panic!("expected JSON");
     };
     let bytes = value.to_string().len();
-    let data = value.get("data").cloned().unwrap_or(Value::Null);
-    (serde_json::from_value(data).expect("issues"), bytes)
+    let started = Instant::now();
+    let issues = envelope::extract_issues(value).expect("issues");
+    (issues, bytes, run_ms + ms_since(started))
 }
 
 /// `issues` with the first `n` titles changed, deterministically.
@@ -155,9 +162,7 @@ async fn reference_run() {
     )
     .expect("fixture ids json");
 
-    let cold_started = Instant::now();
-    let (issues, bytes) = read(&dir).await;
-    let cold_ms = ms_since(cold_started);
+    let (issues, bytes, cold_ms) = read(&dir).await;
     assert_eq!(
         issues.len(),
         count,
@@ -166,9 +171,8 @@ async fn reference_run() {
 
     let mut warm = Vec::with_capacity(runs);
     for _ in 0..runs {
-        let started = Instant::now();
-        let (again, _) = read(&dir).await;
-        warm.push(ms_since(started));
+        let (again, _, ms) = read(&dir).await;
+        warm.push(ms);
         assert_eq!(again.len(), count);
     }
 
@@ -186,10 +190,10 @@ async fn reference_run() {
         "bd",
         &["update", &first, "--title", "perf one change"],
     );
+    let (after_one, _, read_ms) = read(&dir).await;
     let started = Instant::now();
-    let (after_one, _) = read(&dir).await;
     let one_batch = diff_snapshot(&baseline, &after_one).len();
-    let one_ms = ms_since(started);
+    let one_ms = read_ms + ms_since(started);
 
     let export = dir.join("perf-export.jsonl");
     run(
@@ -218,10 +222,10 @@ async fn reference_run() {
     let import = dir.join("perf-import.jsonl");
     std::fs::write(&import, changed.join("\n") + "\n").expect("write import");
     run(&dir, "bd", &["import", import.to_str().expect("utf-8")]);
+    let (after_bulk, _, read_ms) = read(&dir).await;
     let started = Instant::now();
-    let (after_bulk, _) = read(&dir).await;
     let bulk_batch = diff_snapshot(&baseline, &after_bulk).len();
-    let bulk_ms = ms_since(started);
+    let bulk_ms = read_ms + ms_since(started);
 
     let visible = std::env::var("COLLIER_PERF_VISIBLE_MS")
         .ok()

@@ -17,6 +17,7 @@ mod beads;
 // new externally — the whole surface was reachable through the
 // generated bindings before this change.
 pub mod beads_export_for_tests {
+    pub use crate::beads::envelope;
     pub use crate::beads::list::FULL_LIST_ARGV;
     pub use crate::beads::ready_blocked;
     pub use crate::beads::runner;

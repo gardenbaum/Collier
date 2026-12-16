@@ -1,6 +1,12 @@
-import { QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import { handleUnclearWrite } from '@/lib/write-outcome'
 
-export const queryClient = new QueryClient({
+export const queryClient: QueryClient = new QueryClient({
+  // A write with an unknown outcome reconciles its workspace instead
+  // of being retried (C06).
+  mutationCache: new MutationCache({
+    onError: error => handleUnclearWrite(queryClient, error),
+  }),
   defaultOptions: {
     queries: {
       // Don't refetch on window focus in desktop app

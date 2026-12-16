@@ -753,6 +753,13 @@ pub enum BdError {
     NotARepo {
         path: String,
     },
+    /// A write ran but its outcome is unknown (C06): it may or may
+    /// not have committed (`reason`: `timeout`, `invalid_response`).
+    /// Never retried automatically; the UI reconciles `repo_path`.
+    WriteUnclear {
+        repo_path: String,
+        reason: String,
+    },
 }
 
 pub type BdResult<T> = Result<T, BdError>;
@@ -895,7 +902,8 @@ mod tests {
             | BdError::ParseError { .. }
             | BdError::IoError { .. }
             | BdError::AlreadyLocked { .. }
-            | BdError::NotARepo { .. } => {}
+            | BdError::NotARepo { .. }
+            | BdError::WriteUnclear { .. } => {}
         }
     }
 

@@ -144,7 +144,19 @@ describe('BulkActionBar', () => {
     const props = await renderBar()
     fireEvent.click(screen.getByTestId('bulk-close'))
     expect(await screen.findByTestId('bulk-error')).toBeInTheDocument()
+    expect(screen.getByTestId('bulk-partial')).toBeInTheDocument()
     expect(props.onClear).not.toHaveBeenCalled()
+  })
+
+  it('does not claim a partial change for other errors', async () => {
+    mockBdBulkClose.mockResolvedValue({
+      status: 'error',
+      error: { type: 'Timeout', seconds: 30 },
+    })
+    await renderBar()
+    fireEvent.click(screen.getByTestId('bulk-close'))
+    expect(await screen.findByTestId('bulk-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('bulk-partial')).toBeNull()
   })
 
   it('offers Select all only while not everything is selected', async () => {

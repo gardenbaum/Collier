@@ -16,6 +16,7 @@ vi.mock('@/lib/tauri-bindings', () => ({
 const snapshot = {
   uptimeSecs: 60,
   callsTotal: 42,
+  sharedReads: 19,
   callsLastMinute: 7,
   errorsLastMinute: 1,
   windowSize: 42,
@@ -57,6 +58,9 @@ describe('DiagnosticsDialog', () => {
       screen.getByText('p50 80 ms · p95 400 ms · max 900 ms')
     ).toBeInTheDocument()
     expect(screen.getByTestId('diagnostics-watcher')).toHaveTextContent('5')
+    expect(screen.getByTestId('diagnostics-shared-reads')).toHaveTextContent(
+      '19'
+    )
     expect(screen.getByTestId('diagnostics-workspaces')).toHaveTextContent(
       'of at most 6'
     )

@@ -186,6 +186,15 @@ static STATS: LazyLock<Mutex<Stats>> = LazyLock::new(|| Mutex::new(Stats::new(In
 static IN_FLIGHT: AtomicU32 = AtomicU32::new(0);
 static PEAK_IN_FLIGHT: AtomicU32 = AtomicU32::new(0);
 
+/// Reads that joined an identical read in flight instead of
+/// starting a bd process (C02).
+static SHARED_READS: AtomicU32 = AtomicU32::new(0);
+
+/// Count one read served by a read already in flight.
+pub fn record_shared_read() {
+    SHARED_READS.fetch_add(1, Ordering::SeqCst);
+}
+
 /// Source of [`ReconcileSample::seq`].
 static RECONCILE_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -331,6 +340,8 @@ pub struct BdDiagnostics {
     pub in_flight: u32,
     /// Most bd processes seen running at once this session.
     pub peak_in_flight: u32,
+    /// Reads this session that joined an identical read in flight.
+    pub shared_reads: u32,
     pub reconcile: ReconcileStats,
 }
 
@@ -390,6 +401,7 @@ fn snapshot_at(stats: &Stats, now: Instant) -> BdDiagnostics {
         bytes_window: stats.calls.iter().map(|r| f64::from(r.bytes)).sum(),
         in_flight: IN_FLIGHT.load(Ordering::SeqCst),
         peak_in_flight: PEAK_IN_FLIGHT.load(Ordering::SeqCst),
+        shared_reads: SHARED_READS.load(Ordering::SeqCst),
         reconcile: reconcile_stats(stats),
     }
 }
