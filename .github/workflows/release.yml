@@ -335,7 +335,9 @@ jobs:
           args: ${{ matrix.args }}
 
   # The release the checks below run against: the fresh draft, or in a
-  # dry run the already published release of this version.
+  # dry run the already published release of this version. The jobs
+  # after it test its result explicitly: in a dry run its skipped
+  # ancestors would otherwise skip them too.
   target-release:
     name: locate release
     needs: [resolve-tag, create-release, publish-tauri]
@@ -371,6 +373,7 @@ jobs:
   smoke-linux:
     name: smoke test (${{ matrix.os }})
     needs: [target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -415,6 +418,7 @@ jobs:
   smoke-windows:
     name: smoke test (windows)
     needs: [target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -459,6 +463,7 @@ jobs:
   updater:
     name: updater manifest
     needs: [resolve-tag, target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -482,6 +487,7 @@ jobs:
   sbom:
     name: SBOM
     needs: [resolve-tag, target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
