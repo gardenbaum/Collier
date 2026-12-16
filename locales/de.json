@@ -711,5 +711,35 @@
   "beads.views.attention.badge_one": "{{count}} Eintrag braucht dich",
   "beads.views.attention.badge_other": "{{count}} Einträge brauchen dich",
   "commands.goToView.attention.label": "Zu «Braucht dich»",
-  "beads.views.attention.loadFailed": "Konnte nicht alles prüfen: {{error}}"
+  "beads.views.attention.loadFailed": "Konnte nicht alles prüfen: {{error}}",
+  "workspaceRail": {
+    "label": "Workspaces",
+    "allProjects": "Alle Projekte",
+    "counts": "{{open}} offen · {{inProgress}} in Arbeit · {{blocked}} blockiert",
+    "hint": "Rechtsklick zum Umbenennen",
+    "edit": {
+      "title": "Workspace-Darstellung",
+      "name": "Name",
+      "emoji": "Emoji",
+      "order": "Position",
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "cancel": "Abbrechen",
+      "save": "Speichern"
+    }
+  },
+  "projects": {
+    "title": "Alle Projekte",
+    "label": "Alle Projekte",
+    "columns": {
+      "project": "Projekt",
+      "open": "Offen",
+      "inProgress": "In Arbeit",
+      "blocked": "Blockiert"
+    },
+    "current": "aktuell",
+    "open": "Öffnen",
+    "loadFailed": "Konnte nicht geladen werden: {{error}}"
+  },
+  "commands.goToView.projects.label": "Zu allen Projekten"
 }

@@ -38,6 +38,16 @@ sits at the top left of the window; click it to open the switcher:
 
 The same actions are in the **Workspace** menu and in the command palette.
 
+The narrow **workspace rail** at the left edge has one button per
+workspace: click to switch. The small number is how many issues are
+still open there (shown once Collier has loaded that workspace).
+Right-click a button to give the workspace its own name and an emoji
+and to move it up or down. These settings stay on this computer.
+
+**All projects** (the grid button at the bottom of the rail) lists every
+workspace with its open, in-progress and blocked issues; **Open**
+switches to it.
+
 ### Quick Pane
 
 The Quick Pane is a small floating window that can be summoned with a global keyboard shortcut, even when the app is in the background. Use it for quick data entry or actions without switching to the main window.

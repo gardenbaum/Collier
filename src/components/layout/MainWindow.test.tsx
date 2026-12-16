@@ -160,6 +160,10 @@ vi.mock('@/components/layout/Sidebar', () => ({
   Sidebar: mockSidebar,
 }))
 
+vi.mock('@/components/layout/WorkspaceRail', () => ({
+  WorkspaceRail: () => <nav data-testid="workspace-rail" />,
+}))
+
 vi.mock('@/components/layout/MainWindowContent', () => ({
   MainWindowContent: mockMainWindowContent,
 }))
