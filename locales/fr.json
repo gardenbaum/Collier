@@ -711,5 +711,35 @@
   "beads.views.attention.badge_one": "{{count}} élément à traiter",
   "beads.views.attention.badge_other": "{{count}} éléments à traiter",
   "commands.goToView.attention.label": "Aller à « À traiter »",
-  "beads.views.attention.loadFailed": "Impossible de tout vérifier : {{error}}"
+  "beads.views.attention.loadFailed": "Impossible de tout vérifier : {{error}}",
+  "workspaceRail": {
+    "label": "Espaces de travail",
+    "allProjects": "Tous les projets",
+    "counts": "{{open}} ouverts · {{inProgress}} en cours · {{blocked}} bloqués",
+    "hint": "Clic droit pour renommer",
+    "edit": {
+      "title": "Apparence de l'espace de travail",
+      "name": "Nom",
+      "emoji": "Emoji",
+      "order": "Position",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "cancel": "Annuler",
+      "save": "Enregistrer"
+    }
+  },
+  "projects": {
+    "title": "Tous les projets",
+    "label": "Tous les projets",
+    "columns": {
+      "project": "Projet",
+      "open": "Ouverts",
+      "inProgress": "En cours",
+      "blocked": "Bloqués"
+    },
+    "current": "actuel",
+    "open": "Ouvrir",
+    "loadFailed": "Chargement impossible : {{error}}"
+  },
+  "commands.goToView.projects.label": "Aller à tous les projets"
 }

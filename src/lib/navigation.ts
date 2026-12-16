@@ -50,4 +50,5 @@ export const NAV_VIEW_LABEL_KEYS: Record<WorkspaceView, string> = {
   status: 'beads.tabs.status',
   raw: 'beads.tabs.raw',
   attention: 'beads.tabs.attention',
+  projects: 'projects.title',
 }

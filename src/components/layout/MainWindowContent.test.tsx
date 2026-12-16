@@ -259,6 +259,7 @@ describe('MainWindowContent — page title', () => {
     { view: 'status', title: 'Status overview' },
     { view: 'raw', title: 'Raw command' },
     { view: 'attention', title: 'Needs you' },
+    { view: 'projects', title: 'All projects' },
   ]
 
   it('covers every WorkspaceView', () => {

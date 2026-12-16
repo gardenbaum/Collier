@@ -72,7 +72,10 @@ export interface BeadListState {
  * stays in sync without a per-view subscription. `{}` is a
  * stable identity so the key doesn't reshuffle between renders.
  */
-export function useBeadList(cwd: string | null): BeadListState {
+export function useBeadList(
+  cwd: string | null,
+  options: { enabled?: boolean } = {}
+): BeadListState {
   return useQuery({
     queryKey: ['beads', 'list', cwd, {}],
     queryFn: async () => {
@@ -86,6 +89,8 @@ export function useBeadList(cwd: string | null): BeadListState {
       if (result.status === 'ok') return result.data
       throw result.error
     },
-    enabled: cwd !== null,
+    // `enabled: false` reads only what is cached (the workspace rail
+    // shows counts for workspaces without loading each one).
+    enabled: cwd !== null && (options.enabled ?? true),
   })
 }

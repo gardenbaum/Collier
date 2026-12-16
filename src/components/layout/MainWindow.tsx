@@ -6,6 +6,7 @@ import {
 } from '@/components/ui/resizable'
 import { TitleBar } from '@/components/titlebar/TitleBar'
 import { Sidebar } from '@/components/layout/Sidebar'
+import { WorkspaceRail } from '@/components/layout/WorkspaceRail'
 import { MainWindowContent } from '@/components/layout/MainWindowContent'
 import { CommandPalette } from '@/components/command-palette/CommandPalette'
 import { PreferencesDialog } from '@/components/preferences/PreferencesDialog'
@@ -44,6 +45,7 @@ export function MainWindow() {
     <div className="flex h-screen w-full flex-col overflow-hidden rounded-[var(--app-corner-radius)] bg-[color:var(--background)]">
       <TitleBar />
       <div className="flex flex-1 overflow-hidden">
+        {sidebarVisible ? <WorkspaceRail /> : null}
         <ResizablePanelGroup direction="horizontal">
           <ResizablePanel
             defaultSize={LAYOUT.sidebar.default}

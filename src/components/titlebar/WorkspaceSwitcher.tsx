@@ -39,7 +39,6 @@ import {
   FolderX,
   RefreshCw,
 } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,15 +47,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { commands } from '@/lib/tauri-bindings'
 import type { WorkspaceEntry } from '@/lib/bindings'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { NAV_VIEW_LABEL_KEYS, WORKSPACE_MENU_VIEWS } from '@/lib/navigation'
+import {
+  useWorkspaceLabel,
+  useWorkspaceListQuery,
+} from '@/hooks/useWorkspaceEntries'
 import { useUIStore } from '@/store/ui-store'
 import { cn } from '@/lib/utils'
 import { logger } from '@/lib/logger'
 import {
-  WORKSPACE_LIST_KEY,
   closeWorkspace,
   openWorkspace,
   pickWorkspaceFolder,
@@ -81,21 +82,7 @@ function useWorkspaceList(current: string | null): {
   refresh: () => Promise<unknown>
   isFetching: boolean
 } {
-  const query = useQuery({
-    queryKey: [...WORKSPACE_LIST_KEY, current],
-    queryFn: async () => {
-      const result = await commands.listWorkspaces(current)
-      if (result.status === 'ok') return result.data
-      throw result.error
-    },
-    // Re-fetch when the active workspace changes — switching repos
-    // rewrites recent_repos, so the list is stale until the next
-    // query invalidation. We can't easily invalidate from the
-    // workspace store, so instead we key on `current` and let
-    // TanStack Query re-run the queryFn.
-    staleTime: 30_000,
-  })
-
+  const query = useWorkspaceListQuery(current)
   // `query.refetch` is stable across renders; wrapping it in a new
   // closure every render would re-trigger the open-effect below.
   const { refetch } = query
@@ -171,8 +158,9 @@ export function WorkspaceSwitcher({
     if (open) void refresh()
   }, [open, refresh])
 
+  const customName = useWorkspaceLabel(active, null)
   const triggerLabel =
-    currentEntry?.name ?? active ?? t('workspace.noWorkspace')
+    customName ?? currentEntry?.name ?? active ?? t('workspace.noWorkspace')
   const workspacePath = currentEntry?.path ?? active
   const triggerSubtitle = workspacePath ?? t('workspace.pickOne')
 
