@@ -29,7 +29,7 @@
  * Rendering: hand-rolled SVG, not `@xyflow/react` / React Flow.
  * See `depGraphLayout.ts` for the rationale + bundle math.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   CSSProperties,
   PointerEvent as ReactPointerEvent,
@@ -580,8 +580,7 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
   })
   const containerRef = useRef<HTMLDivElement | null>(null)
   // The container mounts only once the worker layout arrives, so the
-  // observer effect re-runs when the canvas appears. ResizeObserver
-  // reports the initial size on observe(), which seeds the viewport.
+  // observer effect re-runs when the canvas appears.
   const hasCanvas = layout !== null
 
   // Observe the container's size. A ResizeObserver is the right
@@ -589,9 +588,13 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
   // resize, …) wouldn't otherwise re-centre the graph. The ref
   // pattern below keeps the observer's lifetime scoped to the
   // mounted container.
-  useEffect(() => {
+  // Layout effect: measure before paint so the first frame of a
+  // freshly laid-out graph is already centred (nodes don't jump
+  // under the pointer right after they appear).
+  useLayoutEffect(() => {
     const el = containerRef.current
     if (el === null) return undefined
+    setViewport({ width: el.clientWidth, height: el.clientHeight })
     const ro = new ResizeObserver(entries => {
       for (const entry of entries) {
         const r = entry.contentRect
