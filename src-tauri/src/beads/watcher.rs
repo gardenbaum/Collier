@@ -773,8 +773,7 @@ fn emit_issue_changes<S: EventSink>(sink: &S, repo_path_str: &str, changes: Vec<
 /// against the baseline would report every issue as deleted (a real
 /// risk with a flaky network link to a Dolt server).
 async fn read_issues_via_bd(repo_path: &Path) -> Option<Vec<Issue>> {
-    let argv: [&str; 3] = ["list", "--all", "--json"];
-    match crate::beads::runner::run_bd(&argv, repo_path).await {
+    match crate::beads::runner::run_bd(&crate::beads::list::FULL_LIST_ARGV, repo_path).await {
         Ok(crate::beads::runner::BdOutput::Json { value }) => {
             match crate::beads::envelope::extract_issues(value) {
                 Ok(issues) => Some(issues),

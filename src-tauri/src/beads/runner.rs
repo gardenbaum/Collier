@@ -15,7 +15,6 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
-use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use tokio::time::timeout;
 
@@ -276,15 +275,15 @@ pub enum BdOutput {
 }
 
 /// Build the `tokio::process::Command` for a `bd` invocation with the
-/// canonical env (envelope mode, piped stdio). `stdin` controls
-/// whether the child has a writable stdin pipe; we close it explicitly
-/// after writing the caller-supplied bytes so `bd` doesn't block on
-/// EOF. `kill_on_drop(true)` ensures that if the runner hits the
+/// canonical env (envelope mode, piped stdout/stderr). stdin is
+/// `/dev/null`: no bd call the app makes reads input, and a closed
+/// stdin means a prompt fails at once instead of waiting for the
+/// deadline. `kill_on_drop(true)` ensures that if the runner hits the
 /// 10s timeout, the child is reaped instead of leaking as a zombie
 /// — critical for the test suite (a hanging `sleep 999` would keep
 /// the test binary alive past the timeout) and for production
 /// (a stuck `bd` must not outlive the UI call that started it).
-fn build_bd_command(bd: &Path, args: &[&str], cwd: &Path, stdin: bool) -> Command {
+fn build_bd_command(bd: &Path, args: &[&str], cwd: &Path) -> Command {
     // `bd` is the absolute path from `bd_binary`: the GUI process PATH
     // is too sparse for a bare `Command::new("bd")`.
     let mut cmd = Command::new(bd);
@@ -292,11 +291,7 @@ fn build_bd_command(bd: &Path, args: &[&str], cwd: &Path, stdin: bool) -> Comman
         .current_dir(cwd)
         .env("BD_JSON_ENVELOPE", "1")
         .env("PATH", child_path(bd, std::env::var_os("PATH")))
-        .stdin(if stdin {
-            std::process::Stdio::piped()
-        } else {
-            std::process::Stdio::null()
-        })
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
@@ -357,21 +352,21 @@ fn child_path(bd: &Path, inherited: Option<OsString>) -> OsString {
     std::env::join_paths(dirs).unwrap_or_else(|_| inherited.unwrap_or_default())
 }
 
-/// Run a fully-built `Command` under a `timeout_secs` deadline, then
-/// classify the result. Exposed `pub(crate)` so the timeout test can
-/// drive a `sleep 999` invocation through the same wrapper as real
-/// `bd` calls — the production code path is identical.
+/// Run a fully-built `Command` under one `timeout_secs` deadline, then
+/// classify the result. Exposed `pub(crate)` so the timeout tests can
+/// drive shell children through the same wrapper as real `bd` calls.
 ///
-/// `Command::spawn()` itself is synchronous in current tokio (it
-/// returns `io::Result<Child>`), so we wrap the *wait* in
-/// `tokio::time::timeout`. `cmd.spawn()` failing is not subject to
-/// the timeout (it's bounded by the OS fork/exec speed).
-pub(crate) async fn spawn_and_collect(
-    cmd: &mut Command,
-    timeout_secs: u64,
-    stdin_data: Option<&[u8]>,
-) -> BdResult<BdOutput> {
-    let mut child = cmd.spawn().map_err(|e| {
+/// The deadline covers the child's whole lifetime: draining stdout
+/// and stderr (concurrently, so a child that fills one pipe before
+/// writing the other never deadlocks) and waiting for its exit
+/// (Collier-s8j). There is no stdin to write: every caller gives the
+/// child a closed stdin, so nothing can block before the deadline
+/// starts. When the deadline passes, or the caller drops the future
+/// (an explicit cancel), the child is killed: callers build their
+/// commands with `kill_on_drop(true)`, and the kill below makes the
+/// timeout path independent of that.
+pub(crate) async fn spawn_and_collect(cmd: &mut Command, timeout_secs: u64) -> BdResult<BdOutput> {
+    let child = cmd.spawn().map_err(|e| {
         // `NotFound` is the OS-level errno when the binary is missing
         // from PATH entirely. Surface this as `BdNotInPath` (a dedicated
         // tuple variant in `BdError`) so the frontend can show the
@@ -387,14 +382,7 @@ pub(crate) async fn spawn_and_collect(
             }
         }
     })?;
-
-    if let (Some(data), Some(mut pipe)) = (stdin_data, child.stdin.take()) {
-        pipe.write_all(data).await.map_err(|e| BdError::IoError {
-            message: format!("failed to write to bd stdin: {e}"),
-        })?;
-        // Drop closes the pipe; required so `bd` sees EOF and proceeds.
-        drop(pipe);
-    }
+    let pid = child.id();
 
     let output = match timeout(Duration::from_secs(timeout_secs), child.wait_with_output()).await {
         Ok(Ok(output)) => output,
@@ -404,6 +392,11 @@ pub(crate) async fn spawn_and_collect(
             });
         }
         Err(_) => {
+            // The timed-out future owned the child and dropped it,
+            // which kills it when `kill_on_drop` is set. Kill by pid
+            // as well so a command built without it can't outlive
+            // the call either.
+            kill_pid(pid);
             return Err(BdError::Timeout {
                 seconds: timeout_secs,
             });
@@ -439,6 +432,28 @@ pub(crate) async fn spawn_and_collect(
     }
 }
 
+/// Best-effort kill of a child that outlived its deadline. A pid the
+/// OS already reaped is ignored.
+fn kill_pid(pid: Option<u32>) {
+    let Some(pid) = pid else { return };
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
+
 /// The `error` message of a bd `--json` failure on stdout, enveloped
 /// (`{ "data": { "error": … } }`) or bare (`{ "error": … }`).
 fn json_error_message(stdout: &str) -> Option<String> {
@@ -453,8 +468,8 @@ fn json_error_message(stdout: &str) -> Option<String> {
 /// "install beads" error.
 pub async fn run_bd(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
-    let mut cmd = build_bd_command(&bd, args, cwd, false);
-    timed(args, spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS, None)).await
+    let mut cmd = build_bd_command(&bd, args, cwd);
+    timed(args, spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS)).await
 }
 
 /// Await a bd call and record its duration and outcome for the
@@ -477,12 +492,8 @@ pub(crate) const BD_NETWORK_TIMEOUT_SECS: u64 = 900;
 /// [`run_bd`] with the longer [`BD_NETWORK_TIMEOUT_SECS`].
 pub async fn run_bd_network(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
-    let mut cmd = build_bd_command(&bd, args, cwd, false);
-    timed(
-        args,
-        spawn_and_collect(&mut cmd, BD_NETWORK_TIMEOUT_SECS, None),
-    )
-    .await
+    let mut cmd = build_bd_command(&bd, args, cwd);
+    timed(args, spawn_and_collect(&mut cmd, BD_NETWORK_TIMEOUT_SECS)).await
 }
 
 /// Run `bd <args>` in `cwd`, classify the output as a JSON envelope,
@@ -511,22 +522,6 @@ pub async fn run_bd_issues(args: &[&str], cwd: &Path) -> BdResult<Vec<Issue>> {
         .await?
         .unwrap_or_default())
 }
-// run_bd_with_input was reserved for `bd init` (which T43 never
-// actually needed; we go through the argv-only path). v1 doesn't
-// surface this — when v1.1 needs stdin-driven commands, re-add
-// with a real test. The function stays `pub` so a future caller
-// can wire it without touching the lib's public surface.
-#[allow(dead_code)]
-pub async fn run_bd_with_input(args: &[&str], cwd: &Path, input: &str) -> BdResult<BdOutput> {
-    let bd = bd_binary().await?;
-    let mut cmd = build_bd_command(&bd, args, cwd, true);
-    timed(
-        args,
-        spawn_and_collect(&mut cmd, BD_TIMEOUT_SECS, Some(input.as_bytes())),
-    )
-    .await
-}
-
 /// Parse the `bd --version` output. Real output is e.g.
 /// `bd version 1.0.5 (Homebrew)` — we only care about the first three
 /// numeric components. Anchored regex: any trailing suffix (build
@@ -899,7 +894,7 @@ mod tests {
         let mut cmd = Command::new("sleep");
         cmd.arg("999").kill_on_drop(true);
         let started = Instant::now();
-        let result = spawn_and_collect(&mut cmd, 2, None).await;
+        let result = spawn_and_collect(&mut cmd, 2).await;
         let elapsed = started.elapsed();
         assert!(
             matches!(result, Err(BdError::Timeout { seconds: 2 })),
@@ -923,7 +918,7 @@ mod tests {
         ]);
         cmd.stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
-        match spawn_and_collect(&mut cmd, 5, None).await {
+        match spawn_and_collect(&mut cmd, 5).await {
             Err(BdError::NonZeroExit { code, stderr, .. }) => {
                 assert_eq!(code, 1);
                 assert_eq!(stderr, "issue nope not found");
@@ -942,7 +937,7 @@ mod tests {
         ]);
         cmd.stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
-        match spawn_and_collect(&mut cmd, 5, None).await {
+        match spawn_and_collect(&mut cmd, 5).await {
             Err(BdError::NonZeroExit { stderr, .. }) => {
                 assert_eq!(stderr.trim(), "Error: no beads database found");
             }
@@ -984,19 +979,147 @@ mod tests {
         assert_eq!(version, 1, "expected schema_version == 1, got {version}");
     }
 
+    /// A child that writes far more than a pipe buffer to stdout and
+    /// stderr before exiting completes inside the deadline: both
+    /// pipes are drained while it runs (Collier-s8j).
+    #[cfg(unix)]
     #[tokio::test]
-    async fn test_run_bd_with_input_pipes_stdin() {
-        if skip_if_no_bd().await {
-            return;
+    async fn full_pipes_do_not_block_the_caller() {
+        let mut cmd = Command::new("sh");
+        cmd.args([
+            "-c",
+            "head -c 2000000 /dev/zero | tr '\\0' e >&2; head -c 2000000 /dev/zero | tr '\\0' o",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+        let started = Instant::now();
+        match spawn_and_collect(&mut cmd, 10).await {
+            Ok(BdOutput::Text { value }) => assert_eq!(value.len(), 2_000_000),
+            other => panic!("expected text output, got {other:?}"),
         }
-        // The wrapper must accept a `Vec<u8>` stdin buffer and write
-        // it to the child. We use `bd --version` (which never reads
-        // stdin) just to verify the wrapper does not error out from
-        // the stdin path itself; a more rigorous end-to-end test of
-        // `bd init` is `test_schema_version_eq_1` above.
-        let cwd = std::env::current_dir().unwrap();
-        let result = run_bd_with_input(&["--version"], &cwd, "y\n").await;
-        assert!(result.is_ok(), "expected ok, got {result:?}");
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    /// A child that keeps its pipes open past the deadline (output
+    /// first, then a hang) times out, is killed, and the next call
+    /// still works.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn timeout_kills_the_child_and_the_next_call_runs() {
+        let tmp = TempDir::new().expect("tempdir");
+        let pid_file = tmp.path().join("pid");
+        let script = format!(
+            "echo $$ > {}; head -c 200000 /dev/zero; exec sleep 30",
+            pid_file.display()
+        );
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &script])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        // Deliberately no kill_on_drop: the timeout path must kill on
+        // its own.
+        let started = Instant::now();
+        let result = spawn_and_collect(&mut cmd, 1).await;
+        assert!(
+            matches!(result, Err(BdError::Timeout { seconds: 1 })),
+            "{result:?}"
+        );
+        assert!(started.elapsed() < Duration::from_millis(2500));
+        let pid = std::fs::read_to_string(&pid_file)
+            .expect("pid")
+            .trim()
+            .to_string();
+        assert!(
+            wait_until_gone(&pid).await,
+            "child {pid} outlived its deadline"
+        );
+
+        let mut next = Command::new("sh");
+        next.args(["-c", "printf ok"])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        assert!(matches!(
+            spawn_and_collect(&mut next, 5).await,
+            Ok(BdOutput::Text { value }) if value == "ok"
+        ));
+    }
+
+    /// Dropping the call (an explicit cancel) kills the child.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn cancelling_the_call_kills_the_child() {
+        let tmp = TempDir::new().expect("tempdir");
+        let pid_file = tmp.path().join("pid");
+        let script = format!("echo $$ > {}; exec sleep 30", pid_file.display());
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &script])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true);
+        let call = spawn_and_collect(&mut cmd, 30);
+        let cancelled = tokio::time::timeout(Duration::from_millis(500), call).await;
+        assert!(cancelled.is_err(), "the call should still be running");
+        let pid = std::fs::read_to_string(&pid_file)
+            .expect("pid")
+            .trim()
+            .to_string();
+        assert!(
+            wait_until_gone(&pid).await,
+            "cancelled child {pid} kept running"
+        );
+    }
+
+    /// Success and failure output stay apart: stdout is the result,
+    /// stderr the error.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn success_and_error_output_stay_distinguishable() {
+        let mut ok = Command::new("sh");
+        ok.args(["-c", "printf '{\"data\":[]}'; echo warn >&2"])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        assert!(matches!(
+            spawn_and_collect(&mut ok, 5).await,
+            Ok(BdOutput::Json { .. })
+        ));
+        let mut fail = Command::new("sh");
+        fail.args(["-c", "printf partial; echo boom >&2; exit 3"])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        match spawn_and_collect(&mut fail, 5).await {
+            Err(BdError::NonZeroExit {
+                code,
+                stdout,
+                stderr,
+            }) => {
+                assert_eq!(
+                    (code, stdout.as_str(), stderr.trim()),
+                    (3, "partial", "boom")
+                );
+            }
+            other => panic!("expected NonZeroExit, got {other:?}"),
+        }
+    }
+
+    /// Poll until `pid` no longer runs (`kill -0` fails), up to 3 s.
+    #[cfg(unix)]
+    async fn wait_until_gone(pid: &str) -> bool {
+        for _ in 0..60 {
+            let alive = std::process::Command::new("kill")
+                .args(["-0", pid])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            if !alive {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        false
     }
 
     #[test]
@@ -1044,7 +1167,7 @@ mod tests {
     fn test_build_bd_command_sets_envelope_env() {
         // Snapshot-style: the command we hand to tokio must include
         // `BD_JSON_ENVELOPE=1` (envelope mode) and the caller's args.
-        let cmd = build_bd_command(Path::new("bd"), &["list"], Path::new("/tmp"), false);
+        let cmd = build_bd_command(Path::new("bd"), &["list"], Path::new("/tmp"));
         let debug = format!("{cmd:?}");
         assert!(
             debug.contains("BD_JSON_ENVELOPE"),

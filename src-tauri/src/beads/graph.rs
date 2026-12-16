@@ -28,7 +28,7 @@ use std::path::PathBuf;
 
 use crate::beads::{runner, BdResult, Graph, GraphEdge, GraphNode, Issue};
 
-/// Run `bd list --all --json` in `cwd` and return a `Graph` with
+/// Read the complete issue list (`list::FULL_LIST_ARGV`) in `cwd` and return a `Graph` with
 /// one node per issue and one edge per `Dependency` row.
 ///
 /// Edge direction follows `Dependency` semantics: each edge points
@@ -38,7 +38,8 @@ use crate::beads::{runner, BdResult, Graph, GraphEdge, GraphNode, Issue};
 /// "X blocks Y" semantics.
 #[tauri::command]
 pub async fn bd_graph(cwd: String) -> BdResult<Graph> {
-    let issues = runner::run_bd_issues(&["list", "--all", "--json"], &PathBuf::from(&cwd)).await?;
+    let issues =
+        runner::run_bd_issues(&crate::beads::list::FULL_LIST_ARGV, &PathBuf::from(&cwd)).await?;
 
     // De-dupe nodes by id via BTreeMap for stable iteration order
     // (BTreeMap = sorted by key = deterministic across runs of the

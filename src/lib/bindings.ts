@@ -164,19 +164,21 @@ export const commands = {
 	/** Run `bd ready --json` in `cwd` and return the list of ready issues. */
 	bdReady: (cwd: string, options?: InvokeOptions) => typedError<Issue[], BdError>(__TAURI_INVOKE("bd_ready", { cwd }, options)),
 	/**
-	 * Run `bd blocked --json` in `cwd` and return the list of blocked issues.
+	 * Every not-closed issue that is blocked, once each, in bd's list
+	 * order (Collier-9zi). Two different things make an issue blocked:
 	 * 
-	 * **Implementation note (M3 R8):** `bd blocked --json` returns a
-	 * sparser shape than `bd list --json` — it omits `dependency_count`
-	 * and `dependent_count`, only emitting `blocked_by_count` and
-	 * `blocked_by` (array of IDs). Without those counts, every row's
-	 * `DependencyBadge` renders with counts of 0, which silently
-	 * drops the "blocks N" chip for an issue that has zero incoming
-	 * blockers but blocks others (TASK_REFAC in the fixture is one).
-	 * We delegate to `bd list --json` and filter to the same set
-	 * `bd blocked` would have returned: issues whose status is
-	 * `blocked` (manually-marked) OR that have at least one open
-	 * blocker (`dependency_count > 0`).
+	 * - its status is `blocked` (set by hand, `bd update --status
+	 *   blocked`): `bd blocked` does not report these;
+	 * - an open `blocks` dependency: exactly the set `bd blocked`
+	 *   reports. bd is the reference here, not `dependency_count`,
+	 *   which also counts blockers that are already closed (an issue
+	 *   whose last blocker closed is ready, not blocked). Parent-child
+	 *   and `related` links never block.
+	 * 
+	 * The rows come from `bd list`, not from `bd blocked`, because
+	 * `bd blocked --json` omits `dependency_count` / `dependent_count`
+	 * and the rows' dependency badges need them. Both reads must
+	 * succeed: an error is reported, never an empty list.
 	 */
 	bdBlocked: (cwd: string, options?: InvokeOptions) => typedError<Issue[], BdError>(__TAURI_INVOKE("bd_blocked", { cwd }, options)),
 	/** Run `bd search <query> --json` in `cwd` and return matching issues. */
@@ -186,13 +188,14 @@ export const commands = {
 	/**
 	 * Run `bd list <filters> --json` in `cwd` and return the matching issues.
 	 * 
-	 * `ListFilters::to_args` produces the flag argv; the runner's envelope
-	 * parsing kicks in because we append `--json`. The envelope is decoded
-	 * into `Vec<Issue>` by `runner::run_bd_issues`.
+	 * `--all` makes `bd list` return closed issues too: without it bd
+	 * hides them by default, which silently shrinks the list the user
+	 * sees. The frontend's status filter is the surface for "hide
+	 * closed"; the app never hides them by default.
 	 */
 	bdList: (cwd: string, filters: ListFilters, options?: InvokeOptions) => typedError<Issue[], BdError>(__TAURI_INVOKE("bd_list", { cwd, filters }, options)),
 	/**
-	 * Run `bd list --all --json` in `cwd` and return a `Graph` with
+	 * Read the complete issue list (`list::FULL_LIST_ARGV`) in `cwd` and return a `Graph` with
 	 * one node per issue and one edge per `Dependency` row.
 	 * 
 	 * Edge direction follows `Dependency` semantics: each edge points
@@ -749,7 +752,8 @@ export type Backend =
 "unknown";
 
 /**
- *  Snapshot for the diagnostics window. Rates count the last 60 s;
+ *  Snapshot for the diagnostics window. Rates count every call of the
+ *  last 60 s;
  *  percentiles cover the last [`CALL_WINDOW`] calls.
  */
 export type BdDiagnostics = {

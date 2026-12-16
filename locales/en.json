@@ -106,6 +106,8 @@
   "beads.issueList.rows": "Issue rows",
   "beads.issueList.loading": "Loading…",
   "beads.issueList.loadFailed": "Failed to load: {{error}}",
+  "beads.issueList.gatesLoading": "Loading gates…",
+  "beads.issueList.gatesLoadFailed": "Failed to load gates: {{error}}",
   "beads.issueList.empty": "No issues match.",
   "beads.issueList.rowLabel": "{{id}}: {{title}}. Status {{status}}, priority {{priority}}, type {{type}}, assigned to {{assignee}}.",
   "beads.issueList.rowLabelUnassigned": "{{id}}: {{title}}. Status {{status}}, priority {{priority}}, type {{type}}, unassigned.",
@@ -733,7 +735,7 @@
       "project": "Project",
       "open": "Open",
       "inProgress": "In progress",
-      "blocked": "Blocked"
+      "blocked": "Status: blocked"
     },
     "current": "current",
     "open": "Open",

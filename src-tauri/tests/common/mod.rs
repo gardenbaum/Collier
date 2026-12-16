@@ -14,6 +14,9 @@
 //! owning file — only the four helpers both crates need live
 //! here.
 
+// Each test crate uses only some of these helpers.
+#![allow(dead_code)]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

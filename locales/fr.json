@@ -106,6 +106,8 @@
   "beads.issueList.rows": "Lignes de tickets",
   "beads.issueList.loading": "Chargement…",
   "beads.issueList.loadFailed": "Échec du chargement : {{error}}",
+  "beads.issueList.gatesLoading": "Chargement des gates…",
+  "beads.issueList.gatesLoadFailed": "Échec du chargement des gates : {{error}}",
   "beads.issueList.empty": "Aucun ticket ne correspond.",
   "beads.issueList.rowLabel": "{{id}} : {{title}}. Statut {{status}}, priorité {{priority}}, type {{type}}, assigné à {{assignee}}.",
   "beads.issueList.rowLabelUnassigned": "{{id}} : {{title}}. Statut {{status}}, priorité {{priority}}, type {{type}}, non assigné.",
@@ -733,7 +735,7 @@
       "project": "Projet",
       "open": "Ouverts",
       "inProgress": "En cours",
-      "blocked": "Bloqués"
+      "blocked": "Statut : bloqué"
     },
     "current": "actuel",
     "open": "Ouvrir",

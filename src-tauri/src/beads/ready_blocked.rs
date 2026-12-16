@@ -7,7 +7,9 @@
 //! `envelope::extract_issues` pipeline so each command body stays one
 //! or two lines.
 
-use crate::beads::{runner, BdResult, Issue, ISSUE_STATUS_BLOCKED};
+use crate::beads::{runner, BdResult, Issue, ISSUE_STATUS_BLOCKED, ISSUE_STATUS_CLOSED};
+use serde::Deserialize;
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 /// Run `bd ready --json` in `cwd` and return the list of ready issues.
@@ -17,27 +19,72 @@ pub async fn bd_ready(cwd: String) -> BdResult<Vec<Issue>> {
     runner::run_bd_issues(&["ready", "--limit", "0", "--json"], &PathBuf::from(&cwd)).await
 }
 
-/// Run `bd blocked --json` in `cwd` and return the list of blocked issues.
+/// Every not-closed issue that is blocked, once each, in bd's list
+/// order (Collier-9zi). Two different things make an issue blocked:
 ///
-/// **Implementation note (M3 R8):** `bd blocked --json` returns a
-/// sparser shape than `bd list --json` — it omits `dependency_count`
-/// and `dependent_count`, only emitting `blocked_by_count` and
-/// `blocked_by` (array of IDs). Without those counts, every row's
-/// `DependencyBadge` renders with counts of 0, which silently
-/// drops the "blocks N" chip for an issue that has zero incoming
-/// blockers but blocks others (TASK_REFAC in the fixture is one).
-/// We delegate to `bd list --json` and filter to the same set
-/// `bd blocked` would have returned: issues whose status is
-/// `blocked` (manually-marked) OR that have at least one open
-/// blocker (`dependency_count > 0`).
+/// - its status is `blocked` (set by hand, `bd update --status
+///   blocked`): `bd blocked` does not report these;
+/// - an open `blocks` dependency: exactly the set `bd blocked`
+///   reports. bd is the reference here, not `dependency_count`,
+///   which also counts blockers that are already closed (an issue
+///   whose last blocker closed is ready, not blocked). Parent-child
+///   and `related` links never block.
+///
+/// The rows come from `bd list`, not from `bd blocked`, because
+/// `bd blocked --json` omits `dependency_count` / `dependent_count`
+/// and the rows' dependency badges need them. Both reads must
+/// succeed: an error is reported, never an empty list.
 #[tauri::command]
 pub async fn bd_blocked(cwd: String) -> BdResult<Vec<Issue>> {
-    let issues =
-        runner::run_bd_issues(&["list", "--limit", "0", "--json"], &PathBuf::from(&cwd)).await?;
-    Ok(issues
+    let path = PathBuf::from(&cwd);
+    let (issues, blocked) = tokio::try_join!(
+        runner::run_bd_issues(&["list", "--limit", "0", "--json"], &path),
+        runner::run_bd_envelope::<Option<Vec<BlockedRow>>>(&["blocked", "--json"], &path),
+    )?;
+    Ok(blocked_issues(issues, &blocked.unwrap_or_default()))
+}
+
+/// One row of `bd blocked --json`; only the id is used.
+#[derive(Debug, Deserialize)]
+pub(crate) struct BlockedRow {
+    pub id: String,
+}
+
+/// Why an issue counts as blocked; see [`bd_blocked`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blockade {
+    /// Status `blocked`, set by hand.
+    Status,
+    /// An open blocker, per `bd blocked`.
+    Dependency,
+    /// Both at once (still one issue).
+    Both,
+}
+
+/// The blockade of `issue`, given the ids `bd blocked` reported.
+pub fn blockade(issue: &Issue, dependency_blocked: &HashSet<&str>) -> Option<Blockade> {
+    if issue.status == ISSUE_STATUS_CLOSED {
+        return None;
+    }
+    let by_status = issue.status == ISSUE_STATUS_BLOCKED;
+    let by_dependency = dependency_blocked.contains(issue.id.as_str());
+    match (by_status, by_dependency) {
+        (true, true) => Some(Blockade::Both),
+        (true, false) => Some(Blockade::Status),
+        (false, true) => Some(Blockade::Dependency),
+        (false, false) => None,
+    }
+}
+
+/// The blocked issues among `issues`, once each, in their order.
+pub(crate) fn blocked_issues(issues: Vec<Issue>, blocked: &[BlockedRow]) -> Vec<Issue> {
+    let ids: HashSet<&str> = blocked.iter().map(|row| row.id.as_str()).collect();
+    let mut seen: HashSet<String> = HashSet::new();
+    issues
         .into_iter()
-        .filter(|i| i.status == ISSUE_STATUS_BLOCKED || i.dependency_count > 0)
-        .collect())
+        .filter(|issue| blockade(issue, &ids).is_some())
+        .filter(|issue| seen.insert(issue.id.clone()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -52,49 +99,64 @@ mod tests {
     // integration tests (ReadyView.test.tsx / BlockedView.test.tsx). The
     // envelope::extract_issues helper itself is tested in beads/envelope.rs.
 
-    #[test]
-    fn test_bd_blocked_filter_keeps_status_blocked_and_open_blockers() {
-        // ponytail: bd_blocked delegates to bd list + filter. The
-        // filter must keep (a) issues whose status is `blocked`
-        // even when they have no open blockers (TASK_REFAC in the
-        // fixture), AND (b) issues with at least one open blocker
-        // even when their status is open (TASK_OPT's child CACHE).
-        let envelope = sample_issues_envelope(&[
-            SampleIssue {
-                id: "beads-status-blocked-no-deps".into(),
-                title: "manually blocked".into(),
-                status: "blocked".into(),
-                dependent_count: 1,
-                ..SampleIssue::new("x", "x")
-            },
-            SampleIssue {
-                id: "beads-open-with-blocker".into(),
-                title: "blocked by upstream".into(),
-                dependency_count: 1,
-                ..SampleIssue::new("x", "x")
-            },
-            SampleIssue {
-                id: "beads-ready".into(),
-                title: "ready to work".into(),
-                ..SampleIssue::new("x", "x")
-            },
-            SampleIssue {
-                id: "beads-closed".into(),
-                title: "shipped".into(),
-                status: "closed".into(),
-                ..SampleIssue::new("x", "x")
-            },
-        ]);
+    fn issue(id: &str, status: &str, dependency_count: u32) -> Issue {
+        let envelope = sample_issues_envelope(&[SampleIssue {
+            status: status.into(),
+            dependency_count,
+            ..SampleIssue::new(id, id)
+        }]);
+        envelope::extract_issues(envelope)
+            .expect("should parse")
+            .remove(0)
+    }
 
-        let issues = envelope::extract_issues(envelope).expect("should parse");
-        let kept: Vec<&Issue> = issues
-            .iter()
-            .filter(|i| i.status == ISSUE_STATUS_BLOCKED || i.dependency_count > 0)
-            .collect();
+    fn rows(ids: &[&str]) -> Vec<BlockedRow> {
+        ids.iter()
+            .map(|id| BlockedRow { id: (*id).into() })
+            .collect()
+    }
+
+    /// The matrix bd 1.4.0 produced for a real workspace: an open
+    /// blocker blocks, a closed one doesn't (although
+    /// `dependency_count` still counts it), parent-child and related
+    /// links don't, a manual `blocked` status does, a custom status
+    /// doesn't (Collier-9zi).
+    #[test]
+    fn blocked_set_follows_bd_not_dependency_count() {
+        let issues = vec![
+            issue("open-blocker", "open", 0),
+            issue("blocked-by-open", "open", 1),
+            issue("blocked-by-closed", "open", 1),
+            issue("child", "open", 0),
+            issue("related", "open", 0),
+            issue("manual", "blocked", 0),
+            issue("custom", "review", 0),
+            issue("closed-manual", "closed", 1),
+        ];
+        // `bd blocked --json` reported only the open-blocker case.
+        let kept = blocked_issues(issues, &rows(&["blocked-by-open"]));
         let ids: Vec<&str> = kept.iter().map(|i| i.id.as_str()).collect();
-        assert_eq!(
-            ids,
-            vec!["beads-status-blocked-no-deps", "beads-open-with-blocker"]
-        );
+        assert_eq!(ids, vec!["blocked-by-open", "manual"]);
+    }
+
+    /// A manual blockade and a dependency blockade on the same issue
+    /// count once; a duplicate row from bd doesn't double it either.
+    #[test]
+    fn status_and_dependency_blockade_count_once() {
+        let issues = vec![issue("both", "blocked", 1), issue("both", "blocked", 1)];
+        let kept = blocked_issues(issues, &rows(&["both", "both"]));
+        assert_eq!(kept.len(), 1);
+        let ids: HashSet<&str> = ["both"].into_iter().collect();
+        assert_eq!(blockade(&kept[0], &ids), Some(Blockade::Both));
+    }
+
+    /// Closing the last blocker makes the issue disappear from the
+    /// blocked set (bd stops reporting it).
+    #[test]
+    fn closing_the_last_blocker_unblocks() {
+        let before = blocked_issues(vec![issue("x", "open", 1)], &rows(&["x"]));
+        assert_eq!(before.len(), 1);
+        let after = blocked_issues(vec![issue("x", "open", 1)], &rows(&[]));
+        assert!(after.is_empty());
     }
 }
