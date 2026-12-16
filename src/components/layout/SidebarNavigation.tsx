@@ -1,8 +1,9 @@
 /**
  * SidebarNavigation — the workspace's main areas in the sidebar.
  *
- * Four areas instead of twelve flat views: Overview, Issues (with
- * its list views and the user's saved views), Graph and Gates. The
+ * A few areas instead of twelve flat views: Overview, «Braucht
+ * dich» (with a counter), Issues (its list views and the user's
+ * saved views) and Graph. The
  * tool views (sync, worktrees, swarms, raw command) left the
  * sidebar: sync sits in the page header and the workspace menu,
  * worktrees in the workspace menu, swarms and the raw command panel
@@ -27,6 +28,7 @@ import {
   type SavedView,
 } from '@/store/saved-views-store'
 import { isEmptySelection } from '@/lib/issue-filter'
+import { useAttention } from '@/hooks/useAttention'
 import {
   ISSUE_VIEWS,
   NAV_VIEW_LABEL_KEYS,
@@ -38,6 +40,7 @@ export function SidebarNavigation() {
   const { t } = useTranslation()
   const activeView = useWorkspaceStore(s => s.activeView)
   const repoPath = useWorkspaceStore(s => s.repoPath)
+  const attentionCount = useAttention(repoPath).items.length
 
   const viewButton = (view: WorkspaceView, nested = false) => (
     <li key={view}>
@@ -47,7 +50,18 @@ export function SidebarNavigation() {
         nested={nested}
         onClick={() => useWorkspaceStore.getState().setActiveView(view)}
       >
-        {t(NAV_VIEW_LABEL_KEYS[view])}
+        <span className="truncate">{t(NAV_VIEW_LABEL_KEYS[view])}</span>
+        {view === 'attention' && attentionCount > 0 ? (
+          <span
+            data-testid="sidebar-attention-count"
+            aria-label={t('beads.views.attention.badge', {
+              count: attentionCount,
+            })}
+            className="ml-auto rounded-full bg-[color:var(--accent)]/25 px-1.5 text-[10px] font-medium tabular-nums"
+          >
+            {attentionCount}
+          </span>
+        ) : null}
       </NavButton>
     </li>
   )

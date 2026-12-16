@@ -135,14 +135,21 @@ the banner with ×; it comes back the next time you open the workspace.
 
 ### Navigation and Saved Views
 
-The sidebar shows the main areas: **Overview**, the **Issues** group
-(All issues, Ready, Blocked, Epics, Search), **Graph** and **Gates**.
+The sidebar shows the main areas: **Overview**, **Needs you**, the
+**Issues** group (All issues, Ready, Blocked, Epics, Search) and
+**Graph**.
 The tool views moved out of the sidebar:
 
 - **Sync** and **Worktrees**: workspace menu in the title bar (Sync
   also runs from the Sync button in the page header).
 - **Swarms** and **Raw command**: command palette (Cmd+K), like every
   other view ("Go to …" / "Open …").
+
+**Needs you** collects what waits for you, with a counter in the
+sidebar: open gates, a failed or conflicting sync, issues blocked for
+7 days or more, and work in progress nobody touched for 14 days. A
+click opens the issue (or the sync view). **All gates** there opens
+the full gate list, which is also in the command palette.
 
 Filters only cost a moment: the list keeps one copy of the workspace's
 issues and filters it locally.

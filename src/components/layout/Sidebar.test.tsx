@@ -57,6 +57,7 @@ const {
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     bdList: mockBdList,
+    bdGateList: () => Promise.resolve({ status: 'ok', data: [] }),
     bdStatuses: mockBdStatuses,
   },
 }))
@@ -109,19 +110,20 @@ describe('Sidebar — views', () => {
     render(<Sidebar />)
     for (const view of [
       'status',
+      'attention',
       'list',
       'ready',
       'blocked',
       'epic',
       'search',
       'graph',
-      'gates',
     ]) {
       expect(screen.getByTestId(`sidebar-view-${view}`)).toBeInTheDocument()
     }
     // Sync and worktrees moved to the workspace menu, swarms and the
-    // raw command panel to the command palette.
-    for (const view of ['sync', 'worktree', 'swarm', 'raw']) {
+    // raw command panel to the command palette, gates into «Braucht
+    // dich».
+    for (const view of ['sync', 'worktree', 'swarm', 'raw', 'gates']) {
       expect(screen.queryByTestId(`sidebar-view-${view}`)).toBeNull()
     }
     expect(screen.getByTestId('sidebar-area-issues')).toBeInTheDocument()

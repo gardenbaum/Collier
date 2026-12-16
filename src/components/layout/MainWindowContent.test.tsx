@@ -258,6 +258,7 @@ describe('MainWindowContent — page title', () => {
     { view: 'worktree', title: 'Worktrees' },
     { view: 'status', title: 'Status overview' },
     { view: 'raw', title: 'Raw command' },
+    { view: 'attention', title: 'Needs you' },
   ]
 
   it('covers every WorkspaceView', () => {

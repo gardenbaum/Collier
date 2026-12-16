@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { act, fireEvent, screen } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import { SidebarNavigation } from './SidebarNavigation'
@@ -7,9 +7,20 @@ import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useIssueSortStore } from '@/store/issue-sort-store'
 import { useSavedViewsStore } from '@/store/saved-views-store'
 
+const { mockBdList, mockBdGateList } = vi.hoisted(() => ({
+  mockBdList: vi.fn(),
+  mockBdGateList: vi.fn(),
+}))
+
+vi.mock('@/lib/tauri-bindings', () => ({
+  commands: { bdList: mockBdList, bdGateList: mockBdGateList },
+}))
+
 const REPO = '/repo/a'
 
 beforeEach(() => {
+  mockBdList.mockResolvedValue({ status: 'ok', data: [] })
+  mockBdGateList.mockResolvedValue({ status: 'ok', data: [] })
   useWorkspaceStore.setState({ repoPath: REPO, activeView: 'list' })
   useIssueFilterStore.getState().clearAll()
   useIssueSortStore.setState({ sort: null })
@@ -123,5 +134,36 @@ describe('SidebarNavigation — saved views', () => {
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.queryByTestId('sidebar-saved-view-name')).toBeNull()
     expect(useSavedViewsStore.getState().byRepo[REPO]).toBeUndefined()
+  })
+})
+
+describe('SidebarNavigation — «Braucht dich» counter', () => {
+  it('shows how many items need the user', async () => {
+    mockBdGateList.mockResolvedValue({
+      status: 'ok',
+      data: [
+        {
+          issue: {
+            id: 'g-1',
+            title: 'Review',
+            status: 'open',
+            priority: 1,
+            issue_type: 'gate',
+            created_at: '2026-01-01T00:00:00Z',
+          },
+          isClosed: false,
+        },
+      ],
+    })
+    render(<SidebarNavigation />)
+    expect(
+      await screen.findByTestId('sidebar-attention-count')
+    ).toHaveTextContent('1')
+  })
+
+  it('hides the counter when nothing needs the user', async () => {
+    render(<SidebarNavigation />)
+    await screen.findByTestId('sidebar-view-attention')
+    expect(screen.queryByTestId('sidebar-attention-count')).toBeNull()
   })
 })

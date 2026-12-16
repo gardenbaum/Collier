@@ -262,9 +262,9 @@ describe('M6 — custom status end-to-end', () => {
 
     // Switch view to force the Sidebar's `useStatusCatalog`
     // consumer to re-read from the (now-invalidated) cache.
-    const gatesTab = await $('[data-testid="sidebar-view-gates"]')
-    await gatesTab.waitForDisplayed({ timeout: 5_000 })
-    await gatesTab.click()
+    const graphTab = await $('[data-testid="sidebar-view-graph"]')
+    await graphTab.waitForDisplayed({ timeout: 5_000 })
+    await graphTab.click()
     // Small beat so the catalog query refetch resolves.
     await browser.pause(500)
     const listTab = await $('[data-testid="sidebar-view-list"]')
