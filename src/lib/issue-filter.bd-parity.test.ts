@@ -41,14 +41,28 @@ function bdList(args: string[]): Issue[] {
   }))
 }
 
-function toArgs(sel: IssueFilterSelection): string[] {
+function toArgs(sel: IssueFilterSelection, status?: string): string[] {
   return [
-    ...sel.status.flatMap(s => ['--status', s]),
+    ...(status === undefined ? [] : ['--status', status]),
     ...sel.priority.flatMap(p => ['--priority', String(p)]),
     ...sel.type.flatMap(t => ['--type', t]),
     ...sel.labels.flatMap(l => ['--label', l]),
     ...sel.assignees.flatMap(a => ['--assignee', a]),
   ]
+}
+
+/**
+ * What bd returns for `sel`. Several statuses are asked one at a time
+ * and united: bd 1.4 ORs repeated `--status` flags, but bd 1.3.4 keeps
+ * only the last one.
+ */
+function bdFiltered(sel: IssueFilterSelection): Issue[] {
+  if (sel.status.length === 0) return bdList(toArgs(sel))
+  const byId = new Map<string, Issue>()
+  for (const status of sel.status) {
+    for (const issue of bdList(toArgs(sel, status))) byId.set(issue.id, issue)
+  }
+  return [...byId.values()]
 }
 
 const ids = (issues: Issue[]) => issues.map(i => i.id).sort()
@@ -68,7 +82,7 @@ describe.skipIf(workspace === undefined)('local filter vs. bd', () => {
     }
     fc.assert(
       fc.property(selectionArb(pools, true), sel => {
-        expect(ids(filterIssues(all, sel))).toEqual(ids(bdList(toArgs(sel))))
+        expect(ids(filterIssues(all, sel))).toEqual(ids(bdFiltered(sel)))
       }),
       { numRuns: Number(process.env.BD_PARITY_RUNS ?? 60) }
     )
