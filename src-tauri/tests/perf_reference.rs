@@ -163,6 +163,11 @@ async fn reference_run() {
     .expect("fixture ids json");
 
     let (issues, bytes, cold_ms) = read(&dir).await;
+    // E04: what the UI receives per list read (rows without texts).
+    let issue_bytes = serde_json::to_string(&issues).expect("json").len();
+    let row_bytes = serde_json::to_string(&issues.iter().map(Issue::row).collect::<Vec<_>>())
+        .expect("json")
+        .len();
     assert_eq!(
         issues.len(),
         count,
@@ -239,6 +244,7 @@ async fn reference_run() {
         "fixture_payload_sha256": ids.get("payload_sha256").cloned().unwrap_or(Value::Null),
         "seed_ms": seed_ms,
         "list_bytes": bytes,
+        "ipc_bytes": { "issues": issue_bytes, "rows": row_bytes },
         "cold": { "read_ms": cold_ms },
         "warm": { "read": summary(warm) },
         "diff": diffs,

@@ -663,6 +663,54 @@ impl Issue {
     }
 }
 
+impl Issue {
+    /// The list row of this issue (Collier-Native-01, E04): every
+    /// field the list, board, facets, filters and epic progress use,
+    /// without the long texts (`description`, `acceptance_criteria`,
+    /// `notes`, `design`) and the dependency arrays. Those reach the
+    /// UI only through `bd show` (the detail drawer), so a missing
+    /// text in a row never reads as "empty". Rust keeps the full
+    /// issue in its snapshot: activity, graph and insights are
+    /// computed before this projection.
+    pub fn row(&self) -> Issue {
+        Issue {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            status: self.status.clone(),
+            priority: self.priority,
+            issue_type: self.issue_type,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            closed_at: self.closed_at,
+            description: None,
+            owner: self.owner.clone(),
+            assignee: self.assignee.clone(),
+            labels: self.labels.clone(),
+            dependencies: Vec::new(),
+            dependents: Vec::new(),
+            dependency_count: self.dependency_count,
+            dependent_count: self.dependent_count,
+            comment_count: self.comment_count,
+            parent: self.parent.clone(),
+            acceptance_criteria: None,
+            notes: None,
+            design: None,
+            external_ref: self.external_ref.clone(),
+        }
+    }
+
+    /// [`Issue::row`] for an owned issue, without copying.
+    pub fn into_row(mut self) -> Issue {
+        self.description = None;
+        self.acceptance_criteria = None;
+        self.notes = None;
+        self.design = None;
+        self.dependencies = Vec::new();
+        self.dependents = Vec::new();
+        self
+    }
+}
+
 #[cfg(test)]
 impl Issue {
     /// Build a default `Issue` for unit tests with only `id`, `title`

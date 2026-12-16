@@ -63,3 +63,22 @@ Cloud container, Linux x86_64, 4 cores, bd 1.4.0, embedded storage,
 
 A full list is 413 KB of JSON at this size. The read (one bd process)
 dominates; the diff is negligible. Desktop numbers are open.
+
+## List rows without long texts (Native-01 E04)
+
+The list, the watcher batches and Ready/Blocked send list rows
+(`Issue::row`): every field the list, board, facets, filters and epic
+progress use, without `description`, `acceptance_criteria`, `notes`,
+`design` and the dependency arrays. The detail drawer reads those with
+`bd show`; the Rust snapshot keeps the full issues, so activity, graph
+and agent insights are computed before the projection. The report
+records both sizes under `ipc_bytes`.
+
+| Data                                                | Full issues |    Rows |
+| --------------------------------------------------- | ----------: | ------: |
+| 1200 issues, ~2 KB Markdown in each text field      |     12.3 MB | 0.49 MB |
+| Collier's own tracker (144 issues, `bd list --all`) |      193 KB |  107 KB |
+
+The first line is the unit test `list_rows_cut_ipc_bytes_for_long_markdown`;
+the second is bd's JSON with and without the four text fields
+(dependency arrays not removed), measured on 16.12.2026.

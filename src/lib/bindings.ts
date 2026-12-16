@@ -1872,7 +1872,11 @@ export type WatcherBatch = {
 	session: number,
 	revision: number,
 	kind: BatchKind,
-	/**  Baseline: every issue. Delta: created and updated issues. */
+	/**
+	 *  Baseline: every issue. Delta: created and updated issues.
+	 *  List rows ([`Issue::row`]): no long texts, no dependency
+	 *  arrays; activity is computed from the full issues first.
+	 */
 	upserts: Issue[],
 	/**  Ids among `upserts` that are new (delta only). */
 	created: string[],

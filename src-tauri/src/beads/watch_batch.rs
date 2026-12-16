@@ -85,8 +85,9 @@ impl Snapshot {
         self.rows.is_empty()
     }
 
+    /// The list rows sent to the UI ([`Issue::row`], E04).
     fn owned_rows(&self) -> Vec<Issue> {
-        self.rows.iter().map(|issue| (**issue).clone()).collect()
+        self.rows.iter().map(|issue| issue.row()).collect()
     }
 }
 
@@ -221,6 +222,8 @@ pub struct WatcherBatch {
     pub revision: u32,
     pub kind: BatchKind,
     /// Baseline: every issue. Delta: created and updated issues.
+    /// List rows ([`Issue::row`]): no long texts, no dependency
+    /// arrays; activity is computed from the full issues first.
     pub upserts: Vec<Issue>,
     /// Ids among `upserts` that are new (delta only).
     pub created: Vec<String>,
@@ -281,7 +284,7 @@ pub fn fold(
                         changes,
                     });
                 }
-                upserts.push((*issue).clone());
+                upserts.push(issue.row());
                 issue
             }
             None => {
@@ -293,7 +296,7 @@ pub fn fold(
                     changes: Vec::new(),
                 });
                 created.push(issue.id.clone());
-                upserts.push((*issue).clone());
+                upserts.push(issue.row());
                 issue
             }
         })
@@ -717,6 +720,67 @@ mod tests {
         let batch = folded.batch.expect("baseline");
         assert_eq!(batch.upserts.len(), 1);
         assert_eq!(batch.upserts[0].title, "new");
+    }
+
+    fn with_texts(id: &str, title: &str, size: usize) -> Issue {
+        let mut issue = issue(id, title);
+        let markdown = "## Heading\n\n- point with `code` and **bold**\n".repeat(size / 40 + 1);
+        issue.description = Some(markdown.clone());
+        issue.acceptance_criteria = Some(markdown.clone());
+        issue.notes = Some(markdown.clone());
+        issue.design = Some(markdown);
+        issue.dependencies = vec![crate::beads::Dependency {
+            dependency_id: "dep".into(),
+            dependency_type: crate::beads::DependencyType::Blocks,
+            blocked_by: None,
+        }];
+        issue
+    }
+
+    #[test]
+    fn batches_carry_rows_without_long_texts_but_report_text_activity() {
+        let prev = start(vec![with_texts("a", "A", 500)]);
+        let mut next = with_texts("a", "A", 500);
+        next.description = Some("rewritten".into());
+        let folded = fold(Some(&prev), 7, "/r", vec![next], false);
+        let batch = folded.batch.expect("delta");
+        let row = &batch.upserts[0];
+        assert_eq!(row.description, None);
+        assert_eq!(row.acceptance_criteria, None);
+        assert_eq!(row.notes, None);
+        assert_eq!(row.design, None);
+        assert!(row.dependencies.is_empty());
+        // The full issue stays in the snapshot for Rust consumers.
+        let kept = folded.snapshot.get("a").expect("row");
+        assert_eq!(kept.description.as_deref(), Some("rewritten"));
+        assert_eq!(kept.dependencies.len(), 1);
+        let json = serde_json::to_value(&batch.activity).expect("json");
+        assert_eq!(json[0]["changes"][0]["names"][0], "description");
+
+        let baseline = baseline_batch(&folded.snapshot, "/r");
+        assert_eq!(baseline.upserts[0].description, None);
+        assert_eq!(baseline.upserts[0].row(), *row);
+    }
+
+    #[test]
+    fn list_rows_cut_ipc_bytes_for_long_markdown() {
+        let full: Vec<Issue> = (0..1200)
+            .map(|i| with_texts(&format!("i{i}"), "A title of usual length", 2_000))
+            .collect();
+        let rows: Vec<Issue> = full.iter().map(Issue::row).collect();
+        let full_bytes = serde_json::to_string(&full).expect("json").len();
+        let row_bytes = serde_json::to_string(&rows).expect("json").len();
+        println!(
+            "E04 IPC bytes, 1200 issues with long markdown: full {full_bytes}, rows {row_bytes}"
+        );
+        assert!(row_bytes * 10 < full_bytes, "{row_bytes} vs {full_bytes}");
+        // A row keeps every list field.
+        let row = &rows[0];
+        assert_eq!(row.id, full[0].id);
+        assert_eq!(row.title, full[0].title);
+        assert_eq!(row.labels, full[0].labels);
+        assert_eq!(row.dependency_count, full[0].dependency_count);
+        assert_eq!(full[0].clone().into_row(), *row);
     }
 
     #[test]

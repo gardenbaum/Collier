@@ -67,11 +67,13 @@ pub async fn bd_list(cwd: String, filters: ListFilters) -> BdResult<Vec<Issue>> 
             .into_iter()
             .filter(|i| filters.matches(i))
             .take(cap)
+            .map(Issue::into_row)
             .collect());
     }
     let argv = list_argv(&filters);
     let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-    runner::run_bd_issues(&arg_refs, &path).await
+    let issues = runner::run_bd_issues(&arg_refs, &path).await?;
+    Ok(issues.into_iter().map(Issue::into_row).collect())
 }
 
 #[cfg(test)]
