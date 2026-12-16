@@ -177,4 +177,17 @@ describe('collapseActivity', () => {
       { field: 'labels', added: ['a', 'c'], removed: ['x'] },
     ])
   })
+
+  it('keeps merged updates that changed only fields the feed does not show', () => {
+    expect(
+      collapseActivity([update(base + 2, []), update(base + 1, [])])
+    ).toEqual([expect.objectContaining({ kind: 'updated', changes: [] })])
+    expect(
+      collapseActivity([
+        update(base + 3, [{ field: 'status', from: 'closed', to: 'open' }]),
+        update(base + 2, []),
+        update(base + 1, [{ field: 'status', from: 'open', to: 'closed' }]),
+      ])
+    ).toHaveLength(1)
+  })
 })

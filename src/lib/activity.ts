@@ -200,12 +200,22 @@ function mergeChanges(
  * one, become one entry with each field's earliest "from" and latest
  * "to". A group that starts with the creation stays "created";
  * deletions never merge. A merged update whose changes cancel out
- * (open → closed → open) disappears.
+ * (open → closed → open) disappears, unless one of its updates
+ * changed only fields the feed does not show.
  */
 export function collapseActivity(
   entries: readonly ActivityEntry[]
 ): ActivityEntry[] {
-  const groups: { entry: ActivityEntry; oldest: number; merged: boolean }[] = []
+  // `unknown`: some update in the group changed only fields the feed
+  // does not show (e.g. a new comment). Such a group always stays,
+  // even when its known changes cancel out.
+  const groups: {
+    entry: ActivityEntry
+    oldest: number
+    unknown: boolean
+  }[] = []
+  const isUnknown = (entry: ActivityEntry) =>
+    entry.kind === 'updated' && entry.changes.length === 0
   for (const next of entries) {
     const last = groups[groups.length - 1]
     if (
@@ -222,15 +232,15 @@ export function collapseActivity(
         changes: created ? [] : mergeChanges(next.changes, last.entry.changes),
       }
       last.oldest = next.at
-      last.merged = true
+      last.unknown ||= isUnknown(next)
       continue
     }
-    groups.push({ entry: next, oldest: next.at, merged: false })
+    groups.push({ entry: next, oldest: next.at, unknown: isUnknown(next) })
   }
   return groups
     .filter(
       group =>
-        !group.merged ||
+        group.unknown ||
         group.entry.kind !== 'updated' ||
         group.entry.changes.length > 0
     )
