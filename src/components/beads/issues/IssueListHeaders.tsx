@@ -3,30 +3,63 @@
  * cells. Split out of `IssueListView` (Collier wave «Ein Datenbestand,
  * ein Blick», package 1); behaviour unchanged.
  */
-import type { CSSProperties } from 'react'
+import type {
+  CSSProperties,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import type { SortDirection, SortKey, SortState } from '@/lib/issue-sort'
-import { GRID_TEMPLATE, HEADER_HEIGHT } from './issue-list-layout'
+import {
+  MAX_COLUMN_WIDTH,
+  MIN_COLUMN_WIDTH,
+  type ColumnId,
+} from '@/lib/table-columns'
+import { HEADER_HEIGHT } from './issue-list-layout'
 
 interface ColumnHeadersProps {
   sort: SortState | null
   onSortClick: (key: SortKey) => void
+  /** Visible columns in display order. */
+  columns: readonly ColumnId[]
+  /** Grid template shared with the rows. */
+  template: string
+  /** Current width of a column in px (for the resize handles). */
+  widthOf: (id: ColumnId) => number
+  onResize: (id: ColumnId, px: number) => void
+}
+
+/** Columns that sort, mapped to their sort key. */
+const SORT_KEYS: Partial<Record<ColumnId, SortKey>> = {
+  id: 'id',
+  status: 'status',
+  priority: 'priority',
+  type: 'type',
+  assignee: 'assignee',
 }
 
 /**
- * Column header row. Six columns in spec R1 order: id, title, status,
- * priority, type, assignee. Five are sortable (id, status, priority,
- * type, assignee); the title column has no header affordance because
- * it's intentionally not sortable.
+ * Column header row, in the configured column order (Collier wave
+ * «Mensch und Agenten im Blick», package 4). Id, status, priority,
+ * type and assignee sort; title, parent and last change do not.
+ * Every column but the title has a resize handle on its right edge
+ * (drag, or focus it and use ←/→).
  *
  * The header row uses the same CSS-grid template as the body rows so
  * columns line up by construction. Each sortable header is a real
  * `<button>` for keyboard activation (Enter/Space), with
  * `aria-sort` reflecting the current sort state for screen readers.
  */
-export function ColumnHeaders({ sort, onSortClick }: ColumnHeadersProps) {
+export function ColumnHeaders({
+  sort,
+  onSortClick,
+  columns,
+  template,
+  widthOf,
+  onResize,
+}: ColumnHeadersProps) {
   const { t } = useTranslation()
   const cellBase: CSSProperties = {
     fontFamily: type.fontFamily.sans,
@@ -41,6 +74,7 @@ export function ColumnHeaders({ sort, onSortClick }: ColumnHeadersProps) {
     height: '100%',
     minWidth: 0,
     overflow: 'hidden',
+    position: 'relative',
   }
 
   return (
@@ -49,58 +83,108 @@ export function ColumnHeaders({ sort, onSortClick }: ColumnHeadersProps) {
       data-testid="issue-list-headers-group"
       aria-label={t('beads.issueList.columnHeaders')}
     >
-      <div data-testid="issue-list-headers" role="row" style={headerRowStyle}>
-        <SortableHeader
-          label={t('beads.issueList.columns.id')}
-          sortKey="id"
-          sort={sort}
-          onClick={onSortClick}
-          style={cellBase}
-          align="left"
-        />
-        <div
-          role="columnheader"
-          aria-sort="none"
-          style={{ ...cellBase, cursor: 'default' }}
-        >
-          <span style={headerLabelStyle}>
-            {t('beads.issueList.columns.title')}
-          </span>
-        </div>
-        <SortableHeader
-          label={t('beads.issueList.columns.status')}
-          sortKey="status"
-          sort={sort}
-          onClick={onSortClick}
-          style={cellBase}
-          align="left"
-        />
-        <SortableHeader
-          label={t('beads.issueList.columns.priority')}
-          sortKey="priority"
-          sort={sort}
-          onClick={onSortClick}
-          style={cellBase}
-          align="left"
-        />
-        <SortableHeader
-          label={t('beads.issueList.columns.type')}
-          sortKey="type"
-          sort={sort}
-          onClick={onSortClick}
-          style={cellBase}
-          align="left"
-        />
-        <SortableHeader
-          label={t('beads.issueList.columns.assignee')}
-          sortKey="assignee"
-          sort={sort}
-          onClick={onSortClick}
-          style={cellBase}
-          align="left"
-        />
+      <div
+        data-testid="issue-list-headers"
+        role="row"
+        style={{ ...headerRowStyle, gridTemplateColumns: template }}
+      >
+        {columns.map(id => {
+          const label = t(`beads.issueList.columns.${id}`)
+          const sortKey = SORT_KEYS[id]
+          const handle =
+            id === 'title' ? null : (
+              <ResizeHandle
+                id={id}
+                label={label}
+                width={widthOf(id)}
+                onResize={onResize}
+              />
+            )
+          if (sortKey !== undefined) {
+            return (
+              <SortableHeader
+                key={id}
+                label={label}
+                sortKey={sortKey}
+                sort={sort}
+                onClick={onSortClick}
+                style={cellBase}
+                align="left"
+              >
+                {handle}
+              </SortableHeader>
+            )
+          }
+          return (
+            <div
+              key={id}
+              role="columnheader"
+              aria-sort="none"
+              data-testid={`column-header-${id}`}
+              style={{ ...cellBase, cursor: 'default' }}
+            >
+              <span style={headerLabelStyle}>{label}</span>
+              {handle}
+            </div>
+          )
+        })}
       </div>
     </div>
+  )
+}
+
+interface ResizeHandleProps {
+  id: ColumnId
+  label: string
+  width: number
+  onResize: (id: ColumnId, px: number) => void
+}
+
+/** Step of one arrow key press on a resize handle, in px. */
+const RESIZE_STEP = 10
+
+/**
+ * Drag handle on a header's right edge. Pointer drags follow the
+ * mouse; ←/→ resize in 10 px steps. Widths are clamped by the store.
+ */
+function ResizeHandle({ id, label, width, onResize }: ResizeHandleProps) {
+  const { t } = useTranslation()
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const startX = event.clientX
+    const startWidth = width
+    const onMove = (move: PointerEvent) =>
+      onResize(id, startWidth + move.clientX - startX)
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t('beads.table.resize', { column: label })}
+      aria-valuenow={width}
+      aria-valuemin={MIN_COLUMN_WIDTH}
+      aria-valuemax={MAX_COLUMN_WIDTH}
+      tabIndex={0}
+      data-testid={`column-resize-${id}`}
+      onPointerDown={onPointerDown}
+      onClick={event => event.stopPropagation()}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.preventDefault()
+        onResize(
+          id,
+          width + (event.key === 'ArrowLeft' ? -RESIZE_STEP : RESIZE_STEP)
+        )
+      }}
+      style={resizeHandleStyle}
+    />
   )
 }
 
@@ -111,6 +195,8 @@ interface SortableHeaderProps {
   onClick: (key: SortKey) => void
   style: CSSProperties
   align: 'left' | 'right'
+  /** Extra content after the button (the resize handle). */
+  children?: ReactNode
 }
 
 /**
@@ -131,6 +217,7 @@ export function SortableHeader({
   onClick,
   style,
   align,
+  children,
 }: SortableHeaderProps) {
   const isActive = sort?.key === sortKey
   const direction: SortDirection | null = isActive ? sort.direction : null
@@ -175,6 +262,7 @@ export function SortableHeader({
           }}
         />
       </button>
+      {children}
     </div>
   )
 }
@@ -189,12 +277,21 @@ export function SortableHeader({
 // other data-table convention the user has ever seen.
 const headerRowStyle: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: GRID_TEMPLATE,
   height: HEADER_HEIGHT,
   borderTop: `1px solid ${palette.border}`,
   borderBottom: `1px solid ${palette.border}`,
   backgroundColor: palette.surface,
   borderRadius: radius.sm,
+}
+
+const resizeHandleStyle: CSSProperties = {
+  position: 'absolute',
+  top: 0,
+  right: 0,
+  width: 6,
+  height: '100%',
+  cursor: 'col-resize',
+  touchAction: 'none',
 }
 
 const headerButtonStyle: CSSProperties = {

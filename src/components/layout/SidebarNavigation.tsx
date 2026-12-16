@@ -21,6 +21,8 @@ import { SectionLabel } from '@/components/atoms'
 import { cn } from '@/lib/utils'
 import { useWorkspaceStore, type WorkspaceView } from '@/store/workspace-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
+import { useIssueTableStore } from '@/store/issue-table-store'
+import { isDefaultTable } from '@/lib/table-columns'
 import { useIssueSortStore } from '@/store/issue-sort-store'
 import {
   useSavedViews,
@@ -132,14 +134,17 @@ function SavedViews({ repo }: { repo: string }) {
   const activeView = useWorkspaceStore(s => s.activeView)
   const hasFilter = useIssueFilterStore(s => !isEmptySelection(s))
   const sort = useIssueSortStore(s => s.sort)
+  const tableChanged = useIssueTableStore(s => !isDefaultTable(s.table))
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
 
-  const canSave = activeView === 'list' && (hasFilter || sort !== null)
+  const canSave =
+    activeView === 'list' && (hasFilter || sort !== null || tableChanged)
 
   const apply = (view: SavedView) => {
     useIssueFilterStore.getState().setFilter(view.filter)
     useIssueSortStore.getState().setSort(view.sort)
+    if (view.table) useIssueTableStore.getState().setTable(view.table)
     useWorkspaceStore.getState().setActiveView('list')
   }
 
@@ -155,7 +160,8 @@ function SavedViews({ repo }: { repo: string }) {
         repo,
         trimmed,
         { status, priority, type, labels, assignees },
-        useIssueSortStore.getState().sort
+        useIssueSortStore.getState().sort,
+        useIssueTableStore.getState().table
       )
     setName('')
     setNaming(false)

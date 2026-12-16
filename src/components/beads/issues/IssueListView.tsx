@@ -47,7 +47,17 @@ import { BulkActionBar } from './BulkActionBar'
 import { IssueFilterChips } from './IssueFilterChips'
 import { ColumnHeaders } from './IssueListHeaders'
 import { IssueRow } from './IssueRow'
-import { COLUMN_COUNT, OVERSCAN, ROW_HEIGHT } from './issue-list-layout'
+import { IssueGroupRow } from './IssueGroupRow'
+import { OVERSCAN } from './issue-list-layout'
+import {
+  columnWidth,
+  gridTemplate,
+  groupRows,
+  ROW_HEIGHTS,
+  visibleColumns,
+} from '@/lib/table-columns'
+import { useIssueTableStore } from '@/store/issue-table-store'
+import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 
 export interface IssueListViewProps {
   /** Repository root passed to `bd list`. */
@@ -71,6 +81,25 @@ export function IssueListView({
   const { query, issues: filteredIssues } = useFilteredIssues(cwd)
   const scrollRef = useRef<HTMLDivElement>(null)
   const total = filteredIssues.length
+  const table = useIssueTableStore(s => s.table)
+  const columns = visibleColumns(table)
+  const template = gridTemplate(table)
+  const rowHeight = ROW_HEIGHTS[table.density]
+  const { statusNames } = useStatusCatalog(cwd)
+  // Collapsed groups belong to one grouping; switching the grouping
+  // starts with every group open.
+  const [collapsed, setCollapsed] = useState<{
+    groupBy: string
+    keys: ReadonlySet<string>
+  }>(() => ({ groupBy: table.groupBy, keys: new Set() }))
+  const collapsedKeys: ReadonlySet<string> =
+    collapsed.groupBy === table.groupBy ? collapsed.keys : EMPTY_SELECTION
+  const toggleGroup = (key: string) => {
+    const next = new Set(collapsedKeys)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    setCollapsed({ groupBy: table.groupBy, keys: next })
+  }
 
   // M5 keyboard navigation: subscribe to the cursor and pass it to
   // every row so the right one gets the selected visual. Reading
@@ -93,6 +122,8 @@ export function IssueListView({
     () => sortIssues(filteredIssues, sort),
     [filteredIssues, sort]
   )
+  const rows = groupRows(issues, table.groupBy, collapsedKeys, statusNames)
+  const titles = new Map(filteredIssues.map(i => [i.id, i.title]))
 
   // Bulk selection (Collier-qht). Ids stay in the set when a filter
   // hides them, but only the ticked issues still in the list count,
@@ -123,9 +154,9 @@ export function IssueListView({
   // metrics, so we accept the warning at this single call site.
   // eslint-disable-next-line react-hooks/incompatible-library
   const rowVirtualizer = useVirtualizer({
-    count: total,
+    count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: OVERSCAN,
   })
 
@@ -141,6 +172,11 @@ export function IssueListView({
   //      scroll element; cleaned up on cwd change.
   const virtualizerRef = useRef(rowVirtualizer)
   virtualizerRef.current = rowVirtualizer
+
+  // A density change resizes every row: drop the cached sizes.
+  useEffect(() => {
+    virtualizerRef.current.measure()
+  }, [rowHeight])
 
   useEffect(() => {
     if (query.isLoading) return
@@ -203,14 +239,21 @@ export function IssueListView({
       <div
         role="grid"
         aria-label={t('beads.issueList.label')}
-        aria-rowcount={total + 1}
-        aria-colcount={COLUMN_COUNT}
+        aria-rowcount={rows.length + 1}
+        aria-colcount={columns.length}
         aria-activedescendant={
           selectedRowId !== null ? `${selectedRowId}-row` : undefined
         }
         style={gridWrapperStyle}
       >
-        <ColumnHeaders sort={sort} onSortClick={onSortClick} />
+        <ColumnHeaders
+          sort={sort}
+          onSortClick={onSortClick}
+          columns={columns}
+          template={template}
+          widthOf={id => columnWidth(table, id)}
+          onResize={(id, px) => useIssueTableStore.getState().setWidth(id, px)}
+        />
         <div
           ref={scrollRef}
           style={{ ...scrollContainerStyle, height: containerHeight }}
@@ -250,8 +293,33 @@ export function IssueListView({
                 translateY(start) and only the visible ones (plus
                 OVERSCAN) are mounted. */}
               {rowVirtualizer.getVirtualItems().map(virtualItem => {
-                const issue = issues[virtualItem.index]
-                if (!issue) return null
+                const row = rows[virtualItem.index]
+                if (!row) return null
+                const positionStyle: CSSProperties = {
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: virtualItem.size,
+                  transform: `translateY(${virtualItem.start}px)`,
+                }
+                if (row.kind === 'group') {
+                  return (
+                    <IssueGroupRow
+                      key={`group:${row.key}`}
+                      groupBy={table.groupBy}
+                      groupKey={row.key}
+                      count={row.count}
+                      collapsed={row.collapsed}
+                      epicTitle={titles.get(row.key)}
+                      colCount={columns.length}
+                      rowIndex={virtualItem.index}
+                      onToggle={() => toggleGroup(row.key)}
+                      positionStyle={positionStyle}
+                    />
+                  )
+                }
+                const issue = row.issue
                 return (
                   <IssueRow
                     key={issue.id}
@@ -262,14 +330,9 @@ export function IssueListView({
                     isChecked={checked.has(issue.id)}
                     onToggleChecked={() => toggleChecked(issue.id)}
                     rowIndex={virtualItem.index}
-                    positionStyle={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      height: virtualItem.size,
-                      transform: `translateY(${virtualItem.start}px)`,
-                    }}
+                    columns={columns}
+                    template={template}
+                    positionStyle={positionStyle}
                   />
                 )
               })}

@@ -176,6 +176,15 @@ another column, or focus it and press Alt+← / Alt+→, to change its
 status. **Lanes** splits the board by assignee or by epic. The sidebar
 filters apply to the board as well.
 
+**Columns** (next to the switch, in the list) sets up the table: show
+or hide columns (ID and title always show; **Parent** and **Last
+change** are off by default), move them left or right, pick compact or
+comfortable rows and group the rows by status, assignee, epic or label
+(an issue sits under its first label). A click on a group header folds
+the group. Drag the right edge of a column header to change its width,
+or focus the edge and press ← / →. **Reset table** restores the
+default. A saved view remembers the table layout as well.
+
 **Activity** lists what changed since Collier started watching the
 workspace, from any source (Collier itself, `bd` in a terminal, a
 sync): created, changed and deleted issues with the old and new
