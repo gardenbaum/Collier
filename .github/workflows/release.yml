@@ -374,6 +374,10 @@ jobs:
     name: smoke test (${{ matrix.os }})
     needs: [target-release]
     if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    # Draft releases and their assets are only visible to a token with
+    # write access; `contents: read` gets HTTP 403 before publishing.
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -422,6 +426,10 @@ jobs:
     name: smoke test (windows)
     needs: [target-release]
     if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    # Draft releases and their assets are only visible to a token with
+    # write access; `contents: read` gets HTTP 403 before publishing.
+    permissions:
+      contents: write
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -468,6 +476,10 @@ jobs:
     name: updater manifest
     needs: [resolve-tag, target-release]
     if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    # Draft releases and their assets are only visible to a token with
+    # write access; `contents: read` gets HTTP 403 before publishing.
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
