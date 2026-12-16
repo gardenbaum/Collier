@@ -710,5 +710,6 @@
   "beads.views.attention.empty.body": "Keine offenen Gates, keine Sync-Probleme, nichts steckt fest.",
   "beads.views.attention.badge_one": "{{count}} Eintrag braucht dich",
   "beads.views.attention.badge_other": "{{count}} Einträge brauchen dich",
-  "commands.goToView.attention.label": "Zu «Braucht dich»"
+  "commands.goToView.attention.label": "Zu «Braucht dich»",
+  "beads.views.attention.loadFailed": "Konnte nicht alles prüfen: {{error}}"
 }

@@ -72,6 +72,16 @@ describe('AttentionView', () => {
     expect(useWorkspaceStore.getState().activeView).toBe('sync')
   })
 
+  it('reports a load error instead of claiming nothing needs the user', async () => {
+    mockBdGateList.mockResolvedValue({
+      status: 'error',
+      error: { type: 'BdNotInPath' },
+    })
+    render(<AttentionView cwd={REPO} onOpenIssue={vi.fn()} />)
+    expect(await screen.findByTestId('attention-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('attention-empty')).toBeNull()
+  })
+
   it('links to the full gate list', async () => {
     render(<AttentionView cwd={REPO} onOpenIssue={vi.fn()} />)
     fireEvent.click(screen.getByTestId('attention-all-gates'))

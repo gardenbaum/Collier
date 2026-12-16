@@ -710,5 +710,6 @@
   "beads.views.attention.empty.body": "Aucune porte ouverte, aucun problème de synchronisation, rien de bloqué.",
   "beads.views.attention.badge_one": "{{count}} élément à traiter",
   "beads.views.attention.badge_other": "{{count}} éléments à traiter",
-  "commands.goToView.attention.label": "Aller à « À traiter »"
+  "commands.goToView.attention.label": "Aller à « À traiter »",
+  "beads.views.attention.loadFailed": "Impossible de tout vérifier : {{error}}"
 }

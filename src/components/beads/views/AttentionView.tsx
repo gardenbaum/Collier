@@ -20,6 +20,7 @@ import type { AttentionItem } from '@/lib/attention'
 import { STALE_ACTIVE_DAYS, STALE_BLOCKED_DAYS } from '@/lib/attention'
 import { useAttention } from '@/hooks/useAttention'
 import { useWorkspaceStore } from '@/store/workspace-store'
+import { formatBdError } from '@/lib/error-format'
 
 export interface AttentionViewProps {
   cwd: string
@@ -28,7 +29,7 @@ export interface AttentionViewProps {
 
 export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
   const { t } = useTranslation()
-  const { items, isLoading } = useAttention(cwd)
+  const { items, isLoading, error } = useAttention(cwd)
   const openView = (view: 'sync' | 'gates') =>
     useWorkspaceStore.getState().setActiveView(view)
 
@@ -55,7 +56,19 @@ export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
         </Button>
       </div>
 
-      {!isLoading && items.length === 0 ? (
+      {error != null ? (
+        <p
+          role="alert"
+          data-testid="attention-error"
+          className="text-[12px] text-[color:var(--danger)]"
+        >
+          {t('beads.views.attention.loadFailed', {
+            error: formatBdError(error),
+          })}
+        </p>
+      ) : null}
+
+      {!isLoading && error == null && items.length === 0 ? (
         <EmptyState
           data-testid="attention-empty"
           icon={CheckCircle2}

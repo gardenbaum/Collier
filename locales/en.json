@@ -710,5 +710,6 @@
   "beads.views.attention.empty.body": "No open gates, no sync problems, nothing stuck.",
   "beads.views.attention.badge_one": "{{count}} item needs you",
   "beads.views.attention.badge_other": "{{count}} items need you",
-  "commands.goToView.attention.label": "Go to Needs You"
+  "commands.goToView.attention.label": "Go to Needs You",
+  "beads.views.attention.loadFailed": "Could not check everything: {{error}}"
 }

@@ -29,6 +29,8 @@ function useNow(intervalMs: number): number {
 export interface AttentionState {
   items: AttentionItem[]
   isLoading: boolean
+  /** First load error of the issue list or the gate list, else null. */
+  error: unknown
 }
 
 export function useOpenGates(cwd: string | null) {
@@ -59,5 +61,9 @@ export function useAttention(cwd: string | null): AttentionState {
       }),
     [list.data, gates.data, sync, now]
   )
-  return { items, isLoading: list.isLoading || gates.isLoading }
+  return {
+    items,
+    isLoading: list.isLoading || gates.isLoading,
+    error: list.error ?? gates.error ?? null,
+  }
 }
