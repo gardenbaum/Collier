@@ -25,8 +25,8 @@
  *      description. The UI re-renders with the new text instantly.
  *   2. The `bd update` Tauri command runs in the background. On
  *      success, `onSuccess` patches the list/show caches with the
- *      returned issue; the watcher's targeted `beads-issue-updated`
- *      event (handled by `useBeadsRealtimeSync`) confirms it. On
+ *      returned issue; the watcher's next batch (handled by
+ *      `useBeadsRealtimeSync`) confirms it. On
  *      error, we revert the cache patches and toast a message.
  *
  * State onion (per AGENTS.md):

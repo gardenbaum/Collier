@@ -13,7 +13,7 @@
  *     interaction (no manual refresh, no click, no focus).
  *
  * R10's value proposition is that the Rust watcher diffs the
- * JSONL and emits per-issue events (`beads-issue-updated`),
+ * store and sends one batch per read (`beads-watcher-batch`),
  * which the React side uses to patch the matching TanStack
  * Query cache entry in-place via `setQueryData`. The E2E
  * test exercises the whole path end-to-end: an external `bd`
@@ -30,7 +30,7 @@
  *   `waitUntil` loop and times out at 1500 ms even when the
  *   watcher already patched the cache. The TanStack Query
  *   cache, by contrast, holds every issue regardless of what's
- *   mounted, and `beads-issue-updated` patches it
+ *   mounted, and the watcher batch patches it
  *   synchronously on the watcher event. `getCachedIssue`
  *   (`tests/e2e/helpers.ts`) reads it via the page-context
  *   `queryClient` handle exposed by `src/main.tsx` under the

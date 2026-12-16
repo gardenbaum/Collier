@@ -234,7 +234,7 @@ cargo test --lib server_mode_poll -- --ignored --nocapture
 data in a temp dir), creates two bd workspaces in server mode on the same
 database, and checks that a write through the second one reaches the
 first one's watcher through the 5 s server poll alone: a
-`beads-issue-updated` within the poll interval, and nothing from polls
+`delta` batch within the poll interval, and nothing from polls
 that find no change. Run it after touching the watcher's poll,
 `read_issues_via_bd` or server-mode detection.
 
@@ -276,9 +276,9 @@ cargo test --lib sync_round_trip -- --ignored --nocapture
 `embedded_writes_are_reported` (`src/beads/watcher.rs`) needs `bd` on
 `PATH` and takes about 25 s. It initializes an embedded bd workspace in a
 temp dir and checks the Dolt manifest signal: `bd comments add` (which
-leaves `.beads/last-touched` alone) arrives as a `beads-issue-updated`
+leaves `.beads/last-touched` alone) arrives as a `delta` batch
 with the new `comment_count`, a gate (hidden from `bd list --all`) as
-`beads-store-changed`, and neither the watcher's own `bd list` nor the
+a `store` batch, and neither the watcher's own `bd list` nor the
 reads the views refetch trigger anything further. Run it after touching
 the watcher's change signals:
 

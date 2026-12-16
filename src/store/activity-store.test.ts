@@ -17,9 +17,18 @@ beforeEach(() => useActivityStore.setState({ byRepo: {} }))
 
 describe('activity-store', () => {
   it('keeps the newest entries first, per workspace, up to the limit', () => {
-    const { record } = useActivityStore.getState()
-    for (let n = 0; n < ACTIVITY_LIMIT + 5; n++) record('/a', entry(n))
-    record('/b', entry(1))
+    const { recordMany } = useActivityStore.getState()
+    // One batch, oldest first, plus a second batch.
+    recordMany(
+      '/a',
+      Array.from({ length: ACTIVITY_LIMIT }, (_, n) => entry(n))
+    )
+    recordMany(
+      '/a',
+      [0, 1, 2, 3, 4].map(n => entry(ACTIVITY_LIMIT + n))
+    )
+    recordMany('/b', [entry(1)])
+    recordMany('/b', [])
 
     const a = useActivityStore.getState().byRepo['/a'] ?? []
     expect(a).toHaveLength(ACTIVITY_LIMIT)
@@ -28,9 +37,9 @@ describe('activity-store', () => {
   })
 
   it('clears one workspace only', () => {
-    const { record, clear } = useActivityStore.getState()
-    record('/a', entry(1))
-    record('/b', entry(2))
+    const { recordMany, clear } = useActivityStore.getState()
+    recordMany('/a', [entry(1)])
+    recordMany('/b', [entry(2)])
     clear('/a')
     expect(useActivityStore.getState().byRepo['/a']).toEqual([])
     expect(useActivityStore.getState().byRepo['/b']).toHaveLength(1)

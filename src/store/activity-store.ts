@@ -15,7 +15,8 @@ const EMPTY: readonly ActivityEntry[] = []
 
 interface ActivityState {
   byRepo: Record<string, readonly ActivityEntry[]>
-  record: (repo: string, entry: ActivityEntry) => void
+  /** Add a batch's entries (oldest first) in one store update. */
+  recordMany: (repo: string, entries: readonly ActivityEntry[]) => void
   clear: (repo: string) => void
 }
 
@@ -23,20 +24,22 @@ export const useActivityStore = create<ActivityState>()(
   devtools(
     set => ({
       byRepo: {},
-      record: (repo, entry) =>
+      recordMany: (repo, entries) => {
+        if (entries.length === 0) return
         set(
           state => ({
             byRepo: {
               ...state.byRepo,
-              [repo]: [entry, ...(state.byRepo[repo] ?? EMPTY)].slice(
-                0,
-                ACTIVITY_LIMIT
-              ),
+              [repo]: [
+                ...[...entries].reverse(),
+                ...(state.byRepo[repo] ?? EMPTY),
+              ].slice(0, ACTIVITY_LIMIT),
             },
           }),
           undefined,
-          'record'
-        ),
+          'recordMany'
+        )
+      },
       clear: repo =>
         set(
           state => ({ byRepo: { ...state.byRepo, [repo]: EMPTY } }),

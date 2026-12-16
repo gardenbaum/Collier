@@ -782,7 +782,7 @@ describe('EpicView', () => {
       // filter on the store; this re-keys the TanStack Query
       // for `bdList` and triggers a fresh fetch with a wholly
       // new issue reference set, the way a real
-      // `beads-issue-updated` event would after a `bd update`
+      // watcher batch would after a `bd update`
       // from a sibling shell. The virtualiser should keep the
       // DOM row count bounded regardless.
       const initial = Array.from({ length: 60 }, (_, i) =>

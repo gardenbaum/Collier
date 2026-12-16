@@ -1,80 +1,50 @@
 import { describe, it, expect } from 'vitest'
-import type { Issue } from '@/lib/bindings'
 import {
-  activityForDelete,
-  activityForUpsert,
+  activityFromRecord,
   collapseActivity,
-  diffIssue,
   MERGE_WINDOW_MS,
   type ActivityEntry,
 } from './activity'
 
-function issue(overrides: Partial<Issue> = {}): Issue {
-  return {
-    id: 'c-1',
-    title: 'Sample',
-    status: 'open',
-    priority: 'P2',
-    issue_type: 'task',
-    created_at: '2026-12-01T00:00:00Z',
-    updated_at: '2026-12-01T00:00:00Z',
-    labels: [],
-    ...overrides,
-  }
-}
-
-describe('diffIssue', () => {
-  it('reports scalar, label and text changes', () => {
-    const changes = diffIssue(
-      issue({ labels: [{ name: 'ui' }, { name: 'old' }], assignee: null }),
-      issue({
-        status: 'in_progress',
-        priority: 1 as unknown as Issue['priority'],
-        assignee: 'alice',
-        labels: [{ name: 'ui' }, { name: 'new' }],
-        notes: 'n',
-      })
+describe('activityFromRecord', () => {
+  it('keeps the Rust record and fills missing scalar ends with null', () => {
+    const entry = activityFromRecord(
+      {
+        issueId: 'c-1',
+        title: 'Sample',
+        kind: 'updated',
+        changes: [
+          { field: 'assignee', to: 'alice' },
+          { field: 'status', from: 'open', to: null },
+          { field: 'labels', added: ['new'], removed: ['old'] },
+          { field: 'details', names: ['notes'] },
+        ],
+      },
+      5
     )
-    expect(changes).toEqual([
-      { field: 'status', from: 'open', to: 'in_progress' },
-      { field: 'priority', from: 'P2', to: 'P1' },
-      { field: 'assignee', from: null, to: 'alice' },
-      { field: 'labels', added: ['new'], removed: ['old'] },
-      { field: 'details', names: ['notes'] },
-    ])
+    expect(entry).toMatchObject({
+      issueId: 'c-1',
+      kind: 'updated',
+      at: 5,
+      changes: [
+        { field: 'assignee', from: null, to: 'alice' },
+        { field: 'status', from: 'open', to: null },
+        { field: 'labels', added: ['new'], removed: ['old'] },
+        { field: 'details', names: ['notes'] },
+      ],
+    })
   })
 
-  it('treats missing, null and empty values as equal', () => {
-    expect(
-      diffIssue(issue({ assignee: '' }), issue({ assignee: undefined }))
-    ).toEqual([])
-  })
-})
-
-describe('activityForUpsert', () => {
-  it('returns null for an unchanged re-send', () => {
-    expect(activityForUpsert(issue(), issue(), 1, false)).toBeNull()
-  })
-
-  it('reports an update without visible changes when updated_at moved', () => {
-    const entry = activityForUpsert(
-      issue(),
-      issue({ updated_at: '2026-12-02T00:00:00Z' }),
-      1,
-      false
+  it('gives every entry its own key', () => {
+    const record = {
+      issueId: 'c-1',
+      title: 'Gone',
+      kind: 'deleted' as const,
+      changes: [],
+    }
+    expect(activityFromRecord(record, 1).key).not.toBe(
+      activityFromRecord(record, 1).key
     )
-    expect(entry).toMatchObject({ kind: 'updated', changes: [] })
-  })
-
-  it('reports a creation when there is no previous version', () => {
-    expect(activityForUpsert(undefined, issue(), 1, true)?.kind).toBe('created')
-  })
-
-  it('names a deleted issue by its last known title', () => {
-    expect(activityForDelete('c-1', issue({ title: 'Gone' }), 1).title).toBe(
-      'Gone'
-    )
-    expect(activityForDelete('c-9', undefined, 1).title).toBe('c-9')
   })
 })
 

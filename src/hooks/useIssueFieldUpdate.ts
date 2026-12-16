@@ -26,12 +26,13 @@
  * (`['beads', 'show', cwd, issueId]`) is single-keyed, so it
  * patches as before.
  *
- * The watcher tick (which always fires after a successful bd
- * write) will refetch every list variant and confirm the
- * optimistic value. On mutation error, we put back only this
- * issue's previous row, and only where our optimistic row is still
- * in the cache, then toast a message via `formatError`. `onSettled`
- * rereads the show slot (and, after an error, the lists).
+ * While the write is in flight, `useBeadsRealtimeSync` holds back
+ * watcher rows for this issue. On mutation error, we put back only
+ * this issue's previous row, and only where our optimistic row is
+ * still in the cache, then toast a message via `formatError`.
+ * `onSettled` rereads the show slot and, after an error or a held-back
+ * watcher row, takes the issue from a confirmed watcher read
+ * (`watcherConfirm`, Collier-Native-01 B05).
  *
  * Callers supply two functions so the generic hook stays
  * domain-agnostic:
@@ -63,7 +64,13 @@ import type { Issue, UpdateInput } from '@/lib/bindings'
 import { logger } from '@/lib/logger'
 import { formatError } from '@/lib/error-format'
 import i18n from '@/i18n/config'
-import { beginWrite, isLatestWrite, isOlderThan } from '@/lib/issue-revisions'
+import {
+  beginWrite,
+  endWrite,
+  isLatestWrite,
+  wasDeleted,
+} from '@/lib/issue-revisions'
+import { confirmIssues } from '@/hooks/useBeadsRealtimeSync'
 
 /**
  * One cache slot's row for this issue: what it held before the
@@ -220,33 +227,37 @@ export function useIssueFieldUpdate<V>({
     },
     onSuccess: (updated, _value, context) => {
       // Patch the list/show caches with the returned issue so the
-      // UI is instantly correct; the watcher's targeted
-      // `beads-issue-updated` event (handled by
-      // `useBeadsRealtimeSync`) confirms it. A later edit of the
-      // same issue, or a newer row already in the cache, wins over
-      // this answer (`issue-revisions`).
+      // UI is instantly correct. A later edit of the same issue wins
+      // over this answer, and a row the watcher deleted meanwhile
+      // stays deleted (`issue-revisions`). Watcher rows that arrived
+      // during the edit are settled by a confirmed read afterwards.
       if (!isLatestWrite(cwd, updated.id, context.seq)) return
-      const take = (current: Issue) =>
-        current.id === updated.id && !isOlderThan(updated, current)
+      if (wasDeleted(cwd, updated.id)) return
       queryClient.setQueriesData<Issue[]>(
         { queryKey: ['beads', 'list', cwd] },
-        prev => (prev ? prev.map(i => (take(i) ? updated : i)) : prev)
+        prev =>
+          prev ? prev.map(i => (i.id === updated.id ? updated : i)) : prev
       )
-      const showKey = ['beads', 'show', cwd, updated.id]
-      const shown = queryClient.getQueryData<Issue>(showKey)
-      if (!shown || !isOlderThan(updated, shown)) {
-        queryClient.setQueryData<Issue>(showKey, updated)
-      }
+      queryClient.setQueryData<Issue>(
+        ['beads', 'show', cwd, updated.id],
+        updated
+      )
     },
-    onSettled: (_data, error, value) => {
+    onSettled: async (_data, error, value) => {
+      const id = idOf(value)
       // The show slot carries more than `bd update` returns (comments,
-      // dependency details), so reread it after every write. After a
-      // failure the lists are reread too, because the rollback only
-      // restores what this client knew before the edit.
+      // dependency details), so reread it after every write.
       void queryClient.invalidateQueries({
-        queryKey: ['beads', 'show', cwd, idOf(value)],
+        queryKey: ['beads', 'show', cwd, id],
       })
-      if (error) {
+      // The last write to this issue settled. If the watcher sent a
+      // row meanwhile, or this write failed (it may still have
+      // committed, e.g. after a timeout), take the row from a watcher
+      // read that started after it. The write itself is never
+      // repeated.
+      if (!endWrite(cwd, id, error !== null)) return
+      const confirmed = await confirmIssues(queryClient, cwd, [id])
+      if (!confirmed) {
         void queryClient.invalidateQueries({
           queryKey: ['beads', 'list', cwd],
         })

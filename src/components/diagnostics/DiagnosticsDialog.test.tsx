@@ -24,8 +24,8 @@ const snapshot = {
   maxMs: 900,
   commands: [{ command: 'list', count: 30, p50Ms: 90, p95Ms: 410 }],
   watcherEvents: [
-    { event: 'beads-issue-updated', count: 4 },
-    { event: 'beads-data-reset', count: 1 },
+    { event: 'batch:delta', count: 4 },
+    { event: 'batch:baseline', count: 1 },
   ],
 }
 

@@ -26,17 +26,26 @@ import { renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useIssueFieldUpdate } from './useIssueFieldUpdate'
+import { deferRow, resetWritesForTests } from '@/lib/issue-revisions'
 import type { Issue } from '@/lib/bindings'
 
-const { mockBdUpdate } = vi.hoisted(() => ({
+const { mockBdUpdate, mockWatcherConfirm } = vi.hoisted(() => ({
   mockBdUpdate: vi.fn(),
+  mockWatcherConfirm: vi.fn(),
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     bdUpdate: mockBdUpdate,
+    watcherConfirm: mockWatcherConfirm,
   },
 }))
+
+beforeEach(() => {
+  resetWritesForTests()
+  // No watcher by default: confirmations fall back to a refetch.
+  mockWatcherConfirm.mockResolvedValue({ status: 'error', error: 'none' })
+})
 
 const { mockLogger } = vi.hoisted(() => ({
   mockLogger: {
@@ -802,42 +811,81 @@ describe('useIssueFieldUpdate — late answers', () => {
     ).toBe('second')
   })
 
-  it('keeps a cached row that bd stamped later than the answer', async () => {
-    mockBdUpdate.mockResolvedValue({
+  it('takes a watcher row held back during the edit from a confirmed read', async () => {
+    let finish: (v: unknown) => void = () => undefined
+    mockBdUpdate.mockImplementationOnce(
+      () => new Promise(resolve => (finish = resolve))
+    )
+    mockWatcherConfirm.mockResolvedValueOnce({
       status: 'ok',
-      data: makeIssue('task-1', {
-        description: 'mine',
-        updated_at: '2026-12-16T10:00:00Z',
-      }),
+      data: {
+        session: 1,
+        revision: 3,
+        issues: [makeIssue('task-1', { description: 'confirmed' })],
+      },
     })
     const { Wrapper, client } = makeWrapper()
-    const newer = makeIssue('task-1', {
-      description: 'from watcher',
-      updated_at: '2026-12-16T11:00:00Z',
-    })
-    client.setQueryData(['beads', 'list', '/fake', {}], [newer])
-    client.setQueryData(['beads', 'show', '/fake', 'task-1'], newer)
+    client.setQueryData(['beads', 'list', '/fake', {}], [makeIssue('task-1')])
     const { result } = renderHook(
       () =>
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
           buildInput: descriptionBuildInput,
-          // Leave the row alone so it keeps its later stamp.
-          applyToIssue: issue => issue,
+          applyToIssue: descriptionApplyToIssue,
+        }),
+      { wrapper: Wrapper }
+    )
+    let pending: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      pending = result.current.mutateAsync('mine')
+      await Promise.resolve()
+    })
+    // A watcher batch arrived while the write was in flight.
+    deferRow('/fake', 'task-1')
+    await act(async () => {
+      finish({
+        status: 'ok',
+        data: makeIssue('task-1', { description: 'mine' }),
+      })
+      await pending
+    })
+    expect(mockWatcherConfirm).toHaveBeenCalledWith('/fake', ['task-1'])
+    expect(
+      client.getQueryData<Issue[]>(['beads', 'list', '/fake', {}])?.[0]
+        ?.description
+    ).toBe('confirmed')
+  })
+
+  it('a timeout after the commit writes once and shows the committed row', async () => {
+    mockBdUpdate.mockRejectedValueOnce({ type: 'Timeout', seconds: 30 })
+    mockWatcherConfirm.mockResolvedValueOnce({
+      status: 'ok',
+      data: {
+        session: 1,
+        revision: 2,
+        issues: [makeIssue('task-1', { description: 'committed' })],
+      },
+    })
+    const { Wrapper, client } = makeWrapper()
+    client.setQueryData(['beads', 'list', '/fake', {}], [makeIssue('task-1')])
+    const { result } = renderHook(
+      () =>
+        useIssueFieldUpdate({
+          cwd: '/fake',
+          issueId: 'task-1',
+          buildInput: descriptionBuildInput,
+          applyToIssue: descriptionApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
     await act(async () => {
-      await result.current.mutateAsync('mine')
+      await result.current.mutateAsync('committed').catch(() => undefined)
     })
+    expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     expect(
       client.getQueryData<Issue[]>(['beads', 'list', '/fake', {}])?.[0]
         ?.description
-    ).toBe('from watcher')
-    expect(
-      client.getQueryData<Issue>(['beads', 'show', '/fake', 'task-1'])
-        ?.description
-    ).toBe('from watcher')
+    ).toBe('committed')
   })
 })

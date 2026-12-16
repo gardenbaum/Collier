@@ -587,6 +587,27 @@ export const commands = {
 	 * `event.payload.repo_path === activeRepoPath`).
 	 */
 	attachWatchRepo: (repoPath: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("attach_watch_repo", { repoPath }, options)),
+	/**
+	 * Tauri command: send the active watcher's current snapshot again as
+	 * a baseline, without a bd call. The frontend calls it when it sees
+	 * a gap in a session's revisions. Returns whether a baseline went
+	 * out (false: no matching watcher, or none read yet).
+	 */
+	watcherResync: (repoPath: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("watcher_resync", { repoPath }, options),
+	/**
+	 * Tauri command: ask the active watcher for one more read (window
+	 * focus). Coalesces with any read already queued; the result
+	 * arrives as a batch if anything changed. Returns false when no
+	 * watcher covers `repo_path`; the frontend then refetches itself.
+	 */
+	watcherRefresh: (repoPath: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("watcher_refresh", { repoPath }, options),
+	/**
+	 * Tauri command: wait for a watcher read that starts after this
+	 * call (so it sees every write that finished before it) and return
+	 * the requested rows from it (B05). Errors when that read fails or
+	 * no watcher covers `repo_path`.
+	 */
+	watcherConfirm: (repoPath: string, ids: string[], options?: InvokeOptions) => typedError<ConfirmedRows, string>(__TAURI_INVOKE("watcher_confirm", { repoPath, ids }, options)),
 	/** Run `bd worktree list --json` in `cwd`. */
 	bdWorktreeList: (cwd: string, options?: InvokeOptions) => typedError<WorktreeEntry[], BdError>(__TAURI_INVOKE("bd_worktree_list", { cwd }, options)),
 };
@@ -628,6 +649,26 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**
+ *  One visible difference between two versions of an issue; the same
+ *  shape `src/lib/activity.ts` groups and renders.
+ */
+export type ActivityChange = ({ field: ScalarField; from?: string | null; to?: string | null }) & { added?: never; names?: never; removed?: never } | ({ field: LabelsTag; added: string[]; removed: string[] }) & { from?: never; names?: never; to?: never } | ({ field: DetailsTag; names: DetailField[] }) & { added?: never; from?: never; removed?: never; to?: never };
+
+export type ActivityKind = "created" | "updated" | "deleted";
+
+/**
+ *  One activity entry of a batch. `title` of a deletion is the title
+ *  the issue had before it vanished. There is no actor: bd's list
+ *  output doesn't say who changed an issue.
+ */
+export type ActivityRecord = {
+	issueId: string,
+	title: string,
+	kind: ActivityKind,
+	changes: ActivityChange[],
+};
+
 /**
  *  Subset of the build-time Tauri config we expose to the renderer.
  * 
@@ -751,6 +792,18 @@ export type Backend =
  */
 "unknown";
 
+/**  Whether a batch replaces the frontend's list or patches it. */
+export type BatchKind = 
+/**  `upserts` is the whole workspace; replace the list with it. */
+"baseline" | 
+/**  `upserts` and `deleted` patch the list. */
+"delta" | 
+/**
+ *  The store took a write the list doesn't show (comments, gates,
+ *  labels of hidden issues); no rows.
+ */
+"store";
+
 /**
  *  Snapshot for the diagnostics window. Rates count every call of the
  *  last 60 s;
@@ -815,6 +868,29 @@ export type BdInfo = {
  */
 export type BdOutput = { type: "json"; value: Value } | { type: "text"; value: string };
 
+/**
+ *  What kind of data a batch touched (B06). A baseline sets every
+ *  flag: the UI can't know what it replaced.
+ */
+export type ChangeCategories = {
+	/**  Issue rows were created, changed or deleted. */
+	rows: boolean,
+	/**
+	 *  Something ready/blocked, the graph or dependency lists show:
+	 *  status, dependencies, parent, or an issue appeared/vanished.
+	 */
+	dependencies: boolean,
+	/**  Labels changed. */
+	labels: boolean,
+	/**  Comment counts changed. */
+	comments: boolean,
+	/**
+	 *  A write the issue list doesn't show (gates, comment edits,
+	 *  anything unknown): reload what isn't derived from the list.
+	 */
+	store: boolean,
+};
+
 export type CommandStats = {
 	command: string,
 	count: number,
@@ -830,6 +906,14 @@ export type Comment = {
 	body: string,
 	created_at: string,
 	updated_at?: string | null,
+};
+
+/**  Rows of a confirmed watcher read, for [`watcher_confirm`]. */
+export type ConfirmedRows = {
+	session: number,
+	revision: number,
+	/**  One entry per requested id: the row, or `null` if it is gone. */
+	issues: (Issue | null)[],
 };
 
 /**
@@ -922,6 +1006,12 @@ export type Dependency = {
  *  when parsing a [`Dependency`] from bd, see [`BdDependency`].
  */
 export type DependencyType = "blocks" | "parent_child" | "conditional_blocks" | "waits_for" | "related" | "tracks" | "discovered_from" | "caused_by" | "validates" | "supersedes";
+
+/**  A long text field, reported only as "changed". */
+export type DetailField = "description" | "notes" | "design" | "acceptance_criteria";
+
+/**  The `field: "details"` tag of [`ActivityChange::Details`]. */
+export type DetailsTag = "details";
 
 export type EventCount = {
 	event: string,
@@ -1198,6 +1288,9 @@ export type LabelWithCount = {
 	count: number,
 };
 
+/**  The `field: "labels"` tag of [`ActivityChange::Labels`]. */
+export type LabelsTag = "labels";
+
 /**
  *  Filter struct for `bd list --json`.
  * 
@@ -1383,6 +1476,9 @@ export type RemoteKind =
 "local_folder" | 
 /**  Object storage (`aws://`, `gs://`, `oci://`, `az://`). */
 "cloud_storage" | "other";
+
+/**  A field the activity feed shows as before → after. */
+export type ScalarField = "status" | "priority" | "assignee" | "title" | "issue_type" | "parent";
 
 /**
  *  What `bd bootstrap` would do for a workspace without a local
@@ -1666,6 +1762,25 @@ export type UpdateInput = {
 };
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
+
+/**
+ *  Everything one reconciliation changed, sent as one event
+ *  (`beads-watcher-batch`).
+ */
+export type WatcherBatch = {
+	repoPath: string,
+	session: number,
+	revision: number,
+	kind: BatchKind,
+	/**  Baseline: every issue. Delta: created and updated issues. */
+	upserts: Issue[],
+	/**  Ids among `upserts` that are new (delta only). */
+	created: string[],
+	/**  Ids that vanished (delta only). */
+	deleted: string[],
+	activity: ActivityRecord[],
+	categories: ChangeCategories,
+};
 
 /**  A single workspace the dropdown can switch to. */
 export type WorkspaceEntry = {

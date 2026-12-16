@@ -1,28 +1,64 @@
-import { describe, expect, it } from 'vitest'
-import type { Issue } from '@/lib/bindings'
-import { beginWrite, isLatestWrite, isOlderThan } from './issue-revisions'
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  beginWrite,
+  deferRow,
+  endWrite,
+  hasWriteInFlight,
+  isLatestWrite,
+  markDeleted,
+  resetWritesForTests,
+  wasDeleted,
+} from './issue-revisions'
 
-const at = (updated_at: string | null) => ({ updated_at }) as unknown as Issue
+const CWD = '/repo'
+
+beforeEach(() => resetWritesForTests())
 
 describe('issue-revisions', () => {
-  it('tracks the newest write per issue and workspace', () => {
-    const a = beginWrite('/r', 'c-1')
-    const other = beginWrite('/other', 'c-1')
-    expect(isLatestWrite('/r', 'c-1', a)).toBe(true)
-    const b = beginWrite('/r', 'c-1')
-    expect(isLatestWrite('/r', 'c-1', a)).toBe(false)
-    expect(isLatestWrite('/r', 'c-1', b)).toBe(true)
-    expect(isLatestWrite('/other', 'c-1', other)).toBe(true)
+  it('only the newest write to an issue is the latest', () => {
+    const first = beginWrite(CWD, 'a')
+    const second = beginWrite(CWD, 'a')
+    const other = beginWrite(CWD, 'b')
+    expect(isLatestWrite(CWD, 'a', first)).toBe(false)
+    expect(isLatestWrite(CWD, 'a', second)).toBe(true)
+    expect(isLatestWrite(CWD, 'b', other)).toBe(true)
+    expect(isLatestWrite('/other', 'a', second)).toBe(false)
   })
 
-  it('compares bd stamps and treats missing ones as not older', () => {
-    expect(
-      isOlderThan(at('2026-01-01T00:00:00Z'), at('2026-01-02T00:00:00Z'))
-    ).toBe(true)
-    expect(
-      isOlderThan(at('2026-01-02T00:00:00Z'), at('2026-01-01T00:00:00Z'))
-    ).toBe(false)
-    expect(isOlderThan(at(null), at('2026-01-01T00:00:00Z'))).toBe(false)
-    expect(isOlderThan(at('2026-01-01T00:00:00Z'), at(null))).toBe(false)
+  it('asks for a confirmed read only after the last write with a held-back row', () => {
+    beginWrite(CWD, 'a')
+    beginWrite(CWD, 'a')
+    expect(hasWriteInFlight(CWD, 'a')).toBe(true)
+    deferRow(CWD, 'a')
+    expect(endWrite(CWD, 'a', false)).toBe(false)
+    expect(hasWriteInFlight(CWD, 'a')).toBe(true)
+    expect(endWrite(CWD, 'a', false)).toBe(true)
+    expect(hasWriteInFlight(CWD, 'a')).toBe(false)
+  })
+
+  it('needs no confirmation when nothing was held back', () => {
+    beginWrite(CWD, 'a')
+    expect(endWrite(CWD, 'a', false)).toBe(false)
+  })
+
+  it('confirms after an unclear outcome', () => {
+    beginWrite(CWD, 'a')
+    expect(endWrite(CWD, 'a', true)).toBe(true)
+  })
+
+  it('never confirms (and so never resurrects) a deleted issue', () => {
+    beginWrite(CWD, 'a')
+    deferRow(CWD, 'a')
+    markDeleted(CWD, 'a')
+    expect(wasDeleted(CWD, 'a')).toBe(true)
+    expect(endWrite(CWD, 'a', true)).toBe(false)
+    expect(wasDeleted(CWD, 'a')).toBe(false)
+  })
+
+  it('ignores watcher rows for issues without a write', () => {
+    deferRow(CWD, 'x')
+    markDeleted(CWD, 'x')
+    expect(hasWriteInFlight(CWD, 'x')).toBe(false)
+    expect(wasDeleted(CWD, 'x')).toBe(false)
   })
 })
