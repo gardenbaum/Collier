@@ -760,5 +760,19 @@
   "beads.views.activity.field.description": "description",
   "beads.views.activity.field.notes": "notes",
   "beads.views.activity.field.design": "design",
-  "beads.views.activity.field.acceptance_criteria": "acceptance criteria"
+  "beads.views.activity.field.acceptance_criteria": "acceptance criteria",
+  "beads.board.label": "Board",
+  "beads.board.layout": "Show issues as",
+  "beads.board.asList": "List",
+  "beads.board.asBoard": "Board",
+  "beads.board.groupBy": "Lanes",
+  "beads.board.group.none": "None",
+  "beads.board.group.assignee": "Assignee",
+  "beads.board.group.parent": "Epic",
+  "beads.board.lane.none.assignee": "Unassigned",
+  "beads.board.lane.none.parent": "No epic",
+  "beads.board.hint": "Drag a card to another column, or press Alt+←/→, to change its status.",
+  "beads.board.cardHint": "Alt+Left or Alt+Right moves the issue to the previous or next status.",
+  "beads.board.more_one": "{{count}} more",
+  "beads.board.more_other": "{{count}} more"
 }

@@ -760,5 +760,19 @@
   "beads.views.activity.field.description": "Beschreibung",
   "beads.views.activity.field.notes": "Notizen",
   "beads.views.activity.field.design": "Design",
-  "beads.views.activity.field.acceptance_criteria": "Akzeptanzkriterien"
+  "beads.views.activity.field.acceptance_criteria": "Akzeptanzkriterien",
+  "beads.board.label": "Board",
+  "beads.board.layout": "Issues anzeigen als",
+  "beads.board.asList": "Liste",
+  "beads.board.asBoard": "Board",
+  "beads.board.groupBy": "Bahnen",
+  "beads.board.group.none": "Keine",
+  "beads.board.group.assignee": "Zuständig",
+  "beads.board.group.parent": "Epic",
+  "beads.board.lane.none.assignee": "Nicht zugewiesen",
+  "beads.board.lane.none.parent": "Ohne Epic",
+  "beads.board.hint": "Karte in eine andere Spalte ziehen oder Alt+←/→ drücken, um den Status zu ändern.",
+  "beads.board.cardHint": "Alt+Links oder Alt+Rechts setzt das Issue auf den vorherigen oder nächsten Status.",
+  "beads.board.more_one": "{{count}} weiteres",
+  "beads.board.more_other": "{{count}} weitere"
 }

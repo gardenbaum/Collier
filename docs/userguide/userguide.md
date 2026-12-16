@@ -161,6 +161,13 @@ sidebar: open gates, a failed or conflicting sync, issues blocked for
 click opens the issue (or the sync view). **All gates** there opens
 the full gate list, which is also in the command palette.
 
+**All issues** shows the filtered issues as a **List** or a **Board**
+(switch above the issues; Collier remembers the choice). The board has
+one column per status, custom statuses included. Drag a card to
+another column, or focus it and press Alt+← / Alt+→, to change its
+status. **Lanes** splits the board by assignee or by epic. The sidebar
+filters apply to the board as well.
+
 **Activity** lists what changed since Collier started watching the
 workspace, from any source (Collier itself, `bd` in a terminal, a
 sync): created, changed and deleted issues with the old and new

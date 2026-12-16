@@ -100,8 +100,9 @@ function sameIssue(a: Issue, b: Issue): boolean {
 export interface UseIssueFieldUpdateArgs<V> {
   /** Repository root — passed to `commands.bdUpdate`. */
   cwd: string
-  /** The id of the issue being mutated. */
-  issueId: string
+  /** The id of the issue being mutated, or a function reading it
+   *  from the payload (the board moves any card with one hook). */
+  issueId: string | ((value: V) => string)
   /** Translate the typed payload into the minimal-diff
    *  `UpdateInput` that bd writes. Only the field the user just
    *  changed should be set; sending the full struct would
@@ -139,19 +140,23 @@ export function useIssueFieldUpdate<V>({
   errorFallback = i18n.t('beads.common.updateFailed'),
 }: UseIssueFieldUpdateArgs<V>) {
   const queryClient = useQueryClient()
+  const idOf = (value: V): string =>
+    typeof issueId === 'function' ? issueId(value) : issueId
 
   return useMutation<Issue, unknown, V, IssueFieldUpdateContext>({
     mutationFn: async (value: V) => {
+      const id = idOf(value)
       // ponytail: build a minimal UpdateInput — only the field
       // the user just edited. Sending the full struct would
       // cause the CLI to write a no-op history entry for every
       // unchanged field.
       const input = buildInput(value)
-      const result = await commands.bdUpdate(cwd, issueId, input)
+      const result = await commands.bdUpdate(cwd, id, input)
       if (result.status === 'ok') return result.data
       throw result.error
     },
     onMutate: async (value: V) => {
+      const id = idOf(value)
       // ponytail: cancel any in-flight refetch for every list
       // variant for this cwd BEFORE we patch. Otherwise a stale
       // refetch from another filter combination could overwrite
@@ -159,7 +164,7 @@ export function useIssueFieldUpdate<V>({
       // write. The detail drawer's query is single-keyed.
       await queryClient.cancelQueries({ queryKey: ['beads', 'list', cwd] })
       await queryClient.cancelQueries({
-        queryKey: ['beads', 'show', cwd, issueId],
+        queryKey: ['beads', 'show', cwd, id],
       })
 
       const patched: PatchedRow[] = []
@@ -169,7 +174,7 @@ export function useIssueFieldUpdate<V>({
       for (const [key, list] of queryClient.getQueriesData<Issue[]>({
         queryKey: ['beads', 'list', cwd],
       })) {
-        const before = list?.find(i => i.id === issueId)
+        const before = list?.find(i => i.id === id)
         if (!list || !before) continue
         const optimistic = applyToIssue(before, value)
         queryClient.setQueryData<Issue[]>(
@@ -179,7 +184,7 @@ export function useIssueFieldUpdate<V>({
         patched.push({ key, before, optimistic })
       }
 
-      const showKey = ['beads', 'show', cwd, issueId]
+      const showKey = ['beads', 'show', cwd, id]
       const before = queryClient.getQueryData<Issue>(showKey)
       if (before) {
         const optimistic = applyToIssue(before, value)
@@ -219,15 +224,18 @@ export function useIssueFieldUpdate<V>({
         prev =>
           prev ? prev.map(i => (i.id === updated.id ? updated : i)) : prev
       )
-      queryClient.setQueryData<Issue>(['beads', 'show', cwd, issueId], updated)
+      queryClient.setQueryData<Issue>(
+        ['beads', 'show', cwd, updated.id],
+        updated
+      )
     },
-    onSettled: (_data, error) => {
+    onSettled: (_data, error, value) => {
       // The show slot carries more than `bd update` returns (comments,
       // dependency details), so reread it after every write. After a
       // failure the lists are reread too, because the rollback only
       // restores what this client knew before the edit.
       void queryClient.invalidateQueries({
-        queryKey: ['beads', 'show', cwd, issueId],
+        queryKey: ['beads', 'show', cwd, idOf(value)],
       })
       if (error) {
         void queryClient.invalidateQueries({

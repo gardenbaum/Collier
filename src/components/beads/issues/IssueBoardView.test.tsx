@@ -1,0 +1,214 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { render } from '@/test/test-utils'
+import { IssuesArea } from './IssuesArea'
+import { BOARD_COLUMN_LIMIT } from './IssueBoardView'
+import { useIssueLayoutStore } from '@/store/issue-layout-store'
+import { useIssueFilterStore } from '@/store/issue-filter-store'
+import type { Issue } from '@/lib/bindings'
+
+const { mockBdList, mockBdUpdate, mockBdStatuses } = vi.hoisted(() => ({
+  mockBdList: vi.fn(),
+  mockBdUpdate: vi.fn(),
+  mockBdStatuses: vi.fn(),
+}))
+
+vi.mock('@/lib/tauri-bindings', () => ({
+  commands: {
+    bdList: mockBdList,
+    bdUpdate: mockBdUpdate,
+    bdStatuses: mockBdStatuses,
+  },
+}))
+
+const REPO = '/repo'
+
+function issue(id: string, overrides: Partial<Issue> = {}): Issue {
+  return {
+    id,
+    title: `Title ${id}`,
+    status: 'open',
+    priority: 2 as unknown as Issue['priority'],
+    issue_type: 'task',
+    created_at: '2026-12-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+function dataTransfer() {
+  const data = new Map<string, string>()
+  return {
+    get types() {
+      return [...data.keys()]
+    },
+    setData: (type: string, value: string) => data.set(type, value),
+    getData: (type: string) => data.get(type) ?? '',
+    effectAllowed: 'all',
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  useIssueLayoutStore.setState({ layout: 'board', boardGroup: 'none' })
+  useIssueFilterStore.getState().clearAll?.()
+  mockBdStatuses.mockResolvedValue({ status: 'error', error: 'n/a' })
+  mockBdList.mockResolvedValue({
+    status: 'ok',
+    data: [
+      issue('c-1'),
+      issue('c-2', { status: 'in_progress', assignee: 'amy' }),
+    ],
+  })
+  mockBdUpdate.mockImplementation((_cwd: string, id: string, input) =>
+    Promise.resolve({
+      status: 'ok',
+      data: issue(id, { status: input.status as string }),
+    })
+  )
+})
+
+describe('IssueBoardView', () => {
+  it('shows one column per status with its cards', async () => {
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    await screen.findByTestId('board-card-c-1')
+    const open = screen.getByTestId('board-column-open')
+    expect(within(open).getByTestId('board-card-c-1')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('board-column-in_progress')).getByTestId(
+        'board-card-c-2'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('board-column-closed')).toBeInTheDocument()
+  })
+
+  it('moves a card by drag and drop', async () => {
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    const card = await screen.findByTestId('board-card-c-1')
+    const transfer = dataTransfer()
+    fireEvent.dragStart(card, { dataTransfer: transfer })
+    const target = screen.getByTestId('board-column-closed')
+    fireEvent.dragOver(target, { dataTransfer: transfer })
+    fireEvent.drop(target, { dataTransfer: transfer })
+    await waitFor(() =>
+      expect(mockBdUpdate).toHaveBeenCalledWith(REPO, 'c-1', {
+        status: 'closed',
+      })
+    )
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId('board-column-closed')).getByTestId(
+          'board-card-c-1'
+        )
+      ).toBeInTheDocument()
+    )
+  })
+
+  it('ignores a drop on the column the card is already in', async () => {
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    const card = await screen.findByTestId('board-card-c-1')
+    const transfer = dataTransfer()
+    fireEvent.dragStart(card, { dataTransfer: transfer })
+    fireEvent.drop(screen.getByTestId('board-column-open'), {
+      dataTransfer: transfer,
+    })
+    fireEvent.dragLeave(screen.getByTestId('board-column-open'))
+    expect(mockBdUpdate).not.toHaveBeenCalled()
+  })
+
+  it('moves a card with Alt+arrow keys and opens it on click', async () => {
+    const onOpenIssue = vi.fn()
+    render(<IssuesArea cwd={REPO} onOpenIssue={onOpenIssue} />)
+    const card = await screen.findByTestId('board-card-c-2')
+    fireEvent.keyDown(card, { key: 'ArrowLeft', altKey: true })
+    await waitFor(() =>
+      expect(mockBdUpdate).toHaveBeenCalledWith(REPO, 'c-2', {
+        status: 'open',
+      })
+    )
+    fireEvent.keyDown(card, { key: 'ArrowLeft' })
+    fireEvent.click(screen.getByTestId('board-card-c-1'))
+    expect(onOpenIssue).toHaveBeenCalledWith('c-1')
+  })
+
+  it('keeps the focus on a card moved with the keyboard', async () => {
+    mockBdUpdate.mockResolvedValue({
+      status: 'ok',
+      data: issue('c-2', { status: 'open', assignee: 'amy' }),
+    })
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    const card = await screen.findByTestId('board-card-c-2')
+    card.focus()
+    fireEvent.keyDown(card, { key: 'ArrowLeft', altKey: true })
+    await waitFor(() => {
+      const moved = within(screen.getByTestId('board-column-open')).getByTestId(
+        'board-card-c-2'
+      )
+      expect(moved).toHaveFocus()
+    })
+  })
+
+  it('returns the focus to the card after a failed keyboard move', async () => {
+    mockBdUpdate.mockResolvedValue({ status: 'error', error: 'nope' })
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    const card = await screen.findByTestId('board-card-c-2')
+    card.focus()
+    fireEvent.keyDown(card, { key: 'ArrowLeft', altKey: true })
+    await waitFor(() => expect(mockBdUpdate).toHaveBeenCalled())
+    await waitFor(() => {
+      const back = within(
+        screen.getByTestId('board-column-in_progress')
+      ).getByTestId('board-card-c-2')
+      expect(back).toHaveFocus()
+    })
+  })
+
+  it('does not move past the first column', async () => {
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    const card = await screen.findByTestId('board-card-c-1')
+    fireEvent.keyDown(card, { key: 'ArrowLeft', altKey: true })
+    expect(mockBdUpdate).not.toHaveBeenCalled()
+  })
+
+  it('groups lanes by assignee', async () => {
+    useIssueLayoutStore.setState({ boardGroup: 'assignee' })
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    await screen.findByTestId('board-card-c-1')
+    const lanes = screen.getAllByTestId('board-lane')
+    expect(lanes.map(l => l.getAttribute('data-lane'))).toEqual(['amy', ''])
+    expect(lanes[1]).toHaveTextContent('Unassigned')
+    fireEvent.change(screen.getByTestId('board-group'), {
+      target: { value: 'none' },
+    })
+    expect(useIssueLayoutStore.getState().boardGroup).toBe('none')
+  })
+
+  it('counts cards beyond the column limit', async () => {
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: Array.from({ length: BOARD_COLUMN_LIMIT + 3 }, (_, i) =>
+        issue(`c-${i}`)
+      ),
+    })
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    expect(await screen.findByText('3 more')).toBeInTheDocument()
+  })
+
+  it('shows a load error', async () => {
+    mockBdList.mockResolvedValue({ status: 'error', error: 'boom' })
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    expect(await screen.findByTestId('board-error')).toBeInTheDocument()
+  })
+
+  it('switches between list and board', async () => {
+    render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
+    await screen.findByTestId('issue-board-view')
+    fireEvent.click(screen.getByTestId('issue-layout-list'))
+    expect(await screen.findByTestId('issue-list-view')).toBeInTheDocument()
+    expect(screen.getByTestId('issue-layout-list')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    fireEvent.click(screen.getByTestId('issue-layout-board'))
+    expect(useIssueLayoutStore.getState().layout).toBe('board')
+  })
+})

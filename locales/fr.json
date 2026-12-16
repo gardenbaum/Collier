@@ -760,5 +760,19 @@
   "beads.views.activity.field.description": "description",
   "beads.views.activity.field.notes": "notes",
   "beads.views.activity.field.design": "conception",
-  "beads.views.activity.field.acceptance_criteria": "critères d'acceptation"
+  "beads.views.activity.field.acceptance_criteria": "critères d'acceptation",
+  "beads.board.label": "Tableau",
+  "beads.board.layout": "Afficher les tickets en",
+  "beads.board.asList": "Liste",
+  "beads.board.asBoard": "Tableau",
+  "beads.board.groupBy": "Couloirs",
+  "beads.board.group.none": "Aucun",
+  "beads.board.group.assignee": "Responsable",
+  "beads.board.group.parent": "Epic",
+  "beads.board.lane.none.assignee": "Non attribué",
+  "beads.board.lane.none.parent": "Sans epic",
+  "beads.board.hint": "Faites glisser une carte vers une autre colonne, ou appuyez sur Alt+←/→, pour changer son statut.",
+  "beads.board.cardHint": "Alt+Gauche ou Alt+Droite passe le ticket au statut précédent ou suivant.",
+  "beads.board.more_one": "{{count}} de plus",
+  "beads.board.more_other": "{{count}} de plus"
 }
