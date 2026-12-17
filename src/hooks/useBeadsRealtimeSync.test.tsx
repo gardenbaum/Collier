@@ -445,6 +445,27 @@ describe('useBeadsRealtimeSync', () => {
     expect(qc.getQueryData<Facets>(FACETS)?.labels).toBe(labels)
   })
 
+  it('drops a facets read that was in flight when a batch arrived', async () => {
+    const qc = makeQueryClient()
+    const FACETS = ['beads', 'facets', REPO]
+    await mount(qc)
+    const stale = facetsOf([makeIssue({ id: 'a', assignee: 'old' })])
+    let finishRead: (f: Facets) => void = () => undefined
+    const read = qc.fetchQuery({
+      queryKey: FACETS,
+      queryFn: () =>
+        new Promise<Facets>(resolve => {
+          finishRead = resolve
+        }),
+    })
+    const fresh = facetsOf([makeIssue({ id: 'a', assignee: 'new' })])
+    await send({ ...baseline([makeIssue({ id: 'a' })]), facets: fresh })
+    await vi.waitFor(() => expect(qc.getQueryData(FACETS)).toEqual(fresh))
+    finishRead(stale)
+    await read.catch(() => undefined)
+    expect(qc.getQueryData(FACETS)).toEqual(fresh)
+  })
+
   it('records the batch activity in one store update', async () => {
     const qc = makeQueryClient()
     await mount(qc)

@@ -103,6 +103,12 @@ async function applyToCaches(
   const changed = new Set<string>()
   // Facets are counted in Rust and travel with the batch (E05).
   if (batch.facets != null) {
+    // A bd_facets read still in flight counted an older state; it
+    // must not overwrite the batch (later batches may carry none).
+    await queryClient.cancelQueries({
+      queryKey: ['beads', 'facets', cwd],
+      exact: true,
+    })
     queryClient.setQueryData(['beads', 'facets', cwd], batch.facets)
   }
   if (batch.kind === 'baseline') {
