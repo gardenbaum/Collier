@@ -451,18 +451,21 @@ describe('useBeadsRealtimeSync', () => {
     await mount(qc)
     const stale = facetsOf([makeIssue({ id: 'a', assignee: 'old' })])
     let finishRead: (f: Facets) => void = () => undefined
-    const read = qc.fetchQuery({
-      queryKey: FACETS,
-      queryFn: () =>
-        new Promise<Facets>(resolve => {
-          finishRead = resolve
-        }),
-    })
+    // The cancelled read rejects; catch it at once (no unhandled rejection).
+    const read = qc
+      .fetchQuery({
+        queryKey: FACETS,
+        queryFn: () =>
+          new Promise<Facets>(resolve => {
+            finishRead = resolve
+          }),
+      })
+      .catch(() => undefined)
     const fresh = facetsOf([makeIssue({ id: 'a', assignee: 'new' })])
     await send({ ...baseline([makeIssue({ id: 'a' })]), facets: fresh })
     await vi.waitFor(() => expect(qc.getQueryData(FACETS)).toEqual(fresh))
     finishRead(stale)
-    await read.catch(() => undefined)
+    await read
     expect(qc.getQueryData(FACETS)).toEqual(fresh)
   })
 
