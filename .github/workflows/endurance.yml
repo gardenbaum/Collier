@@ -36,7 +36,9 @@ jobs:
   endurance:
     name: endurance (${{ inputs.minutes }} min, ${{ inputs.issues }} issues)
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # Two 10k fixtures (baseline + endurance) spend most of their time in
+    # `bd dep add` (~30 min each on a small runner) before the 60-min run.
+    timeout-minutes: 240
     steps:
       - name: Checkout
         uses: actions/checkout@v7

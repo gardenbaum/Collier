@@ -180,9 +180,12 @@ echo "bd import done."
 # spike in this commit's PR description). The first $EPICS are the
 # epics, the next $STANDALONES are standalones, and the last
 # $CHILDREN are children.
-ALL_IDS="$(python3 -c "
-import json
-result = json.loads('''$IMPORT_RESULT''')
+# The import result goes in on stdin: inlined into `python3 -c` it
+# exceeds the per-argument limit (128 KiB) at 10k issues and the
+# shell fails with "Argument list too long".
+ALL_IDS="$(printf '%s' "$IMPORT_RESULT" | python3 -c "
+import json, sys
+result = json.load(sys.stdin)
 ids = result['ids']
 epics = $EPICS
 standalones = $STANDALONES
