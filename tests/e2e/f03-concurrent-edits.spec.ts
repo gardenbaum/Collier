@@ -139,15 +139,32 @@ async function switchTo(path: string): Promise<void> {
   }
 }
 
-async function toggleGateFilter(): Promise<void> {
-  const chip = await $('[data-testid="sidebar-filter-type-chip-gate"]')
-  await chip.waitForExist({ timeout: 5_000 })
-  await browser.execute(() => {
-    const el = document.querySelector(
-      '[data-testid="sidebar-filter-type-chip-gate"]'
-    )
-    if (el instanceof HTMLElement) el.click()
-  })
+/** Switch the gate type filter on or off (idempotent). */
+async function setGateFilter(on: boolean): Promise<void> {
+  const selector = '[data-testid="sidebar-filter-type-chip-gate"]'
+  await $(selector).waitForExist({ timeout: 5_000 })
+  await browser.execute(
+    (sel: string, want: boolean) => {
+      const el = document.querySelector(sel)
+      if (
+        el instanceof HTMLElement &&
+        (el.dataset.active === 'true') !== want
+      ) {
+        el.click()
+      }
+    },
+    selector,
+    on
+  )
+  await browser.waitUntil(
+    async () =>
+      (await browser.execute(
+        (sel: string) =>
+          document.querySelector(sel)?.getAttribute('data-active'),
+        selector
+      )) === String(on),
+    { timeout: 5_000, timeoutMsg: `[f03] gate filter never turned ${on}` }
+  )
 }
 
 describe('Collier-Native-01 F03 concurrent edits', () => {
@@ -158,6 +175,25 @@ describe('Collier-Native-01 F03 concurrent edits', () => {
     await browser.waitUntil(
       async () => (await unfilteredList(A))?.length === 5,
       { timeout: 20_000, interval: 200, timeoutMsg: '[f03] A never loaded' }
+    )
+  })
+
+  // Leave the app as the other specs expect it: default workspace,
+  // no filter, list layout, no drawer.
+  after(async () => {
+    await browser.keys('Escape').catch(() => undefined)
+    await setGateFilter(false).catch(() => undefined)
+    await $('[data-testid="issue-layout-list"]')
+      .then(b => b.click())
+      .catch(() => undefined)
+    await switchTo('/tmp/e2e-workspace')
+    await browser.waitUntil(
+      async () => (await unfilteredList('/tmp/e2e-workspace'))?.length === 25,
+      {
+        timeout: 20_000,
+        interval: 200,
+        timeoutMsg: '[f03] the default workspace never came back',
+      }
     )
   })
 
@@ -228,7 +264,7 @@ describe('Collier-Native-01 F03 concurrent edits', () => {
     )
 
     // Gate filter on, then A → B → A while both writes are in flight.
-    await toggleGateFilter()
+    await setGateFilter(true)
     await switchTo(B)
     await browser.waitUntil(
       async () => (await unfilteredList(B))?.length === 5,
@@ -249,7 +285,26 @@ describe('Collier-Native-01 F03 concurrent edits', () => {
         timeoutMsg: '[f03] local edit never reached bd',
       }
     )
-    await toggleGateFilter()
+
+    // Gates (filter still on, so the gate query is live): the gate
+    // cache holds exactly what bd lists as gates.
+    const bdGates = bdJson<BdIssue[]>(A, ['list', '--all', '--type', 'gate'])
+    expect(bdGates.length).toBeGreaterThan(0)
+    await browser.waitUntil(
+      async () => {
+        const gateEntry = (await listCaches(A)).find(([filters]) =>
+          JSON.stringify(filters ?? {}).includes('gate')
+        )
+        const cached = (gateEntry?.[1] ?? []).map(g => g.id).sort()
+        return (
+          JSON.stringify(cached) ===
+          JSON.stringify(bdGates.map(g => g.id).sort())
+        )
+      },
+      { timeout: 15_000, interval: 250, timeoutMsg: '[f03] gate cache != bd' }
+    )
+
+    await setGateFilter(false)
 
     // The app converges on bd.
     const expected = () =>
@@ -273,23 +328,6 @@ describe('Collier-Native-01 F03 concurrent edits', () => {
         )
         throw error
       })
-
-    // Gates: the gate cache holds exactly what bd lists as gates.
-    const bdGates = bdJson<BdIssue[]>(A, ['list', '--all', '--type', 'gate'])
-    expect(bdGates.length).toBeGreaterThan(0)
-    await browser.waitUntil(
-      async () => {
-        const gateEntry = (await listCaches(A)).find(([filters]) =>
-          JSON.stringify(filters ?? {}).includes('gate')
-        )
-        const cached = (gateEntry?.[1] ?? []).map(g => g.id).sort()
-        return (
-          JSON.stringify(cached) ===
-          JSON.stringify(bdGates.map(g => g.id).sort())
-        )
-      },
-      { timeout: 15_000, interval: 250, timeoutMsg: '[f03] gate cache != bd' }
-    )
 
     // No data from B under A, in any A cache.
     const bIds = new Set(
