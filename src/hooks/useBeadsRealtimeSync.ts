@@ -2,7 +2,7 @@
  * useBeadsRealtimeSync — applies the Rust watcher's batches to the
  * TanStack Query cache (wave Collier-Native-01, epic B).
  *
- * The watcher (`src-tauri/src/beads/watcher.rs`) diffs every read
+ * The watcher (`src-tauri/src/beads/watcher/`) diffs every read
  * against its own snapshot and sends one `beads-watcher-batch` event
  * per reconciliation: a `baseline` (the whole list), a `delta`
  * (upserts and deletions) or a `store` batch (a write the list doesn't

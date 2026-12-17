@@ -40,19 +40,20 @@ Technical documentation for building and extending this app. These docs describe
 
 ## Quality & Tooling
 
-| Document                                                | Description                                               |
-| ------------------------------------------------------- | --------------------------------------------------------- |
-| [Static Analysis](./static-analysis.md)                 | ESLint, Prettier, ast-grep, knip, jscpd, React Compiler   |
-| [Writing ast-grep Rules](./writing-ast-grep-rules.md)   | AI reference for creating custom rules                    |
-| [Testing](./testing.md)                                 | Test patterns, Tauri mocking                              |
-| [Performance reference](./performance-reference.md)     | Reference run for large workspaces, baseline numbers      |
-| [Watcher batches](./watcher-batches.md)                 | One event per reconciliation, ordering, edits in flight   |
-| [bd process coordination](./bd-process-coordination.md) | Shared reads, process pools, server poll, unclear writes  |
-| [Virtual lists and board](./virtual-lists.md)           | Windowed views, counters, keyboard focus, reading point   |
-| [Filter semantics](./filter-semantics.md)               | Local filtering rules, parity fixture, cost at 10k issues |
-| [Bundle Optimization](./bundle-optimization.md)         | Bundle size management                                    |
-| [Logging](./logging.md)                                 | Rust and TypeScript logging                               |
-| [Writing Docs](./writing-docs.md)                       | Guide for creating and maintaining these docs             |
+| Document                                                | Description                                                  |
+| ------------------------------------------------------- | ------------------------------------------------------------ |
+| [Static Analysis](./static-analysis.md)                 | ESLint, Prettier, ast-grep, knip, jscpd, React Compiler      |
+| [Writing ast-grep Rules](./writing-ast-grep-rules.md)   | AI reference for creating custom rules                       |
+| [Testing](./testing.md)                                 | Test patterns, Tauri mocking                                 |
+| [Performance reference](./performance-reference.md)     | Reference run for large workspaces, baseline numbers         |
+| [Data flow](./data-flow.md)                             | bd change to visible row, operating limits, historical notes |
+| [Watcher batches](./watcher-batches.md)                 | One event per reconciliation, ordering, edits in flight      |
+| [bd process coordination](./bd-process-coordination.md) | Shared reads, process pools, server poll, unclear writes     |
+| [Virtual lists and board](./virtual-lists.md)           | Windowed views, counters, keyboard focus, reading point      |
+| [Filter semantics](./filter-semantics.md)               | Local filtering rules, parity fixture, cost at 10k issues    |
+| [Bundle Optimization](./bundle-optimization.md)         | Bundle size management                                       |
+| [Logging](./logging.md)                                 | Rust and TypeScript logging                                  |
+| [Writing Docs](./writing-docs.md)                       | Guide for creating and maintaining these docs                |
 
 ## Release & Distribution
 

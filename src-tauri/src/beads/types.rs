@@ -725,7 +725,7 @@ impl Issue {
     /// `dependents` = empty, every `*_count` = 0.
     ///
     /// Replaces the 18-field `Issue { ... }` literal that recurred in
-    /// the test helpers of `watcher.rs`, `jsonl.rs` and `gates.rs`
+    /// the test helpers of `watcher/`, `jsonl.rs` and `gates.rs`
     /// (and — before PR #55 — in `mutations.rs`, `ready_blocked.rs`,
     /// `list.rs`, `search_query.rs`, `show_history.rs`). Tests that
     /// need a field set that diverges from these defaults (custom

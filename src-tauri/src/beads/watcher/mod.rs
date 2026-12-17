@@ -21,6 +21,16 @@
 //! reports a write the list doesn't show (gates, comment edits). See
 //! [`watch_batch`] for the contract.
 //!
+//! Parts (Collier-Native-01 F01), each with its own tests:
+//! - [`signals`]: which file events mean a re-read or a store write;
+//! - [`poll`]: server-mode table-hash probes;
+//! - [`refresher`]: one read at a time, fold into the snapshot,
+//!   publish the batch with session and revision;
+//! - [`snapshot`]: baseline and diff, pure (no file system, no Tauri);
+//! - this module: lifecycle (attach, retry, stop) and the Tauri
+//!   commands. `tests/fixtures/watcher-replay.golden` pins the
+//!   batches of a fixed change trail.
+//!
 //! Baseline invariant: the diff baseline is never newer than what the
 //! React cache holds, otherwise a write that lands between the
 //! frontend's own `bd list` and the baseline read diffs as "no
@@ -48,123 +58,15 @@ use tauri::{AppHandle, Emitter};
 
 use crate::beads::{remote_poll, stats, storage, watch_batch, BdError, Issue};
 
-/// One entry in the diff result computed by
-/// [`diff_snapshot`] against the current `.beads/issues.jsonl`.
-#[derive(Debug, Clone, PartialEq)]
-pub enum IssueChange {
-    /// ID present in the new read but not in the baseline.
-    Created(Issue),
-    /// ID present in both, but the parsed `Issue` changed.
-    Updated(Issue),
-    /// ID present in the baseline but absent from the new read.
-    Deleted(Issue),
-}
+mod poll;
+mod refresher;
+mod signals;
+mod snapshot;
 
-/// The watcher's confirmed state of the active repo: the last
-/// [`watch_batch::Snapshot`] (session, revision and every issue, as
-/// shared immutable rows). Cloned cheaply; readers take the current
-/// `Arc` and work outside the lock.
-#[derive(Debug, Clone)]
-pub struct WatcherSnapshot {
-    session: u32,
-    inner: Arc<Mutex<Option<Arc<watch_batch::Snapshot>>>>,
-}
-
-impl WatcherSnapshot {
-    /// An empty baseline for a new watcher session.
-    pub fn new() -> Self {
-        Self {
-            session: watch_batch::next_session(),
-            inner: Arc::new(Mutex::new(None)),
-        }
-    }
-
-    /// Whether a read established the baseline (an empty list counts).
-    pub fn is_seeded(&self) -> bool {
-        self.current().is_some()
-    }
-
-    /// The current confirmed snapshot, if any.
-    pub fn current(&self) -> Option<Arc<watch_batch::Snapshot>> {
-        self.inner.lock().ok().and_then(|g| g.clone())
-    }
-
-    /// The session id of this watcher.
-    #[allow(dead_code)]
-    pub fn session(&self) -> u32 {
-        self.session
-    }
-
-    /// Fold one successful read into the baseline; returns what to
-    /// send. Callers serialize folds ([`Refresher`]).
-    pub fn fold(
-        &self,
-        repo_path: &str,
-        issues: Vec<Issue>,
-        store_write: bool,
-    ) -> watch_batch::Folded {
-        let previous = self.current();
-        let folded = watch_batch::fold(
-            previous.as_ref(),
-            self.session,
-            repo_path,
-            issues,
-            store_write,
-        );
-        if let Ok(mut g) = self.inner.lock() {
-            *g = Some(Arc::clone(&folded.snapshot));
-        }
-        folded
-    }
-
-    /// Number of issues currently in the baseline.
-    #[allow(dead_code)]
-    pub fn len(&self) -> usize {
-        self.current().map_or(0, |s| s.len())
-    }
-
-    /// True when the baseline holds no issue.
-    #[allow(dead_code)]
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-}
-
-impl Default for WatcherSnapshot {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Compute the per-issue diff between `baseline` and a fresh read,
-/// and fold the read into it. The first call seeds the baseline and
-/// returns nothing. Kept for the reference run and the diff tests;
-/// the watcher itself sends [`watch_batch::WatcherBatch`]es.
-pub fn diff_snapshot(baseline: &WatcherSnapshot, new_issues: &[Issue]) -> Vec<IssueChange> {
-    let previous = baseline.current();
-    baseline.fold("", new_issues.to_vec(), false);
-    let Some(prev) = previous else {
-        return Vec::new();
-    };
-    let mut changes = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for issue in new_issues {
-        if !seen.insert(issue.id.as_str()) {
-            continue;
-        }
-        match prev.get(&issue.id) {
-            None => changes.push(IssueChange::Created(issue.clone())),
-            Some(old) if **old != *issue => changes.push(IssueChange::Updated(issue.clone())),
-            Some(_) => {}
-        }
-    }
-    for old in prev.rows() {
-        if !seen.contains(old.id.as_str()) {
-            changes.push(IssueChange::Deleted((**old).clone()));
-        }
-    }
-    changes
-}
+use poll::*;
+use refresher::*;
+use signals::*;
+pub use snapshot::{diff_snapshot, WatcherSnapshot};
 
 /// Owns the background `notify` thread for the lifetime of the app.
 ///
@@ -321,8 +223,10 @@ impl Default for WatcherState {
     }
 }
 
-/// Build a watcher on `<repo>/.beads/` and emit targeted Tauri
-/// events on every change to a `*.jsonl` file (debounced 250 ms).
+/// Build a watcher on `<repo>/.beads/`: file signals (debounced
+/// 250 ms, see [`signals`]) and, in server mode, the hash poll (see
+/// [`poll`]) request re-reads; each read sends at most one
+/// `beads-watcher-batch` event.
 ///
 /// The returned `WatcherHandle` should be stored via
 /// `WatcherState::attach` (Tauri's managed state) so it can be
@@ -410,549 +314,6 @@ fn watch_beads_dir<S: EventSink>(
         .watch(watch_dir, RecursiveMode::Recursive)
         .map_err(|e| format!("failed to watch {}: {e}", watch_dir.display()))?;
     Ok(debouncer)
-}
-
-/// True when the workspace's issues live on a Dolt SQL server rather
-/// than in the local embedded store (see [`storage::read_storage`]).
-fn is_remote_dolt_workspace(repo_path: &Path) -> bool {
-    storage::read_storage(repo_path).is_server()
-}
-
-/// Poll a server-mode workspace (see [`remote_poll`]). The re-reads
-/// go through the watcher's [`Refresher`], so a remote change produces
-/// the same targeted events as a local one, and a poll that finds
-/// nothing new stays silent. Exits once the owning `WatcherHandle` is
-/// dropped (repo switch or app exit).
-fn spawn_remote_poll<S: EventSink>(refresher: Refresher<S>) {
-    log::info!(
-        "Dolt server workspace detected, polling table hashes: {}",
-        refresher.inner.repo_path_str
-    );
-    tauri::async_runtime::spawn(async move {
-        let mut poller = remote_poll::HashPoller::new(Instant::now());
-        let mut wait = None;
-        loop {
-            tokio::select! {
-                () = remote_poll::wait_for_next_poll(wait) => {}
-                () = refresher.until_stopped() => return,
-            }
-            if refresher.is_stopped() {
-                return;
-            }
-            let step = match poller.probe_set(Instant::now()) {
-                None => poller.on_skipped_probe(Instant::now()),
-                Some(first) => {
-                    let mut set = first;
-                    loop {
-                        let probe_started = Instant::now();
-                        let outcome = tokio::select! {
-                            o = probe_table_hashes(&refresher.inner.repo_path, set) => o,
-                            () = refresher.until_stopped() => return,
-                        };
-                        stats::record_reconcile(stats::ReconcileSample {
-                            seq: stats::next_reconcile_seq(),
-                            kind: match outcome {
-                                remote_poll::ProbeOutcome::Hashes(_) => {
-                                    stats::ReconcileKind::HashProbe
-                                }
-                                _ => stats::ReconcileKind::ProbeFallback,
-                            },
-                            outcome: stats::ReconcileOutcome::Unchanged,
-                            read_ms: elapsed_ms(probe_started),
-                            diff_ms: 0,
-                            batch_size: 0,
-                            issues: 0,
-                        });
-                        match poller.on_probe(set, outcome, Instant::now(), refresher.progress()) {
-                            Some(step) => break step,
-                            None => set += 1,
-                        }
-                    }
-                }
-            };
-            wait = step.wait;
-            match step.action {
-                remote_poll::PollAction::Idle => {}
-                remote_poll::PollAction::Reread => refresher.request(ChangeSignal::Touched),
-                remote_poll::PollAction::StoreWrite => refresher.request(ChangeSignal::StoreWrite),
-            }
-        }
-    });
-}
-
-/// Probe the hashes of table set `set` ([`remote_poll::table_sets`]).
-/// Only the expected aliases count; an answer without them is a
-/// failure, not a change (C04).
-async fn probe_table_hashes(repo_path: &Path, set: usize) -> remote_poll::ProbeOutcome {
-    use remote_poll::ProbeOutcome;
-    let Some(tables) = remote_poll::table_sets().get(set).copied() else {
-        return ProbeOutcome::Unsupported;
-    };
-    let query = remote_poll::hash_query(tables);
-    let outcome = match crate::beads::runner::run_bd_background(
-        &["sql", "--json", &query],
-        repo_path,
-    )
-    .await
-    {
-        Ok(crate::beads::runner::BdOutput::Json { value }) => {
-            match remote_poll::parse_hashes(&value, tables.len()) {
-                Some(hashes) => ProbeOutcome::Hashes(hashes),
-                None => ProbeOutcome::Failed,
-            }
-        }
-        // No JSON at all: this bd can't answer SQL as JSON.
-        Ok(crate::beads::runner::BdOutput::Text { .. }) => ProbeOutcome::Unsupported,
-        Err(BdError::NonZeroExit { stderr, stdout, .. }) => {
-            if remote_poll::is_transient_failure(&stderr)
-                || remote_poll::is_transient_failure(&stdout)
-            {
-                ProbeOutcome::Failed
-            } else {
-                ProbeOutcome::Unsupported
-            }
-        }
-        Err(_) => ProbeOutcome::Failed,
-    };
-    if outcome != ProbeOutcome::Failed && !matches!(outcome, ProbeOutcome::Hashes(_)) {
-        log::debug!(
-            "beads watcher: hash probe over {tables:?} unsupported for {}",
-            repo_path.display()
-        );
-    }
-    outcome
-}
-
-/// Destination of the watcher's events: the app's event bus in
-/// production, a recorder in tests.
-trait EventSink: Clone + Send + Sync + 'static {
-    fn send<P: Serialize + Clone>(&self, event: &str, payload: P);
-}
-
-impl EventSink for AppHandle {
-    fn send<P: Serialize + Clone>(&self, event: &str, payload: P) {
-        if let Err(e) = self.emit(event, payload) {
-            log::warn!("Failed to emit {event}: {e}");
-        }
-    }
-}
-
-/// Runs a watcher's re-reads (`bd list`) strictly one at a time. A
-/// request that arrives while a read is in flight schedules exactly one
-/// more read after it, so a burst of change ticks costs at most two
-/// reads. Overlapping reads could finish out of order and roll the
-/// baseline, and the frontend with it, back to the older state.
-#[derive(Clone)]
-struct Refresher<S: EventSink> {
-    inner: Arc<RefresherInner<S>>,
-}
-
-/// One full read of a workspace's issues; `None` when it failed.
-type IssueRead = Pin<Box<dyn Future<Output = Option<Vec<Issue>>> + Send>>;
-
-/// How a [`Refresher`] reads the workspace: [`read_via_bd`] in
-/// production, a scripted reader in tests.
-type ReadFn = Box<dyn Fn(PathBuf) -> IssueRead + Send + Sync>;
-
-fn read_via_bd() -> ReadFn {
-    Box::new(|repo_path| Box::pin(async move { read_issues_via_bd(&repo_path).await }))
-}
-
-struct RefresherInner<S: EventSink> {
-    sink: S,
-    read: ReadFn,
-    repo_path: PathBuf,
-    repo_path_str: String,
-    snapshot: WatcherSnapshot,
-    /// Set when the owning `WatcherHandle` is dropped.
-    stopped: Arc<AtomicBool>,
-    queue: Mutex<RefreshQueue>,
-    /// The last read failed (e.g. the Dolt server was unreachable).
-    /// The server poll then reads again even if no hash moved.
-    last_read_failed: AtomicBool,
-    /// Reads started / finished so far, and a wake-up for
-    /// [`Refresher::fresh_read`] waiters.
-    reads_started: std::sync::atomic::AtomicU64,
-    reads_done: std::sync::atomic::AtomicU64,
-    read_finished: tokio::sync::Notify,
-    /// Consecutive failed reads, for the retry backoff.
-    failures: std::sync::atomic::AtomicU32,
-    /// Number of the last read that succeeded (0: none yet).
-    last_success: std::sync::atomic::AtomicU64,
-    /// Wakes everything waiting on this watcher when it stops (C05).
-    stop: tokio::sync::Notify,
-}
-
-#[derive(Default)]
-struct RefreshQueue {
-    running: bool,
-    pending: bool,
-    /// A store write was signalled since the last read started.
-    store_write: bool,
-}
-
-impl<S: EventSink> Refresher<S> {
-    fn new(
-        sink: S,
-        repo_path: PathBuf,
-        snapshot: WatcherSnapshot,
-        stopped: Arc<AtomicBool>,
-        read: ReadFn,
-    ) -> Self {
-        let repo_path_str = repo_path.to_string_lossy().to_string();
-        Self {
-            inner: Arc::new(RefresherInner {
-                sink,
-                read,
-                repo_path,
-                repo_path_str,
-                snapshot,
-                stopped,
-                queue: Mutex::new(RefreshQueue::default()),
-                last_read_failed: AtomicBool::new(false),
-                reads_started: std::sync::atomic::AtomicU64::new(0),
-                reads_done: std::sync::atomic::AtomicU64::new(0),
-                read_finished: tokio::sync::Notify::new(),
-                failures: std::sync::atomic::AtomicU32::new(0),
-                last_success: std::sync::atomic::AtomicU64::new(0),
-                stop: tokio::sync::Notify::new(),
-            }),
-        }
-    }
-
-    fn is_stopped(&self) -> bool {
-        self.inner.stopped.load(Ordering::SeqCst)
-    }
-
-    /// Stop this watcher: a running read is dropped (its bd process
-    /// killed unless another caller shares it), the server poll and
-    /// any retry wake up and exit (C05).
-    fn stop(&self) {
-        self.inner.stopped.store(true, Ordering::SeqCst);
-        self.inner.stop.notify_waiters();
-    }
-
-    /// Resolves once the watcher is stopped.
-    async fn until_stopped(&self) {
-        self.inner.until_stopped().await;
-    }
-
-    /// Reads started and the last one that succeeded, for the poll.
-    fn progress(&self) -> remote_poll::ReadProgress {
-        remote_poll::ReadProgress {
-            started: self.inner.reads_started.load(Ordering::SeqCst),
-            last_success: self.inner.last_success.load(Ordering::SeqCst),
-        }
-    }
-
-    /// See [`WatcherState::view`].
-    fn view(&self) -> Option<Arc<watch_batch::Snapshot>> {
-        if self.is_stopped() || self.last_read_failed() {
-            return None;
-        }
-        self.inner.snapshot.current()
-    }
-
-    /// Whether the last finished read failed and should be retried.
-    fn last_read_failed(&self) -> bool {
-        self.inner.last_read_failed.load(Ordering::SeqCst)
-    }
-
-    /// Re-read the workspace as soon as no other read is in flight.
-    /// A [`ChangeSignal::StoreWrite`] is reported as
-    /// a `store` batch by the next read if it diffs empty.
-    fn request(&self, signal: ChangeSignal) {
-        if self.is_stopped() {
-            return;
-        }
-        // Something changed on disk: reads started before must not be
-        // shared with reads asked for from now on (C02).
-        crate::beads::read_share::bump_generation(&self.inner.repo_path);
-        let mut queue = self.inner.lock_queue();
-        queue.store_write |= signal == ChangeSignal::StoreWrite;
-        if queue.running {
-            queue.pending = true;
-            return;
-        }
-        queue.running = true;
-        drop(queue);
-        let inner = Arc::clone(&self.inner);
-        tauri::async_runtime::spawn(inner.run());
-    }
-}
-
-impl<S: EventSink> Refresher<S> {
-    /// Wait for a read that starts after this call and return the
-    /// snapshot it produced (B05: settle a race between an edit and
-    /// a watcher batch). `None` when that read failed or the watcher
-    /// stopped.
-    async fn fresh_read(&self, timeout: Duration) -> Option<Arc<watch_batch::Snapshot>> {
-        let inner = &self.inner;
-        // Every read numbered above `floor` starts after this call:
-        // a read running now has number `floor` (or lower).
-        let floor = inner.reads_started.load(Ordering::SeqCst);
-        let wait = async {
-            loop {
-                let notified = inner.read_finished.notified();
-                if inner.reads_done.load(Ordering::SeqCst) > floor {
-                    return;
-                }
-                notified.await;
-            }
-        };
-        self.request(ChangeSignal::Touched);
-        tokio::time::timeout(timeout, wait).await.ok()?;
-        if self.is_stopped() || self.last_read_failed() {
-            return None;
-        }
-        inner.snapshot.current()
-    }
-
-    /// Send the current snapshot again as a baseline, without a bd
-    /// call (B04: the frontend saw a gap in the revisions).
-    fn resync(&self) -> bool {
-        let Some(snapshot) = self.inner.snapshot.current() else {
-            // No baseline yet: the first read will send one.
-            self.request(ChangeSignal::Touched);
-            return false;
-        };
-        self.inner.send_batch(watch_batch::baseline_batch(
-            &snapshot,
-            &self.inner.repo_path_str,
-        ));
-        true
-    }
-}
-
-impl<S: EventSink> RefresherInner<S> {
-    fn lock_queue(&self) -> std::sync::MutexGuard<'_, RefreshQueue> {
-        self.queue.lock().expect("refresh queue poisoned")
-    }
-
-    async fn until_stopped(&self) {
-        loop {
-            let notified = self.stop.notified();
-            if self.stopped.load(Ordering::SeqCst) {
-                return;
-            }
-            notified.await;
-        }
-    }
-
-    async fn run(self: Arc<Self>) {
-        loop {
-            // Taken before the read, so a write signalled during it is
-            // reported by the read it queues.
-            let store_write = std::mem::take(&mut self.lock_queue().store_write);
-            let seq = stats::next_reconcile_seq();
-            let number = self.reads_started.fetch_add(1, Ordering::SeqCst) + 1;
-            let read_started = Instant::now();
-            let read = (self.read)(self.repo_path.clone());
-            let issues = tokio::select! {
-                issues = read => issues,
-                () = self.until_stopped() => {
-                    // Stopped mid-read: drop it, send nothing.
-                    self.reads_done.store(number, Ordering::SeqCst);
-                    self.read_finished.notify_waiters();
-                    self.lock_queue().running = false;
-                    return;
-                }
-            };
-            let read_ms = elapsed_ms(read_started);
-            self.last_read_failed
-                .store(issues.is_none(), Ordering::SeqCst);
-            if !self.stopped.load(Ordering::SeqCst) {
-                let folded = match issues {
-                    Some(issues) => {
-                        self.failures.store(0, Ordering::SeqCst);
-                        let folded = self.fold(issues, store_write);
-                        self.last_success.store(number, Ordering::SeqCst);
-                        folded
-                    }
-                    None => {
-                        // A failed read must not be diffed as "every
-                        // issue was deleted": keep the baseline and
-                        // its revision, keep the store-write reason
-                        // for the retry (C04), and retry with backoff.
-                        self.lock_queue().store_write |= store_write;
-                        self.schedule_retry();
-                        Folded::failed()
-                    }
-                };
-                stats::record_reconcile(stats::ReconcileSample {
-                    seq,
-                    kind: stats::ReconcileKind::FullRead,
-                    outcome: folded.outcome,
-                    read_ms,
-                    diff_ms: folded.diff_ms,
-                    batch_size: folded.batch_size,
-                    issues: folded.issues,
-                });
-            }
-            self.reads_done.store(number, Ordering::SeqCst);
-            self.read_finished.notify_waiters();
-            let mut queue = self.lock_queue();
-            if !queue.pending || self.stopped.load(Ordering::SeqCst) {
-                queue.running = false;
-                return;
-            }
-            queue.pending = false;
-        }
-    }
-
-    /// Retry a failed read after 2 s, doubling per consecutive
-    /// failure up to 60 s. A change signal meanwhile reads at once.
-    fn schedule_retry(self: &Arc<Self>) {
-        let failures = self.failures.fetch_add(1, Ordering::SeqCst);
-        let delay = Duration::from_secs((2u64 << failures.min(5)).min(60));
-        let inner = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
-            tokio::select! {
-                () = tokio::time::sleep(delay) => {}
-                () = inner.until_stopped() => return,
-            }
-            if inner.stopped.load(Ordering::SeqCst) {
-                return;
-            }
-            Refresher { inner }.request(ChangeSignal::Touched);
-        });
-    }
-
-    /// Fold one full read into the baseline and send the batch it
-    /// produced, if any. Reports what it did, for the diagnostics.
-    fn fold(&self, issues: Vec<Issue>, store_write: bool) -> Folded {
-        let repo_path = &self.repo_path_str;
-        let count = u32::try_from(issues.len()).unwrap_or(u32::MAX);
-        let diff_started = Instant::now();
-        let folded = self.snapshot.fold(repo_path, issues, store_write);
-        let diff_ms = elapsed_ms(diff_started);
-        let Some(batch) = folded.batch else {
-            log::debug!("beads watcher read for {repo_path}: no change against the baseline");
-            return Folded {
-                outcome: stats::ReconcileOutcome::Unchanged,
-                diff_ms,
-                batch_size: 0,
-                issues: count,
-            };
-        };
-        let outcome = if batch.kind == watch_batch::BatchKind::Baseline && folded.changes == 0 {
-            stats::ReconcileOutcome::Baseline
-        } else {
-            stats::ReconcileOutcome::Changed
-        };
-        log::debug!(
-            "beads watcher batch for {repo_path}: {:?} r{} with {} changes",
-            batch.kind,
-            batch.revision,
-            folded.changes
-        );
-        self.send_batch(batch);
-        Folded {
-            outcome,
-            diff_ms,
-            batch_size: u32::try_from(folded.changes).unwrap_or(u32::MAX),
-            issues: count,
-        }
-    }
-}
-
-impl<S: EventSink> RefresherInner<S> {
-    /// Send a batch and count it per kind for the diagnostics.
-    fn send_batch(&self, batch: watch_batch::WatcherBatch) {
-        let kind = match batch.kind {
-            watch_batch::BatchKind::Baseline => "baseline",
-            watch_batch::BatchKind::Delta => "delta",
-            watch_batch::BatchKind::Store => "store",
-        };
-        stats::record_watcher_event(&format!("batch:{kind}"));
-        self.sink.send(WATCHER_BATCH_EVENT, batch);
-    }
-}
-
-/// The one event a watcher sends per reconciliation.
-pub const WATCHER_BATCH_EVENT: &str = "beads-watcher-batch";
-
-/// What one [`RefresherInner::fold`] did, for the diagnostics.
-struct Folded {
-    outcome: stats::ReconcileOutcome,
-    diff_ms: u32,
-    batch_size: u32,
-    issues: u32,
-}
-
-impl Folded {
-    fn failed() -> Self {
-        Self {
-            outcome: stats::ReconcileOutcome::Failed,
-            diff_ms: 0,
-            batch_size: 0,
-            issues: 0,
-        }
-    }
-}
-
-fn elapsed_ms(since: Instant) -> u32 {
-    u32::try_from(since.elapsed().as_millis()).unwrap_or(u32::MAX)
-}
-
-/// Read the canonical issue list for `repo_path` via `bd list --all
-/// --json`. This is the source of truth for the watcher's diff
-/// stage on Dolt-backed workspaces (bd 1.0.x's default since 1.0).
-///
-/// Why we don't trust `.beads/issues.jsonl` here: bd only rewrites
-/// the JSONL export lazily — on `bd create`, on explicit `bd
-/// export`, and at the end of `bd sync`. A bare `bd update
-/// --status=…` mutates the Dolt store (which notify WILL detect
-/// because `.beads/last-touched` + `.beads/embeddeddolt/...` are
-/// touched) but the JSONL file's mtime and content stay frozen,
-/// so `read_jsonl` returns the pre-update payload and the diff
-/// against the baseline is empty. We discovered this empirically
-/// while debugging r10 flakiness on PR #13 (e2e run 28186532811
-/// reported `row e2e-workspace-5nw status never reflected external
-/// bd update within 3000ms` for the very first mutation after
-/// attach).
-///
-/// Trade-off: this costs a subprocess + ~100 ms per change tick
-/// instead of an in-process file read (~10 ms). That's well within
-/// the 1 s end-to-end budget, and the React list query already
-/// runs the same `bd list --all --json` command when the cache is
-/// stale, so the OS page cache + Dolt connection pool are warm by
-/// the time the watcher fires its diff. Returns `None` on any error:
-/// callers skip the diff for that tick, because diffing an empty read
-/// against the baseline would report every issue as deleted (a real
-/// risk with a flaky network link to a Dolt server).
-async fn read_issues_via_bd(repo_path: &Path) -> Option<Vec<Issue>> {
-    match crate::beads::runner::run_bd_background(&crate::beads::list::FULL_LIST_ARGV, repo_path)
-        .await
-    {
-        Ok(crate::beads::runner::BdOutput::Json { value }) => {
-            match crate::beads::envelope::extract_issues(value) {
-                Ok(issues) => Some(issues),
-                Err(e) => {
-                    log::warn!(
-                        "read_issues_via_bd: parse failed for {}: {e:?}",
-                        repo_path.display()
-                    );
-                    None
-                }
-            }
-        }
-        Ok(crate::beads::runner::BdOutput::Text { value }) => {
-            log::warn!(
-                "read_issues_via_bd: expected JSON, got text for {}: {}",
-                repo_path.display(),
-                value.chars().take(200).collect::<String>()
-            );
-            None
-        }
-        Err(e) => {
-            log::warn!(
-                "read_issues_via_bd: bd list failed for {}: {e:?}",
-                repo_path.display()
-            );
-            None
-        }
-    }
 }
 
 /// Spawn a tokio task that polls `<repo>/.beads/` every 2 s and,
@@ -1079,113 +440,6 @@ pub async fn watcher_confirm(
 /// Last seen content of each embedded Dolt manifest under a watched
 /// `.beads/`, keyed by the path `notify` reports.
 type ManifestCache = HashMap<PathBuf, Vec<u8>>;
-
-/// What file events say about a workspace, weakest first, so a batch
-/// reports its strongest event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum ChangeSignal {
-    /// Nothing bd-related changed.
-    None,
-    /// A bd command may have changed the issues: re-read them.
-    Touched,
-    /// The embedded Dolt store committed a write: re-read, and report
-    /// it even if the issue list didn't change (a `store` batch).
-    StoreWrite,
-}
-
-/// What a debounced batch says about the workspace.
-fn batch_signal(batch: &DebouncedEventBatch, manifests: &mut ManifestCache) -> ChangeSignal {
-    match batch {
-        DebouncedEventBatch::Events(events) => events_signal(events, manifests),
-        // The backend dropped events (e.g. inotify queue overflow), so
-        // a bd write may be among them: re-read instead of guessing.
-        // Not a store write: a rescan says nothing about the cause, and
-        // reporting one could loop if refetches cause further rescans.
-        DebouncedEventBatch::Rescan => {
-            log::warn!("beads watcher: backend reported missed events, re-reading");
-            ChangeSignal::Touched
-        }
-        // `DebouncedEventBatch` is non-exhaustive; treat anything new
-        // like a rescan rather than silently dropping it.
-        _ => ChangeSignal::Touched,
-    }
-}
-
-/// The strongest bd change signal among `events`.
-///
-/// The watcher's data source is `bd list --all --json`, not
-/// `.beads/issues.jsonl` (see `read_issues_via_bd` for why — bd
-/// 1.0.x's Dolt backend rewrites the JSONL lazily, so a bare
-/// `bd update` only touches `.beads/last-touched` +
-/// `.beads/embeddeddolt/...`). Signals:
-///
-/// - `.beads/last-touched`, which most bd commands rewrite (reads
-///   like `bd show` included, writes like `bd comments add` not);
-/// - any `*.jsonl` in `.beads/` (JSONL-only workspaces, exports);
-/// - a changed embedded Dolt manifest (`embeddeddolt/**/manifest`).
-///   It names the database root, so its content changes on every
-///   commit, i.e. on every bd write, and on nothing else: reads
-///   (including the watcher's own `bd list` and every read the views
-///   refetch) rewrite it with the same bytes. Comparing content, not
-///   timestamps, is what keeps the watcher and the frontend's
-///   store-batch refetches from re-triggering it, which is
-///   also why only this signal is a [`ChangeSignal::StoreWrite`]:
-///   `last-touched` is rewritten by reads like `bd show`. Every
-///   other embedded Dolt file stays ignored: Dolt touches a dozen of
-///   them (journal, journal.idx, temptf/...) on reads and writes
-///   alike, which once fired a `bd list` storm (CI run 28197764540,
-///   cache update at 43321 ms instead of the 3000 ms budget).
-///
-/// Every manifest event updates `manifests`, so the batch is never
-/// short-circuited. The watcher is already scoped to `.beads/`, so
-/// the path prefix isn't re-checked: on platforms that resolve
-/// symlinks (e.g. macOS `/tmp` → `/private/tmp`) `notify` reports
-/// the resolved path, and a string comparison would miss every event.
-fn events_signal(events: &[DebouncedEvent], manifests: &mut ManifestCache) -> ChangeSignal {
-    events
-        .iter()
-        .map(|e| path_signal(&e.path, manifests))
-        .fold(ChangeSignal::None, Ord::max)
-}
-
-fn path_signal(path: &Path, manifests: &mut ManifestCache) -> ChangeSignal {
-    if !path.is_file() {
-        return ChangeSignal::None;
-    }
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-        return ChangeSignal::None;
-    };
-    if path.components().any(|c| c.as_os_str() == "embeddeddolt") {
-        return if name == "manifest" {
-            dolt_manifest_signal(path, manifests)
-        } else {
-            ChangeSignal::None
-        };
-    }
-    if name == "last-touched" || name.ends_with(".jsonl") {
-        ChangeSignal::Touched
-    } else {
-        ChangeSignal::None
-    }
-}
-
-/// Compare the manifest at `path` with its last seen content. A
-/// manifest seen for the first time (after attach) is only
-/// [`ChangeSignal::Touched`]: the re-read still catches a write to
-/// the issue list, and the watcher's own baseline read rewrites the
-/// manifest right after attach, which must not count as a write.
-fn dolt_manifest_signal(path: &Path, manifests: &mut ManifestCache) -> ChangeSignal {
-    // A failed read is a manifest being replaced; its replacement
-    // fires its own event.
-    let Ok(content) = std::fs::read(path) else {
-        return ChangeSignal::None;
-    };
-    match manifests.insert(path.to_path_buf(), content) {
-        None => ChangeSignal::Touched,
-        Some(seen) if Some(&seen) == manifests.get(path) => ChangeSignal::None,
-        Some(_) => ChangeSignal::StoreWrite,
-    }
-}
 
 /// Build a debouncer that never observes any path. Used as the
 /// payload of a "directory missing" `WatcherHandle` so `Drop`
@@ -1675,20 +929,117 @@ mod tests {
     // diff_snapshot unit tests
     // ================================================================
 
+    /// One line per recorded batch, without the session value (it is
+    /// random) and without timings: what F01's refactor must keep.
+    fn replay_line(event: &str, p: &serde_json::Value) -> String {
+        let ids = |key: &str| -> String {
+            let mut v: Vec<String> = p[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|x| x.get("id").unwrap_or(x).as_str().unwrap_or("?").to_string())
+                .collect();
+            v.sort();
+            v.join(",")
+        };
+        let activity: Vec<String> = p["activity"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|a| {
+                format!(
+                    "{}:{}",
+                    a["issueId"].as_str().unwrap_or("?"),
+                    a["kind"].as_str().unwrap_or("?")
+                )
+            })
+            .collect();
+        format!(
+            "{event} {} r{} up=[{}] created=[{}] deleted=[{}] activity=[{}] categories={} facets={}",
+            p["kind"].as_str().unwrap_or("?"),
+            p["revision"],
+            ids("upserts"),
+            ids("created"),
+            ids("deleted"),
+            activity.join(","),
+            p["categories"],
+            !p["facets"].is_null(),
+        )
+    }
+
+    /// F01: a fixed change trail through the request queue. The
+    /// recorded batches (kind, revision, ids, activity, categories,
+    /// facets) must stay exactly as in `tests/fixtures/watcher-replay.golden`
+    /// across refactors. Regenerate only on purpose with
+    /// `WATCHER_REPLAY_WRITE=1`.
     #[test]
-    fn diff_first_call_seeds_baseline_without_emitting_changes() {
-        let baseline = WatcherSnapshot::new();
-        let issues = vec![
-            make_issue("beads-1", "First", ISSUE_STATUS_OPEN.to_string()),
-            make_issue("beads-2", "Second", ISSUE_STATUS_CLOSED.to_string()),
+    fn replay_of_a_fixed_change_trail_matches_the_golden_record() {
+        use std::collections::VecDeque;
+        let a = make_issue("r-a", "Alpha", ISSUE_STATUS_OPEN.to_string());
+        let b = make_issue("r-b", "Beta", ISSUE_STATUS_OPEN.to_string());
+        let mut a2 = a.clone();
+        a2.title = "Alpha 2".into();
+        let mut b_closed = b.clone();
+        b_closed.status = ISSUE_STATUS_CLOSED.to_string();
+        let mut c = make_issue("r-c", "Gamma", ISSUE_STATUS_OPEN.to_string());
+        c.labels = vec![crate::beads::Label {
+            name: "ui".into(),
+            color: None,
+        }];
+        c.assignee = Some("ada".into());
+        let steps: Vec<(ChangeSignal, Vec<Issue>)> = vec![
+            (ChangeSignal::Touched, vec![a.clone()]),
+            (ChangeSignal::Touched, vec![a.clone(), b.clone()]),
+            (ChangeSignal::Touched, vec![a2.clone(), b.clone()]),
+            (ChangeSignal::Touched, vec![a2.clone(), b.clone()]),
+            (ChangeSignal::StoreWrite, vec![a2.clone(), b.clone()]),
+            (
+                ChangeSignal::Touched,
+                vec![a2.clone(), b_closed.clone(), c.clone()],
+            ),
+            (ChangeSignal::StoreWrite, vec![b_closed.clone(), c.clone()]),
+            (ChangeSignal::Touched, vec![]),
         ];
-        let changes = diff_snapshot(&baseline, &issues);
-        assert!(
-            changes.is_empty(),
-            "first call must not emit per-issue changes (the baseline is freshly seeded), got: {changes:?}"
+        let script: Arc<Mutex<VecDeque<Vec<Issue>>>> =
+            Arc::new(Mutex::new(steps.iter().map(|(_, l)| l.clone()).collect()));
+        let read: ReadFn = {
+            let script = Arc::clone(&script);
+            Box::new(move |_| {
+                let next = script.lock().unwrap().pop_front();
+                Box::pin(async move { next })
+            })
+        };
+        let (refresher, sink) = recording_refresher_with(Path::new("/repo"), read);
+        let mut lines = Vec::new();
+        let mut session = None;
+        let mut record = |events: Vec<(String, serde_json::Value)>, lines: &mut Vec<String>| {
+            for (event, payload) in events {
+                let s = payload["session"].as_u64();
+                assert!(session.is_none() || session == s, "one session per watcher");
+                session = s;
+                lines.push(replay_line(&event, &payload));
+            }
+        };
+        for (i, (signal, _)) in steps.iter().enumerate() {
+            lines.push(format!("# step {i}: {signal:?}"));
+            refresher.request(*signal);
+            settle(&refresher);
+            record(sink.take(), &mut lines);
+        }
+        lines.push("# resync".into());
+        assert!(refresher.resync());
+        record(sink.take(), &mut lines);
+        let got = lines.join("\n") + "\n";
+
+        let golden = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/watcher-replay.golden"
         );
-        assert_eq!(baseline.len(), 2);
-        assert!(baseline.is_seeded());
+        if std::env::var_os("WATCHER_REPLAY_WRITE").is_some() {
+            std::fs::write(golden, &got).expect("write golden");
+        }
+        let want = std::fs::read_to_string(golden).expect("golden record exists");
+        assert_eq!(got, want, "watcher replay drifted from {golden}");
     }
 
     /// Records what the watcher would emit, in order.
@@ -1890,206 +1241,6 @@ mod tests {
         assert_eq!(events[0].1["kind"], "delta");
         assert_eq!(events[0].1["upserts"][0]["status"], ISSUE_STATUS_CLOSED);
         assert_eq!(events[0].1["categories"]["dependencies"], true);
-    }
-
-    #[test]
-    fn diff_second_call_with_no_changes_is_idempotent() {
-        let baseline = WatcherSnapshot::new();
-        let issues = vec![make_issue("beads-1", "Same", ISSUE_STATUS_OPEN.to_string())];
-        let _ = diff_snapshot(&baseline, &issues);
-        let changes = diff_snapshot(&baseline, &issues);
-        assert!(
-            changes.is_empty(),
-            "second identical call must not emit anything (no spurious updates), got: {changes:?}"
-        );
-    }
-
-    #[test]
-    fn diff_emits_created_for_new_id() {
-        let baseline = WatcherSnapshot::new();
-        let _ = diff_snapshot(
-            &baseline,
-            &[make_issue(
-                "beads-1",
-                "Existing",
-                ISSUE_STATUS_OPEN.to_string(),
-            )],
-        );
-        let changes = diff_snapshot(
-            &baseline,
-            &[
-                make_issue("beads-1", "Existing", ISSUE_STATUS_OPEN.to_string()),
-                make_issue("beads-2", "Brand new", ISSUE_STATUS_OPEN.to_string()),
-            ],
-        );
-        assert_eq!(changes.len(), 1, "exactly one Created expected");
-        match &changes[0] {
-            IssueChange::Created(issue) => assert_eq!(issue.id, "beads-2"),
-            other => panic!("expected Created, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn diff_emits_updated_when_status_changes() {
-        let baseline = WatcherSnapshot::new();
-        let _ = diff_snapshot(
-            &baseline,
-            &[make_issue(
-                "beads-1",
-                "Flip me",
-                ISSUE_STATUS_OPEN.to_string(),
-            )],
-        );
-        let changes = diff_snapshot(
-            &baseline,
-            &[make_issue(
-                "beads-1",
-                "Flip me",
-                ISSUE_STATUS_CLOSED.to_string(),
-            )],
-        );
-        assert_eq!(changes.len(), 1, "exactly one Updated expected");
-        match &changes[0] {
-            IssueChange::Updated(issue) => {
-                assert_eq!(issue.id, "beads-1");
-                assert_eq!(issue.status, ISSUE_STATUS_CLOSED.to_string());
-            }
-            other => panic!("expected Updated, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn diff_emits_updated_when_title_changes() {
-        // Same status, different title — the React side still
-        // wants to patch the row, so the diff must surface it.
-        let baseline = WatcherSnapshot::new();
-        let _ = diff_snapshot(
-            &baseline,
-            &[make_issue(
-                "beads-1",
-                "old title",
-                ISSUE_STATUS_OPEN.to_string(),
-            )],
-        );
-        let changes = diff_snapshot(
-            &baseline,
-            &[make_issue(
-                "beads-1",
-                "new title",
-                ISSUE_STATUS_OPEN.to_string(),
-            )],
-        );
-        assert_eq!(changes.len(), 1);
-        match &changes[0] {
-            IssueChange::Updated(issue) => assert_eq!(issue.title, "new title"),
-            other => panic!("expected Updated, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn diff_emits_deleted_when_id_vanishes() {
-        let baseline = WatcherSnapshot::new();
-        let _ = diff_snapshot(
-            &baseline,
-            &[
-                make_issue("beads-1", "Keep", ISSUE_STATUS_OPEN.to_string()),
-                make_issue("beads-2", "Delete me", ISSUE_STATUS_OPEN.to_string()),
-            ],
-        );
-        let changes = diff_snapshot(
-            &baseline,
-            &[make_issue("beads-1", "Keep", ISSUE_STATUS_OPEN.to_string())],
-        );
-        assert_eq!(changes.len(), 1, "exactly one Deleted expected");
-        match &changes[0] {
-            IssueChange::Deleted(issue) => assert_eq!(issue.id, "beads-2"),
-            other => panic!("expected Deleted, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn diff_emits_all_three_kinds_in_one_pass() {
-        // Combined: one created, one updated, one deleted.
-        let baseline = WatcherSnapshot::new();
-        let _ = diff_snapshot(
-            &baseline,
-            &[
-                make_issue("beads-1", "Stays the same", ISSUE_STATUS_OPEN.to_string()),
-                make_issue("beads-2", "Will change", ISSUE_STATUS_OPEN.to_string()),
-                make_issue("beads-3", "Will be deleted", ISSUE_STATUS_OPEN.to_string()),
-            ],
-        );
-        let changes = diff_snapshot(
-            &baseline,
-            &[
-                make_issue("beads-1", "Stays the same", ISSUE_STATUS_OPEN.to_string()),
-                make_issue("beads-2", "Did change", ISSUE_STATUS_CLOSED.to_string()),
-                make_issue("beads-4", "Brand new", ISSUE_STATUS_OPEN.to_string()),
-            ],
-        );
-        assert_eq!(
-            changes.len(),
-            3,
-            "expected 1 created + 1 updated + 1 deleted, got {changes:?}"
-        );
-
-        let created = changes
-            .iter()
-            .filter(|c| matches!(c, IssueChange::Created(_)))
-            .count();
-        let updated = changes
-            .iter()
-            .filter(|c| matches!(c, IssueChange::Updated(_)))
-            .count();
-        let deleted = changes
-            .iter()
-            .filter(|c| matches!(c, IssueChange::Deleted(_)))
-            .count();
-        assert_eq!(created, 1, "1 created expected");
-        assert_eq!(updated, 1, "1 updated expected");
-        assert_eq!(deleted, 1, "1 deleted expected");
-    }
-
-    #[test]
-    fn diff_updates_baseline_after_emit() {
-        // After a diff that emits a Created, the baseline must
-        // contain the new issue so a third diff doesn't re-emit it
-        // as a Created again.
-        let baseline = WatcherSnapshot::new();
-        let _ = diff_snapshot(
-            &baseline,
-            &[make_issue("beads-1", "old", ISSUE_STATUS_OPEN.to_string())],
-        );
-        let first_changes = diff_snapshot(
-            &baseline,
-            &[
-                make_issue("beads-1", "old", ISSUE_STATUS_OPEN.to_string()),
-                make_issue("beads-2", "new", ISSUE_STATUS_OPEN.to_string()),
-            ],
-        );
-        assert_eq!(first_changes.len(), 1);
-        let second_changes = diff_snapshot(
-            &baseline,
-            &[
-                make_issue("beads-1", "old", ISSUE_STATUS_OPEN.to_string()),
-                make_issue("beads-2", "new", ISSUE_STATUS_OPEN.to_string()),
-            ],
-        );
-        assert!(
-            second_changes.is_empty(),
-            "third diff with identical input must be idempotent, got {second_changes:?}"
-        );
-    }
-
-    #[test]
-    fn diff_empty_baseline_with_empty_read_seeds_with_zero() {
-        // Empty JSONL on first read: baseline is seeded with
-        // nothing, no changes emitted, is_seeded() flips true.
-        let baseline = WatcherSnapshot::new();
-        let changes = diff_snapshot(&baseline, &[]);
-        assert!(changes.is_empty());
-        assert!(baseline.is_seeded());
-        assert_eq!(baseline.len(), 0);
     }
 
     // ================================================================

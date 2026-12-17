@@ -246,7 +246,7 @@ cd src-tauri
 cargo test --lib server_mode_poll -- --ignored --nocapture
 ```
 
-`server_mode_poll_reports_a_remote_write` (`src/beads/watcher.rs`) needs
+`server_mode_poll_reports_a_remote_write` (`src/beads/watcher/mod.rs`) needs
 `dolt` and `bd` on `PATH` and takes about 20 s. It starts a throwaway
 `dolt sql-server` on a free loopback port (private `DOLT_ROOT_PATH`,
 data in a temp dir), creates two bd workspaces in server mode on the same
@@ -291,7 +291,7 @@ cd src-tauri
 cargo test --lib sync_round_trip -- --ignored --nocapture
 ```
 
-`embedded_writes_are_reported` (`src/beads/watcher.rs`) needs `bd` on
+`embedded_writes_are_reported` (`src/beads/watcher/mod.rs`) needs `bd` on
 `PATH` and takes about 25 s. It initializes an embedded bd workspace in a
 temp dir and checks the Dolt manifest signal: `bd comments add` (which
 leaves `.beads/last-touched` alone) arrives as a `delta` batch
