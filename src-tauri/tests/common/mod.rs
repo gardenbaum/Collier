@@ -27,6 +27,12 @@ use tempfile::TempDir;
 /// machines (e.g. CI without `bd`) that don't have the CLI installed.
 pub fn skip_if_no_bd() -> bool {
     if which::which("bd").is_err() {
+        // The bd matrix sets COLLIER_REQUIRE_BD so a missing bd fails
+        // the run instead of passing it silently (Collier-Native-01 F02).
+        assert!(
+            std::env::var_os("COLLIER_REQUIRE_BD").is_none(),
+            "bd not in PATH but COLLIER_REQUIRE_BD is set"
+        );
         eprintln!("SKIP: bd not in PATH");
         true
     } else {

@@ -50,6 +50,8 @@ jobs:
   check-rust:
     name: check:rust (fmt, clippy, test)
     runs-on: ubuntu-latest
+    # A hung test must fail the job, not hold the runner for hours.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v7

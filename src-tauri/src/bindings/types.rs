@@ -846,4 +846,65 @@ mod update_input_tests {
             ]
         );
     }
+
+    /// E06: the same fixture as `src/lib/filter-parity.test.ts`. bd
+    /// applies status and labels and single values; Rust only
+    /// post-filters multi-value priority, type and assignee. A single
+    /// value is doubled here so the post-filter handles it too, which
+    /// checks the shared semantics (OR within a dimension, numeric 0
+    /// equals P0, case-sensitive assignees, unassigned never matches).
+    #[test]
+    fn filter_parity_fixture_matches_the_frontend_cases() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../src/test/fixtures/filter-parity.json"
+        ))
+        .expect("fixture is JSON");
+        let issues: Vec<Issue> =
+            serde_json::from_value(fixture["issues"].clone()).expect("fixture issues parse");
+        assert_eq!(
+            issues[0].priority, issues[1].priority,
+            "numeric 0 and \"P0\" normalise to the same priority"
+        );
+
+        fn doubled<T: serde::de::DeserializeOwned + Clone>(
+            v: &serde_json::Value,
+        ) -> Option<Vec<T>> {
+            let mut values: Vec<T> = serde_json::from_value(v.clone()).ok()?;
+            if values.len() == 1 {
+                values.push(values[0].clone());
+            }
+            Some(values)
+        }
+
+        let mut checked = 0;
+        for case in fixture["cases"].as_array().expect("cases") {
+            let select = case["select"].as_object().expect("select");
+            if select
+                .keys()
+                .any(|k| !matches!(k.as_str(), "priority" | "type" | "assignees"))
+            {
+                continue; // status and labels are bd's job
+            }
+            let filters = ListFilters {
+                priority: select.get("priority").and_then(doubled),
+                issue_type: select.get("type").and_then(doubled),
+                assignees: select.get("assignees").and_then(doubled),
+                ..ListFilters::default()
+            };
+            let got: Vec<&str> = issues
+                .iter()
+                .filter(|i| filters.matches(i))
+                .map(|i| i.id.as_str())
+                .collect();
+            let expect: Vec<&str> = case["expect"]
+                .as_array()
+                .expect("expect")
+                .iter()
+                .map(|v| v.as_str().expect("id"))
+                .collect();
+            assert_eq!(got, expect, "case {}", case["name"]);
+            checked += 1;
+        }
+        assert!(checked >= 7, "covered {checked} cases");
+    }
 }

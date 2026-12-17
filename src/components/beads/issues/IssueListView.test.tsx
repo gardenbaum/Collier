@@ -12,7 +12,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { useEffect, type CSSProperties } from 'react'
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import i18n from '@/i18n/config'
 import { useIssueSortStore } from '@/store/issue-sort-store'
@@ -515,6 +519,56 @@ describe('IssueListView', () => {
       expect(filters).toEqual({})
     }
     expect(screen.getByTestId('list-footer')).toHaveTextContent('2')
+  })
+
+  it('filter and sort changes start no bd process with fresh data (E06)', async () => {
+    // The app's client keeps list data fresh for minutes; with fresh
+    // data, any bd call after the first one would be IPC caused by a
+    // filter or sort change, which the wave rules out.
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 5 * 60_000 } },
+    })
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [
+        makeIssue({ id: 'beads-a', priority: p(0), issue_type: 'bug' }),
+        makeIssue({ id: 'beads-b', priority: p(2), labels: [] }),
+        makeIssue({ id: 'beads-c', status: 'closed', priority: p(1) }),
+      ],
+    })
+
+    const { IssueListView } = await importSut()
+    render(
+      <QueryClientProvider client={client}>
+        <IssueListView cwd="/fake" onOpenIssue={vi.fn()} />
+      </QueryClientProvider>
+    )
+    await waitFor(() => {
+      expect(screen.getAllByTestId('issue-row')).toHaveLength(3)
+    })
+    const callsAfterLoad = mockBdList.mock.calls.length
+
+    act(() => {
+      const f = useIssueFilterStore.getState()
+      f.togglePriority('P0')
+      f.togglePriority('P2')
+      f.toggleStatus('open')
+      f.toggleType('bug')
+    })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('issue-row')).toHaveLength(1)
+    })
+    act(() => {
+      useIssueFilterStore.getState().toggleType('bug')
+      useIssueSortStore
+        .getState()
+        .setSort({ key: 'priority', direction: 'desc' })
+    })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('issue-row')).toHaveLength(2)
+    })
+
+    expect(mockBdList.mock.calls.length).toBe(callsAfterLoad)
   })
 
   it('windowing renders only the visible slice, not every issue', async () => {

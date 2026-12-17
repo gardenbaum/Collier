@@ -166,8 +166,26 @@ BD_PARITY_WORKSPACE=/tmp/parity-ws bunx vitest run src/lib/issue-filter.bd-parit
 ```
 
 The nightly `bd matrix` workflow (`.github/workflows/bd-matrix.yml`)
-runs it, plus the Rust integration tests in `src-tauri/tests/`, for
-the oldest supported bd (1.3.4) and the latest release.
+runs it, plus the Rust integration tests in `src-tauri/tests/`
+(`fixture`, `graph`, `blocked`, `cli_contract`), for the oldest
+supported bd (1.3.4), the version PR CI and E2E pin (`BEADS_VERSION`,
+currently 1.4.0) and the latest release. The job summary names the bd
+version and the parity seed; rerun a failure locally with
+`BD_PARITY_SEED=<seed>`. The workflow sets `COLLIER_REQUIRE_BD=1`, so
+a test that would skip for a missing bd or workspace fails instead.
+
+`cli_contract.rs` covers the CLI shapes the app parses: list rows, an
+empty list, the blocked set and the table-hash probe. Embedded storage
+has no `bd sql`; there the probe must fail as unsupported, not as a
+transient error. Server-mode hashes are covered by the E2E sync job.
+
+### Generated bindings
+
+`src/lib/bindings.ts` is generated from the Rust types. The Rust test
+`bindings::tests::committed_bindings_match_the_rust_types` regenerates
+it into a temp file and fails with the first differing lines when the
+committed file is out of date, so a changed wire struct without
+`bun run rust:bindings` fails `check:rust` locally and in CI.
 
 ## Rust Testing
 
