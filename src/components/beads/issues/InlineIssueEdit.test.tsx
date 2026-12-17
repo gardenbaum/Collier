@@ -26,6 +26,8 @@ const { mockBdUpdate, mockBdAssigneeListAll, mockBdListFacets } = vi.hoisted(
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
+    bdFacets: async (cwd: string) =>
+      (await import('@/test/facets')).facetsVia(mockBdListFacets, cwd),
     bdUpdate: mockBdUpdate,
     bdList: mockBdListFacets,
   },

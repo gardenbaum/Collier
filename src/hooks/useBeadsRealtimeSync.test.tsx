@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { listen } from '@tauri-apps/api/event'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useActivityStore } from '@/store/activity-store'
+import { facetsOf } from '@/test/facets'
 import type { Issue } from '@/lib/bindings'
 
 vi.mock('@/lib/logger', () => ({
@@ -16,7 +17,7 @@ vi.mock('@/lib/logger', () => ({
 }))
 
 import { commands } from '@/lib/tauri-bindings'
-import type { WatcherBatch, ChangeCategories } from '@/lib/bindings'
+import type { ChangeCategories, Facets, WatcherBatch } from '@/lib/bindings'
 import {
   beginWrite,
   endWrite,
@@ -412,6 +413,60 @@ describe('useBeadsRealtimeSync', () => {
       await Promise.resolve()
     })
     expect(list(qc)).toEqual([fresh])
+  })
+
+  it('keeps the Rust facets of each batch, with stable references (E05)', async () => {
+    const qc = makeQueryClient()
+    const FACETS = ['beads', 'facets', REPO]
+    await mount(qc)
+    const first = facetsOf([
+      makeIssue({ id: 'a', labels: [{ name: 'ui', color: null }] }),
+      makeIssue({ id: 'b', assignee: 'ada' }),
+    ])
+    await send({ ...baseline([makeIssue({ id: 'a' })]), facets: first })
+    await vi.waitFor(() => expect(qc.getQueryData(FACETS)).toEqual(first))
+    const labels = qc.getQueryData<Facets>(FACETS)?.labels
+
+    // A delta without facets (they did not change) leaves them alone.
+    await send(delta(2, { upserts: [makeIssue({ id: 'a', title: 'x' })] }))
+    expect(qc.getQueryData<Facets>(FACETS)?.labels).toBe(labels)
+
+    // New assignee counts; the unchanged labels keep their reference.
+    const second = facetsOf([
+      makeIssue({ id: 'a', labels: [{ name: 'ui', color: null }] }),
+      makeIssue({ id: 'b', assignee: 'bob' }),
+    ])
+    await send({ ...delta(3), facets: second })
+    await vi.waitFor(() =>
+      expect(qc.getQueryData<Facets>(FACETS)?.assignees[0]?.assignee).toBe(
+        'bob'
+      )
+    )
+    expect(qc.getQueryData<Facets>(FACETS)?.labels).toBe(labels)
+  })
+
+  it('drops a facets read that was in flight when a batch arrived', async () => {
+    const qc = makeQueryClient()
+    const FACETS = ['beads', 'facets', REPO]
+    await mount(qc)
+    const stale = facetsOf([makeIssue({ id: 'a', assignee: 'old' })])
+    let finishRead: (f: Facets) => void = () => undefined
+    // The cancelled read rejects; catch it at once (no unhandled rejection).
+    const read = qc
+      .fetchQuery({
+        queryKey: FACETS,
+        queryFn: () =>
+          new Promise<Facets>(resolve => {
+            finishRead = resolve
+          }),
+      })
+      .catch(() => undefined)
+    const fresh = facetsOf([makeIssue({ id: 'a', assignee: 'new' })])
+    await send({ ...baseline([makeIssue({ id: 'a' })]), facets: fresh })
+    await vi.waitFor(() => expect(qc.getQueryData(FACETS)).toEqual(fresh))
+    finishRead(stale)
+    await read
+    expect(qc.getQueryData(FACETS)).toEqual(fresh)
   })
 
   it('records the batch activity in one store update', async () => {

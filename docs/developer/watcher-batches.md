@@ -57,3 +57,23 @@ repo_path, read, store_write)` turns a full `bd list` read into the next
 - Frontend: `src/lib/watcher-batch.test.ts`,
   `src/hooks/useBeadsRealtimeSync.test.tsx` (one list update for a 500-row
   delta, replays, gaps, held-back rows, categories).
+
+## Facets and shared counts (Native-01 E05)
+
+The snapshot keeps label, assignee and status counts (`facets::FacetCounts`).
+A baseline counts them once; a delta subtracts the old contribution of every
+changed or deleted issue and adds the new one, so a single change never
+rescans the workspace. A count that drops to 0 removes its entry (the last
+issue losing a label removes the label).
+
+`WatcherBatch.facets` carries them with the revision on every baseline and on
+every delta that changed them (`None` otherwise). `useBeadsRealtimeSync`
+writes them into `['beads', 'facets', cwd]`; `bd_facets` answers the first
+read from the snapshot (or one full read without a watcher). TanStack Query's
+structural sharing keeps unchanged arrays by reference. The UI sorts the
+lists for the user's locale and keeps its own selection; it holds no counter:
+
+- sidebar and editors: `useLabelFacets`, `useAssigneeFacets`;
+- workspace rail: `useCachedFacets(path).summary` (cache only, no fetch);
+- «All projects», active row: `useFacets(path).summary`. Other rows keep the
+  cold summary of D01.

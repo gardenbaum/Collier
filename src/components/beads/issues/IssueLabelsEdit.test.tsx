@@ -24,6 +24,8 @@ const {
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
+    bdFacets: async (cwd: string) =>
+      (await import('@/test/facets')).facetsVia(mockBdListFacets, cwd),
     bdLabelAdd: mockBdLabelAdd,
     bdLabelRemove: mockBdLabelRemove,
     bdLabelPropagate: mockBdLabelPropagate,

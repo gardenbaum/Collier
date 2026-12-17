@@ -181,6 +181,8 @@ export function isStaleAfter(
     if (isGateList(queryKey)) return categories.store
     return categories.rows || categories.store
   }
+  // Facets come with the batches themselves (E05).
+  if (kind === 'facets') return false
   if (categories.store) return true
   if (EXTERNAL_VIEWS.has(kind as string) || kind === 'gates') return false
   if (kind === 'show') {
