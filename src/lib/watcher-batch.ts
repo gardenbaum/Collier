@@ -178,7 +178,11 @@ export function isStaleAfter(
   if (root !== 'beads' || repo !== cwd) return false
   if (kind === 'list') {
     if (isUnfilteredList(queryKey)) return false
-    if (isGateList(queryKey)) return categories.store
+    // A gate is no list row: creating or closing one shows up as a
+    // dependency change of the issue it blocks. If that lands in the
+    // same batch as row edits, Rust drops `store` (B06), so the
+    // dependency change has to refetch the gates on its own.
+    if (isGateList(queryKey)) return categories.store || categories.dependencies
     return categories.rows || categories.store
   }
   // Facets come with the batches themselves (E05).
