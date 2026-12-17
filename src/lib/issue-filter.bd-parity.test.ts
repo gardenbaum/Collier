@@ -18,6 +18,16 @@ import { filterIssues, type IssueFilterSelection } from './issue-filter'
 import { selectionArb } from '@/test/issue-arbitraries'
 
 const workspace = process.env.BD_PARITY_WORKSPACE
+// The bd matrix sets COLLIER_REQUIRE_BD: a missing workspace must fail
+// the run there, not skip the parity check unnoticed (F02).
+const required = process.env.COLLIER_REQUIRE_BD !== undefined
+const seed = Number(process.env.BD_PARITY_SEED ?? Date.now() % 2 ** 31)
+
+describe.runIf(required)('bd parity prerequisites', () => {
+  it('has a seeded bd workspace', () => {
+    expect(workspace, 'BD_PARITY_WORKSPACE').toBeDefined()
+  })
+})
 
 type RawIssue = Omit<Issue, 'labels'> & {
   labels?: (string | { name: string })[]
@@ -69,6 +79,8 @@ const ids = (issues: Issue[]) => issues.map(i => i.id).sort()
 
 describe.skipIf(workspace === undefined)('local filter vs. bd', () => {
   it('returns what bd returns for the same filters', () => {
+    // Rerun a failure with BD_PARITY_SEED=<seed>.
+    console.info(`bd parity seed ${seed}`)
     const all = bdList([])
     expect(all.length).toBeGreaterThan(0)
     const pools = {
@@ -84,7 +96,7 @@ describe.skipIf(workspace === undefined)('local filter vs. bd', () => {
       fc.property(selectionArb(pools, true), sel => {
         expect(ids(filterIssues(all, sel))).toEqual(ids(bdFiltered(sel)))
       }),
-      { numRuns: Number(process.env.BD_PARITY_RUNS ?? 60) }
+      { numRuns: Number(process.env.BD_PARITY_RUNS ?? 60), seed }
     )
   }, 600_000)
 })

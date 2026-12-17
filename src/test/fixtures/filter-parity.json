@@ -1,0 +1,127 @@
+{
+  "about": "Shared filter semantics (Collier-Native-01 E06). Vitest checks filterIssues (list and board), Rust checks ListFilters::matches and the priority normalisation on the same cases. Priorities arrive from bd as numbers or as P0..P4.",
+  "issues": [
+    {
+      "id": "f-1",
+      "title": "P0 numeric",
+      "status": "open",
+      "priority": 0,
+      "issue_type": "bug",
+      "created_at": "2026-12-01T00:00:00Z",
+      "assignee": "ada",
+      "labels": [{ "name": "ui" }, { "name": "urgent" }]
+    },
+    {
+      "id": "f-2",
+      "title": "P0 string",
+      "status": "in_progress",
+      "priority": "P0",
+      "issue_type": "task",
+      "created_at": "2026-12-01T00:00:00Z",
+      "assignee": "bob",
+      "labels": [{ "name": "ui" }]
+    },
+    {
+      "id": "f-3",
+      "title": "No assignee",
+      "status": "open",
+      "priority": 2,
+      "issue_type": "feature",
+      "created_at": "2026-12-01T00:00:00Z",
+      "labels": [{ "name": "urgent" }]
+    },
+    {
+      "id": "f-4",
+      "title": "Closed",
+      "status": "closed",
+      "priority": "P1",
+      "issue_type": "bug",
+      "created_at": "2026-12-01T00:00:00Z",
+      "assignee": "ada",
+      "labels": []
+    },
+    {
+      "id": "f-5",
+      "title": "Custom status",
+      "status": "review",
+      "priority": 4,
+      "issue_type": "chore",
+      "created_at": "2026-12-01T00:00:00Z",
+      "assignee": "Ada",
+      "labels": [{ "name": "UI" }]
+    },
+    {
+      "id": "f-6",
+      "title": "Epic",
+      "status": "blocked",
+      "priority": "P2",
+      "issue_type": "epic",
+      "created_at": "2026-12-01T00:00:00Z",
+      "assignee": "bob",
+      "labels": [{ "name": "ui" }, { "name": "infra" }, { "name": "urgent" }]
+    }
+  ],
+  "cases": [
+    {
+      "name": "no filter keeps everything",
+      "select": {},
+      "expect": ["f-1", "f-2", "f-3", "f-4", "f-5", "f-6"]
+    },
+    {
+      "name": "P0 matches numeric 0 and string P0",
+      "select": { "priority": ["P0"] },
+      "expect": ["f-1", "f-2"]
+    },
+    {
+      "name": "numeric priority 0 selection",
+      "select": { "priority": [0] },
+      "expect": ["f-1", "f-2"]
+    },
+    {
+      "name": "several priorities are OR",
+      "select": { "priority": ["P1", "P4"] },
+      "expect": ["f-4", "f-5"]
+    },
+    {
+      "name": "several types are OR",
+      "select": { "type": ["bug", "epic"] },
+      "expect": ["f-1", "f-4", "f-6"]
+    },
+    {
+      "name": "several labels are AND",
+      "select": { "labels": ["ui", "urgent"] },
+      "expect": ["f-1", "f-6"]
+    },
+    {
+      "name": "labels are case-sensitive like bd",
+      "select": { "labels": ["UI"] },
+      "expect": ["f-5"]
+    },
+    {
+      "name": "several assignees are OR, case-sensitive",
+      "select": { "assignees": ["ada", "bob"] },
+      "expect": ["f-1", "f-2", "f-4", "f-6"]
+    },
+    {
+      "name": "an assignee filter drops unassigned issues",
+      "select": { "assignees": ["ada"] },
+      "expect": ["f-1", "f-4"]
+    },
+    {
+      "name": "custom status",
+      "select": { "status": ["review"] },
+      "expect": ["f-5"]
+    },
+    {
+      "name": "combined filters are AND across dimensions",
+      "select": {
+        "status": ["open", "blocked"],
+        "priority": ["P0", "P2"],
+        "labels": ["urgent"],
+        "assignees": ["ada", "bob"]
+      },
+      "expect": ["f-1", "f-6"]
+    },
+    { "name": "nothing matches", "select": { "type": ["gate"] }, "expect": [] }
+  ]
+}

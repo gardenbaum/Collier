@@ -8,7 +8,10 @@ name: bd matrix
 #     `bd list` returns for random filter selections
 #     (src/lib/issue-filter.bd-parity.test.ts, fast-check), and
 #   - runs the Rust integration tests that parse real bd output
-#     (src-tauri/tests/fixture.rs, graph.rs).
+#     (src-tauri/tests/fixture.rs, graph.rs, blocked.rs, cli_contract.rs).
+# COLLIER_REQUIRE_BD turns a skipped bd test into a failure, so a
+# missing bd or workspace is visible. The parity seed is printed in the
+# job summary; rerun a failure with BD_PARITY_SEED=<seed>.
 # A red run on "latest" means a new bd release changed something the
 # app relies on; PR CI keeps pinning BEADS_VERSION in ci.yml/e2e.yml.
 
@@ -21,6 +24,7 @@ on:
     paths:
       - .github/workflows/bd-matrix.yml
       - src/lib/issue-filter.bd-parity.test.ts
+      - src-tauri/tests/cli_contract.rs
 
 permissions:
   contents: read
@@ -31,6 +35,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  COLLIER_REQUIRE_BD: '1'
 
 jobs:
   bd:
@@ -41,8 +46,9 @@ jobs:
       fail-fast: false
       matrix:
         # Oldest bd the app keeps compatibility code for (1.3.4 JSON
-        # shapes), and whatever upstream released last.
-        bd: [v1.3.4, latest]
+        # shapes), the version PR CI and E2E pin (BEADS_VERSION in
+        # ci.yml/e2e.yml; keep in step) and whatever upstream released last.
+        bd: [v1.3.4, v1.4.0, latest]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -88,7 +94,11 @@ jobs:
         env:
           BD_PARITY_WORKSPACE: ${{ runner.temp }}/parity-ws
           BD_PARITY_RUNS: '200'
-        run: bunx vitest run src/lib/issue-filter.bd-parity.test.ts
+        run: |
+          set -euo pipefail
+          seed="${BD_PARITY_SEED:-$(( $(date +%s) % 2147483647 ))}"
+          echo "bd $(bd --version), parity seed $seed" >> "$GITHUB_STEP_SUMMARY"
+          BD_PARITY_SEED="$seed" bunx vitest run src/lib/issue-filter.bd-parity.test.ts
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@1.100
@@ -103,4 +113,4 @@ jobs:
 
       - name: Rust integration tests against real bd
         working-directory: src-tauri
-        run: cargo test --test fixture --test graph
+        run: cargo test --test fixture --test graph --test blocked --test cli_contract -- --nocapture
