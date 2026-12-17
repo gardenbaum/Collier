@@ -129,6 +129,8 @@ describe('isStaleAfter', () => {
     const gateList = ['beads', 'list', '/r', { issueType: ['gate'] }]
     expect(stale(gateList, { rows: true })).toBe(false)
     expect(stale(gateList, { store: true })).toBe(true)
+    // Gate created with --blocks next to row edits: no store flag.
+    expect(stale(gateList, { rows: true, dependencies: true })).toBe(true)
     expect(stale(['beads', 'list', '/r', { status: ['open'] }], {})).toBe(false)
     expect(stale(['beads', 'gates', '/r'], { rows: true })).toBe(false)
     expect(stale(['beads', 'sync-status', '/r'], { rows: true })).toBe(false)
