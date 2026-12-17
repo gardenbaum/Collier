@@ -52,8 +52,12 @@ repo_path, read, store_write)` turns a full `bd list` read into the next
 ## Tests
 
 - Rust: `watch_batch.rs` unit tests (10'000 rows / 500 changes as one
-  delta, oversized deltas, activity JSON shape) and the refresher tests in
-  `watcher.rs`.
+  delta, oversized deltas, activity JSON shape), the refresher tests in
+  `watcher/mod.rs`, and the pure diff tests in `watcher/snapshot.rs`.
+- Replay: `replay_of_a_fixed_change_trail_matches_the_golden_record` pins
+  the batches of a fixed change trail in
+  `src-tauri/tests/fixtures/watcher-replay.golden`. A change to event order
+  or count fails it; regenerate on purpose with `WATCHER_REPLAY_WRITE=1`.
 - Frontend: `src/lib/watcher-batch.test.ts`,
   `src/hooks/useBeadsRealtimeSync.test.tsx` (one list update for a 500-row
   delta, replays, gaps, held-back rows, categories).

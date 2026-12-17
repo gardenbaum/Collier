@@ -36,7 +36,7 @@
 //!
 //! Follow-up PRs can reuse the same helpers to dedupe the same fixture
 //! shape in non-beads/ modules (e.g. `gates.rs`, `jsonl.rs`,
-//! `watcher.rs`).
+//! `watcher/`).
 
 use serde_json::{json, Value};
 

@@ -14,6 +14,15 @@
 
 on:
   workflow_call:
+    inputs:
+      # F03 stress run (e2e-stress.yml): run one spec `repeat` times on
+      # one runner instead of the sharded suite.
+      stress_spec:
+        type: string
+        default: ''
+      repeat:
+        type: number
+        default: 1
 
 env:
   CARGO_TERM_COLOR: always
@@ -38,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(inputs.stress_spec == '' && '[1, 2]' || '[1]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -137,8 +146,11 @@ jobs:
       - name: Generate second E2E fixture workspace
         run: |
           set -euo pipefail
-          rm -rf /tmp/e2e-workspace-b
+          rm -rf /tmp/e2e-workspace-b /tmp/e2e-f03-a /tmp/e2e-f03-b
           scripts/make-second-fixture.sh /tmp/e2e-workspace-b
+          # F03: two isolated workspaces for the concurrent-edit spec.
+          scripts/make-second-fixture.sh /tmp/e2e-f03-a
+          scripts/make-second-fixture.sh /tmp/e2e-f03-b
           # Pre-populate ~/.beads/registry.json with both fixtures
           # so the WorkspaceSwitcher dropdown shows both entries
           # on first render. Without this, the dropdown would only
@@ -154,7 +166,7 @@ jobs:
           # colons make the YAML linter happy.
           mkdir -p "$HOME/.beads"
           cat >"$HOME/.beads/registry.json" <<'REGISTRY_END'
-          { "version" : 1, "workspaces" : [ { "path" : "/tmp/e2e-workspace" }, { "path" : "/tmp/e2e-workspace-b" }, { "path" : "/tmp/e2e-workspace-large" } ] }
+          { "version" : 1, "workspaces" : [ { "path" : "/tmp/e2e-workspace" }, { "path" : "/tmp/e2e-workspace-b" }, { "path" : "/tmp/e2e-workspace-large" }, { "path" : "/tmp/e2e-f03-a" }, { "path" : "/tmp/e2e-f03-b" } ] }
           REGISTRY_END
           echo "Registry written to $HOME/.beads/registry.json"
           cat "$HOME/.beads/registry.json"
@@ -352,6 +364,7 @@ jobs:
           exit 1
 
       - name: Run E2E smoke test
+        if: inputs.stress_spec == ''
         run: bun run test:e2e --shard "${{ matrix.shard }}/2"
         env:
           E2E_TAURI_EXECUTABLE: ${{ github.workspace }}/src-tauri/target/debug/collier
@@ -363,6 +376,28 @@ jobs:
           # spec resolve the file from it. Falls back to the cwd
           # for local dev so the contract is unchanged.
           E2E_FIXTURE_DIR: /tmp/e2e-workspace
+
+      - name: Stress run (${{ inputs.stress_spec }} x ${{ inputs.repeat }})
+        if: inputs.stress_spec != ''
+        env:
+          E2E_TAURI_EXECUTABLE: ${{ github.workspace }}/src-tauri/target/debug/collier
+          E2E_FIXTURE_DIR: /tmp/e2e-workspace
+          SPEC: ${{ inputs.stress_spec }}
+          REPEAT: ${{ inputs.repeat }}
+        run: |
+          set -euo pipefail
+          base=$(( $(date +%s) % 100000 ))
+          for i in $(seq 1 "$REPEAT"); do
+            seed=$(( base + i ))
+            echo "::group::run $i of $REPEAT, F03_SEED=$seed"
+            if ! F03_SEED="$seed" bun run test:e2e --spec "tests/e2e/$SPEC"; then
+              echo "run $i failed with F03_SEED=$seed" >> "$GITHUB_STEP_SUMMARY"
+              echo "::endgroup::"
+              exit 1
+            fi
+            echo "run $i passed, F03_SEED=$seed" >> "$GITHUB_STEP_SUMMARY"
+            echo "::endgroup::"
+          done
 
       # Best-effort cleanup: kill the driver even if the test step
       # was skipped, so the runner can reclaim resources quickly.
@@ -411,6 +446,7 @@ jobs:
   # run because they need bd and dolt. A job of its own so it runs in
   # parallel with the GUI suite instead of in front of it.
   sync:
+    if: inputs.stress_spec == ''
     name: sync round trips (bd + Dolt)
     runs-on: ubuntu-latest
     steps:
@@ -457,3 +493,7 @@ jobs:
           sync_round_trip
           server_mode_poll_reports_a_remote_write
           embedded_writes_are_reported
+
+      - name: Endurance short run (F04 structural limits)
+        working-directory: src-tauri
+        run: cargo test --test endurance -- --ignored --nocapture

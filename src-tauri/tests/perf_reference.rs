@@ -25,86 +25,17 @@
 //! open (`visible: null`) unless `COLLIER_PERF_VISIBLE_MS` brings a
 //! value from an E2E run. Only the temporary workspace is written.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 use std::time::Instant;
 
 use serde_json::{json, Value};
-use tauri_app_lib::beads_export_for_tests::{
-    diff_snapshot, envelope, runner, Issue, WatcherSnapshot, FULL_LIST_ARGV,
-};
+use tauri_app_lib::beads_export_for_tests::{diff_snapshot, Issue, WatcherSnapshot};
 use tempfile::TempDir;
 
 mod common;
-
-fn env_usize(name: &str, default: usize) -> usize {
-    std::env::var(name)
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(default)
-}
-
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("repo root")
-        .to_path_buf()
-}
-
-fn run(dir: &Path, program: &str, args: &[&str]) -> String {
-    let out = Command::new(program)
-        .args(args)
-        .current_dir(dir)
-        .env_remove("BD_SYNC_REMOTE")
-        .output()
-        .unwrap_or_else(|e| panic!("spawn {program}: {e}"));
-    assert!(
-        out.status.success(),
-        "{program} {args:?} failed:\n{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
-
-/// Nearest-rank percentile, as the app's diagnostics compute it.
-fn percentile(sorted: &[f64], pct: usize) -> f64 {
-    if sorted.is_empty() {
-        return 0.0;
-    }
-    let rank = (sorted.len() * pct).div_ceil(100).max(1);
-    sorted[rank.min(sorted.len()) - 1]
-}
-
-fn summary(mut ms: Vec<f64>) -> Value {
-    ms.sort_by(f64::total_cmp);
-    json!({
-        "n": ms.len(),
-        "p50_ms": percentile(&ms, 50),
-        "p95_ms": percentile(&ms, 95),
-        "max_ms": ms.last().copied().unwrap_or(0.0),
-    })
-}
-
-fn ms_since(t: Instant) -> f64 {
-    t.elapsed().as_secs_f64() * 1000.0
-}
-
-/// One full read the way the watcher does it (`bd list` + the
-/// production `extract_issues`). Returns the issues, the answer's size
-/// in bytes and the read's duration; the byte count is taken outside
-/// the timed spans.
-async fn read(dir: &Path) -> (Vec<Issue>, usize, f64) {
-    let started = Instant::now();
-    let out = runner::run_bd(&FULL_LIST_ARGV, dir).await.expect("bd list");
-    let run_ms = ms_since(started);
-    let runner::BdOutput::Json { value } = out else {
-        panic!("expected JSON");
-    };
-    let bytes = value.to_string().len();
-    let started = Instant::now();
-    let issues = envelope::extract_issues(value).expect("issues");
-    (issues, bytes, run_ms + ms_since(started))
-}
+#[path = "common/perf.rs"]
+mod perf;
+use perf::{env_usize, ms_since, read, repo_root, run, summary};
 
 /// `issues` with the first `n` titles changed, deterministically.
 fn mutated(issues: &[Issue], n: usize, round: usize) -> Vec<Issue> {
