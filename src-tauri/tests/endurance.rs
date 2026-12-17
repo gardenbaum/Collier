@@ -126,7 +126,10 @@ async fn endurance_cycles_keep_batches_exact_and_leave_no_processes() {
                 let mut v: Value = serde_json::from_str(line).expect("jsonl");
                 if i < burst {
                     v["title"] = json!(format!("endurance c{cycle} #{i}"));
-                    v["updated_at"] = json!(format!("2099-01-01T00:{:02}:00Z", cycle % 60));
+                    // bd import only takes a row with a newer updated_at:
+                    // one second later per cycle, for up to a day of cycles.
+                    let (h, m, sec) = (cycle / 3600, cycle / 60 % 60, cycle % 60);
+                    v["updated_at"] = json!(format!("2099-01-01T{h:02}:{m:02}:{sec:02}Z"));
                 }
                 v.to_string()
             })
