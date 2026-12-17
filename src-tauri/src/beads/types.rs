@@ -356,7 +356,7 @@ pub struct Comment {
 /// derived field. A flat `LabelWithCount { label, count }` is the
 /// honest shape; any future "label has metadata" expansion
 /// becomes a new struct, not a v1 break.
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LabelWithCount {
     pub label: String,
@@ -385,7 +385,7 @@ pub struct LabelWithCount {
 /// `Option::None`s everywhere today and constrain a v2 metadata
 /// shape prematurely. Reuse the flat shape; expand when a real
 /// metadata field lands.
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AssigneeWithCount {
     pub assignee: String,

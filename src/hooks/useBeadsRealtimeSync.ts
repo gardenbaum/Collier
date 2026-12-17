@@ -101,6 +101,10 @@ async function applyToCaches(
 ): Promise<Set<string>> {
   const cwd = batch.repoPath
   const changed = new Set<string>()
+  // Facets are counted in Rust and travel with the batch (E05).
+  if (batch.facets != null) {
+    queryClient.setQueryData(['beads', 'facets', cwd], batch.facets)
+  }
   if (batch.kind === 'baseline') {
     for (const row of batch.upserts) {
       if (hasWriteInFlight(cwd, row.id)) deferRow(cwd, row.id)

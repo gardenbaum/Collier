@@ -1,5 +1,6 @@
 pub mod detect;
 pub mod envelope;
+pub mod facets;
 pub mod gates;
 pub mod graph;
 pub mod insights;

@@ -27,7 +27,7 @@ use tokio::sync::Semaphore;
 
 use crate::beads::envelope::take_data;
 use crate::beads::list::FULL_LIST_ARGV;
-use crate::beads::{runner, BdError, BdResult, Issue};
+use crate::beads::{runner, BdError, BdResult};
 
 /// Cold summaries that may run at the same time.
 pub const COLD_SUMMARY_SLOTS: usize = 3;
@@ -100,9 +100,11 @@ pub fn from_counts(counts: BTreeMap<String, u32>, source: SummarySource) -> Work
     }
 }
 
-/// Counts over issues the caller already holds (the watcher snapshot).
+/// Counts over issues the caller holds (tests; the watcher keeps its
+/// counts incrementally in `facets::FacetCounts`).
+#[cfg(test)]
 pub fn from_issues<'a>(
-    issues: impl IntoIterator<Item = &'a Issue>,
+    issues: impl IntoIterator<Item = &'a crate::beads::Issue>,
     source: SummarySource,
 ) -> WorkspaceSummary {
     let mut counts = BTreeMap::new();
@@ -229,10 +231,8 @@ pub async fn bd_workspace_summary(
     cwd: String,
 ) -> BdResult<WorkspaceSummary> {
     if let Some(view) = state.view(&cwd) {
-        return Ok(from_issues(
-            view.rows().iter().map(|issue| &**issue),
-            SummarySource::Watcher,
-        ));
+        // Kept incrementally with the snapshot (E05): no scan.
+        return Ok(view.facets().summary());
     }
     cold_summary(Path::new(&cwd)).await
 }
@@ -240,6 +240,7 @@ pub async fn bd_workspace_summary(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::beads::Issue;
     use serde_json::json;
 
     fn issue(id: &str, status: &str) -> Issue {

@@ -29,6 +29,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use specta::Type;
 
+use crate::beads::facets::{FacetCounts, Facets};
 use crate::beads::{Issue, IssuePriority};
 
 /// Upper bound for rows in a delta batch; beyond it a baseline is
@@ -50,10 +51,24 @@ pub struct Snapshot {
     pub revision: u32,
     rows: Vec<Arc<Issue>>,
     index: HashMap<String, usize>,
+    /// Label, assignee and status counts of `rows` (E05), kept
+    /// incrementally from one revision to the next.
+    facets: FacetCounts,
 }
 
 impl Snapshot {
+    /// A snapshot whose facets are counted in full (baselines).
     fn new(session: u32, revision: u32, rows: Vec<Arc<Issue>>) -> Self {
+        let facets = FacetCounts::of(rows.iter().map(|issue| &**issue));
+        Self::with_facets(session, revision, rows, facets)
+    }
+
+    fn with_facets(
+        session: u32,
+        revision: u32,
+        rows: Vec<Arc<Issue>>,
+        facets: FacetCounts,
+    ) -> Self {
         let index = rows
             .iter()
             .enumerate()
@@ -64,7 +79,12 @@ impl Snapshot {
             revision,
             rows,
             index,
+            facets,
         }
+    }
+
+    pub fn facets(&self) -> &FacetCounts {
+        &self.facets
     }
 
     /// The issues in bd's order.
@@ -231,6 +251,9 @@ pub struct WatcherBatch {
     pub deleted: Vec<String>,
     pub activity: Vec<ActivityRecord>,
     pub categories: ChangeCategories,
+    /// Facets of this revision (E05): set on a baseline and whenever a
+    /// delta changed them, `None` when they stayed the same.
+    pub facets: Option<Facets>,
 }
 
 /// The result of folding one read: the next snapshot and the batch to
@@ -268,6 +291,7 @@ pub fn fold(
     let mut created: Vec<String> = Vec::new();
     let mut activity: Vec<ActivityRecord> = Vec::new();
     let mut categories = ChangeCategories::default();
+    let mut facets = prev.facets.clone();
     // Unchanged rows keep the previous snapshot's allocation.
     let rows: Vec<Arc<Issue>> = rows
         .into_iter()
@@ -275,6 +299,8 @@ pub fn fold(
             Some(old) if **old == *issue => Arc::clone(old),
             Some(old) => {
                 classify(&mut categories, Some(old), &issue);
+                facets.remove(old);
+                facets.add(&issue);
                 let changes = diff_issue(old, &issue);
                 if !changes.is_empty() || old.updated_at != issue.updated_at {
                     activity.push(ActivityRecord {
@@ -289,6 +315,7 @@ pub fn fold(
             }
             None => {
                 classify(&mut categories, None, &issue);
+                facets.add(&issue);
                 activity.push(ActivityRecord {
                     issue_id: issue.id.clone(),
                     title: issue.title.clone(),
@@ -305,6 +332,7 @@ pub fn fold(
     let mut deleted: Vec<String> = Vec::new();
     for old in prev.rows() {
         if !next_ids.contains(old.id.as_str()) {
+            facets.remove(old);
             categories.rows = true;
             categories.dependencies = true;
             activity.push(ActivityRecord {
@@ -325,7 +353,7 @@ pub fn fold(
             .zip(rows.iter())
             .any(|(a, b)| a.id != b.id);
         let revision = prev.revision + u32::from(store_write || order_changed);
-        let snapshot = Arc::new(Snapshot::new(session, revision, rows));
+        let snapshot = Arc::new(Snapshot::with_facets(session, revision, rows, facets));
         let batch = if order_changed {
             Some(baseline_batch(&snapshot, repo_path))
         } else if store_write {
@@ -342,6 +370,7 @@ pub fn fold(
                     store: true,
                     ..ChangeCategories::default()
                 },
+                facets: None,
             })
         } else {
             None
@@ -356,7 +385,13 @@ pub fn fold(
     // (bd rewrote those rows): no broad reload, so a title edit
     // doesn't refetch gates, remotes or worktrees (B06). Window focus
     // still rereads gates.
-    let snapshot = Arc::new(Snapshot::new(session, prev.revision + 1, rows));
+    let facets_changed = facets != prev.facets;
+    let snapshot = Arc::new(Snapshot::with_facets(
+        session,
+        prev.revision + 1,
+        rows,
+        facets,
+    ));
     let oversized = upserts.len() > MAX_DELTA_ROWS || upserts.len() * 2 > snapshot.len().max(1);
     let batch = if oversized && snapshot.len() > MAX_DELTA_ROWS / 4 {
         let mut batch = baseline_batch(&snapshot, repo_path);
@@ -375,6 +410,7 @@ pub fn fold(
             deleted,
             activity,
             categories,
+            facets: facets_changed.then(|| snapshot.facets.to_wire(Some(snapshot.revision))),
         }
     };
     Folded {
@@ -397,6 +433,7 @@ pub fn baseline_batch(snapshot: &Snapshot, repo_path: &str) -> WatcherBatch {
         deleted: Vec::new(),
         activity: Vec::new(),
         categories: ChangeCategories::everything(),
+        facets: Some(snapshot.facets.to_wire(Some(snapshot.revision))),
     }
 }
 
@@ -781,6 +818,45 @@ mod tests {
         assert_eq!(row.labels, full[0].labels);
         assert_eq!(row.dependency_count, full[0].dependency_count);
         assert_eq!(full[0].clone().into_row(), *row);
+    }
+
+    #[test]
+    fn facets_follow_deltas_without_a_rescan() {
+        let mut tagged = issue("a", "A");
+        tagged.labels = vec![Label {
+            name: "solo".into(),
+            color: None,
+        }];
+        let prev = start(vec![tagged.clone(), issue("b", "B")]);
+        let first = baseline_batch(&prev, "/r").facets.expect("baseline facets");
+        assert_eq!(first.labels[0].label, "solo");
+
+        // A title change keeps the counts: no facets in the batch.
+        let mut renamed = tagged.clone();
+        renamed.title = "A2".into();
+        let same = fold(Some(&prev), 7, "/r", vec![renamed, issue("b", "B")], false);
+        assert!(same.batch.expect("delta").facets.is_none());
+
+        // Removing the last use of a label removes the label.
+        let next = fold(
+            Some(&same.snapshot),
+            7,
+            "/r",
+            vec![issue("a", "A2"), issue("b", "B")],
+            false,
+        );
+        let facets = next.batch.expect("delta").facets.expect("changed facets");
+        assert!(facets.labels.is_empty());
+        assert_eq!(facets.revision, Some(next.snapshot.revision));
+        assert_eq!(
+            *next.snapshot.facets(),
+            FacetCounts::of(next.snapshot.rows().iter().map(|i| &**i))
+        );
+
+        // Deleting an issue updates the status counts.
+        let gone = fold(Some(&next.snapshot), 7, "/r", vec![issue("a", "A2")], false);
+        let facets = gone.batch.expect("delta").facets.expect("changed facets");
+        assert_eq!(facets.summary.total, 1);
     }
 
     #[test]

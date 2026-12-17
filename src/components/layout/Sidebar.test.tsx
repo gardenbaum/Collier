@@ -56,6 +56,8 @@ const {
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
+    bdFacets: async (cwd: string) =>
+      (await import('@/test/facets')).facetsVia(mockBdList, cwd),
     bdList: mockBdList,
     bdGateList: () => Promise.resolve({ status: 'ok', data: [] }),
     bdStatuses: mockBdStatuses,

@@ -26,12 +26,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { useCachedBeadList } from '@/hooks/useBeadList'
+import { useCachedFacets } from '@/hooks/useIssueFacets'
 import {
   useOrderedWorkspaces,
   type DisplayWorkspace,
 } from '@/hooks/useWorkspaceEntries'
-import { workspaceCounts } from '@/lib/workspace-counts'
 import { openWorkspace } from '@/lib/workspace-actions'
 import { logger } from '@/lib/logger'
 import { useWorkspaceStore } from '@/store/workspace-store'
@@ -95,8 +94,7 @@ function RailButton({ workspace, active, onEdit }: RailButtonProps) {
   const path = workspace.entry.path
   // Cached data only: never load a workspace just to draw its badge,
   // and never hold its dataset in the cache (no query observer).
-  const cached = useCachedBeadList(path)
-  const counts = cached ? workspaceCounts(cached) : null
+  const counts = useCachedFacets(path)?.summary ?? null
   const title = [
     workspace.label,
     path,

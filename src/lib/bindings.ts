@@ -526,6 +526,11 @@ export const commands = {
 	 */
 	bdWorkspaceSummary: (cwd: string, options?: InvokeOptions) => typedError<WorkspaceSummary, BdError>(__TAURI_INVOKE("bd_workspace_summary", { cwd }, options)),
 	/**
+	 * Facets of `cwd`: from the watcher snapshot when it covers `cwd`,
+	 * otherwise from one full read.
+	 */
+	bdFacets: (cwd: string, options?: InvokeOptions) => typedError<Facets, BdError>(__TAURI_INVOKE("bd_facets", { cwd }, options)),
+	/**
 	 * Run `bd gate list [--all] --json` in `cwd` and return the parsed
 	 * entries. Default scope is open gates (matching the CLI's own
 	 * default); pass `include_closed: true` to opt into the full
@@ -1079,6 +1084,19 @@ export type DetailsTag = "details";
 export type EventCount = {
 	event: string,
 	count: number,
+};
+
+/**
+ *  Facets of a workspace as the UI receives them. Lists are in byte
+ *  order; the UI sorts them for its locale.
+ */
+export type Facets = {
+	/**  The watcher revision they belong to; `None` for a cold read. */
+	revision?: number | null,
+	labels: LabelWithCount[],
+	assignees: AssigneeWithCount[],
+	/**  Status counts (open, in progress, blocked, closed, active). */
+	summary: WorkspaceSummary,
 };
 
 /**
@@ -1884,6 +1902,11 @@ export type WatcherBatch = {
 	deleted: string[],
 	activity: ActivityRecord[],
 	categories: ChangeCategories,
+	/**
+	 *  Facets of this revision (E05): set on a baseline and whenever a
+	 *  delta changed them, `None` when they stayed the same.
+	 */
+	facets?: Facets | null,
 };
 
 /**  A single workspace the dropdown can switch to. */

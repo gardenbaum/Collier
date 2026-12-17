@@ -15,6 +15,8 @@ const { mockListWorkspaces, mockBdList, mockSummary, mockOpenWorkspace } =
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
+    bdFacets: async (cwd: string) =>
+      (await import('@/test/facets')).facetsVia(mockBdList, cwd),
     listWorkspaces: mockListWorkspaces,
     bdList: mockBdList,
     bdWorkspaceSummary: mockSummary,

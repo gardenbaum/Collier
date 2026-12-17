@@ -11,7 +11,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
-import type { CSSProperties } from 'react'
+import { useEffect, type CSSProperties } from 'react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import i18n from '@/i18n/config'
 import { useIssueSortStore } from '@/store/issue-sort-store'
@@ -63,6 +64,12 @@ const { getVirtualizerOverride, setVirtualizerOverride } = vi.hoisted(() => {
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
+    // Facets are not under test here; answering them from bdList
+    // would consume its one-shot answers.
+    bdFacets: async () => ({
+      status: 'ok',
+      data: (await import('@/test/facets')).facetsOf([]),
+    }),
     bdList: mockBdList,
   },
 }))
@@ -610,12 +617,25 @@ describe('IssueListView', () => {
 
     const { IssueListView } = await importSut()
     const onOpenIssue = vi.fn()
+    let client: QueryClient | null = null
+    const Probe = ({ onClient }: { onClient: (qc: QueryClient) => void }) => {
+      const qc = useQueryClient()
+      useEffect(() => onClient(qc), [qc, onClient])
+      return null
+    }
     render(
-      <IssueListView
-        cwd="/fake"
-        onOpenIssue={onOpenIssue}
-        containerHeight={200}
-      />
+      <>
+        <Probe
+          onClient={qc => {
+            client = qc
+          }}
+        />
+        <IssueListView
+          cwd="/fake"
+          onOpenIssue={onOpenIssue}
+          containerHeight={200}
+        />
+      </>
     )
 
     // First mount: query resolves to `initial`.
@@ -636,7 +656,7 @@ describe('IssueListView', () => {
     // the test setup. The new payload is `updated` — completely fresh
     // issue references.
     await act(async () => {
-      useIssueFilterStore.getState().toggleStatus('open')
+      await client?.invalidateQueries({ queryKey: ['beads', 'list'] })
     })
 
     // After refetch, the windowed rows still show new data (proves

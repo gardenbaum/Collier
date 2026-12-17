@@ -12,14 +12,13 @@
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useQueryClient } from '@tanstack/react-query'
-import { useBeadList } from '@/hooks/useBeadList'
+import { useFacets } from '@/hooks/useIssueFacets'
 import { useWorkspaceSummary } from '@/hooks/useWorkspaceSummary'
 import {
   useOrderedWorkspaces,
   type DisplayWorkspace,
 } from '@/hooks/useWorkspaceEntries'
 import { formatBdError } from '@/lib/error-format'
-import { workspaceCounts } from '@/lib/workspace-counts'
 import { openWorkspace } from '@/lib/workspace-actions'
 import { logger } from '@/lib/logger'
 import { initials } from '@/store/workspace-prefs-store'
@@ -90,12 +89,12 @@ interface RowCounts {
   takenAtMs: number | null
 }
 
-/** Counts of the open workspace, from its live issue dataset. */
+/** Counts of the open workspace, kept live by the watcher (E05). */
 function useActiveCounts(path: string): RowCounts {
-  const list = useBeadList(path)
+  const facets = useFacets(path)
   return {
-    counts: list.data ? workspaceCounts(list.data) : null,
-    error: list.error,
+    counts: facets.data?.summary ?? null,
+    error: facets.error,
     takenAtMs: null,
   }
 }

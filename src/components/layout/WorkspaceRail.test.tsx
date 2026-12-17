@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { Issue } from '@/lib/bindings'
+import { facetsOf } from '@/test/facets'
 import { render as renderRaw } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import i18n from '@/i18n/config'
@@ -17,13 +19,21 @@ const { mockListWorkspaces, mockBdList, mockOpenWorkspace } = vi.hoisted(
 )
 
 vi.mock('@/lib/tauri-bindings', () => ({
-  commands: { listWorkspaces: mockListWorkspaces, bdList: mockBdList },
+  commands: {
+    bdFacets: async (cwd: string) =>
+      (await import('@/test/facets')).facetsVia(mockBdList, cwd),
+    listWorkspaces: mockListWorkspaces,
+    bdList: mockBdList,
+  },
 }))
 
 vi.mock('@/lib/workspace-actions', () => ({
   WORKSPACE_LIST_KEY: ['workspace-list'],
   openWorkspace: mockOpenWorkspace,
 }))
+
+const issue = (status: string) =>
+  ({ id: status, title: status, status }) as unknown as Issue
 
 const entry = (path: string, source = 'recent', exists = true) => ({
   path,
@@ -90,11 +100,11 @@ describe('WorkspaceRail', () => {
     expect(mockBdList).not.toHaveBeenCalledWith('/w/my-app', {})
   })
 
-  it('shows the open-issue count from the cached dataset', async () => {
+  it('shows the open-issue count from the cached Rust facets', async () => {
     const client = new QueryClient()
     client.setQueryData(
-      ['beads', 'list', '/w/my-app', {}],
-      [{ status: 'open' }, { status: 'blocked' }, { status: 'closed' }]
+      ['beads', 'facets', '/w/my-app'],
+      facetsOf([issue('open'), issue('blocked'), issue('closed')])
     )
     renderRail(client)
     await screen.findAllByTestId('workspace-rail-item')
@@ -151,20 +161,20 @@ describe('WorkspaceRail', () => {
     expect(useWorkspaceStore.getState().activeView).toBe('list')
   })
 
-  it("holds no query observer on other workspaces' datasets", async () => {
+  it("holds no query observer on other workspaces' facets", async () => {
     const client = new QueryClient()
-    client.setQueryData(['beads', 'list', '/w/my-app', {}], [])
+    client.setQueryData(['beads', 'facets', '/w/my-app'], facetsOf([]))
     renderRail(client)
     await screen.findAllByTestId('workspace-rail-item')
     const query = client
       .getQueryCache()
-      .find({ queryKey: ['beads', 'list', '/w/my-app', {}], exact: true })
+      .find({ queryKey: ['beads', 'facets', '/w/my-app'], exact: true })
     expect(query?.getObserversCount()).toBe(0)
 
     act(() => {
       client.setQueryData(
-        ['beads', 'list', '/w/my-app', {}],
-        [{ status: 'open' }]
+        ['beads', 'facets', '/w/my-app'],
+        facetsOf([issue('open')])
       )
     })
     expect(screen.getByTestId('workspace-rail-count')).toHaveTextContent('1')
