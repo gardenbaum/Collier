@@ -218,6 +218,39 @@ mod tests {
     use std::time::Duration;
     use tokio::sync::Notify;
 
+    /// Releases every gated read that started before `open`. Unlike a
+    /// bare `Notify::notify_waiters`, a read that has started but not
+    /// yet been polled is released too, so a slow runner can't lose
+    /// the wake-up and hang the test.
+    #[derive(Default)]
+    struct Gate {
+        notify: Notify,
+        opened: std::sync::atomic::AtomicU64,
+    }
+
+    impl Gate {
+        fn new() -> Self {
+            Self::default()
+        }
+
+        fn notify_waiters(&self) {
+            self.opened.fetch_add(1, Ordering::SeqCst);
+            self.notify.notify_waiters();
+        }
+
+        async fn wait_from(&self, generation: u64) {
+            loop {
+                let notified = self.notify.notified();
+                tokio::pin!(notified);
+                notified.as_mut().enable();
+                if self.opened.load(Ordering::SeqCst) > generation {
+                    return;
+                }
+                notified.await;
+            }
+        }
+    }
+
     fn ok(n: u32) -> BdResult<BdOutput> {
         Ok(BdOutput::Text {
             value: n.to_string(),
@@ -227,14 +260,15 @@ mod tests {
     /// A read that counts its starts and waits for `gate`.
     fn gated(
         starts: &Arc<AtomicU32>,
-        gate: &Arc<Notify>,
+        gate: &Arc<Gate>,
     ) -> impl FnOnce() -> std::pin::Pin<Box<dyn Future<Output = BdResult<BdOutput>> + Send>> {
         let starts = Arc::clone(starts);
         let gate = Arc::clone(gate);
         move || {
             let n = starts.fetch_add(1, Ordering::SeqCst) + 1;
+            let generation = gate.opened.load(Ordering::SeqCst);
             Box::pin(async move {
-                gate.notified().await;
+                gate.wait_from(generation).await;
                 ok(n)
             })
         }
@@ -248,7 +282,7 @@ mod tests {
     async fn twenty_identical_reads_start_one_process() {
         let dir = tmp();
         let starts = Arc::new(AtomicU32::new(0));
-        let gate = Arc::new(Notify::new());
+        let gate = Arc::new(Gate::new());
         let mut joins = Vec::new();
         for _ in 0..20 {
             let (path, starts, gate) = (dir.path().to_path_buf(), starts.clone(), gate.clone());
@@ -274,7 +308,7 @@ mod tests {
     async fn other_workspaces_filters_and_generations_stay_apart() {
         let (a, b) = (tmp(), tmp());
         let starts = Arc::new(AtomicU32::new(0));
-        let gate = Arc::new(Notify::new());
+        let gate = Arc::new(Gate::new());
         let spawn = |path: PathBuf, argv: &'static [&'static str]| {
             let (starts, gate) = (starts.clone(), gate.clone());
             tokio::spawn(async move {
@@ -306,9 +340,9 @@ mod tests {
     async fn cancelling_first_and_last_waiter() {
         let dir = tmp();
         let starts = Arc::new(AtomicU32::new(0));
-        let gate = Arc::new(Notify::new());
+        let gate = Arc::new(Gate::new());
         let path = dir.path().to_path_buf();
-        let start = |starts: &Arc<AtomicU32>, gate: &Arc<Notify>| {
+        let start = |starts: &Arc<AtomicU32>, gate: &Arc<Gate>| {
             let (path, starts, gate) = (path.clone(), starts.clone(), gate.clone());
             tokio::spawn(async move {
                 shared_read(
@@ -353,7 +387,7 @@ mod tests {
         for round in 0..200u32 {
             let argv: &'static [&'static str] = &["list", "--race", "--json"];
             let starts = Arc::new(AtomicU32::new(0));
-            let gate = Arc::new(Notify::new());
+            let gate = Arc::new(Gate::new());
             let lone = {
                 let (path, starts, gate) = (path.clone(), starts.clone(), gate.clone());
                 tokio::spawn(async move {
@@ -403,7 +437,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn background_reads_cannot_take_interactive_slots() {
         let dir = tmp();
-        let gate = Arc::new(Notify::new());
+        let gate = Arc::new(Gate::new());
         let running = Arc::new(AtomicU32::new(0));
         let mut background = Vec::new();
         for i in 0..(BACKGROUND_SLOTS * 3) {
@@ -416,7 +450,7 @@ mod tests {
                     Priority::Background,
                     move || async move {
                         running.fetch_add(1, Ordering::SeqCst);
-                        gate.notified().await;
+                        gate.wait_from(0).await;
                         ok(0)
                     },
                 )
