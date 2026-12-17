@@ -16,7 +16,9 @@ use std::path::PathBuf;
 #[tauri::command]
 pub async fn bd_ready(cwd: String) -> BdResult<Vec<Issue>> {
     // `--limit 0`: bd ready caps at 100 by default (Collier-328).
-    runner::run_bd_issues(&["ready", "--limit", "0", "--json"], &PathBuf::from(&cwd)).await
+    let issues =
+        runner::run_bd_issues(&["ready", "--limit", "0", "--json"], &PathBuf::from(&cwd)).await?;
+    Ok(issues.into_iter().map(Issue::into_row).collect())
 }
 
 /// Every not-closed issue that is blocked, once each, in bd's list
@@ -41,7 +43,10 @@ pub async fn bd_blocked(cwd: String) -> BdResult<Vec<Issue>> {
         runner::run_bd_issues(&["list", "--limit", "0", "--json"], &path),
         runner::run_bd_envelope::<Option<Vec<BlockedRow>>>(&["blocked", "--json"], &path),
     )?;
-    Ok(blocked_issues(issues, &blocked.unwrap_or_default()))
+    Ok(blocked_issues(issues, &blocked.unwrap_or_default())
+        .into_iter()
+        .map(Issue::into_row)
+        .collect())
 }
 
 /// One row of `bd blocked --json`; only the id is used.
