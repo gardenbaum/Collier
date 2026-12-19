@@ -14,6 +14,10 @@
  *     gzipped.
  *   - No single chunk >= 1.5 MB gzipped — such a chunk would
  *     defeat code splitting and block the initial render.
+ *   - Web Worker chunks (`*.worker-<hash>.js`) count against
+ *     their own budget instead of the total / per-chunk ones (see
+ *     WORKER_CHUNK_BUDGET_KB). The current numbers are the
+ *     constants below.
  *
  * We compute gzipped sizes on the fly (the visualizer's
  * sidecar JSON includes them, but its nested schema is brittle
@@ -61,6 +65,12 @@ const GROWTH_WARN_PERCENT = 5
 const INITIAL_PAYLOAD_BUDGET_KB = 425
 const TOTAL_BUNDLE_BUDGET_KB = 450
 const SINGLE_CHUNK_BUDGET_KB = 300
+// Web Worker chunks (`*.worker-<hash>.js`) start only when their
+// feature runs — today the dependency-graph layout worker, which
+// carries the ELK layout engine (~440 KB gzipped). They never touch
+// the bootstrap path, so they are left out of the total and the
+// per-chunk budget above and get a budget of their own.
+const WORKER_CHUNK_BUDGET_KB = 500
 
 // Initial-entry chunks (loaded on the bootstrap screen). For
 // Collier this is `main.js` + `window.js` (the shared webview
@@ -104,6 +114,7 @@ function listJsChunks() {
       isInitial: INITIAL_ENTRY_NAMES.some(prefix =>
         name.startsWith(`${prefix}-`)
       ),
+      isWorker: /\.worker-[\w-]{8}\.js$/.test(name),
     })
   }
   return chunks
@@ -117,8 +128,10 @@ if (chunks.length === 0) {
   process.exit(1)
 }
 
-const totalRaw = chunks.reduce((sum, c) => sum + c.rawBytes, 0)
-const totalGzip = chunks.reduce((sum, c) => sum + c.gzipBytes, 0)
+const appChunks = chunks.filter(c => !c.isWorker)
+const workerChunks = chunks.filter(c => c.isWorker)
+const totalRaw = appChunks.reduce((sum, c) => sum + c.rawBytes, 0)
+const totalGzip = appChunks.reduce((sum, c) => sum + c.gzipBytes, 0)
 const initialChunks = chunks.filter(c => c.isInitial)
 const initialGzip = initialChunks.reduce((sum, c) => sum + c.gzipBytes, 0)
 
@@ -137,12 +150,12 @@ console.log('')
 console.log('All chunks by gzipped size:')
 const sorted = [...chunks].sort((a, b) => b.gzipBytes - a.gzipBytes)
 for (const c of sorted) {
-  const marker = c.isInitial ? '*' : ' '
+  const marker = c.isInitial ? '*' : c.isWorker ? 'w' : ' '
   console.log(
     `  ${marker} ${fmtKb(c.gzipBytes).padStart(10)} gz   ${fmtKb(c.rawBytes).padStart(10)} raw   ${c.name}`
   )
 }
-console.log('  (* = initial/entry chunk loaded on bootstrap)')
+console.log('  (* = initial/entry chunk loaded on bootstrap, w = Web Worker)')
 
 let failed = false
 const failures = []
@@ -167,7 +180,7 @@ if (totalGzip > TOTAL_BUNDLE_BUDGET_KB * 1024) {
   failed = true
 }
 
-const oversized = chunks.filter(
+const oversized = appChunks.filter(
   c => c.gzipBytes > SINGLE_CHUNK_BUDGET_KB * 1024
 )
 if (oversized.length > 0) {
@@ -178,6 +191,22 @@ if (oversized.length > 0) {
     console.error(`  - ${fmtKb(c.gzipBytes)}  ${c.name}`)
     failures.push(
       `chunk ${c.name} ${fmtKb(c.gzipBytes)} > ${SINGLE_CHUNK_BUDGET_KB} KB`
+    )
+  }
+  failed = true
+}
+
+const oversizedWorkers = workerChunks.filter(
+  c => c.gzipBytes > WORKER_CHUNK_BUDGET_KB * 1024
+)
+if (oversizedWorkers.length > 0) {
+  console.error(
+    `\nFAIL: ${oversizedWorkers.length} worker chunk(s) exceed the worker budget of ${WORKER_CHUNK_BUDGET_KB} KB gzipped:`
+  )
+  for (const c of oversizedWorkers) {
+    console.error(`  - ${fmtKb(c.gzipBytes)}  ${c.name}`)
+    failures.push(
+      `worker ${c.name} ${fmtKb(c.gzipBytes)} > ${WORKER_CHUNK_BUDGET_KB} KB`
     )
   }
   failed = true

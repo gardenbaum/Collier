@@ -20,6 +20,16 @@ Evaluated two libraries, mindful of the Tauri bundle (see
 | `@xyflow/react` (React Flow)                                     | ~150–200 KB min+gz, ships its own React renderer + d3-style internals | Built-in    | Yes (React components) | MIT           |
 | `dagre` + hand-rolled SVG + ~50 lines of pointer-events pan/zoom | ~30 KB min+gz, one pure-JS layout dep                                 | Hand-rolled | Yes (SVG primitives)   | MIT / similar |
 
+> **Update (December 2026):** the layout engine is now ELK (`elkjs`,
+> algorithm `layered`, running in the layout Web Worker). dagre placed
+> every connected component and every issue without dependencies side
+> by side in one row; a real 146-issue workspace came out 27 000 px
+> wide and the fitted view shrank each card to about 2 px. ELK lays
+> out each component on its own, packs the components to a 1.6 aspect
+> ratio and routes edges orthogonally. The worker chunk is larger
+> (about 470 KB gzipped), but it loads only when the graph view opens,
+> so `scripts/check-bundle-size.js` budgets it separately.
+
 **Choice: dagre + SVG + hand-rolled pan/zoom.**
 
 Why:
