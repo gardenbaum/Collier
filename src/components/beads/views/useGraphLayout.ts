@@ -1,17 +1,17 @@
 /**
- * useGraphLayout — the dagre layout of a graph, computed in a Web
+ * useGraphLayout — the ELK layout of a graph, computed in a Web
  * Worker (`depGraphLayout.worker.ts`) so large graphs don't freeze
- * the UI. dagre lives only in the worker chunk: the main bundle never
+ * the UI. ELK lives only in the worker chunk: the main bundle never
  * loads it. Where no Worker exists (the jsdom test environment) the
  * layout is computed on the main thread instead; that branch is
  * compiled out of production builds. A worker failure there shows as
  * an error. While a new layout is on its way the previous one stays
  * on screen.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Graph } from '@/lib/bindings'
 import { logger } from '@/lib/logger'
-import { computeLayout, type LaidOutGraph } from './depGraphLayout'
+import type { LaidOutGraph } from './depGraphLayout'
 
 interface LayoutAnswer {
   id: number
@@ -40,15 +40,25 @@ export function useGraphLayout(graph: Graph | null): GraphLayoutState {
   const requestRef = useRef(0)
   const graphsRef = useRef(new Map<number, Graph>())
 
+  const [fallback, setFallback] = useState<{
+    graph: Graph
+    layout: LaidOutGraph
+  } | null>(null)
+
   // Main-thread fallback, test builds only: `IS_TEST` is a build-time
-  // constant, so production drops this call and dagre with it.
-  const fallback = useMemo(
-    () =>
-      IS_TEST && workerFailed && graph !== null
-        ? { graph, layout: computeLayout(graph) }
-        : null,
-    [workerFailed, graph]
-  )
+  // constant, so production drops this branch and ELK with it.
+  useEffect(() => {
+    if (!IS_TEST || !workerFailed || graph === null) return undefined
+    let live = true
+    void import('./depGraphElkLayout')
+      .then(({ computeLayout }) => computeLayout(graph))
+      .then(layout => {
+        if (live) setFallback({ graph, layout })
+      })
+    return () => {
+      live = false
+    }
+  }, [workerFailed, graph])
 
   useEffect(() => {
     if (workerFailed) return undefined

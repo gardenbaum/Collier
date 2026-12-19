@@ -193,4 +193,27 @@ describe('Collier M3 R7 dependency graph', () => {
     expect(await canvas.getAttribute('data-pan-y')).not.toBeNull()
     expect(await canvas.getAttribute('data-zoom')).not.toBeNull()
   })
+
+  it('lays the graph out again when an option changes', async () => {
+    // Every option change sends a new request to the layout worker.
+    // Regression: elkjs took over the worker's message handler on
+    // first use, so only the first layout ever came back and the view
+    // stayed on "laying out…".
+    const graphTab = await $('[data-testid="sidebar-view-graph"]')
+    await graphTab.click()
+    const canvas = await $('[data-testid="graph-canvas"]')
+    await canvas.waitForDisplayed({ timeout: 5_000 })
+    const before = (await $$('[data-testid="graph-node"]')).length
+
+    const hideClosed = await $('[data-testid="graph-hide-closed"]')
+    for (let round = 0; round < 2; round++) {
+      await hideClosed.click()
+      await browser.waitUntil(
+        async () =>
+          !(await $('[data-testid="graph-layout-pending"]').isExisting()),
+        { timeout: 10_000, timeoutMsg: 'the new layout never arrived' }
+      )
+    }
+    expect((await $$('[data-testid="graph-node"]')).length).toBe(before)
+  })
 })

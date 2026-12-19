@@ -81,7 +81,7 @@ describe('DepGraphView options', () => {
     render(<DepGraphView cwd="/r" onOpenIssue={vi.fn()} />)
     await screen.findAllByTestId('graph-node')
     fireEvent.click(screen.getByTestId('graph-hide-closed'))
-    expect(nodeIds()).toEqual(['a', 'b', 'c'])
+    await waitFor(() => expect(nodeIds()).toEqual(['a', 'b', 'c']))
   })
 
   it('focuses on an issue by Alt+click or F and shows all again', async () => {
@@ -91,20 +91,20 @@ describe('DepGraphView options', () => {
 
     fireEvent.click(nodeEl('a'), { altKey: true })
     expect(onOpenIssue).not.toHaveBeenCalled()
-    expect(nodeIds()).toEqual(['a', 'b'])
+    await waitFor(() => expect(nodeIds()).toEqual(['a', 'b']))
     expect(screen.getByTestId('graph-focus')).toHaveTextContent('Focus: a')
     expect(nodeEl('a')).toHaveAttribute('data-focus', 'true')
 
     fireEvent.change(screen.getByTestId('graph-focus-depth'), {
       target: { value: '2' },
     })
-    expect(nodeIds()).toEqual(['a', 'b', 'c'])
+    await waitFor(() => expect(nodeIds()).toEqual(['a', 'b', 'c']))
 
     fireEvent.click(screen.getByTestId('graph-focus-clear'))
-    expect(nodeIds()).toHaveLength(4)
+    await waitFor(() => expect(nodeIds()).toHaveLength(4))
 
     fireEvent.keyDown(nodeEl('z'), { key: 'f' })
-    expect(nodeIds()).toEqual(['b', 'c', 'z'])
+    await waitFor(() => expect(nodeIds()).toEqual(['b', 'c', 'z']))
     fireEvent.keyDown(nodeEl('z'), { key: 'Enter' })
     expect(onOpenIssue).toHaveBeenCalledWith('z')
     fireEvent.keyDown(nodeEl('z'), { key: 'x' })
@@ -142,17 +142,15 @@ describe('DepGraphView options', () => {
         terminate = vi.fn()
       }
     )
-    const { computeLayout } = await import('./depGraphLayout')
-    const answer = (index: number) => {
+    const { computeLayout } = await import('./depGraphElkLayout')
+    const answer = async (index: number) => {
       const worker = workers[0]
       const request = worker?.posted[index]
       if (!worker || !request) throw new Error('no request')
+      const layout = await computeLayout(request.graph as never)
       act(() =>
         worker.onmessage?.({
-          data: {
-            id: request.id,
-            layout: computeLayout(request.graph as never),
-          },
+          data: { id: request.id, layout },
         } as MessageEvent)
       )
     }
@@ -162,14 +160,14 @@ describe('DepGraphView options', () => {
       await waitFor(() => expect(workers[0]?.posted).toHaveLength(1))
       expect(screen.getByTestId('graph-loading')).toBeInTheDocument()
       observed.length = 0
-      answer(0)
+      await answer(0)
       expect(screen.getAllByTestId('graph-node')).toHaveLength(4)
       // The canvas container mounts only now; its size must be observed.
       expect(observed).toHaveLength(1)
       fireEvent.click(screen.getByTestId('graph-hide-closed'))
       expect(screen.getByTestId('graph-layout-pending')).toBeInTheDocument()
       expect(screen.getAllByTestId('graph-node')).toHaveLength(4)
-      answer(1)
+      await answer(1)
       expect(screen.queryByTestId('graph-layout-pending')).toBeNull()
       expect(screen.getAllByTestId('graph-node')).toHaveLength(3)
     } finally {

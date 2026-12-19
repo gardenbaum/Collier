@@ -26,13 +26,9 @@ import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import type { RenderOptions } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import type { Graph, GraphEdge, GraphNode } from '@/lib/bindings'
-import type {
-  LaidOutEdge,
-  LaidOutGraph,
-  LaidOutNode,
-  computeLayout,
-} from './depGraphLayout'
-import type * as DepGraphLayoutModule from './depGraphLayout'
+import type { LaidOutEdge, LaidOutGraph, LaidOutNode } from './depGraphLayout'
+import type { computeLayout } from './depGraphElkLayout'
+import type * as DepGraphElkLayoutModule from './depGraphElkLayout'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 // jsdom does not implement ResizeObserver. The component uses one
@@ -73,13 +69,13 @@ vi.mock('@/lib/tauri-bindings', () => ({
 }))
 
 // Default to the real `computeLayout` so existing tests get the
-// genuine dagre output; coverage tests for the polyline / arrow
+// genuine ELK output; coverage tests for the polyline / arrow
 // helpers inject degenerate point arrays via mockReturnValueOnce.
 // The factory captures the real implementation in a closure
 // variable so `beforeEach` can restore it after `mockReset()`.
 let realComputeLayout: typeof computeLayout | undefined
-vi.mock('./depGraphLayout', async importOriginal => {
-  const actual = await importOriginal<typeof DepGraphLayoutModule>()
+vi.mock('./depGraphElkLayout', async importOriginal => {
+  const actual = await importOriginal<typeof DepGraphElkLayoutModule>()
   realComputeLayout = actual.computeLayout
   return {
     ...actual,
@@ -512,7 +508,7 @@ describe('DepGraphView', () => {
 
     const edge = screen.getAllByTestId('graph-edge')[0] as HTMLElement
     expect(edge.getAttribute('data-kind')).toBe('related')
-    const dashedPath = edge.querySelector('path[stroke-dasharray="4 3"]')
+    const dashedPath = edge.querySelector('path[stroke-dasharray="5 4"]')
     expect(dashedPath).not.toBeNull()
   })
 
@@ -594,9 +590,10 @@ describe('DepGraphView', () => {
     fireEvent.pointerDown(canvas, { clientX: 100, clientY: 50 })
     fireEvent.pointerMove(canvas, { clientX: 140, clientY: 90 })
 
-    // dragStart.panX = 0, dragStart.panY = 0 → next = (0+40, 0+40).
-    expect(canvas.getAttribute('data-pan-x')).toBe('40')
-    expect(canvas.getAttribute('data-pan-y')).toBe('40')
+    // pan is the viewBox origin: dragging the content right/down
+    // by 40 px at zoom 1 moves the origin to (-40, -40).
+    expect(canvas.getAttribute('data-pan-x')).toBe('-40')
+    expect(canvas.getAttribute('data-pan-y')).toBe('-40')
   })
 
   it('does not change pan when pointermove fires without an active drag', async () => {
@@ -646,10 +643,10 @@ describe('DepGraphView', () => {
     expect((canvas as HTMLElement).style.cursor).toBe('grab')
 
     fireEvent.pointerMove(canvas, { clientX: 999, clientY: 999 })
-    // Pan stayed at the post-drag value (20, 10); the post-up
+    // Pan stayed at the post-drag value (-20, -10); the post-up
     // move did nothing.
-    expect(canvas.getAttribute('data-pan-x')).toBe('20')
-    expect(canvas.getAttribute('data-pan-y')).toBe('10')
+    expect(canvas.getAttribute('data-pan-x')).toBe('-20')
+    expect(canvas.getAttribute('data-pan-y')).toBe('-10')
   })
 
   it('zooms in on wheel with negative deltaY (data-zoom increases)', async () => {
@@ -677,13 +674,20 @@ describe('DepGraphView', () => {
       clientY: 50,
     })
 
-    // zoom 1 → 1.1; panX = 50 - 50*1.1 = -5 (same for Y).
+    // zoom 1 → 1.1; the layout point under the cursor is 0 + 50/1
+    // = 50, so panX = 50 - 50/1.1 ≈ 4.545 (same for Y).
     // The pan math has a tiny floating-point drift; assert
     // closeness on the parsed values rather than the raw
     // string.
     expect(canvas.getAttribute('data-zoom')).toBe('1.1')
-    expect(Number(canvas.getAttribute('data-pan-x'))).toBeCloseTo(-5, 6)
-    expect(Number(canvas.getAttribute('data-pan-y'))).toBeCloseTo(-5, 6)
+    expect(Number(canvas.getAttribute('data-pan-x'))).toBeCloseTo(
+      50 - 50 / 1.1,
+      6
+    )
+    expect(Number(canvas.getAttribute('data-pan-y'))).toBeCloseTo(
+      50 - 50 / 1.1,
+      6
+    )
   })
 
   it('zooms out on wheel with positive deltaY (data-zoom decreases)', async () => {
@@ -723,7 +727,7 @@ describe('DepGraphView', () => {
   // Coverage follow-up: defensive guards + ResizeObserver / centring
   // branches that the original render-fixture tests never reached.
   // The `mockComputeLayout` factory exposes `computeLayout` as a
-  // `vi.fn` that delegates to the real dagre-based layout by
+  // `vi.fn` that delegates to the real ELK-based layout by
   // default; the tests below inject degenerate point arrays via
   // `mockReturnValueOnce` to reach the polyline / arrow guards.
   // ------------------------------------------------------------------
@@ -740,7 +744,7 @@ describe('DepGraphView', () => {
         edges: [],
       },
     })
-    mockComputeLayout.mockReturnValueOnce(
+    mockComputeLayout.mockResolvedValueOnce(
       makeLayout({
         edges: [
           makeLaidOutEdge({
@@ -782,7 +786,7 @@ describe('DepGraphView', () => {
       undefined,
       { x: 0, y: 0 },
     ]
-    mockComputeLayout.mockReturnValueOnce(
+    mockComputeLayout.mockResolvedValueOnce(
       makeLayout({
         edges: [
           makeLaidOutEdge({
@@ -826,7 +830,7 @@ describe('DepGraphView', () => {
       undefined,
       { x: 10, y: 10 },
     ]
-    mockComputeLayout.mockReturnValueOnce(
+    mockComputeLayout.mockResolvedValueOnce(
       makeLayout({
         edges: [
           makeLaidOutEdge({
@@ -864,7 +868,7 @@ describe('DepGraphView', () => {
       status: 'ok',
       data: { nodes: [makeNode({ id: 'a' })], edges: [] },
     })
-    mockComputeLayout.mockReturnValueOnce(
+    mockComputeLayout.mockResolvedValueOnce(
       makeLayout({
         nodes: [makeLaidOutNode('a')],
         edges: [
@@ -907,7 +911,7 @@ describe('DepGraphView', () => {
       { x: 0, y: 0 },
       undefined,
     ]
-    mockComputeLayout.mockReturnValueOnce(
+    mockComputeLayout.mockResolvedValueOnce(
       makeLayout({
         edges: [
           makeLaidOutEdge({
@@ -945,7 +949,7 @@ describe('DepGraphView', () => {
         edges: [],
       },
     })
-    mockComputeLayout.mockReturnValueOnce(
+    mockComputeLayout.mockResolvedValueOnce(
       makeLayout({
         edges: [
           makeLaidOutEdge({
@@ -1125,5 +1129,78 @@ describe('DepGraphView', () => {
     expect(canvas.getAttribute('data-pan-x')).toBe('0')
     expect(canvas.getAttribute('data-pan-y')).toBe('0')
     expect(canvas.getAttribute('data-zoom')).toBe('1')
+  })
+
+  it("colours each card's status bar by status", async () => {
+    mockBdGraph.mockResolvedValue({
+      status: 'ok',
+      data: {
+        nodes: [
+          makeNode({ id: 'o', status: 'open' }),
+          makeNode({ id: 'p', status: 'in_progress' }),
+          makeNode({ id: 'b', status: 'blocked' }),
+          makeNode({ id: 'c', status: 'closed' }),
+          makeNode({ id: 'd', status: 'deferred' }),
+        ],
+        edges: [],
+      },
+    })
+    const { DepGraphView } = await importSut()
+    render(<DepGraphView cwd="/fake" onOpenIssue={() => undefined} />)
+    await waitFor(() => {
+      expect(screen.getAllByTestId('graph-node-status')).toHaveLength(5)
+    })
+    const fills = screen
+      .getAllByTestId('graph-node-status')
+      .map(bar => (bar as unknown as SVGElement).style.fill)
+    expect(fills).toEqual([
+      'var(--success)',
+      'var(--primary)',
+      'var(--warning)',
+      'var(--status-closed)',
+      'var(--status-deferred)',
+    ])
+  })
+
+  it('zooms with the toolbar buttons and fits the graph again', async () => {
+    const graph: Graph = { nodes: [makeNode({ id: 'a' })], edges: [] }
+    const { DepGraphView } = await importSut()
+    renderWithCachedGraph(
+      <DepGraphView cwd="/fake" onOpenIssue={() => undefined} />,
+      graph
+    )
+    await waitFor(() => {
+      expect(screen.getByTestId('graph-canvas')).toBeInTheDocument()
+    })
+    const ro = ResizeObserverSpy.instances.at(-1)
+    act(() => {
+      ro?.fire([
+        { contentRect: makeRect(800, 600) } as unknown as ResizeObserverEntry,
+      ])
+    })
+    const canvas = screen.getByTestId('graph-canvas')
+    await waitFor(() => {
+      expect(canvas.getAttribute('data-zoom')).not.toBe('1')
+    })
+    const fitted = Number(canvas.getAttribute('data-zoom'))
+    // The viewBox is sized from the viewport, not the layout.
+    expect(canvas.getAttribute('viewBox')?.split(' ').slice(2)).toEqual([
+      String(800 / fitted),
+      String(600 / fitted),
+    ])
+
+    fireEvent.click(screen.getByTestId('graph-zoom-out'))
+    expect(Number(canvas.getAttribute('data-zoom'))).toBeCloseTo(
+      fitted / 1.25,
+      6
+    )
+    fireEvent.click(screen.getByTestId('graph-zoom-in'))
+    fireEvent.click(screen.getByTestId('graph-zoom-in'))
+    expect(Number(canvas.getAttribute('data-zoom'))).toBeCloseTo(
+      fitted * 1.25,
+      6
+    )
+    fireEvent.click(screen.getByTestId('graph-zoom-fit'))
+    expect(Number(canvas.getAttribute('data-zoom'))).toBeCloseTo(fitted, 6)
   })
 })

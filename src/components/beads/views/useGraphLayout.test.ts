@@ -86,14 +86,16 @@ describe('useGraphLayout', () => {
   })
 
   it('falls back to the main thread (in tests) when the worker fails', async () => {
-    const { result } = renderHook(() => useGraphLayout(graph(2)))
+    const input = graph(2)
+    const { result } = renderHook(() => useGraphLayout(input))
     act(() => (FakeWorker.last as FakeWorker).answer({ id: 1, error: 'boom' }))
     await waitFor(() => expect(result.current.layout?.nodes).toHaveLength(2))
     expect(result.current.pending).toBe(false)
   })
 
   it('falls back to the main thread (in tests) when the worker crashes', async () => {
-    const { result } = renderHook(() => useGraphLayout(graph(1)))
+    const input = graph(1)
+    const { result } = renderHook(() => useGraphLayout(input))
     act(() =>
       (FakeWorker.last as FakeWorker).onerror?.({
         message: 'load failed',

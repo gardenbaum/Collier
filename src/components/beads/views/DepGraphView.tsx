@@ -18,8 +18,7 @@
  *
  * State onion (per AGENTS.md):
  *   - Graph data: TanStack Query (`['beads', 'graph', cwd]`)
- *   - Layout: `useMemo` from `computeLayout` (dagre) — pure, no
- *     React state
+ *   - Layout: `useGraphLayout` — ELK in a Web Worker
  *   - Pan / zoom: `useState` (component-local; no other component
  *     needs them)
  *   - No Zustand slice — pan/zoom is a per-view concern, lost on
@@ -37,7 +36,7 @@ import type {
 } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Network } from 'lucide-react'
+import { Maximize2, Minus, Network, Plus } from 'lucide-react'
 import { commands } from '@/lib/tauri-bindings'
 import type { Graph, GraphNode } from '@/lib/bindings'
 import { palette, radius, space, type } from '@/lib/design-tokens'
@@ -57,6 +56,8 @@ import {
   isBlockedNode,
   NODE_HEIGHT,
   NODE_WIDTH,
+  panByDrag,
+  viewBoxFor,
   zoomAroundPoint,
   type LaidOutEdge,
   type LaidOutGraph,
@@ -133,6 +134,25 @@ function truncateTitle(title: string): string {
   return `${title.slice(0, 29)}…`
 }
 
+/** Width of the status bar on a card's left edge. */
+const STATUS_BAR_WIDTH = 5
+
+/** Colour of a card's status bar, so the status reads at any zoom. */
+function statusColour(status: GraphNode['status']): string {
+  switch (status) {
+    case 'in_progress':
+      return palette.statusInProgress
+    case 'blocked':
+      return palette.statusBlocked
+    case 'closed':
+      return palette.statusClosed
+    case 'deferred':
+      return palette.statusDeferred
+    default:
+      return palette.success
+  }
+}
+
 /** Style for a node on the critical path: a heavy accent outline. */
 const criticalRectStyle: CSSProperties = {
   stroke: palette.accent,
@@ -142,9 +162,12 @@ const criticalRectStyle: CSSProperties = {
 /** Style for the rect of a single node, given its status. */
 function nodeRectStyle(node: GraphNode): CSSProperties {
   const blocked = isBlockedNode(node)
+  // Cards sit on `palette.bg`: `surfaceHigh` keeps them clearly
+  // lighter than the canvas in the dark theme (the old `surface`
+  // fill was #141414 on #0a0a0a and vanished at low zoom).
   if (blocked) {
     return {
-      fill: palette.accentMuted,
+      fill: palette.warningMuted,
       stroke: palette.statusBlocked,
       strokeWidth: 2,
     }
@@ -153,14 +176,13 @@ function nodeRectStyle(node: GraphNode): CSSProperties {
     return {
       fill: palette.surfaceAlt,
       stroke: palette.borderStrong,
-      strokeWidth: 1,
-      opacity: 0.7,
+      strokeWidth: 1.5,
     }
   }
   return {
-    fill: palette.surface,
+    fill: palette.surfaceHigh,
     stroke: palette.textMuted,
-    strokeWidth: 1,
+    strokeWidth: 1.5,
   }
 }
 
@@ -189,20 +211,20 @@ function edgeStrokeStyle(kind: 'blocker' | 'parent' | 'related'): {
     case 'blocker':
       return {
         stroke: palette.statusBlocked,
-        strokeWidth: 1.5,
+        strokeWidth: 2,
         strokeDasharray: undefined,
       }
     case 'parent':
       return {
         stroke: palette.textSecondary,
-        strokeWidth: 1.5,
+        strokeWidth: 2,
         strokeDasharray: undefined,
       }
     case 'related':
       return {
         stroke: palette.textMuted,
-        strokeWidth: 1,
-        strokeDasharray: '4 3',
+        strokeWidth: 1.5,
+        strokeDasharray: '5 4',
       }
   }
 }
@@ -246,8 +268,8 @@ function arrowHeadPath(points: readonly { x: number; y: number }[]): string {
   // Unit vector of the incoming segment.
   const ux = dx / len
   const uy = dy / len
-  // Arrow head: 8px long, splayed 30° back from the tip.
-  const headLen = 8
+  // Arrow head: 10 units long, splayed 30° back from the tip.
+  const headLen = 10
   const headSpread = Math.PI / 6
   const cosA = Math.cos(Math.PI - headSpread)
   const sinA = Math.sin(Math.PI - headSpread)
@@ -268,6 +290,7 @@ function arrowHeadPath(points: readonly { x: number; y: number }[]): string {
  */
 function GraphCanvas({
   layout,
+  viewport,
   panX,
   panY,
   zoom,
@@ -283,6 +306,7 @@ function GraphCanvas({
   focusId,
 }: {
   layout: LaidOutGraph
+  viewport: { width: number; height: number }
   criticalIds: ReadonlySet<string>
   criticalEdges: ReadonlySet<string>
   focusId: string | null
@@ -305,8 +329,8 @@ function GraphCanvas({
       data-zoom={zoom}
       width="100%"
       height="100%"
-      viewBox={`${panX} ${panY} ${layout.width / zoom} ${layout.height / zoom}`}
-      preserveAspectRatio="xMidYMid meet"
+      viewBox={viewBoxFor({ panX, panY, zoom }, viewport)}
+      preserveAspectRatio="xMinYMin meet"
       style={isDragging ? svgStyleDragging : svgStyle}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -409,25 +433,41 @@ function GraphCanvas({
                   }
                 }}
               />
+              <rect
+                x={-halfW}
+                y={-halfH}
+                width={STATUS_BAR_WIDTH}
+                height={NODE_HEIGHT}
+                rx={radius.sm}
+                ry={radius.sm}
+                style={{
+                  fill: statusColour(node.data.status),
+                  pointerEvents: 'none',
+                }}
+                data-testid="graph-node-status"
+              />
               <text
-                x={-halfW + 8}
-                y={-halfH + 18}
+                x={-halfW + 14}
+                y={-halfH + 22}
                 style={{
                   fontFamily: type.fontFamily.mono,
                   fontSize: type.fontSize.xs,
-                  fill: palette.textMuted,
+                  fill: palette.textSecondary,
                   pointerEvents: 'none',
                 }}
               >
                 {node.id}
               </text>
               <text
-                x={-halfW + 8}
-                y={-halfH + 36}
+                x={-halfW + 14}
+                y={-halfH + 42}
                 style={{
                   fontFamily: type.fontFamily.sans,
                   fontSize: type.fontSize.sm,
-                  fill: palette.textPrimary,
+                  fill:
+                    node.data.status === 'closed'
+                      ? palette.textSecondary
+                      : palette.textPrimary,
                   pointerEvents: 'none',
                 }}
               >
@@ -437,16 +477,14 @@ function GraphCanvas({
           )
         })}
       </g>
-      {/* A single translated wrapper for future-proofing the
-          zoom math — today pan/zoom live on the SVG attributes so
-          the rendered nodes stay at viewport scale and click
-          targets don't grow with zoom. */}
-      <g transform={`translate(${panX}, ${panY}) scale(${zoom})`} />
     </svg>
   )
 }
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
+
+/** Zoom factor of one toolbar click. */
+const ZOOM_STEP = 1.25
 
 const filteredEmptyStyle: CSSProperties = {
   padding: space[4],
@@ -456,12 +494,19 @@ const filteredEmptyStyle: CSSProperties = {
 }
 
 /** Graph options: hide closed, critical path, focus depth. */
+const zoomButtonClass =
+  'flex h-6 w-6 items-center justify-center rounded-[var(--radius)] border border-[color:var(--border)] hover:bg-[color:var(--sidebar-accent)]'
+
 function GraphToolbar({
   focusId,
   onClearFocus,
+  onZoom,
+  onFit,
 }: {
   focusId: string | null
   onClearFocus: () => void
+  onZoom: (factor: number) => void
+  onFit: () => void
 }) {
   const { t } = useTranslation()
   const hideClosed = useGraphPrefsStore(s => s.hideClosed)
@@ -523,6 +568,38 @@ function GraphToolbar({
           {t('beads.views.graph.focusHint')}
         </span>
       )}
+      <span className="ml-auto flex items-center gap-1">
+        <button
+          type="button"
+          data-testid="graph-zoom-out"
+          aria-label={t('beads.views.graph.zoomOut')}
+          title={t('beads.views.graph.zoomOut')}
+          onClick={() => onZoom(1 / ZOOM_STEP)}
+          className={zoomButtonClass}
+        >
+          <Minus size={14} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          data-testid="graph-zoom-in"
+          aria-label={t('beads.views.graph.zoomIn')}
+          title={t('beads.views.graph.zoomIn')}
+          onClick={() => onZoom(ZOOM_STEP)}
+          className={zoomButtonClass}
+        >
+          <Plus size={14} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          data-testid="graph-zoom-fit"
+          aria-label={t('beads.views.graph.zoomFit')}
+          title={t('beads.views.graph.zoomFit')}
+          onClick={onFit}
+          className={zoomButtonClass}
+        >
+          <Maximize2 size={14} aria-hidden="true" />
+        </button>
+      </span>
     </div>
   )
 }
@@ -653,10 +730,22 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
 
   const handlePointerMove = (e: ReactPointerEvent<SVGSVGElement>): void => {
     if (dragStart === null) return
-    const dx = e.clientX - dragStart.x
-    const dy = e.clientY - dragStart.y
-    setPanX(dragStart.panX + dx)
-    setPanY(dragStart.panY + dy)
+    const next = panByDrag(
+      dragStart,
+      { dx: e.clientX - dragStart.x, dy: e.clientY - dragStart.y },
+      zoom
+    )
+    setPanX(next.panX)
+    setPanY(next.panY)
+  }
+
+  /** Toolbar zoom: around the centre of the canvas. */
+  const handleZoom = (factor: number): void => {
+    const centre = { x: viewport.width / 2, y: viewport.height / 2 }
+    const next = zoomAroundPoint({ panX, panY, zoom }, centre, factor)
+    setPanX(next.panX)
+    setPanY(next.panY)
+    setZoom(next.zoom)
   }
 
   const handlePointerUp = (): void => {
@@ -733,6 +822,14 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
 
   const blockedCount = layout.nodes.filter(n => isBlockedNode(n.data)).length
 
+  /** Toolbar "fit": back to the whole graph. */
+  const handleFit = (): void => {
+    const centered = centreOnLayout(layout, viewport)
+    setPanX(centered.panX)
+    setPanY(centered.panY)
+    setZoom(centered.zoom)
+  }
+
   return (
     <section
       data-testid="dep-graph-view"
@@ -777,6 +874,8 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
       <GraphToolbar
         focusId={focusKnown ? focusId : null}
         onClearFocus={() => setFocusId(null)}
+        onZoom={handleZoom}
+        onFit={handleFit}
       />
       {layout.nodes.length === 0 ? (
         <p data-testid="graph-filtered-empty" style={filteredEmptyStyle}>
@@ -789,6 +888,7 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
       >
         <GraphCanvas
           layout={layout}
+          viewport={viewport}
           panX={panX}
           panY={panY}
           zoom={zoom}

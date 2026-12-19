@@ -91,4 +91,4 @@ poll don't start a process each.
   ties, cycles and closed or non-blocker edges excluded; 10'000-issue
   chain in ~10 ms). Focus and "hide closed" stay local filters in the
   frontend (no IPC per click); the view shows the visible part of the
-  path. Layout stays in the dagre worker.
+  path. Layout stays in the ELK layout worker.
