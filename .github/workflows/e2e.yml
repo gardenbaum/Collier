@@ -192,7 +192,7 @@ jobs:
       # sanity check below runs on both paths.
       - name: Restore large E2E fixture workspace
         id: large_fixture
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/e2e-workspace-large
           key: e2e-large-fixture-${{ runner.os }}-bd-${{ env.BEADS_VERSION }}-${{ hashFiles('scripts/make-large-fixture.sh') }}
@@ -226,7 +226,7 @@ jobs:
 
       - name: Save large E2E fixture workspace
         if: steps.large_fixture.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: /tmp/e2e-workspace-large
           key: ${{ steps.large_fixture.outputs.cache-primary-key }}
