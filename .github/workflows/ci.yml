@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Started by dependabot-auto-merge.yml, whose merges do not trigger `push`.
+  workflow_dispatch:
 
 # A new push to a PR branch makes the previous run obsolete: cancel it
 # instead of letting it finish on all runners. Pushes to main keep
@@ -260,7 +262,7 @@ jobs:
   # the signing secrets (TAURI_SIGNING_PRIVATE_KEY or TAURI_PRIVATE_KEY).
   build-bundles:
     name: bundle (${{ matrix.os }})
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [check, e2e]
     runs-on: ${{ matrix.os }}
     strategy:
