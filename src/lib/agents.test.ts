@@ -26,8 +26,8 @@ describe('agents', () => {
         {
           assignee: 'bot',
           inProgress: [
-            { id: 'w-1', hours: 30, orphaned: true },
-            { id: 'gone', hours: 1, orphaned: false },
+            { id: 'w-1', hours: 30, orphaned: true, lease: 'expired' },
+            { id: 'gone', hours: 1, orphaned: false, lease: 'none' },
           ],
           lastChangeMs: 1000,
           orphanedCount: 1,
@@ -47,9 +47,9 @@ describe('agents', () => {
       issue('p-2'),
     ])
     const bot = overview.agents[0]
-    expect(bot?.inProgress.map(w => [w.issue.id, w.hours, w.orphaned])).toEqual(
-      [['w-1', 30, true]]
-    )
+    expect(
+      bot?.inProgress.map(w => [w.issue.id, w.hours, w.orphaned, w.lease])
+    ).toEqual([['w-1', 30, true, 'expired']])
     expect(bot?.lastChange).toBe(1000)
     expect(bot?.next.map(i => i.id)).toEqual(['n-1'])
     expect(overview.agents[1]?.lastChange).toBeNull()

@@ -782,7 +782,7 @@
   "beads.tabs.agents": "Agenten",
   "beads.views.agents.title": "Agenten",
   "commands.goToView.agents.label": "Zu Agenten wechseln",
-  "beads.views.agents.hint": "Wer woran arbeitet. Ein Agent ist jede zugewiesene Person; Arbeit gilt als verwaist, wenn sie seit {{hours}} Stunden in Bearbeitung und unverändert ist (Einstellungen → Allgemein).",
+  "beads.views.agents.hint": "Wer woran arbeitet. Ein Agent ist jede zugewiesene Person; Arbeit gilt als verwaist, wenn ihre bd-Lease abgelaufen ist oder sie ohne Lease seit {{hours}} Stunden in Bearbeitung und unverändert ist (Einstellungen → Allgemein).",
   "beads.views.agents.loadFailed": "Übersicht konnte nicht geladen werden: {{error}}",
   "beads.views.agents.working": "In Bearbeitung",
   "beads.views.agents.empty.title": "Niemand arbeitet gerade an etwas",
@@ -892,5 +892,15 @@
   "beads.schedule.deferHint": "Ein zurückgestelltes Issue erscheint erst ab diesem Tag wieder unter «Bereit».",
   "beads.schedule.saved": "Datum gespeichert",
   "beads.schedule.saveFailed": "Datum konnte nicht gespeichert werden",
-  "beads.schedule.clear": "{{field}} entfernen"
+  "beads.schedule.clear": "{{field}} entfernen",
+  "beads.views.agents.leaseLive": "Lease",
+  "beads.views.agents.leaseLiveHint": "Der Halter erneuert seinen Claim laufend (bd heartbeat).",
+  "beads.views.agents.leaseExpired": "Lease abgelaufen",
+  "beads.views.agents.release.reclaim": "Zurückholen",
+  "beads.views.agents.release.release": "Freigeben",
+  "beads.views.agents.release.reclaimHint": "Die Lease ist abgelaufen: bd reclaim öffnet das Issue wieder und entfernt die Zuweisung.",
+  "beads.views.agents.release.releaseHint": "Entfernt die Zuweisung und öffnet das Issue wieder, ausser jemand anderes hat es inzwischen übernommen.",
+  "beads.views.agents.release.confirm": "Jetzt {{action}}",
+  "beads.views.agents.release.done": "{{id}} ist wieder offen",
+  "beads.views.agents.release.nothing": "{{id}} wurde nicht zurückgeholt: Die Lease läuft wieder oder stammt von einem anderen Rechner"
 }

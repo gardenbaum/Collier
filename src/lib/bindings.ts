@@ -248,6 +248,25 @@ export const commands = {
 	 */
 	bdReopen: (cwd: string, id: string, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_reopen", { cwd, id }, options)),
 	/**
+	 * Release a claim: `bd unclaim <id> --force [--if-assignee <a>]
+	 * --reason "released in Collier" --json`. Clears the assignee and
+	 * sets the issue back to `open`.
+	 * 
+	 * `--force` because the claim belongs to another actor (an agent);
+	 * `--if-assignee` makes it a compare-and-swap, so a claim someone
+	 * took over in the meantime stays untouched (bd exits non-zero).
+	 * The frontend confirms with the user first.
+	 */
+	bdUnclaim: (cwd: string, id: string, assignee: string | null, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_unclaim", { cwd, id, assignee }, options)),
+	/**
+	 * Reclaim one issue whose lease expired: `bd reclaim --id <id>
+	 * --older-than 0s --json`. bd clears the assignee, reopens the
+	 * issue and records the stale lease as a recovery event. Returns
+	 * how many issues bd reclaimed (0 when the lease is live again or
+	 * another replica granted it).
+	 */
+	bdReclaim: (cwd: string, id: string, options?: InvokeOptions) => typedError<number, BdError>(__TAURI_INVOKE("bd_reclaim", { cwd, id }, options)),
+	/**
 	 * Run `bd delete <id> --force --json` in `cwd` and return ().
 	 * 
 	 * `--force` is required: without it, `bd` prints a "DELETE PREVIEW"
@@ -717,6 +736,7 @@ export type AgentWorkRef = {
 	id: string,
 	hours: number,
 	orphaned: boolean,
+	lease: LeaseState,
 };
 
 /**
@@ -1348,6 +1368,14 @@ export type Issue = {
 	 *  Default = `None`.
 	 */
 	defer_until?: string | null,
+	/**
+	 *  bd 1.4 claim lease: when the claim expires unless the holder
+	 *  runs `bd heartbeat`. Leases live in a node-local table, so only
+	 *  claims taken on this machine carry one. Default = `None`.
+	 */
+	lease_expires_at?: string | null,
+	/**  Last `bd heartbeat` of the claim holder. Default = `None`. */
+	heartbeat_at?: string | null,
 };
 
 export type IssuePriority = "P0" | "P1" | "P2" | "P3" | "P4";
@@ -1399,6 +1427,15 @@ export type LabelWithCount = {
 
 /**  The `field: "labels"` tag of [`ActivityChange::Labels`]. */
 export type LabelsTag = "labels";
+
+/**  The bd 1.4 claim lease of a piece of work in progress. */
+export type LeaseState = 
+/**  No lease on this machine: the hour threshold decides. */
+"none" | 
+/**  The holder keeps heartbeating. */
+"live" | 
+/**  The lease ran out: `bd reclaim` can take the work back. */
+"expired";
 
 /**
  *  Filter struct for `bd list --json`.

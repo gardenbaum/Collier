@@ -8,13 +8,15 @@
  * with issue ids; this module resolves them against the issue dataset
  * the frontend already holds, for display.
  */
-import type { AgentInsights, Issue } from '@/lib/bindings'
+import type { AgentInsights, Issue, LeaseState } from '@/lib/bindings'
 
 export interface AgentWork {
   issue: Issue
   /** Whole hours since the last write. */
   hours: number
   orphaned: boolean
+  /** bd 1.4 claim lease on this machine. */
+  lease: LeaseState
 }
 
 export interface AgentSummary {
@@ -69,7 +71,14 @@ export function resolveOverview(
         const issue = byId.get(work.id)
         return issue === undefined
           ? []
-          : [{ issue, hours: work.hours, orphaned: work.orphaned }]
+          : [
+              {
+                issue,
+                hours: work.hours,
+                orphaned: work.orphaned,
+                lease: work.lease,
+              },
+            ]
       }),
       lastChange: agent.lastChangeMs ?? null,
       orphanedCount: agent.orphanedCount,

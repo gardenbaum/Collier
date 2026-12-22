@@ -782,7 +782,7 @@
   "beads.tabs.agents": "Agents",
   "beads.views.agents.title": "Agents",
   "commands.goToView.agents.label": "Go to Agents",
-  "beads.views.agents.hint": "Who works on what. An agent is any assignee; a claim counts as orphaned when it has been in progress and untouched for {{hours}} hours (Settings → General).",
+  "beads.views.agents.hint": "Who works on what. An agent is any assignee; a claim counts as orphaned when its bd lease expired, or, without a lease, when it has been in progress and untouched for {{hours}} hours (Settings → General).",
   "beads.views.agents.loadFailed": "Could not load the overview: {{error}}",
   "beads.views.agents.working": "In progress",
   "beads.views.agents.empty.title": "Nobody is working on anything",
@@ -892,5 +892,15 @@
   "beads.schedule.deferHint": "A deferred issue stays out of Ready until that day.",
   "beads.schedule.saved": "Date saved",
   "beads.schedule.saveFailed": "Could not save the date",
-  "beads.schedule.clear": "Clear {{field}}"
+  "beads.schedule.clear": "Clear {{field}}",
+  "beads.views.agents.leaseLive": "lease",
+  "beads.views.agents.leaseLiveHint": "The holder keeps renewing its claim (bd heartbeat).",
+  "beads.views.agents.leaseExpired": "lease expired",
+  "beads.views.agents.release.reclaim": "Reclaim",
+  "beads.views.agents.release.release": "Release",
+  "beads.views.agents.release.reclaimHint": "The lease ran out: bd reclaim reopens the issue and clears the assignee.",
+  "beads.views.agents.release.releaseHint": "Clears the assignee and reopens the issue, unless someone else has taken it over.",
+  "beads.views.agents.release.confirm": "{{action}} now",
+  "beads.views.agents.release.done": "{{id}} is open again",
+  "beads.views.agents.release.nothing": "{{id}} was not reclaimed: its lease is live again or another machine granted it"
 }

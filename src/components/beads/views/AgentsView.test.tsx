@@ -87,8 +87,8 @@ describe('AgentsView', () => {
           {
             assignee: 'bot',
             inProgress: [
-              { id: 'w-2', hours: 30, orphaned: true },
-              { id: 'w-1', hours: 1, orphaned: false },
+              { id: 'w-2', hours: 30, orphaned: true, lease: 'none' },
+              { id: 'w-1', hours: 1, orphaned: false, lease: 'none' },
             ],
             lastChangeMs: Date.now() - 3_600_000,
             orphanedCount: 1,
@@ -113,6 +113,12 @@ describe('AgentsView', () => {
     expect(screen.getByTestId('agent-work-w-1')).not.toHaveTextContent(
       'untouched'
     )
+    // Only orphaned work offers to release the claim.
+    expect(screen.getByTestId('agent-release-w-2')).toHaveAttribute(
+      'data-action',
+      'release'
+    )
+    expect(screen.queryByTestId('agent-release-w-1')).toBeNull()
     expect(await screen.findByTestId('agent-next-n-1')).toHaveAttribute(
       'data-agent',
       'bot'
@@ -155,7 +161,9 @@ describe('AgentsView', () => {
         agents: [
           {
             assignee: '',
-            inProgress: [{ id: 'w-9', hours: 50, orphaned: false }],
+            inProgress: [
+              { id: 'w-9', hours: 50, orphaned: false, lease: 'none' },
+            ],
             lastChangeMs: changed,
             orphanedCount: 0,
             next: [],
@@ -201,7 +209,12 @@ describe('AgentsView', () => {
         agents: [
           {
             assignee: 'bot',
-            inProgress: ids.map(id => ({ id, hours: 1, orphaned: false })),
+            inProgress: ids.map(id => ({
+              id,
+              hours: 1,
+              orphaned: false,
+              lease: 'none',
+            })),
             lastChangeMs: Date.now(),
             orphanedCount: 0,
             next: [],
@@ -224,5 +237,42 @@ describe('AgentsView', () => {
     expect(await screen.findByTestId('agent-work-w-1000')).toBeInTheDocument()
     expect(screen.getByTestId('agents-parallel-empty')).toBeInTheDocument()
     expect(mounted()).toBeLessThan(80)
+  })
+
+  it('marks live and expired leases', async () => {
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [
+        issue({ id: 'l-1', status: 'in_progress', assignee: 'bot' }),
+        issue({ id: 'l-2', status: 'in_progress', assignee: 'bot' }),
+      ],
+    })
+    mockInsights.mockResolvedValue(
+      insights({
+        agents: [
+          {
+            assignee: 'bot',
+            inProgress: [
+              { id: 'l-2', hours: 0, orphaned: true, lease: 'expired' },
+              { id: 'l-1', hours: 0, orphaned: false, lease: 'live' },
+            ],
+            lastChangeMs: Date.now(),
+            orphanedCount: 1,
+            next: [],
+          },
+        ],
+      })
+    )
+    render(<AgentsView cwd={REPO} onOpenIssue={vi.fn()} />)
+
+    const expired = await screen.findByTestId('agent-work-l-2')
+    expect(expired).toHaveAttribute('data-lease', 'expired')
+    expect(expired).toHaveTextContent('lease expired')
+    expect(screen.getByTestId('agent-release-l-2')).toHaveAttribute(
+      'data-action',
+      'reclaim'
+    )
+    expect(screen.getByTestId('agent-work-l-1')).toHaveTextContent('lease')
+    expect(screen.queryByTestId('agent-release-l-1')).toBeNull()
   })
 })

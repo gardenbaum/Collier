@@ -782,7 +782,7 @@
   "beads.tabs.agents": "Agents",
   "beads.views.agents.title": "Agents",
   "commands.goToView.agents.label": "Aller aux agents",
-  "beads.views.agents.hint": "Qui travaille sur quoi. Un agent est toute personne assignée ; un travail est orphelin lorsqu'il est en cours et inchangé depuis {{hours}} heures (Réglages → Général).",
+  "beads.views.agents.hint": "Qui travaille sur quoi. Un agent est toute personne assignée ; un travail est orphelin lorsque son bail bd a expiré ou, sans bail, lorsqu'il est en cours et inchangé depuis {{hours}} heures (Réglages → Général).",
   "beads.views.agents.loadFailed": "Impossible de charger la vue : {{error}}",
   "beads.views.agents.working": "En cours",
   "beads.views.agents.empty.title": "Personne ne travaille sur quoi que ce soit",
@@ -892,5 +892,15 @@
   "beads.schedule.deferHint": "Une issue reportée n’apparaît dans « Prêt » qu’à partir de ce jour.",
   "beads.schedule.saved": "Date enregistrée",
   "beads.schedule.saveFailed": "Impossible d’enregistrer la date",
-  "beads.schedule.clear": "Effacer {{field}}"
+  "beads.schedule.clear": "Effacer {{field}}",
+  "beads.views.agents.leaseLive": "bail",
+  "beads.views.agents.leaseLiveHint": "Le détenteur renouvelle sa prise en charge (bd heartbeat).",
+  "beads.views.agents.leaseExpired": "bail expiré",
+  "beads.views.agents.release.reclaim": "Récupérer",
+  "beads.views.agents.release.release": "Libérer",
+  "beads.views.agents.release.reclaimHint": "Le bail a expiré : bd reclaim rouvre l’issue et retire l’assignation.",
+  "beads.views.agents.release.releaseHint": "Retire l’assignation et rouvre l’issue, sauf si quelqu’un d’autre l’a reprise entre-temps.",
+  "beads.views.agents.release.confirm": "{{action}} maintenant",
+  "beads.views.agents.release.done": "{{id}} est de nouveau ouverte",
+  "beads.views.agents.release.nothing": "{{id}} n’a pas été récupérée : son bail est de nouveau actif ou provient d’une autre machine"
 }
