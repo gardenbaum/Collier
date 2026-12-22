@@ -115,8 +115,13 @@ describe('R12 — issue actions', () => {
   })
 
   it('deletes after typing the id, closing the drawer', async () => {
-    await $('[data-testid="issue-action-delete"]').click()
+    // The watcher may show status "open" before `bd reopen` returns;
+    // the delete button stays disabled until the reopen has finished.
+    const del = await $('[data-testid="issue-action-delete"]')
+    await del.waitForEnabled({ timeout: 15_000 })
+    await del.click()
     const confirm = await $('[data-testid="issue-delete-confirm"]')
+    await confirm.waitForDisplayed({ timeout: 5_000 })
     expect(await confirm.isEnabled()).toBe(false)
 
     await $('[data-testid="issue-delete-confirm-input"]').setValue(issueId)
