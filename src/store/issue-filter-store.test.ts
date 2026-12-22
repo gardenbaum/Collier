@@ -96,6 +96,48 @@ describe('useIssueFilterStore', () => {
     })
   })
 
+  describe('toggleSchedule', () => {
+    it('adds and removes schedule states', () => {
+      const { toggleSchedule } = useIssueFilterStore.getState()
+      toggleSchedule('overdue')
+      toggleSchedule('deferred')
+      expect(useIssueFilterStore.getState().schedule).toEqual([
+        'overdue',
+        'deferred',
+      ])
+      toggleSchedule('overdue')
+      expect(useIssueFilterStore.getState().schedule).toEqual(['deferred'])
+    })
+
+    it('treats filters saved before the schedule dimension as empty', () => {
+      const ws = makeWorkspaceStub('/repo-a')
+      attachToWorkspaceStore(ws, useIssueFilterStore)
+      useIssueFilterStore.setState({
+        _persistedByRepo: {
+          '/old': {
+            status: ['open'],
+            priority: [],
+            type: [],
+            labels: [],
+            assignees: [],
+          },
+        },
+      })
+      ws.setRepoPath('/old')
+      const state = useIssueFilterStore.getState()
+      expect(state.status).toEqual(['open'])
+      expect(state.schedule).toEqual([])
+      state.setFilter({
+        status: [],
+        priority: [],
+        type: [],
+        labels: [],
+        assignees: [],
+      })
+      expect(useIssueFilterStore.getState().schedule).toEqual([])
+    })
+  })
+
   describe('clearAll', () => {
     it('empties every dimension in one call', () => {
       useIssueFilterStore.setState({
@@ -296,6 +338,7 @@ describe('useIssueFilterStore', () => {
         type: [],
         labels: [],
         assignees: [],
+        schedule: [],
       })
       // /repo-b is a brand-new repo — no saved filter yet.
       expect(after._persistedByRepo['/repo-b']).toBeUndefined()

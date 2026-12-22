@@ -5,8 +5,9 @@
  *     (`useSyncStore`, frontend state);
  *   - open gates (`bd gate list`): a human decision, a timer or a CI
  *     wait holds a workflow step;
- *   - issues stuck in `blocked` for `STALE_BLOCKED_DAYS` or more, and
- *     orphaned claims: decided in Rust (`beads/insights.rs`,
+ *   - overdue issues (`due_at` passed, not closed), issues stuck in
+ *     `blocked` for `STALE_BLOCKED_DAYS` or more, and orphaned
+ *     claims: decided in Rust (`beads/insights.rs`,
  *     Native-01 D04) with the same rules as the Agents view.
  */
 import type { AttentionIssue, GateEntry, Issue } from '@/lib/bindings'
@@ -17,11 +18,12 @@ export const STALE_BLOCKED_DAYS = 7
 export type AttentionItem =
   | { kind: 'gate'; issue: Issue }
   | { kind: 'sync'; record: SyncRunRecord }
+  | { kind: 'overdue'; issue: Issue; days: number }
   | { kind: 'blocked'; issue: Issue; days: number }
   | { kind: 'orphaned'; issue: Issue; hours: number }
 
 export interface AttentionInput {
-  /** Rust's long-blocked and orphaned issues, in its order. */
+  /** Rust's overdue, long-blocked and orphaned issues, in its order. */
   stale: readonly AttentionIssue[]
   issues: readonly Issue[]
   gates: readonly GateEntry[]
@@ -37,8 +39,8 @@ export function syncNeedsAttention(record: SyncRunRecord | undefined): boolean {
 
 /**
  * Everything that waits for the user, most urgent kind first: sync
- * problems, open gates, then Rust's long-blocked issues and orphaned
- * claims (oldest first). Ids the dataset doesn't hold are skipped.
+ * problems, open gates, then Rust's overdue issues, long-blocked
+ * issues and orphaned claims (each oldest first). Ids the dataset doesn't hold are skipped.
  */
 export function collectAttention({
   stale,
@@ -58,9 +60,9 @@ export function collectAttention({
     const issue = byId.get(entry.id)
     if (issue === undefined) continue
     items.push(
-      entry.kind === 'blocked'
-        ? { kind: 'blocked', issue, days: entry.days }
-        : { kind: 'orphaned', issue, hours: entry.hours }
+      entry.kind === 'orphaned'
+        ? { kind: 'orphaned', issue, hours: entry.hours }
+        : { kind: entry.kind, issue, days: entry.days }
     )
   }
   return items

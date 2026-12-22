@@ -156,8 +156,8 @@ The tool views moved out of the sidebar:
   other view ("Go to …" / "Open …").
 
 **Needs you** collects what waits for you, with a counter in the
-sidebar: open gates, a failed or conflicting sync, issues blocked for
-7 days or more, and orphaned claims: work in progress nobody touched
+sidebar: open gates, a failed or conflicting sync, overdue issues,
+issues blocked for 7 days or more, and orphaned claims: work in progress nobody touched
 for 24 hours (change the threshold under Settings → General →
 Agents). A click opens the issue (or the sync view). **All gates**
 there opens the full gate list, which is also in the command palette.
@@ -206,6 +206,15 @@ overall and per command, watcher events, cached workspaces (Collier
 keeps the data of the six most recently used) and the issues in
 memory. **Measure bd start** runs `bd --version` five times to show
 bd's bare start cost per call.
+
+**Due dates and deferral.** The issue detail has **Due** and **Defer
+until** under the text fields (`bd update --due` / `--defer`). A
+deferred issue gets the status *deferred* and stays out of Ready until
+that morning; clearing the date opens it again. A due date counts
+until the end of its day. List rows, board cards and the detail header
+show the date: amber when it is due within two days, red once it is
+overdue. The sidebar filter **Dates** narrows the issues to overdue,
+due soon or deferred ones.
 
 Filters only cost a moment: the list keeps one copy of the workspace's
 issues and filters it locally.

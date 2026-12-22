@@ -877,5 +877,20 @@
   "diagnostics.reportCopyFailed": "Could not copy the report",
   "errors.bd.writeUnclear": "Collier could not confirm whether the change was saved in {{path}}. It is checking the current state.",
   "errors.writeUnclear.reconcile": "Check now",
-  "beads.bulk.partial": "Some issues were changed before the error. The list shows the current state."
+  "beads.bulk.partial": "Some issues were changed before the error. The list shows the current state.",
+  "beads.filters.schedule": "Dates",
+  "beads.schedule.filter.overdue": "Overdue",
+  "beads.schedule.filter.dueSoon": "Due soon",
+  "beads.schedule.filter.deferred": "Deferred",
+  "beads.schedule.overdueToday": "Overdue",
+  "beads.schedule.overdue_one": "Overdue by {{count}} day",
+  "beads.schedule.overdue_other": "Overdue by {{count}} days",
+  "beads.schedule.dueOn": "Due {{date}}",
+  "beads.schedule.deferredUntil": "Deferred until {{date}}",
+  "beads.schedule.field.due": "Due",
+  "beads.schedule.field.defer": "Defer until",
+  "beads.schedule.deferHint": "A deferred issue stays out of Ready until that day.",
+  "beads.schedule.saved": "Date saved",
+  "beads.schedule.saveFailed": "Could not save the date",
+  "beads.schedule.clear": "Clear {{field}}"
 }

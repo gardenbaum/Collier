@@ -52,6 +52,16 @@ describe('attention', () => {
     expect(items[3]).toMatchObject({ hours: 480 })
   })
 
+  it('keeps Rust’s overdue issues with their days', () => {
+    const items = collectAttention({
+      stale: [{ id: 'late', kind: 'overdue', hours: 50, days: 2 }],
+      issues: [issue('late')],
+      gates: [],
+      sync: undefined,
+    })
+    expect(items).toEqual([{ kind: 'overdue', issue: issue('late'), days: 2 }])
+  })
+
   it('is empty when nothing waits', () => {
     expect(
       collectAttention({ stale: [], issues: [], gates: [], sync: record('ok') })

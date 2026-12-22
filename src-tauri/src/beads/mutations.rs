@@ -1799,6 +1799,8 @@ mod tests {
             notes: None,
             design: None,
             external_ref: None,
+            due_at: None,
+            defer_until: None,
         }
     }
 

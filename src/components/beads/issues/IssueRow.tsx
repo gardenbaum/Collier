@@ -10,6 +10,7 @@ import { palette, space, type } from '@/lib/design-tokens'
 import { TypeIcon } from './badges/TypeIcon'
 import { LabelChip } from './badges/LabelChip'
 import { DependencyBadge } from './badges/DependencyBadge'
+import { ScheduleBadge } from './badges/ScheduleBadge'
 import {
   InlineAssigneeEdit,
   InlinePriorityEdit,
@@ -205,6 +206,7 @@ function Cell({
               />
             </span>
           ) : null}
+          <ScheduleBadge issue={issue} />
         </div>
       )
     case 'status':

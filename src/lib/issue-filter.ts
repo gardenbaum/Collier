@@ -14,10 +14,14 @@
  *                (`--label` repeated)
  *   - assignees: OR over `issue.assignee`; unassigned issues never
  *                match a non-empty assignee filter
+ *   - schedule:  OR over overdue / due soon / deferred, evaluated at
+ *                `now` (`lib/schedule.ts`); bd has `--overdue` and
+ *                `--deferred` for the first and last
  *
  * An empty dimension does not filter. Dimensions combine with AND.
  */
 import type { Issue } from '@/lib/bindings'
+import { matchesSchedule, type ScheduleFilter } from '@/lib/schedule'
 
 export interface IssueFilterSelection {
   status: readonly string[]
@@ -26,6 +30,10 @@ export interface IssueFilterSelection {
   type: readonly string[]
   labels: readonly string[]
   assignees: readonly string[]
+  /** Due-date and deferral states; absent = no schedule filter. */
+  schedule?: readonly ScheduleFilter[]
+  /** Evaluation time for `schedule`, ms since epoch (default: now). */
+  now?: number
 }
 
 /**
@@ -46,7 +54,8 @@ export function isEmptySelection(sel: IssueFilterSelection): boolean {
     sel.priority.length === 0 &&
     sel.type.length === 0 &&
     sel.labels.length === 0 &&
-    sel.assignees.length === 0
+    sel.assignees.length === 0 &&
+    (sel.schedule?.length ?? 0) === 0
   )
 }
 
@@ -72,6 +81,11 @@ export function matchesFilters(
   if (sel.assignees.length > 0) {
     const owner = issue.assignee ?? null
     if (owner === null || !sel.assignees.includes(owner)) return false
+  }
+  if (sel.schedule !== undefined && sel.schedule.length > 0) {
+    if (!matchesSchedule(issue, sel.schedule, sel.now ?? Date.now())) {
+      return false
+    }
   }
   return true
 }

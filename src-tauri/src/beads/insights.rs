@@ -10,7 +10,8 @@
 //! - a claim is orphaned when it is `in_progress` and untouched for at
 //!   least `orphan_hours` (reaching the threshold exactly counts);
 //! - an issue needs attention when it is `blocked` for at least
-//!   `stale_blocked_days` whole days, or its claim is orphaned;
+//!   `stale_blocked_days` whole days, its claim is orphaned, or it is
+//!   overdue (`due_at` passed and the issue is not closed);
 //! - ready work comes from `bd ready` (the caller passes its ids, so
 //!   no bd call runs here), grouped by epic when nobody holds it.
 //!
@@ -48,6 +49,7 @@ pub struct InsightsRequest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum AttentionKind {
+    Overdue,
     Blocked,
     Orphaned,
 }
@@ -57,9 +59,9 @@ pub enum AttentionKind {
 pub struct AttentionIssue {
     pub id: String,
     pub kind: AttentionKind,
-    /// Whole hours since the last write.
+    /// Whole hours since the last write (overdue: since `due_at`).
     pub hours: u32,
-    /// Whole days since the last write.
+    /// Whole days since the last write (overdue: since `due_at`).
     pub days: u32,
 }
 
@@ -99,8 +101,9 @@ pub struct ParallelGroupRef {
 pub struct AgentInsights {
     /// Watcher revision the evaluation used; `None` after a cold read.
     pub revision: Option<u32>,
-    /// Long-blocked issues (oldest first), then orphaned claims
-    /// (oldest first); ties by id.
+    /// Overdue issues (longest overdue first), then long-blocked
+    /// issues (oldest first), then orphaned claims (oldest first);
+    /// ties by id.
     pub attention: Vec<AttentionIssue>,
     pub agents: Vec<AgentRow>,
     pub parallel: Vec<ParallelGroupRef>,
@@ -148,6 +151,7 @@ pub fn evaluate(
 
     let mut attention_orphaned = Vec::new();
     let mut attention_blocked = Vec::new();
+    let mut attention_overdue = Vec::new();
     let mut agents: BTreeMap<String, AgentRow> = BTreeMap::new();
     let agent_for = |agents: &mut BTreeMap<String, AgentRow>, name: String| {
         agents
@@ -164,6 +168,18 @@ pub fn evaluate(
     };
 
     for issue in issues {
+        if let Some(due) = issue.due_at {
+            let closed = crate::beads::issue_status_is_closed(&issue.status);
+            if !closed && due.timestamp_millis() < now_ms {
+                let hours = hours_since(due, now_ms);
+                attention_overdue.push(AttentionIssue {
+                    id: issue.id.clone(),
+                    kind: AttentionKind::Overdue,
+                    hours,
+                    days: hours / 24,
+                });
+            }
+        }
         let at = touched_at(issue);
         let hours = hours_since(at, now_ms);
         let days = hours / 24;
@@ -269,7 +285,9 @@ pub fn evaluate(
     };
     oldest_first(&mut attention_orphaned);
     oldest_first(&mut attention_blocked);
-    let mut attention = attention_blocked;
+    oldest_first(&mut attention_overdue);
+    let mut attention = attention_overdue;
+    attention.append(&mut attention_blocked);
     attention.append(&mut attention_orphaned);
 
     AgentInsights {
@@ -389,6 +407,36 @@ mod tests {
         assert_eq!(work[0].id, "created");
         assert_eq!(work[0].hours, 500);
         assert_eq!(work[1].hours, 0);
+    }
+
+    #[test]
+    fn overdue_issues_come_first_and_closed_or_future_ones_do_not() {
+        let due = |id: &str, status: &str, hours: i64| {
+            with(issue(id, status), |i| i.due_at = Some(hours_ago(hours)))
+        };
+        let issues = vec![
+            due("late-2d", "open", 48),
+            due("late-1h", "in_progress", 1),
+            due("closed", "closed", 99),
+            due("future", "open", -5),
+            with(issue("b", "blocked"), |i| {
+                i.updated_at = Some(hours_ago(10 * 24))
+            }),
+        ];
+        let out = evaluate(&issues, &req(&[], 1000), None);
+        let ids: Vec<_> = out
+            .attention
+            .iter()
+            .map(|a| (a.id.as_str(), a.kind, a.days))
+            .collect();
+        assert_eq!(
+            ids,
+            vec![
+                ("late-2d", AttentionKind::Overdue, 2),
+                ("late-1h", AttentionKind::Overdue, 0),
+                ("b", AttentionKind::Blocked, 10),
+            ]
+        );
     }
 
     #[test]

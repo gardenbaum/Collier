@@ -34,6 +34,7 @@ import type {
 } from '@/lib/bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useAssigneeFacets, useLabelFacets } from '@/hooks/useIssueFacets'
+import { SCHEDULE_FILTERS } from '@/lib/schedule'
 import { SidebarNavigation } from './SidebarNavigation'
 
 /** All priorities P0..P4. Closed enum per the constitution. */
@@ -77,11 +78,13 @@ export function Sidebar() {
     type: issueType,
     labels,
     assignees,
+    schedule,
     toggleStatus,
     togglePriority,
     toggleType,
     toggleLabel,
     toggleAssignee,
+    toggleSchedule,
     clearAll,
   } = useIssueFilterStateAndActions()
 
@@ -90,7 +93,8 @@ export function Sidebar() {
     priority.length > 0 ||
     issueType.length > 0 ||
     labels.length > 0 ||
-    assignees.length > 0
+    assignees.length > 0 ||
+    schedule.length > 0
 
   // Labels and assignees are counted from the workspace's issue
   // dataset (`useBeadList`), so they cost no bd call of their own and
@@ -203,6 +207,25 @@ export function Sidebar() {
                 isActive={issueType.includes(typ)}
                 onToggle={() => toggleType(typ)}
                 testidPrefix="sidebar-filter-type"
+              />
+            ))}
+          </ChipRow>
+        </FilterGroup>
+
+        <FilterGroup
+          testidPrefix="sidebar-filter-schedule"
+          label={t('beads.filters.schedule')}
+          count={schedule.length}
+        >
+          <ChipRow testidPrefix="sidebar-filter-schedule" active={schedule}>
+            {SCHEDULE_FILTERS.map(f => (
+              <ToggleChip
+                key={f}
+                value={f}
+                label={t(`beads.schedule.filter.${f}`)}
+                isActive={schedule.includes(f)}
+                onToggle={() => toggleSchedule(f)}
+                testidPrefix="sidebar-filter-schedule"
               />
             ))}
           </ChipRow>

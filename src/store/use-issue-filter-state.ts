@@ -51,11 +51,13 @@ export type IssueFilterStateAndActions = Pick<
   | 'type'
   | 'labels'
   | 'assignees'
+  | 'schedule'
   | 'toggleStatus'
   | 'togglePriority'
   | 'toggleType'
   | 'toggleLabel'
   | 'toggleAssignee'
+  | 'toggleSchedule'
   | 'clearAll'
 >
 
@@ -67,11 +69,13 @@ export function useIssueFilterStateAndActions(): IssueFilterStateAndActions {
   const type = useIssueFilterStore(s => s.type)
   const labels = useIssueFilterStore(s => s.labels)
   const assignees = useIssueFilterStore(s => s.assignees)
+  const schedule = useIssueFilterStore(s => s.schedule)
   const toggleStatus = useIssueFilterStore(s => s.toggleStatus)
   const togglePriority = useIssueFilterStore(s => s.togglePriority)
   const toggleType = useIssueFilterStore(s => s.toggleType)
   const toggleLabel = useIssueFilterStore(s => s.toggleLabel)
   const toggleAssignee = useIssueFilterStore(s => s.toggleAssignee)
+  const toggleSchedule = useIssueFilterStore(s => s.toggleSchedule)
   const clearAll = useIssueFilterStore(s => s.clearAll)
 
   return {
@@ -80,11 +84,13 @@ export function useIssueFilterStateAndActions(): IssueFilterStateAndActions {
     type,
     labels,
     assignees,
+    schedule,
     toggleStatus,
     togglePriority,
     toggleType,
     toggleLabel,
     toggleAssignee,
+    toggleSchedule,
     clearAll,
   }
 }

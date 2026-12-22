@@ -12,12 +12,14 @@ import {
   AlertTriangle,
   CheckCircle2,
   Hourglass,
+  CalendarClock,
   OctagonPause,
   Timer,
 } from 'lucide-react'
 import { EmptyState, VirtualRows } from '@/components/atoms'
 import { Button } from '@/components/ui/button'
 import type { AttentionItem } from '@/lib/attention'
+import { overdueText } from '@/lib/schedule'
 import { STALE_BLOCKED_DAYS } from '@/lib/attention'
 import { useAttention } from '@/hooks/useAttention'
 import { useAgentPrefsStore } from '@/store/agent-prefs-store'
@@ -124,6 +126,9 @@ function itemMeta(t: TFunction, item: IssueItem): string {
   if (item.kind === 'blocked') {
     return t('beads.views.attention.blocked', { count: item.days })
   }
+  if (item.kind === 'overdue') {
+    return overdueText(t, item.days)
+  }
   return formatUntouched(t, item.hours)
 }
 
@@ -135,6 +140,7 @@ function kindIcon(kind: IssueItem['kind']): ReactNode {
   const cls = 'size-4 text-[color:var(--muted-foreground)]'
   if (kind === 'gate') return <Hourglass className={cls} />
   if (kind === 'blocked') return <OctagonPause className={cls} />
+  if (kind === 'overdue') return <CalendarClock className={cls} />
   return <Timer className={cls} />
 }
 
