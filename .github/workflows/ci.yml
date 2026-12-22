@@ -22,7 +22,7 @@ env:
   RUST_BACKTRACE: 1
   # Beads (`bd`) is fetched from upstream releases; pin the tag
   # so a future upstream rename doesn't silently break the E2E job.
-  BEADS_VERSION: v1.4.0
+  BEADS_VERSION: v1.4.2
 
 jobs:
   # `check:all` runs as two parallel jobs: the frontend half needs

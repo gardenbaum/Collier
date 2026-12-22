@@ -169,7 +169,7 @@ The nightly `bd matrix` workflow (`.github/workflows/bd-matrix.yml`)
 runs it, plus the Rust integration tests in `src-tauri/tests/`
 (`fixture`, `graph`, `blocked`, `cli_contract`), for the oldest
 supported bd (1.3.4), the version PR CI and E2E pin (`BEADS_VERSION`,
-currently 1.4.0) and the latest release. The job summary names the bd
+currently 1.4.2) and the latest release. The job summary names the bd
 version and the parity seed; rerun a failure locally with
 `BD_PARITY_SEED=<seed>`. The workflow sets `COLLIER_REQUIRE_BD=1`, so
 a test that would skip for a missing bd or workspace fails instead.
