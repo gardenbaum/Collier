@@ -227,6 +227,50 @@ fn reclaim_count(value: Value) -> BdResult<u32> {
         })
 }
 
+/// `bd duplicate <id> --of <canonical> --json`: bd closes `id` and
+/// links it to `canonical` with a `duplicates` dependency.
+#[tauri::command]
+pub async fn bd_mark_duplicate(
+    cwd: String,
+    id: String,
+    canonical: String,
+    write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+) -> BdResult<()> {
+    run_closing_link(&write_lock, &cwd, &["duplicate", &id, "--of", &canonical]).await
+}
+
+/// `bd supersede <id> --with <replacement> --json`: bd closes `id`
+/// and links it to `replacement` with a `supersedes` dependency.
+#[tauri::command]
+pub async fn bd_supersede(
+    cwd: String,
+    id: String,
+    replacement: String,
+    write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+) -> BdResult<()> {
+    run_closing_link(
+        &write_lock,
+        &cwd,
+        &["supersede", &id, "--with", &replacement],
+    )
+    .await
+}
+
+/// Shared body of `bd_mark_duplicate` / `bd_supersede`. bd answers
+/// with a small summary (`{duplicate, canonical, status}`), not an
+/// issue; the watcher brings the closed issue.
+async fn run_closing_link(
+    write_lock: &crate::beads::lock::WriteLock,
+    cwd: &str,
+    args: &[&str],
+) -> BdResult<()> {
+    let path = PathBuf::from(cwd);
+    let mut argv = args.to_vec();
+    argv.push("--json");
+    let output = runner::run_bd_locked(write_lock, &argv, &path).await?;
+    runner::settle_write(&path, parse_envelope(output).map(|_| ()))
+}
+
 /// Run `bd delete <id> --force --json` in `cwd` and return ().
 ///
 /// `--force` is required: without it, `bd` prints a "DELETE PREVIEW"
@@ -402,6 +446,7 @@ fn dep_type_to_cli(dep_type: DependencyType) -> &'static str {
         DependencyType::CausedBy => "caused-by",
         DependencyType::Validates => "validates",
         DependencyType::Supersedes => "supersedes",
+        DependencyType::Duplicates => "duplicates",
     }
 }
 
@@ -1361,6 +1406,7 @@ mod tests {
             (DependencyType::CausedBy, "caused-by"),
             (DependencyType::Validates, "validates"),
             (DependencyType::Supersedes, "supersedes"),
+            (DependencyType::Duplicates, "duplicates"),
         ];
         for (variant, expected) in pairs {
             let actual = dep_type_to_cli(variant);

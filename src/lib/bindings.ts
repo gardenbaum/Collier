@@ -267,6 +267,21 @@ export const commands = {
 	 */
 	bdReclaim: (cwd: string, id: string, options?: InvokeOptions) => typedError<number, BdError>(__TAURI_INVOKE("bd_reclaim", { cwd, id }, options)),
 	/**
+	 * `bd duplicate <id> --of <canonical> --json`: bd closes `id` and
+	 * links it to `canonical` with a `duplicates` dependency.
+	 */
+	bdMarkDuplicate: (cwd: string, id: string, canonical: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_mark_duplicate", { cwd, id, canonical }, options)),
+	/**
+	 * `bd supersede <id> --with <replacement> --json`: bd closes `id`
+	 * and links it to `replacement` with a `supersedes` dependency.
+	 */
+	bdSupersede: (cwd: string, id: string, replacement: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_supersede", { cwd, id, replacement }, options)),
+	/**
+	 * Run `bd find-duplicates --threshold <t> --json` in `cwd` (open
+	 * issues, the mechanical method). Strongest pairs first, as bd sorts.
+	 */
+	bdFindDuplicates: (cwd: string, threshold: number | null, options?: InvokeOptions) => typedError<DuplicatePair[], BdError>(__TAURI_INVOKE("bd_find_duplicates", { cwd, threshold }, options)),
+	/**
 	 * Run `bd delete <id> --force --json` in `cwd` and return ().
 	 * 
 	 * `--force` is required: without it, `bd` prints a "DELETE PREVIEW"
@@ -1094,13 +1109,27 @@ export type Dependency = {
  *  JSON uses kebab-case (`parent-child`); that spelling is accepted only
  *  when parsing a [`Dependency`] from bd, see [`BdDependency`].
  */
-export type DependencyType = "blocks" | "parent_child" | "conditional_blocks" | "waits_for" | "related" | "tracks" | "discovered_from" | "caused_by" | "validates" | "supersedes";
+export type DependencyType = "blocks" | "parent_child" | "conditional_blocks" | "waits_for" | "related" | "tracks" | "discovered_from" | "caused_by" | "validates" | "supersedes" | 
+/**
+ *  `bd duplicate <id> --of <canonical>` links the closed
+ *  duplicate to its canonical issue with this type.
+ */
+"duplicates";
 
 /**  A long text field, reported only as "changed". */
 export type DetailField = "description" | "notes" | "design" | "acceptance_criteria";
 
 /**  The `field: "details"` tag of [`ActivityChange::Details`]. */
 export type DetailsTag = "details";
+
+export type DuplicatePair = {
+	aId: string,
+	aTitle: string,
+	bId: string,
+	bTitle: string,
+	/**  0.0..=1.0 */
+	similarity: number | null,
+};
 
 export type EventCount = {
 	event: string,

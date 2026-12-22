@@ -97,6 +97,7 @@ export function edgeKind(depType: DependencyType): EdgeKind {
     case 'caused_by':
     case 'validates':
     case 'supersedes':
+    case 'duplicates':
       return 'related'
   }
 }

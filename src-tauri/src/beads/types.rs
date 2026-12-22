@@ -191,6 +191,9 @@ pub enum DependencyType {
     CausedBy,
     Validates,
     Supersedes,
+    /// `bd duplicate <id> --of <canonical>` links the closed
+    /// duplicate to its canonical issue with this type.
+    Duplicates,
 }
 
 /// The frontend contract is exactly `{ dependency_id, dependency_type,
@@ -237,7 +240,14 @@ fn deserialize_bd_dependency_type<'de, D: Deserializer<'de>>(
     let raw = String::deserialize(deserializer)?;
     let snake: de::value::StringDeserializer<D::Error> =
         de::IntoDeserializer::into_deserializer(raw.replace('-', "_"));
-    DependencyType::deserialize(snake)
+    // A type this build doesn't know (bd adds new ones, e.g. `until`)
+    // reads as `related` instead of failing the whole issue.
+    Ok(
+        DependencyType::deserialize(snake).unwrap_or_else(|_: D::Error| {
+            log::debug!("unknown bd dependency type {raw:?}, shown as related");
+            DependencyType::Related
+        }),
+    )
 }
 
 impl<'de> Deserialize<'de> for Dependency {
@@ -959,7 +969,8 @@ mod tests {
             | DependencyType::DiscoveredFrom
             | DependencyType::CausedBy
             | DependencyType::Validates
-            | DependencyType::Supersedes => {}
+            | DependencyType::Supersedes
+            | DependencyType::Duplicates => {}
         }
     }
 
@@ -1119,6 +1130,7 @@ mod tests {
             DependencyType::CausedBy,
             DependencyType::Validates,
             DependencyType::Supersedes,
+            DependencyType::Duplicates,
         ];
         for dep in deps {
             let json = serde_json::to_string(&dep).unwrap();
@@ -1325,6 +1337,15 @@ mod tests {
             serde_json::from_str(r#"{"depends_on_id": "fx-a", "type": "discovered-from"}"#)
                 .expect("discovered-from should parse");
         assert_eq!(d.dependency_type, DependencyType::DiscoveredFrom);
+
+        // `bd duplicate` links with `duplicates`; a type this build
+        // doesn't know reads as `related` instead of failing.
+        let d: Dependency =
+            serde_json::from_str(r#"{"depends_on_id": "fx-a", "type": "duplicates"}"#).unwrap();
+        assert_eq!(d.dependency_type, DependencyType::Duplicates);
+        let d: Dependency =
+            serde_json::from_str(r#"{"depends_on_id": "fx-a", "type": "until"}"#).unwrap();
+        assert_eq!(d.dependency_type, DependencyType::Related);
 
         // The kebab spelling is bd-only: frontend arguments stay snake_case.
         assert!(serde_json::from_str::<DependencyType>(r#""parent-child""#).is_err());

@@ -61,32 +61,46 @@ async fn run_bd_json_value(args: &[&str], cwd: &str) -> BdResult<serde_json::Val
 }
 
 /// Recompute `dependency_count` / `dependent_count` from the issue's
-/// `dependencies` / `dependents` arrays, excluding `parent-child` edges
-/// to match the count semantics `bd list --json` emits.
+/// `dependencies` / `dependents` arrays, excluding `parent-child`,
+/// `supersedes` and `duplicates` edges to match the count semantics
+/// `bd list --json` emits (bd 1.4.2 lists a closed duplicate with
+/// `dependency_count: 0`).
 ///
 /// bd 1.0.x's `bd show` does not emit the summary count fields, so the
 /// detail drawer's `DependencyBadge` would render 0/0 for every issue.
 /// bd 1.3.x does the opposite: it emits the summary counts but drops
-/// the `dependents` array. Taking the max of the wire value and the
-/// array-derived value covers both shapes (they agree when both are
-/// present), so the count is never overwritten with a smaller number.
+/// the `dependents` array. A non-empty array decides; without one the
+/// wire value stays, which covers both shapes.
 /// The frontend's R8 E2E spec
 /// (`renders a header dep badge in the detail drawer for a blocked
 /// issue`) requires this backfill; both the production `bd_show` and
 /// the regression tests below apply it.
+fn counts_as_dependency(kind: &DependencyType) -> bool {
+    !matches!(
+        kind,
+        DependencyType::ParentChild | DependencyType::Supersedes | DependencyType::Duplicates
+    )
+}
+
 fn backfill_dependency_counts(issue: &mut Issue) {
     let from_dependencies = issue
         .dependencies
         .iter()
-        .filter(|d| d.dependency_type != DependencyType::ParentChild)
+        .filter(|d| counts_as_dependency(&d.dependency_type))
         .count() as u32;
     let from_dependents = issue
         .dependents
         .iter()
-        .filter(|d| d.dependency_type != DependencyType::ParentChild)
+        .filter(|d| counts_as_dependency(&d.dependency_type))
         .count() as u32;
-    issue.dependency_count = issue.dependency_count.max(from_dependencies);
-    issue.dependent_count = issue.dependent_count.max(from_dependents);
+    // A present array is the truth: bd show's own counts include
+    // `supersedes` / `duplicates` links that bd list leaves out.
+    if !issue.dependencies.is_empty() {
+        issue.dependency_count = from_dependencies;
+    }
+    if !issue.dependents.is_empty() {
+        issue.dependent_count = from_dependents;
+    }
 }
 
 /// Run `bd show <id> --json` in `cwd` and return the matching `Issue`.
@@ -398,6 +412,33 @@ mod tests {
             issue.dependent_count, 1,
             "one outgoing non-parent-child edge -> 1 (drives the 'blocks 1' chip)"
         );
+    }
+
+    /// Closing as duplicate or superseded links the issue to the other
+    /// one, but bd's list does not count that link as a dependency, so
+    /// the detail must not show "blocked by 1" for it.
+    #[test]
+    fn replacement_links_do_not_count_as_dependencies() {
+        assert!(counts_as_dependency(&DependencyType::Blocks));
+        assert!(counts_as_dependency(&DependencyType::Related));
+        for kind in [
+            DependencyType::ParentChild,
+            DependencyType::Supersedes,
+            DependencyType::Duplicates,
+        ] {
+            assert!(!counts_as_dependency(&kind), "{kind:?}");
+        }
+        // bd show reports dependency_count 1 for a superseded issue;
+        // the array wins.
+        let mut issue = Issue::empty();
+        issue.dependency_count = 1;
+        issue.dependencies = vec![crate::beads::Dependency {
+            dependency_id: "x-2".into(),
+            dependency_type: DependencyType::Supersedes,
+            blocked_by: None,
+        }];
+        backfill_dependency_counts(&mut issue);
+        assert_eq!(issue.dependency_count, 0);
     }
 
     /// Counterpart: an issue with BOTH incoming (blocks) and

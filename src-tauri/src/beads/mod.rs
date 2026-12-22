@@ -1,4 +1,5 @@
 pub mod detect;
+pub mod duplicates;
 pub mod envelope;
 pub mod facets;
 pub mod gates;

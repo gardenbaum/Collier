@@ -50,6 +50,7 @@ const PAGE_TITLE_KEYS: Record<WorkspaceView, string> = {
   projects: 'projects.title',
   activity: 'beads.tabs.activity',
   agents: 'beads.views.agents.title',
+  duplicates: 'beads.views.duplicates.title',
 }
 
 export function MainWindowContent() {
