@@ -7,7 +7,9 @@
 //! - an "agent" is an assignee with work `in_progress` (bd has no
 //!   agent notion; an assignee alone is no running agent, it only
 //!   gets ready work listed as "next");
-//! - a claim is orphaned when it is `in_progress` and untouched for at
+//! - a claim is orphaned when its bd 1.4 lease expired (`lease_expires_at`
+//!   in the past); a claim without a lease (taken on another machine,
+//!   or by a plain `bd update`) is orphaned when it is untouched for at
 //!   least `orphan_hours` (reaching the threshold exactly counts);
 //! - an issue needs attention when it is `blocked` for at least
 //!   `stale_blocked_days` whole days, its claim is orphaned, or it is
@@ -15,7 +17,8 @@
 //! - ready work comes from `bd ready` (the caller passes its ids, so
 //!   no bd call runs here), grouped by epic when nobody holds it.
 //!
-//! "Touched" is `updated_at`, else `created_at` (bd always sets it).
+//! "Touched" is the newer of `updated_at` and `heartbeat_at`, else
+//! `created_at` (bd always sets it).
 //! A timestamp in the future counts as touched now (0 hours).
 //!
 //! The answer carries issue ids, never issues: the frontend resolves
@@ -65,12 +68,25 @@ pub struct AttentionIssue {
     pub days: u32,
 }
 
+/// The bd 1.4 claim lease of a piece of work in progress.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum LeaseState {
+    /// No lease on this machine: the hour threshold decides.
+    None,
+    /// The holder keeps heartbeating.
+    Live,
+    /// The lease ran out: `bd reclaim` can take the work back.
+    Expired,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentWorkRef {
     pub id: String,
     pub hours: u32,
     pub orphaned: bool,
+    pub lease: LeaseState,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -110,7 +126,16 @@ pub struct AgentInsights {
 }
 
 fn touched_at(issue: &Issue) -> DateTime<Utc> {
-    issue.updated_at.unwrap_or(issue.created_at)
+    let written = issue.updated_at.unwrap_or(issue.created_at);
+    issue.heartbeat_at.map_or(written, |beat| beat.max(written))
+}
+
+fn lease_state(issue: &Issue, now_ms: i64) -> LeaseState {
+    match issue.lease_expires_at {
+        None => LeaseState::None,
+        Some(at) if at.timestamp_millis() <= now_ms => LeaseState::Expired,
+        Some(_) => LeaseState::Live,
+    }
 }
 
 fn hours_since(at: DateTime<Utc>, now_ms: i64) -> u32 {
@@ -185,7 +210,12 @@ pub fn evaluate(
         let days = hours / 24;
         match issue.status.as_str() {
             "in_progress" => {
-                let orphaned = hours >= req.orphan_hours;
+                let lease = lease_state(issue, now_ms);
+                let orphaned = match lease {
+                    LeaseState::Expired => true,
+                    LeaseState::Live => false,
+                    LeaseState::None => hours >= req.orphan_hours,
+                };
                 if orphaned {
                     attention_orphaned.push(AttentionIssue {
                         id: issue.id.clone(),
@@ -200,6 +230,7 @@ pub fn evaluate(
                     id: issue.id.clone(),
                     hours,
                     orphaned,
+                    lease,
                 });
                 if orphaned {
                     agent.orphaned_count += 1;
@@ -407,6 +438,49 @@ mod tests {
         assert_eq!(work[0].id, "created");
         assert_eq!(work[0].hours, 500);
         assert_eq!(work[1].hours, 0);
+    }
+
+    #[test]
+    fn a_lease_decides_over_the_hour_threshold() {
+        let lease = |id: &str, expires_in: i64, hours: i64| {
+            with(issue(id, "in_progress"), |i| {
+                i.updated_at = Some(hours_ago(hours));
+                i.lease_expires_at = Some(now() + chrono::Duration::minutes(expires_in));
+                i.heartbeat_at = Some(hours_ago(hours));
+            })
+        };
+        let issues = vec![
+            // Live lease, old write: not orphaned.
+            lease("live", 4, 99),
+            // Expired lease, fresh write: orphaned.
+            lease("expired", -1, 0),
+            working("plain", None, 30),
+        ];
+        let out = evaluate(&issues, &req(&[], 24), None);
+        let work: Vec<_> = out.agents[0]
+            .in_progress
+            .iter()
+            .map(|w| (w.id.as_str(), w.orphaned, w.lease))
+            .collect();
+        assert_eq!(
+            work,
+            vec![
+                ("plain", true, LeaseState::None),
+                ("expired", true, LeaseState::Expired),
+                ("live", false, LeaseState::Live),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_heartbeat_counts_as_a_touch() {
+        let issues = vec![with(issue("beat", "in_progress"), |i| {
+            i.updated_at = Some(hours_ago(40));
+            i.heartbeat_at = Some(hours_ago(2));
+        })];
+        let out = evaluate(&issues, &req(&[], 24), None);
+        assert_eq!(out.agents[0].in_progress[0].hours, 2);
+        assert!(!out.agents[0].in_progress[0].orphaned);
     }
 
     #[test]

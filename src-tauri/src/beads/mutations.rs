@@ -158,6 +158,75 @@ pub async fn bd_reopen(
     )
 }
 
+/// Release a claim: `bd unclaim <id> --force [--if-assignee <a>]
+/// --reason "released in Collier" --json`. Clears the assignee and
+/// sets the issue back to `open`.
+///
+/// `--force` because the claim belongs to another actor (an agent);
+/// `--if-assignee` makes it a compare-and-swap, so a claim someone
+/// took over in the meantime stays untouched (bd exits non-zero).
+/// The frontend confirms with the user first.
+#[tauri::command]
+pub async fn bd_unclaim(
+    cwd: String,
+    id: String,
+    assignee: Option<String>,
+    write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+) -> BdResult<Issue> {
+    let path = PathBuf::from(&cwd);
+    let argv = unclaim_args(&id, assignee.as_deref());
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let output = runner::run_bd_locked(&write_lock, &argv, &path).await?;
+    runner::settle_write(
+        &path,
+        parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd unclaim")),
+    )
+}
+
+fn unclaim_args(id: &str, assignee: Option<&str>) -> Vec<String> {
+    let mut argv: Vec<String> = ["unclaim", id, "--force", "--reason", "released in Collier"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    if let Some(a) = assignee.map(str::trim).filter(|a| !a.is_empty()) {
+        argv.push("--if-assignee".to_owned());
+        argv.push(a.to_owned());
+    }
+    argv.push("--json".to_owned());
+    argv
+}
+
+/// Reclaim one issue whose lease expired: `bd reclaim --id <id>
+/// --older-than 0s --json`. bd clears the assignee, reopens the
+/// issue and records the stale lease as a recovery event. Returns
+/// how many issues bd reclaimed (0 when the lease is live again or
+/// another replica granted it).
+#[tauri::command]
+pub async fn bd_reclaim(
+    cwd: String,
+    id: String,
+    write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+) -> BdResult<u32> {
+    let path = PathBuf::from(&cwd);
+    let output = runner::run_bd_locked(
+        &write_lock,
+        &["reclaim", "--id", &id, "--older-than", "0s", "--json"],
+        &path,
+    )
+    .await?;
+    runner::settle_write(&path, parse_envelope(output).and_then(reclaim_count))
+}
+
+fn reclaim_count(value: Value) -> BdResult<u32> {
+    value
+        .get("count")
+        .and_then(Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
+        .ok_or_else(|| BdError::ParseError {
+            message: format!("bd reclaim: no count in {value}"),
+        })
+}
+
 /// Run `bd delete <id> --force --json` in `cwd` and return ().
 ///
 /// `--force` is required: without it, `bd` prints a "DELETE PREVIEW"
@@ -1775,32 +1844,13 @@ mod tests {
     /// because the helper only touches `owner`. Keeping the
     /// builder centralised prevents drift across the test cases.
     fn make_issue_with_owner(owner: Option<&str>) -> Issue {
-        use crate::beads::{IssuePriority, IssueType, ISSUE_STATUS_OPEN};
         Issue {
             id: "beads-test".to_string(),
             title: "x".to_string(),
-            status: ISSUE_STATUS_OPEN.to_string(),
-            priority: IssuePriority::P2,
-            issue_type: IssueType::Task,
             created_at: chrono::Utc::now(),
-            updated_at: None,
-            closed_at: None,
-            description: None,
             owner: Some("creator@example.com".to_string()),
             assignee: owner.map(|s| s.to_string()),
-            labels: vec![],
-            dependencies: vec![],
-            dependents: vec![],
-            dependency_count: 0,
-            dependent_count: 0,
-            comment_count: 0,
-            parent: None,
-            acceptance_criteria: None,
-            notes: None,
-            design: None,
-            external_ref: None,
-            due_at: None,
-            defer_until: None,
+            ..Issue::empty()
         }
     }
 
@@ -1924,5 +1974,34 @@ mod tests {
         );
         assert!(bulk_label_add_argv(&ids(&["a-1"]), " ").is_none());
         assert!(bulk_label_add_argv(&[], "x").is_none());
+    }
+
+    #[test]
+    fn unclaim_args_add_the_compare_and_swap_only_with_an_assignee() {
+        assert_eq!(
+            unclaim_args("c-1", Some(" bot ")),
+            vec![
+                "unclaim",
+                "c-1",
+                "--force",
+                "--reason",
+                "released in Collier",
+                "--if-assignee",
+                "bot",
+                "--json"
+            ]
+        );
+        assert_eq!(unclaim_args("c-1", Some("")).len(), 6);
+        assert_eq!(unclaim_args("c-1", None).last().unwrap(), "--json");
+    }
+
+    #[test]
+    fn reclaim_count_reads_the_summary() {
+        let ok = serde_json::json!({"count": 1, "reclaimed": [], "scoped": true});
+        assert_eq!(reclaim_count(ok).unwrap(), 1);
+        assert!(matches!(
+            reclaim_count(serde_json::json!({"reclaimed": []})),
+            Err(BdError::ParseError { .. })
+        ));
     }
 }

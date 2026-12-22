@@ -169,6 +169,14 @@ already assigned to them. Work in progress without an assignee has its
 own card. Below, **Can start in parallel** lists ready work nobody
 holds yet (no open blockers), grouped by epic.
 
+Claims taken on this machine with bd 1.4 carry a **lease** that the
+agent renews with `bd heartbeat`; such work shows "lease" and never
+counts as orphaned while the lease runs. Once it expires, the work is
+orphaned right away and offers **Reclaim** (`bd reclaim`). Orphaned
+work without a lease offers **Release** (`bd unclaim`), which only
+takes effect while the same assignee still holds it. Both ask for a
+second click and put the issue back to open without an assignee.
+
 **All issues** shows the filtered issues as a **List** or a **Board**
 (switch above the issues; Collier remembers the choice). The board has
 one column per status, custom statuses included. Drag a card to

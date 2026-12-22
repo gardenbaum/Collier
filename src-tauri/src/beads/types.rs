@@ -620,6 +620,14 @@ pub struct Issue {
     /// Default = `None`.
     #[serde(default)]
     pub defer_until: Option<DateTime<Utc>>,
+    /// bd 1.4 claim lease: when the claim expires unless the holder
+    /// runs `bd heartbeat`. Leases live in a node-local table, so only
+    /// claims taken on this machine carry one. Default = `None`.
+    #[serde(default)]
+    pub lease_expires_at: Option<DateTime<Utc>>,
+    /// Last `bd heartbeat` of the claim holder. Default = `None`.
+    #[serde(default)]
+    pub heartbeat_at: Option<DateTime<Utc>>,
 }
 
 impl Issue {
@@ -670,6 +678,8 @@ impl Issue {
             external_ref: None,
             due_at: None,
             defer_until: None,
+            lease_expires_at: None,
+            heartbeat_at: None,
         }
     }
 }
@@ -709,6 +719,8 @@ impl Issue {
             external_ref: self.external_ref.clone(),
             due_at: self.due_at,
             defer_until: self.defer_until,
+            lease_expires_at: self.lease_expires_at,
+            heartbeat_at: self.heartbeat_at,
         }
     }
 
@@ -1205,6 +1217,8 @@ mod tests {
                     .with_timezone(&Utc),
             ),
             defer_until: None,
+            lease_expires_at: None,
+            heartbeat_at: None,
         };
 
         let json = serde_json::to_string(&issue).unwrap();

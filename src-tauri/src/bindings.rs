@@ -51,6 +51,8 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             mutations::bd_update,
             mutations::bd_close,
             mutations::bd_reopen,
+            mutations::bd_unclaim,
+            mutations::bd_reclaim,
             mutations::bd_delete,
             mutations::bd_bulk_update,
             mutations::bd_bulk_close,

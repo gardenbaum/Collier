@@ -11,18 +11,19 @@
  */
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Bot, CircleAlert, Layers } from 'lucide-react'
+import { Bot, CircleAlert, HeartPulse, Layers } from 'lucide-react'
 import {
   EmptyState,
   PriorityBadge,
   SectionLabel,
   VirtualRows,
 } from '@/components/atoms'
-import type { Issue } from '@/lib/bindings'
+import type { Issue, LeaseState } from '@/lib/bindings'
 import type { AgentSummary, AgentWork, ParallelGroup } from '@/lib/agents'
 import { formatBdError } from '@/lib/error-format'
 import { formatUntouched } from '@/lib/untouched-format'
 import { useAgentOverview } from '@/hooks/useAgentOverview'
+import { ReleaseClaim } from './ReleaseClaim'
 
 export interface AgentsViewProps {
   cwd: string
@@ -141,17 +142,24 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
         return <AgentHeader agent={row.agent} now={now} />
       case 'work':
         return (
-          <IssueLine
-            testid={`agent-work-${row.work.issue.id}`}
-            agent={agentKey(row.agent)}
-            issue={row.work.issue}
-            warning={
-              row.work.orphaned && row.work.hours !== null
-                ? formatUntouched(t, row.work.hours)
-                : undefined
-            }
-            onOpen={onOpenIssue}
-          />
+          <div className="flex items-center gap-2">
+            <IssueLine
+              testid={`agent-work-${row.work.issue.id}`}
+              agent={agentKey(row.agent)}
+              issue={row.work.issue}
+              lease={row.work.lease}
+              warning={workWarning(t, row.work)}
+              onOpen={onOpenIssue}
+            />
+            {row.work.orphaned ? (
+              <ReleaseClaim
+                cwd={cwd}
+                id={row.work.issue.id}
+                assignee={row.agent.assignee}
+                lease={row.work.lease}
+              />
+            ) : null}
+          </div>
         )
       case 'nextLabel':
         return (
@@ -212,6 +220,12 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
       />
     </section>
   )
+}
+
+function workWarning(t: TFunction, work: AgentWork): string | undefined {
+  if (!work.orphaned) return undefined
+  if (work.lease === 'expired') return t('beads.views.agents.leaseExpired')
+  return formatUntouched(t, work.hours)
 }
 
 interface AgentHeaderProps {
@@ -296,6 +310,8 @@ interface IssueLineProps {
   /** The parallel group (epic id or "none") the line belongs to. */
   group?: string
   issue: Issue
+  /** bd 1.4 claim lease, for work in progress. */
+  lease?: LeaseState
   /** Shown in red after the title (orphaned claims). */
   warning?: string
   onOpen: (id: string) => void
@@ -306,15 +322,18 @@ function IssueLine({
   agent,
   group,
   issue,
+  lease,
   warning,
   onOpen,
 }: IssueLineProps) {
+  const { t } = useTranslation()
   return (
     <button
       type="button"
       data-testid={testid}
       data-agent={agent}
       data-group={group}
+      data-lease={lease}
       onClick={() => onOpen(issue.id)}
       className="flex w-full min-w-0 items-center gap-2 rounded-[var(--radius)] px-2 py-1 text-left hover:bg-[color:var(--sidebar-accent)]"
     >
@@ -323,6 +342,15 @@ function IssueLine({
         {issue.id}
       </span>
       <span className="min-w-0 flex-1 truncate text-[13px]">{issue.title}</span>
+      {lease === 'live' ? (
+        <span
+          title={t('beads.views.agents.leaseLiveHint')}
+          className="flex shrink-0 items-center gap-1 text-[11px] text-[color:var(--muted-foreground)]"
+        >
+          <HeartPulse aria-hidden="true" className="size-3" />
+          {t('beads.views.agents.leaseLive')}
+        </span>
+      ) : null}
       {warning !== undefined ? (
         <span className="flex shrink-0 items-center gap-1 text-[11px] text-[color:var(--danger)]">
           <CircleAlert aria-hidden="true" className="size-3" />
