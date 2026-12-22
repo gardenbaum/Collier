@@ -3,7 +3,7 @@
  * the property tests of the local issue list (`issue-filter`,
  * `issue-sort`) and the nightly parity test against real bd.
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import type { Issue } from '@/lib/bindings'
 import type { IssueFilterSelection } from '@/lib/issue-filter'
 

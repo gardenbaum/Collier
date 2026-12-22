@@ -12,7 +12,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { describe, it, expect } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import type { Issue } from '@/lib/bindings'
 import { filterIssues, type IssueFilterSelection } from './issue-filter'
 import { selectionArb } from '@/test/issue-arbitraries'

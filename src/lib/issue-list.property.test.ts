@@ -5,7 +5,7 @@
  * checked nightly in `issue-filter.bd-parity.test.ts`.
  */
 import { describe, it, expect } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { filterIssues, matchesFilters } from './issue-filter'
 import { sortIssues, type SortState } from './issue-sort'
 import {
