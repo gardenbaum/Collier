@@ -195,20 +195,29 @@ export async function openFixtureWorkspace(specLabel: string): Promise<void> {
   //    diagnostics. The row wait below is what unblocks the test;
   //    if it never unblocks, these logs tell us whether we hit a
   //    real error, a slow load, or just an empty fixture.
-  const loading = await $('[data-testid="list-loading"]')
-  const errorDiv = await $('[data-testid="list-error"]')
-  const empty = await $('[data-testid="list-empty"]')
-  if (await loading.isExisting()) {
-    console.log(`[e2e:${specLabel}] list-loading is visible (query in flight)`)
-  }
-  if (await errorDiv.isExisting()) {
-    const err = await errorDiv.getText()
-    console.log(`[e2e:${specLabel}] list-error is visible: ${err}`)
-  }
-  if (await empty.isExisting()) {
-    console.log(
-      `[e2e:${specLabel}] list-empty is visible (query returned 0 issues)`
-    )
+  //    They come and go while the query runs, and WebKit answers a
+  //    lookup of an element that is just being removed with "stale
+  //    element reference", so a failed look must not fail the spec.
+  try {
+    const loading = await $('[data-testid="list-loading"]')
+    const errorDiv = await $('[data-testid="list-error"]')
+    const empty = await $('[data-testid="list-empty"]')
+    if (await loading.isExisting()) {
+      console.log(
+        `[e2e:${specLabel}] list-loading is visible (query in flight)`
+      )
+    }
+    if (await errorDiv.isExisting()) {
+      const err = await errorDiv.getText()
+      console.log(`[e2e:${specLabel}] list-error is visible: ${err}`)
+    }
+    if (await empty.isExisting()) {
+      console.log(
+        `[e2e:${specLabel}] list-empty is visible (query returned 0 issues)`
+      )
+    }
+  } catch (error) {
+    console.log(`[e2e:${specLabel}] list state changed while logging: ${error}`)
   }
 
   // 5. Reset the persisted filter selection to empty BEFORE the row
