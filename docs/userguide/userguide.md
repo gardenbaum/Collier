@@ -209,7 +209,7 @@ bd's bare start cost per call.
 
 **Due dates and deferral.** The issue detail has **Due** and **Defer
 until** under the text fields (`bd update --due` / `--defer`). A
-deferred issue gets the status *deferred* and stays out of Ready until
+deferred issue gets the status _deferred_ and stays out of Ready until
 that morning; clearing the date opens it again. A due date counts
 until the end of its day. List rows, board cards and the detail header
 show the date: amber when it is due within two days, red once it is
