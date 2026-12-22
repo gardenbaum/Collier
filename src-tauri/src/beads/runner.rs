@@ -561,6 +561,18 @@ pub async fn run_bd_network(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
     result
 }
 
+/// Run `bd <args>` in `cwd` and return the raw JSON value. `Text`
+/// output is a `ParseError`: every caller appends `--json`, so plain
+/// text means the CLI contract broke.
+pub async fn run_bd_json(args: &[&str], cwd: &Path) -> BdResult<Value> {
+    match run_bd(args, cwd).await? {
+        BdOutput::Json { value } => Ok(value),
+        BdOutput::Text { value } => Err(BdError::ParseError {
+            message: format!("expected JSON envelope, got text: {value}"),
+        }),
+    }
+}
+
 /// Run `bd <args>` in `cwd`, classify the output as a JSON envelope,
 /// and deserialise its `data` field into `T` (`envelope::extract`).
 /// `Text` output is a `ParseError`: every caller appends `--json` and

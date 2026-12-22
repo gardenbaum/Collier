@@ -110,15 +110,7 @@ pub struct StatusCatalog {
 #[tauri::command]
 pub async fn bd_statuses(cwd: String) -> BdResult<StatusCatalog> {
     let path = PathBuf::from(&cwd);
-    let output = runner::run_bd(&["statuses", "--json"], &path).await?;
-    let value = match output {
-        runner::BdOutput::Json { value } => value,
-        runner::BdOutput::Text { value } => {
-            return Err(BdError::ParseError {
-                message: format!("expected JSON envelope, got text: {value}"),
-            });
-        }
-    };
+    let value = runner::run_bd_json(&["statuses", "--json"], &path).await?;
     parse_statuses_envelope(value)
 }
 

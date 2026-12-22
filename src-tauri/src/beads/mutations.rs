@@ -357,14 +357,7 @@ pub async fn bd_label_add(
     label: String,
     write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
 ) -> BdResult<()> {
-    let path = PathBuf::from(&cwd);
-    let _output = runner::run_bd_locked(
-        &write_lock,
-        &["label", "add", &issue_id, &label, "--json"],
-        &path,
-    )
-    .await?;
-    Ok(())
+    run_label(&write_lock, "add", &cwd, &issue_id, &label).await
 }
 
 /// Run `bd label remove <issue_id> <label> --json` in `cwd`.
@@ -380,13 +373,20 @@ pub async fn bd_label_remove(
     label: String,
     write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
 ) -> BdResult<()> {
-    let path = PathBuf::from(&cwd);
-    let _output = runner::run_bd_locked(
-        &write_lock,
-        &["label", "remove", &issue_id, &label, "--json"],
-        &path,
-    )
-    .await?;
+    run_label(&write_lock, "remove", &cwd, &issue_id, &label).await
+}
+
+/// Shared body of `bd_label_add` / `bd_label_remove`: run
+/// `bd label <op> <issue_id> <label> --json` under the write lock.
+async fn run_label(
+    write_lock: &crate::beads::lock::WriteLock,
+    op: &str,
+    cwd: &str,
+    issue_id: &str,
+    label: &str,
+) -> BdResult<()> {
+    let path = PathBuf::from(cwd);
+    runner::run_bd_locked(write_lock, &["label", op, issue_id, label, "--json"], &path).await?;
     Ok(())
 }
 

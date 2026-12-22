@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::beads::{envelope, issue_status_is_closed, runner, BdError, BdResult, Issue};
+use crate::beads::{envelope, issue_status_is_closed, runner, BdResult, Issue};
 
 /// One row of the `bd gate list --json` response.
 ///
@@ -53,15 +53,7 @@ pub async fn bd_gate_list(cwd: String, include_closed: Option<bool>) -> BdResult
         argv.push("--all");
     }
     argv.push("--json");
-    let output = runner::run_bd(&argv, &path).await?;
-    let value = match output {
-        runner::BdOutput::Json { value } => value,
-        runner::BdOutput::Text { value } => {
-            return Err(BdError::ParseError {
-                message: format!("expected JSON envelope, got text: {value}"),
-            });
-        }
-    };
+    let value = runner::run_bd_json(&argv, &path).await?;
     parse_gate_list(value)
 }
 
