@@ -152,14 +152,14 @@ function SavedViews({ repo }: { repo: string }) {
     e.preventDefault()
     const trimmed = name.trim()
     if (trimmed === '') return
-    const { status, priority, type, labels, assignees } =
+    const { status, priority, type, labels, assignees, schedule } =
       useIssueFilterStore.getState()
     useSavedViewsStore
       .getState()
       .saveView(
         repo,
         trimmed,
-        { status, priority, type, labels, assignees },
+        { status, priority, type, labels, assignees, schedule },
         useIssueSortStore.getState().sort,
         useIssueTableStore.getState().table
       )

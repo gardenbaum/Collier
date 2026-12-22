@@ -34,6 +34,8 @@ import { formatBdError, formatError } from '@/lib/error-format'
 import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { TypeIcon } from './badges/TypeIcon'
 import { DependencyBadge } from './badges/DependencyBadge'
+import { ScheduleBadge } from './badges/ScheduleBadge'
+import { ScheduleFields } from './ScheduleFields'
 import { DependencyListView } from '../dependencies/DependencyListView'
 import {
   InlineAssigneeEdit,
@@ -214,6 +216,7 @@ export function IssueDetailView({
                   blocks={issue.dependent_count ?? 0}
                   variant="header"
                 />
+                <ScheduleBadge issue={issue} variant="header" />
                 <span style={metaStyle}>
                   {t('beads.issueDetail.meta.created', {
                     date: formatDate(issue.created_at),
@@ -343,6 +346,7 @@ function DescriptionTab({
       />
       <InlineTextFieldEdit cwd={cwd} issue={issue} field="design" showHeading />
       <InlineTextFieldEdit cwd={cwd} issue={issue} field="notes" showHeading />
+      <ScheduleFields cwd={cwd} issue={issue} />
       <dl style={descriptionMetaStyle}>
         <dt style={descriptionMetaLabelStyle}>
           {t('beads.issueDetail.fields.type')}

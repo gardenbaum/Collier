@@ -70,6 +70,31 @@ describe('AttentionView', () => {
     expect(onOpenIssue).toHaveBeenCalledWith('c-9')
   })
 
+  it('lists an overdue issue with its days', async () => {
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [
+        {
+          id: 'c-5',
+          title: 'Late',
+          status: 'open',
+          priority: 1,
+          issue_type: 'task',
+          created_at: longAgo,
+          due_at: longAgo,
+        },
+      ],
+    })
+    mockInsights.mockResolvedValue(
+      stale([{ id: 'c-5', kind: 'overdue', hours: 720, days: 30 }])
+    )
+    render(<AttentionView cwd={REPO} onOpenIssue={vi.fn()} />)
+
+    const row = await screen.findByTestId('attention-item-c-5')
+    expect(row).toHaveAttribute('data-kind', 'overdue')
+    expect(row).toHaveTextContent(/Overdue by 30 days/)
+  })
+
   it('lists an orphaned claim after the configured hours', async () => {
     const at = new Date(Date.now() - 30 * 3_600_000).toISOString()
     mockBdList.mockResolvedValue({

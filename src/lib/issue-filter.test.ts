@@ -86,3 +86,28 @@ describe('filterIssues', () => {
     ).toEqual([])
   })
 })
+
+describe('schedule filter', () => {
+  const now = Date.parse('2026-12-20T12:00:00Z')
+  const issues = [
+    issue({ id: 'late', due_at: '2026-12-19T00:00:00Z' }),
+    issue({ id: 'later', due_at: '2027-02-01T00:00:00Z' }),
+    issue({ id: 'none' }),
+  ]
+
+  it('narrows to the selected schedule states at `now`', () => {
+    const sel = { ...none, schedule: ['overdue' as const], now }
+    expect(isEmptySelection(sel)).toBe(false)
+    expect(filterIssues(issues, sel).map(i => i.id)).toEqual(['late'])
+  })
+
+  it('evaluates at the current time without `now`', () => {
+    const sel = { ...none, schedule: ['overdue' as const] }
+    expect(matchesFilters(issues[0] as Issue, sel)).toBe(true)
+    expect(matchesFilters(issues[2] as Issue, sel)).toBe(false)
+  })
+
+  it('ignores an empty schedule selection', () => {
+    expect(isEmptySelection({ ...none, schedule: [] })).toBe(true)
+  })
+})

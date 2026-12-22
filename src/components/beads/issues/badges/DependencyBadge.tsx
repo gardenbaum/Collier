@@ -33,7 +33,8 @@
 import type { CSSProperties } from 'react'
 import { Link2, ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { palette, radius, space, type } from '@/lib/design-tokens'
+import { palette, space, type } from '@/lib/design-tokens'
+import { pillBase } from './pill'
 
 export interface DependencyBadgeProps {
   /**
@@ -112,20 +113,6 @@ const containerStyle: CSSProperties = {
   alignItems: 'center',
   gap: space[1],
   flexShrink: 0,
-}
-
-const pillBase: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 4,
-  height: 20,
-  paddingInline: space[2],
-  borderRadius: radius.sm,
-  fontFamily: type.fontFamily.sans,
-  fontSize: type.fontSize.xs,
-  fontWeight: type.fontWeight.medium,
-  lineHeight: type.lineHeight.tight,
-  whiteSpace: 'nowrap',
 }
 
 const incomingPillStyle: CSSProperties = {

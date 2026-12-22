@@ -611,6 +611,15 @@ pub struct Issue {
     /// Default = `None`.
     #[serde(default)]
     pub external_ref: Option<String>,
+    /// `bd update --due`: when the issue is due. bd omits the field
+    /// when no date is set. Default = `None`.
+    #[serde(default)]
+    pub due_at: Option<DateTime<Utc>>,
+    /// `bd update --defer`: the issue is hidden from `bd ready` until
+    /// then (bd sets status `deferred` and wakes it back to `open`).
+    /// Default = `None`.
+    #[serde(default)]
+    pub defer_until: Option<DateTime<Utc>>,
 }
 
 impl Issue {
@@ -659,6 +668,8 @@ impl Issue {
             notes: None,
             design: None,
             external_ref: None,
+            due_at: None,
+            defer_until: None,
         }
     }
 }
@@ -696,6 +707,8 @@ impl Issue {
             notes: None,
             design: None,
             external_ref: self.external_ref.clone(),
+            due_at: self.due_at,
+            defer_until: self.defer_until,
         }
     }
 
@@ -1186,6 +1199,12 @@ mod tests {
             notes: Some("note".to_string()),
             design: None,
             external_ref: Some("JIRA-123".to_string()),
+            due_at: Some(
+                DateTime::parse_from_rfc3339("2026-05-01T00:00:00Z")
+                    .unwrap()
+                    .with_timezone(&Utc),
+            ),
+            defer_until: None,
         };
 
         let json = serde_json::to_string(&issue).unwrap();

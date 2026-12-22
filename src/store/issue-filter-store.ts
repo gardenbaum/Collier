@@ -22,6 +22,7 @@
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
 import type { IssuePriority, IssueType } from '@/lib/bindings'
+import type { ScheduleFilter } from '@/lib/schedule'
 
 export interface IssueFilter {
   status: string[]
@@ -29,9 +30,12 @@ export interface IssueFilter {
   type: IssueType[]
   labels: string[]
   assignees: string[]
+  /** Absent in filters saved before the schedule dimension existed. */
+  schedule?: ScheduleFilter[]
 }
 
 export interface IssueFilterState extends IssueFilter {
+  schedule: ScheduleFilter[]
   /** Wired during boot via `attachToWorkspaceStore`. Internal. */
   _activeRepoPath: string | null
   /** Subscribed to workspace-store changes. Internal. */
@@ -49,6 +53,7 @@ export interface IssueFilterState extends IssueFilter {
   toggleType: (t: IssueType) => void
   toggleLabel: (l: string) => void
   toggleAssignee: (a: string) => void
+  toggleSchedule: (s: ScheduleFilter) => void
   clearAll: () => void
   /** Replace every dimension at once (applying a saved view). */
   setFilter: (filter: IssueFilter) => void
@@ -62,12 +67,18 @@ export interface IssueFilterState extends IssueFilter {
   _setActiveRepoPath: (path: string | null) => void
 }
 
-const EMPTY: IssueFilter = {
+const EMPTY: Required<IssueFilter> = {
   status: [],
   priority: [],
   type: [],
   labels: [],
   assignees: [],
+  schedule: [],
+}
+
+/** A saved filter with every dimension present. */
+function complete(filter: IssueFilter): Required<IssueFilter> {
+  return { ...EMPTY, ...filter, schedule: filter.schedule ?? [] }
 }
 
 /**
@@ -138,6 +149,16 @@ export const useIssueFilterStore = create<IssueFilterState>()(
             false,
             'toggleAssignee'
           ),
+        toggleSchedule: f =>
+          set(
+            state => ({
+              schedule: state.schedule.includes(f)
+                ? state.schedule.filter(x => x !== f)
+                : [...state.schedule, f],
+            }),
+            false,
+            'toggleSchedule'
+          ),
         clearAll: () => set({ ...EMPTY }, false, 'clearAll'),
         setFilter: filter =>
           set(
@@ -147,6 +168,7 @@ export const useIssueFilterStore = create<IssueFilterState>()(
               type: [...filter.type],
               labels: [...filter.labels],
               assignees: [...filter.assignees],
+              schedule: [...(filter.schedule ?? [])],
             },
             false,
             'setFilter'
@@ -179,9 +201,11 @@ export const useIssueFilterStore = create<IssueFilterState>()(
               type: get().type,
               labels: get().labels,
               assignees: get().assignees,
+              schedule: get().schedule,
             }
           }
-          const next = path === null ? EMPTY : (byRepo[path] ?? EMPTY)
+          const saved = path === null ? undefined : byRepo[path]
+          const next = saved === undefined ? EMPTY : complete(saved)
           // Write the merged map back; the persist middleware will
           // also flush this, but we set it explicitly so subscribers
           // see the new filter on the same render.

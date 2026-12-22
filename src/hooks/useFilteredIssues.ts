@@ -22,6 +22,7 @@ import { filterIssues } from '@/lib/issue-filter'
 import { commands } from '@/lib/tauri-bindings'
 import { useBeadList, type BeadListState } from '@/hooks/useBeadList'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
+import { useMinuteClock } from '@/hooks/useClock'
 
 const EMPTY_ISSUES: Issue[] = []
 
@@ -62,8 +63,12 @@ export interface FilteredIssues {
 }
 
 export function useFilteredIssues(cwd: string): FilteredIssues {
-  const { status, priority, type, labels, assignees } =
+  const { status, priority, type, labels, assignees, schedule } =
     useIssueFilterStateAndActions()
+  // Overdue / due soon / deferred move with the clock; a minute
+  // tick is enough, and only matters while the filter is set.
+  const now = useMinuteClock()
+  const scheduleNow = schedule.length > 0 ? now : 0
   const query = useBeadList(cwd)
   const gatesActive = type.includes('gate')
   const gates = useGateIssues(cwd, gatesActive)
@@ -76,8 +81,20 @@ export function useFilteredIssues(cwd: string): FilteredIssues {
         type,
         labels,
         assignees,
+        schedule,
+        now: scheduleNow,
       }),
-    [query.data, gateData, status, priority, type, labels, assignees]
+    [
+      query.data,
+      gateData,
+      status,
+      priority,
+      type,
+      labels,
+      assignees,
+      schedule,
+      scheduleNow,
+    ]
   )
   const gateState: GateQueryState | null = gatesActive
     ? {

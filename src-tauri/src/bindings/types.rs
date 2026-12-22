@@ -649,6 +649,16 @@ pub struct UpdateInput {
     /// status = in_progress, atomically. `false` / `None` = no-op.
     #[serde(default)]
     pub claim: Option<bool>,
+    /// Due date. Maps to `bd update --due` (`YYYY-MM-DD`, an RFC 3339
+    /// time, or bd's relative forms such as `+1d`). Empty string
+    /// clears it.
+    #[serde(default)]
+    pub due: Option<String>,
+    /// Defer-until date. Maps to `bd update --defer`; bd then sets the
+    /// status to `deferred` and wakes the issue to `open` at that time.
+    /// Empty string clears it (and bd reopens the issue).
+    #[serde(default)]
+    pub defer: Option<String>,
 }
 
 impl UpdateInput {
@@ -699,6 +709,9 @@ impl UpdateInput {
         if self.claim == Some(true) {
             args.push("--claim".to_string());
         }
+
+        push_flag_clearable(&mut args, "--due", self.due.as_ref());
+        push_flag_clearable(&mut args, "--defer", self.defer.as_ref());
 
         args
     }
@@ -752,6 +765,22 @@ mod update_input_tests {
             ..Default::default()
         };
         assert_eq!(clear.to_args(), vec!["--clear-notes"]);
+    }
+
+    #[test]
+    fn update_due_and_defer_set_and_clear() {
+        let set = UpdateInput {
+            due: Some("2026-12-31".to_string()),
+            defer: Some("+2d".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(set.to_args(), vec!["--due", "2026-12-31", "--defer", "+2d"]);
+        let clear = UpdateInput {
+            due: Some(String::new()),
+            defer: Some(String::new()),
+            ..Default::default()
+        };
+        assert_eq!(clear.to_args(), vec!["--due", "", "--defer", ""]);
     }
 
     #[test]

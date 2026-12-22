@@ -17,11 +17,13 @@ export function IssueFilterChips() {
     type: storeType,
     labels,
     assignees,
+    schedule,
     toggleStatus,
     togglePriority,
     toggleType,
     toggleLabel,
     toggleAssignee,
+    toggleSchedule,
     clearAll,
   } = useIssueFilterStateAndActions()
 
@@ -38,7 +40,8 @@ export function IssueFilterChips() {
     priority.length > 0 ||
     storeType.length > 0 ||
     labels.length > 0 ||
-    assignees.length > 0
+    assignees.length > 0 ||
+    schedule.length > 0
 
   const removeStatus = () => {
     for (const s of [...status]) toggleStatus(s)
@@ -54,6 +57,9 @@ export function IssueFilterChips() {
   }
   const removeAssignees = () => {
     for (const a of [...assignees]) toggleAssignee(a)
+  }
+  const removeSchedule = () => {
+    for (const f of [...schedule]) toggleSchedule(f)
   }
 
   if (!hasAnyFilter) return null
@@ -98,6 +104,14 @@ export function IssueFilterChips() {
           label={t('beads.filters.assignees')}
           count={assignees.length}
           onRemove={removeAssignees}
+        />
+      ) : null}
+      {schedule.length > 0 ? (
+        <RemovableChip
+          testid="filter-chip-schedule"
+          label={t('beads.filters.schedule')}
+          count={schedule.length}
+          onRemove={removeSchedule}
         />
       ) : null}
       <button

@@ -43,6 +43,7 @@ import { useIssueLayoutStore } from '@/store/issue-layout-store'
 import { PriorityDot } from './badges/PriorityDot'
 import { StatusPill } from './badges/StatusPill'
 import { TypeIcon } from './badges/TypeIcon'
+import { ScheduleBadge } from './badges/ScheduleBadge'
 
 /** Estimated card height in px before a card is measured. */
 const CARD_ESTIMATE_PX = 76
@@ -408,6 +409,7 @@ function Card({ issue, onOpenIssue, onStep }: CardProps) {
         </span>
       </span>
       <span className="line-clamp-2 text-[13px]">{issue.title}</span>
+      <ScheduleBadge issue={issue} />
       {issue.assignee ? (
         <span className="truncate text-[11px] text-[color:var(--muted-foreground)]">
           {issue.assignee}

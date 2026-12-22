@@ -877,5 +877,20 @@
   "diagnostics.reportCopyFailed": "Bericht konnte nicht kopiert werden",
   "errors.bd.writeUnclear": "Collier konnte nicht bestätigen, ob die Änderung in {{path}} gespeichert wurde. Der aktuelle Stand wird geprüft.",
   "errors.writeUnclear.reconcile": "Jetzt prüfen",
-  "beads.bulk.partial": "Einige Issues wurden vor dem Fehler geändert. Die Liste zeigt den aktuellen Stand."
+  "beads.bulk.partial": "Einige Issues wurden vor dem Fehler geändert. Die Liste zeigt den aktuellen Stand.",
+  "beads.filters.schedule": "Termine",
+  "beads.schedule.filter.overdue": "Überfällig",
+  "beads.schedule.filter.dueSoon": "Bald fällig",
+  "beads.schedule.filter.deferred": "Zurückgestellt",
+  "beads.schedule.overdueToday": "Überfällig",
+  "beads.schedule.overdue_one": "Seit {{count}} Tag überfällig",
+  "beads.schedule.overdue_other": "Seit {{count}} Tagen überfällig",
+  "beads.schedule.dueOn": "Fällig am {{date}}",
+  "beads.schedule.deferredUntil": "Zurückgestellt bis {{date}}",
+  "beads.schedule.field.due": "Fällig am",
+  "beads.schedule.field.defer": "Zurückstellen bis",
+  "beads.schedule.deferHint": "Ein zurückgestelltes Issue erscheint erst ab diesem Tag wieder unter «Bereit».",
+  "beads.schedule.saved": "Datum gespeichert",
+  "beads.schedule.saveFailed": "Datum konnte nicht gespeichert werden",
+  "beads.schedule.clear": "{{field}} entfernen"
 }

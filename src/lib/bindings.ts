@@ -693,8 +693,9 @@ export type AgentInsights = {
 	/**  Watcher revision the evaluation used; `None` after a cold read. */
 	revision?: number | null,
 	/**
-	 *  Long-blocked issues (oldest first), then orphaned claims
-	 *  (oldest first); ties by id.
+	 *  Overdue issues (longest overdue first), then long-blocked
+	 *  issues (oldest first), then orphaned claims (oldest first);
+	 *  ties by id.
 	 */
 	attention: AttentionIssue[],
 	agents: AgentRow[],
@@ -827,13 +828,13 @@ export type AssigneeWithCount = {
 export type AttentionIssue = {
 	id: string,
 	kind: AttentionKind,
-	/**  Whole hours since the last write. */
+	/**  Whole hours since the last write (overdue: since `due_at`). */
 	hours: number,
-	/**  Whole days since the last write. */
+	/**  Whole days since the last write (overdue: since `due_at`). */
 	days: number,
 };
 
-export type AttentionKind = "blocked" | "orphaned";
+export type AttentionKind = "overdue" | "blocked" | "orphaned";
 
 /**
  *  Which on-disk store the workspace uses. `Unknown` means we found
@@ -1336,6 +1337,17 @@ export type Issue = {
 	 *  Default = `None`.
 	 */
 	external_ref?: string | null,
+	/**
+	 *  `bd update --due`: when the issue is due. bd omits the field
+	 *  when no date is set. Default = `None`.
+	 */
+	due_at?: string | null,
+	/**
+	 *  `bd update --defer`: the issue is hidden from `bd ready` until
+	 *  then (bd sets status `deferred` and wakes it back to `open`).
+	 *  Default = `None`.
+	 */
+	defer_until?: string | null,
 };
 
 export type IssuePriority = "P0" | "P1" | "P2" | "P3" | "P4";
@@ -1877,6 +1889,18 @@ export type UpdateInput = {
 	 *  status = in_progress, atomically. `false` / `None` = no-op.
 	 */
 	claim?: boolean | null,
+	/**
+	 *  Due date. Maps to `bd update --due` (`YYYY-MM-DD`, an RFC 3339
+	 *  time, or bd's relative forms such as `+1d`). Empty string
+	 *  clears it.
+	 */
+	due?: string | null,
+	/**
+	 *  Defer-until date. Maps to `bd update --defer`; bd then sets the
+	 *  status to `deferred` and wakes the issue to `open` at that time.
+	 *  Empty string clears it (and bd reopens the issue).
+	 */
+	defer?: string | null,
 };
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
