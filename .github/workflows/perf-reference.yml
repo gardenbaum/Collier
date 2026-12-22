@@ -30,7 +30,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  BEADS_VERSION: v1.4.0
+  BEADS_VERSION: v1.4.2
 
 jobs:
   reference:

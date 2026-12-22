@@ -29,7 +29,7 @@ env:
   RUST_BACKTRACE: 1
   # Beads (`bd`) is fetched from upstream releases; pin the tag
   # so a future upstream rename doesn't silently break the E2E job.
-  BEADS_VERSION: v1.4.0
+  BEADS_VERSION: v1.4.2
   # Dolt CLI for the remote round-trip tests (Dolt remote server,
   # conflicts on server storage).
   DOLT_VERSION: v2.8.4
