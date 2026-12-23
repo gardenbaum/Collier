@@ -1037,5 +1037,11 @@
   "beads.type.message": "Message",
   "beads.type.event": "Event",
   "beads.type.other": "Other type",
-  "beads.views.templates.notRenamed": "The epic could not be renamed; change its title in the detail."
+  "beads.views.templates.notRenamed": "The epic could not be renamed; change its title in the detail.",
+  "beads.rename.open": "Change ID",
+  "beads.rename.aria": "New ID",
+  "beads.rename.save": "Rename",
+  "beads.rename.hint": "bd rename also updates references, dependencies, labels and comments. The ID keeps the prefix {{prefix}}.",
+  "beads.rename.done": "{{from}} renamed to {{to}}",
+  "beads.lint.missing": "bd lint recommends these sections for this type: {{sections}}"
 }

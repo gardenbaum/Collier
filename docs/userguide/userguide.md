@@ -228,6 +228,13 @@ second click. It deletes no issue, but merges the Dolt history older
 than 30 days into one commit. **Back up first** next to the warning
 opens **Backup and health**.
 
+**Change ID and missing sections.** **Change ID** next to the ID in
+the issue detail renames the issue (`bd rename`); bd also updates
+references, dependencies, labels and comments, and refuses an ID that
+already exists. The new ID keeps the database prefix. For open issues
+the Description tab shows which sections `bd lint` recommends for the
+issue's type and misses (for example Acceptance Criteria for a task).
+
 **Due dates and deferral.** The issue detail has **Due** and **Defer
 until** under the text fields (`bd update --due` / `--defer`). A
 deferred issue gets the status _deferred_ and stays out of Ready until

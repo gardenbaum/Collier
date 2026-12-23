@@ -49,6 +49,8 @@ import {
 import { IssueActions } from './IssueActions'
 import { IssueReplaceForm } from './IssueReplaceForm'
 import { CopyIssueLink } from './CopyIssueLink'
+import { IssueRenameId } from './IssueRenameId'
+import { IssueLintHint } from './IssueLintHint'
 import { IssueLabelsEdit } from './IssueLabelsEdit'
 
 type Tab = 'description' | 'deps' | 'comments' | 'history'
@@ -194,6 +196,11 @@ export function IssueDetailView({
           <span style={idStyle}>
             <span data-testid="issue-detail-id">{issueId}</span>
             <CopyIssueLink cwd={cwd} issueId={issueId} />
+            <IssueRenameId
+              key={`${cwd}|${issueId}`}
+              cwd={cwd}
+              issueId={issueId}
+            />
           </span>
 
           {showQuery.isLoading ? (
@@ -343,6 +350,7 @@ function DescriptionTab({
   // matching.
   return (
     <div data-testid="description-body" style={descriptionBodyStyle}>
+      <IssueLintHint cwd={cwd} issue={issue} />
       <InlineDescriptionEdit cwd={cwd} issue={issue} />
       <InlineTextFieldEdit
         cwd={cwd}
@@ -663,6 +671,10 @@ const headerStyle: CSSProperties = {
 }
 
 const idStyle: CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 6,
   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
   fontSize: type.fontSize.xs,
   color: palette.textMuted,
