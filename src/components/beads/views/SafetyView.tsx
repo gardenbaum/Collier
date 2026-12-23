@@ -210,12 +210,15 @@ function ExportSection({ cwd }: { cwd: string }) {
 }
 
 function importSummary(t: TFunction, outcome: ImportOutcome): string {
-  return t('beads.views.safety.import.summary', {
+  const issues = t('beads.views.safety.import.summary', {
     created: outcome.created,
     updated: outcome.updated,
     unchanged: outcome.unchanged,
     skipped: outcome.skipped,
   })
+  return outcome.memories > 0
+    ? `${issues} · ${t('beads.views.safety.import.memories', { count: outcome.memories })}`
+    : issues
 }
 
 function ImportSection({ cwd }: { cwd: string }) {

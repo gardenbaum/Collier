@@ -205,8 +205,16 @@ workspace, from any source (Collier itself, `bd` in a terminal, a
 sync): created, changed and deleted issues with the old and new
 status, priority, assignee, parent and labels, grouped by day. Changes
 to one issue within ten minutes are shown as one row. The list lives
-for the session; **Clear** empties it. bd does not record who made a
-change, so the feed shows what changed, not who changed it.
+for the session; **Clear** empties it. This tab (**This session**)
+shows what changed, not who changed it.
+
+The **History** tab reads bd's events journal (`bd events`): every
+change made on this computer, by Collier, a terminal or an agent, with
+who made it, also from earlier sessions and while Collier was closed.
+bd keeps it for 7 days. The journal is off by default; **Turn on
+history** writes `events-journal: true` to `.beads/config.yaml`.
+Changes that arrive through a sync are not journaled, because the
+journal only records what this clone changed.
 
 **Diagnostics** (command palette: "Open diagnostics") shows what
 Collier costs right now: bd calls per minute, their latency (p50/p95)
