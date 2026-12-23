@@ -843,6 +843,11 @@ pub enum BdError {
         repo_path: String,
         reason: String,
     },
+    /// Collier refused the input before running bd (or bd answered a
+    /// store with a read, see `memories::remembered`).
+    InvalidInput {
+        message: String,
+    },
 }
 
 pub type BdResult<T> = Result<T, BdError>;
@@ -991,7 +996,8 @@ mod tests {
             | BdError::IoError { .. }
             | BdError::AlreadyLocked { .. }
             | BdError::NotARepo { .. }
-            | BdError::WriteUnclear { .. } => {}
+            | BdError::WriteUnclear { .. }
+            | BdError::InvalidInput { .. } => {}
         }
     }
 

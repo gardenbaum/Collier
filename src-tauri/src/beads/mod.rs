@@ -8,6 +8,7 @@ pub mod insights;
 pub mod jsonl;
 pub mod list;
 pub mod lock;
+pub mod memories;
 pub mod mutations;
 pub mod read_share;
 pub mod ready_blocked;
