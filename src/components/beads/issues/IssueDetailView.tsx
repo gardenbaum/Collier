@@ -249,7 +249,11 @@ export function IssueDetailView({
                   })
                 }
               />
-              <IssueReplaceForm cwd={cwd} issue={issue} />
+              <IssueReplaceForm
+                key={`${cwd}|${issue.id}`}
+                cwd={cwd}
+                issue={issue}
+              />
             </>
           ) : null}
         </header>
