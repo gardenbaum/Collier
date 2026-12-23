@@ -35,7 +35,7 @@ use tempfile::TempDir;
 mod common;
 #[path = "common/perf.rs"]
 mod perf;
-use perf::{env_usize, ms_since, read, repo_root, run, summary};
+use perf::{env_usize, ms_since, read, repo_root, run, store_mb, summary};
 
 /// `issues` with the first `n` titles changed, deterministically.
 fn mutated(issues: &[Issue], n: usize, round: usize) -> Vec<Issue> {
@@ -111,6 +111,8 @@ async fn reference_run() {
         warm.push(ms);
         assert_eq!(again.len(), count);
     }
+    // The store the warm reads ran against (endurance compares it).
+    let warm_store_mb = store_mb(&dir);
 
     let diffs: Vec<Value> = [0, 1, 500.min(count)]
         .into_iter()
@@ -177,7 +179,7 @@ async fn reference_run() {
         "list_bytes": bytes,
         "ipc_bytes": { "issues": issue_bytes, "rows": row_bytes },
         "cold": { "read_ms": cold_ms },
-        "warm": { "read": summary(warm) },
+        "warm": { "read": summary(warm), "store_mb": warm_store_mb },
         "diff": diffs,
         "external": {
             "one": { "batch": one_batch, "read_and_diff_ms": one_ms },

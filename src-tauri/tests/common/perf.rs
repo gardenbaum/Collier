@@ -38,6 +38,42 @@ pub fn run(dir: &Path, program: &str, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
+/// Size of the workspace's `.beads` directory in MB (bd's Dolt store
+/// lives there). Read time grows with the store, not with the issue
+/// count alone: Dolt keeps every written chunk until a GC (Collier-qtc).
+pub fn store_mb(dir: &Path) -> f64 {
+    fn walk(path: &Path) -> u64 {
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return 0;
+        };
+        entries
+            .flatten()
+            .map(|e| match e.file_type() {
+                Ok(t) if t.is_dir() => walk(&e.path()),
+                Ok(_) => e.metadata().map_or(0, |m| m.len()),
+                Err(_) => 0,
+            })
+            .sum()
+    }
+    walk(&dir.join(".beads")) as f64 / 1_048_576.0
+}
+
+/// Median of the first and of the last `window` values, to tell a
+/// constant offset from growth over a long run.
+pub fn trend(values: &[f64], window: usize) -> Value {
+    let median = |slice: &[f64]| {
+        let mut sorted = slice.to_vec();
+        sorted.sort_by(f64::total_cmp);
+        percentile(&sorted, 50)
+    };
+    let w = window.min(values.len());
+    json!({
+        "window": w,
+        "first_p50_ms": median(&values[..w]),
+        "last_p50_ms": median(&values[values.len() - w..]),
+    })
+}
+
 /// Nearest-rank percentile, as the app's diagnostics compute it.
 pub fn percentile(sorted: &[f64], pct: usize) -> f64 {
     if sorted.is_empty() {

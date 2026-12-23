@@ -37,9 +37,23 @@ Hardware-dependent times only compare on comparable runners.
   (follow-up Collier-8jw).
 - In the long run, the idle read was 33 % slower than the reference read on the same
   runner (1,670 vs 1,251 ms p50), so the report sets its remeasure flag. Max and p95
-  stay close, so there is no runaway drift, but the report cannot yet tell a constant
-  offset (two workspaces, the Dolt working set after 56,500 updates) from slow growth.
-  Follow-up Collier-qtc records the read time per cycle.
+  stay close, so there is no runaway drift.
+- Cause (Collier-qtc, 23.12.2026): the read time follows the size of bd's embedded
+  Dolt store, which keeps every written chunk until a garbage collection. Embedded
+  mode has no automatic GC. Local measurement with bd 1.4.2 and 2,000 issues:
+  - fresh fixture: store 146 MB, warm read p50 570 ms;
+  - after 60 import cycles of 100 issues: store 222 MB, warm read about 660 ms
+    (+17 %); a 20 s pause before the read changed nothing beyond noise;
+  - after `bd gc --skip-decay`: store 15 MB (3 MB on the fresh fixture), warm read
+    p50 273–278 ms, about half the fresh value.
+
+  The endurance workspace took 56,500 updates while the reference workspace was
+  fresh, so the 33 % is the larger store, not Collier. The reports now record the
+  store size (`warm.store_mb` in the reference, `store_mb` per cycle in the endurance
+  run), the idle read per cycle and its trend (first vs. last 20 cycles). `bd gc`
+  also squashes Dolt commits older than 30 days, so Collier does not run it on its
+  own.
+
 - The F03 desktop scenario and the stress run (ten repetitions) run in CI under Xvfb.
   In the cloud development container the WebKit webview did not load the app
   (`about:blank`), so they were not run locally.

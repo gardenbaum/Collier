@@ -104,6 +104,12 @@ jobs:
           rss = [s["rss_kb"] for s in r["samples"] if s["rss_kb"]]
           if rss:
               print(f"\nTest process RSS: first {rss[0]} kB, max {max(rss)} kB, last {rss[-1]} kB")
+          t = r.get("idle_trend")
+          if t:
+              print(f"Idle read trend: first {t['window']} cycles p50 {t['first_p50_ms']:.0f} ms, last {t['window']} p50 {t['last_p50_ms']:.0f} ms")
+          st = r.get("store_mb") or {}
+          if st.get("first") is not None:
+              print(f"Dolt store (.beads): {st['first']:.0f} MB after the first cycle, {st['last']:.0f} MB at the end")
           print(f"Max child processes after a cycle: {max(s['child_processes'] or 0 for s in r['samples'])}")
           print(f"Regression check: {json.dumps(r['regression'])}")
           print("App and WebView memory: open (needs the desktop app)")

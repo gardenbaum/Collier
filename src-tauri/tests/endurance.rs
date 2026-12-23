@@ -34,7 +34,7 @@ use tempfile::TempDir;
 mod common;
 #[path = "common/perf.rs"]
 mod perf;
-use perf::{env_usize, ms_since, read, repo_root, run, summary};
+use perf::{env_usize, ms_since, read, repo_root, run, store_mb, summary, trend};
 
 /// Resident memory of this process in kB (Linux), `None` elsewhere.
 fn rss_kb() -> Option<u64> {
@@ -149,7 +149,8 @@ async fn endurance_cycles_keep_batches_exact_and_leave_no_processes() {
         let (same, _, read_ms) = read(&a).await;
         let started = Instant::now();
         let quiet = diff_snapshot(&baseline, &same).len();
-        idle.push(read_ms + ms_since(started));
+        let idle_ms = read_ms + ms_since(started);
+        idle.push(idle_ms);
         assert_eq!(quiet, 0, "cycle {cycle}: an idle read diffs empty");
 
         // Switch: the other workspace and back.
@@ -165,6 +166,8 @@ async fn endurance_cycles_keep_batches_exact_and_leave_no_processes() {
             "cycle": cycle,
             "elapsed_s": run_started.elapsed().as_secs(),
             "rss_kb": rss_kb(),
+            "idle_read_ms": idle_ms,
+            "store_mb": store_mb(&a),
             "child_processes": children,
         }));
         assert!(
@@ -186,11 +189,16 @@ async fn endurance_cycles_keep_batches_exact_and_leave_no_processes() {
     }
 
     let load_summary = summary(load);
-    let baseline_p50 = std::env::var("COLLIER_ENDURANCE_BASELINE")
+    let baseline_report = std::env::var("COLLIER_ENDURANCE_BASELINE")
         .ok()
         .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let baseline_p50 = baseline_report
+        .as_ref()
         .and_then(|v| v["warm"]["read"]["p50_ms"].as_f64());
+    let idle_trend = trend(&idle, 20);
+    let store_first_mb = samples.first().and_then(|s| s["store_mb"].as_f64());
+    let store_last_mb = samples.last().and_then(|s| s["store_mb"].as_f64());
     let idle_summary = summary(idle);
     let regression = baseline_p50.map(|base| {
         let now = idle_summary["p50_ms"].as_f64().unwrap_or(0.0);
@@ -199,6 +207,12 @@ async fn endurance_cycles_keep_batches_exact_and_leave_no_processes() {
             "idle_read_p50_ms": now,
             "slower_by_pct": (now / base - 1.0) * 100.0,
             "remeasure": now > base * 1.1,
+            // Read time follows the Dolt store, which grows with every
+            // write until a GC (Collier-qtc): compare the stores too.
+            "baseline_store_mb": baseline_report
+                .as_ref()
+                .and_then(|v| v["warm"]["store_mb"].as_f64()),
+            "store_last_mb": store_last_mb,
         })
     });
     let report = json!({
@@ -213,6 +227,8 @@ async fn endurance_cycles_keep_batches_exact_and_leave_no_processes() {
         "load_read_and_diff": load_summary,
         "idle_read_and_diff": idle_summary,
         "switch_a_b_a": summary(switch),
+        "idle_trend": idle_trend,
+        "store_mb": { "first": store_first_mb, "last": store_last_mb },
         "samples": samples,
         "regression": regression,
         "desktop": { "app_rss": "open", "webview_rss": "open" },
