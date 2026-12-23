@@ -150,8 +150,8 @@ The sidebar shows the main areas: **Overview**, **Needs you**,
 **Graph** and **Activity**.
 The tool views moved out of the sidebar:
 
-- **Sync**, **Worktrees** and **Duplicates**: workspace menu in the
-  title bar (Sync also runs from the Sync button in the page header).
+- **Sync**, **Worktrees**, **Duplicates** and **Project knowledge**:
+  workspace menu in the title bar (Sync also runs from the Sync button in the page header).
 - **Swarms** and **Raw command**: command palette (Cmd+K), like every
   other view ("Go to …" / "Open …").
 
@@ -233,6 +233,13 @@ a duplicate of the other, or hide the pair with **Not a duplicate**
 replaced…** does the same for one issue: pick **Duplicate of** or
 **Replaced by**, enter the other issue's ID and confirm. bd closes the
 issue and links it to the other one; the link shows in the Deps tab.
+
+**Project knowledge** (workspace menu or command palette) shows the
+short notes bd hands to every agent session (`bd remember`, read by
+`bd prime`). Search filters by key and text. Add a note with an
+optional key (without one, bd derives it from the text); saving under
+an existing key replaces that note, and **Edit** loads a note into the
+form for that. **Delete** asks for a second click (`bd forget`).
 
 Filters only cost a moment: the list keeps one copy of the workspace's
 issues and filters it locally.

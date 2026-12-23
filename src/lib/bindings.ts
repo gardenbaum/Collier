@@ -281,6 +281,15 @@ export const commands = {
 	 * issues, the mechanical method). Strongest pairs first, as bd sorts.
 	 */
 	bdFindDuplicates: (cwd: string, threshold: number | null, options?: InvokeOptions) => typedError<DuplicatePair[], BdError>(__TAURI_INVOKE("bd_find_duplicates", { cwd, threshold }, options)),
+	/** Every memory of the project, sorted by key. */
+	bdMemories: (cwd: string, options?: InvokeOptions) => typedError<Memory[], BdError>(__TAURI_INVOKE("bd_memories", { cwd }, options)),
+	/**
+	 * `bd remember <content> [--key <key>] --json`. bd derives the key
+	 * from the content when none is given; an existing key is replaced.
+	 */
+	bdRemember: (cwd: string, content: string, key: string | null, options?: InvokeOptions) => typedError<Memory, BdError>(__TAURI_INVOKE("bd_remember", { cwd, content, key }, options)),
+	/** `bd forget <key> --json`. An unknown key is a bd error. */
+	bdForget: (cwd: string, key: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_forget", { cwd, key }, options)),
 	/**
 	 * Run `bd delete <id> --force --json` in `cwd` and return ().
 	 * 
@@ -934,7 +943,12 @@ export type BdError = { type: "NotFound"; id: string } | { type: "SchemaMismatch
  *  not have committed (`reason`: `timeout`, `invalid_response`).
  *  Never retried automatically; the UI reconciles `repo_path`.
  */
-{ type: "WriteUnclear"; repo_path: string; reason: string };
+{ type: "WriteUnclear"; repo_path: string; reason: string } | 
+/**
+ *  Collier refused the input before running bd (or bd answered a
+ *  store with a read, see `memories::remembered`).
+ */
+{ type: "InvalidInput"; message: string };
 
 /**
  *  Aggregated facts about a Beads workspace, returned by `detect`.
@@ -1535,6 +1549,11 @@ export type LogLine = {
 	 *  the same path.
 	 */
 	source?: string | null,
+};
+
+export type Memory = {
+	key: string,
+	content: string,
 };
 
 export type ParallelGroupRef = {
