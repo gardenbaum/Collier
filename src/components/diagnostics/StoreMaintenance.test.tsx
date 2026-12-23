@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import { StoreMaintenance } from './StoreMaintenance'
+import { useUIStore } from '@/store/ui-store'
+import { useWorkspaceStore } from '@/store/workspace-store'
 
 const { mockSize, mockGc, mockToast } = vi.hoisted(() => ({
   mockSize: vi.fn(),
@@ -52,6 +54,16 @@ describe('StoreMaintenance', () => {
       )
     )
     await waitFor(() => expect(mockSize).toHaveBeenCalledTimes(2))
+  })
+
+  it('leads to the backup view before cleaning up', async () => {
+    useUIStore.getState().setDiagnosticsOpen(true)
+    render(<StoreMaintenance cwd="/r" />)
+    fireEvent.click(await screen.findByTestId('diagnostics-store-clean'))
+    fireEvent.click(screen.getByTestId('diagnostics-store-backup'))
+    expect(useUIStore.getState().diagnosticsOpen).toBe(false)
+    expect(useWorkspaceStore.getState().activeView).toBe('safety')
+    expect(mockGc).not.toHaveBeenCalled()
   })
 
   it('reports a failed clean-up', async () => {
