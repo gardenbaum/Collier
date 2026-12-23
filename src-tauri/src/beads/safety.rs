@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
 
+use crate::beads::storage::{read_storage, StorageMode};
 use crate::beads::{runner, BdError, BdResult};
 
 /// Where the workspace is backed up and when that last happened.
@@ -220,16 +221,24 @@ pub async fn bd_import_jsonl(
     runner::settle_write(&path, parsed)
 }
 
-/// `bd doctor --json`, or its embedded-mode subset.
+/// `bd doctor --json`, or its embedded-mode subset. Embedded
+/// workspaces go straight to `--check=conventions`: there bd answers
+/// the full run with an "unsupported" notice on stderr and nothing on
+/// stdout. Any other answer without checks falls back the same way.
 #[tauri::command]
 pub async fn bd_doctor(cwd: String) -> BdResult<HealthReport> {
     let path = PathBuf::from(&cwd);
-    let full = runner::run_bd_json(&["doctor", "--json"], &path).await?;
-    if !is_unsupported(&full) {
-        return Ok(HealthReport {
-            checks: parse_checks(&full),
-            limited: false,
-        });
+    if read_storage(&path).mode != StorageMode::Embedded {
+        if let runner::BdOutput::Json { value } =
+            runner::run_bd(&["doctor", "--json"], &path).await?
+        {
+            if !is_unsupported(&value) {
+                return Ok(HealthReport {
+                    checks: parse_checks(&value),
+                    limited: false,
+                });
+            }
+        }
     }
     let reduced = runner::run_bd_json(&["doctor", "--check=conventions", "--json"], &path).await?;
     Ok(HealthReport {
