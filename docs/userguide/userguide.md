@@ -150,8 +150,8 @@ The sidebar shows the main areas: **Overview**, **Needs you**,
 **Graph** and **Activity**.
 The tool views moved out of the sidebar:
 
-- **Sync** and **Worktrees**: workspace menu in the title bar (Sync
-  also runs from the Sync button in the page header).
+- **Sync**, **Worktrees** and **Duplicates**: workspace menu in the
+  title bar (Sync also runs from the Sync button in the page header).
 - **Swarms** and **Raw command**: command palette (Cmd+K), like every
   other view ("Go to …" / "Open …").
 
@@ -223,6 +223,16 @@ until the end of its day. List rows, board cards and the detail header
 show the date: amber when it is due within two days, red once it is
 overdue. The sidebar filter **Dates** narrows the issues to overdue,
 due soon or deferred ones.
+
+**Duplicates and replaced issues.** **Duplicates** (workspace menu or
+command palette) lists pairs of open issues with similar titles and
+descriptions (`bd find-duplicates`), strongest first; **Similarity**
+makes the search looser or stricter. For each pair, close one side as
+a duplicate of the other, or hide the pair with **Not a duplicate**
+(for this session). In the issue detail, **Close as duplicate or
+replaced…** does the same for one issue: pick **Duplicate of** or
+**Replaced by**, enter the other issue's ID and confirm. bd closes the
+issue and links it to the other one; the link shows in the Deps tab.
 
 Filters only cost a moment: the list keeps one copy of the workspace's
 issues and filters it locally.

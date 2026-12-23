@@ -94,6 +94,7 @@ const SECTION_ORDER: { type: DependencyType; labelKey: string }[] = [
   { type: 'caused_by', labelKey: 'beads.deps.type.causedBy' },
   { type: 'validates', labelKey: 'beads.deps.type.validates' },
   { type: 'supersedes', labelKey: 'beads.deps.type.supersedes' },
+  { type: 'duplicates', labelKey: 'beads.deps.type.duplicates' },
 ]
 
 type Direction = 'out' | 'in'
@@ -144,8 +145,11 @@ const ADD_OPTIONS: {
     type: 'parent_child',
     labelKey: 'beads.deps.add.parentOf',
   },
+  // `duplicates` comes only from `bd duplicate` (it also closes the
+  // issue), which `bd dep add --type` does not accept.
   ...SECTION_ORDER.filter(
-    ({ type }) => type !== 'blocks' && type !== 'parent_child'
+    ({ type }) =>
+      type !== 'blocks' && type !== 'parent_child' && type !== 'duplicates'
   ).map(({ type, labelKey }) => ({
     value: `out:${type}`,
     direction: 'out' as const,
@@ -168,6 +172,7 @@ function emptyGroups(): Record<DependencyType, Dependency[]> {
     caused_by: [],
     validates: [],
     supersedes: [],
+    duplicates: [],
   }
 }
 

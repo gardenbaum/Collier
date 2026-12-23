@@ -24,6 +24,7 @@ import { AttentionView } from './views/AttentionView'
 import { ProjectsView } from './views/ProjectsView'
 import { ActivityView } from './views/ActivityView'
 import { AgentsView } from './views/AgentsView'
+import { DuplicatesView } from './views/DuplicatesView'
 
 export interface ViewsRouterProps {
   /** Active workspace repository root. */
@@ -68,6 +69,8 @@ export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
       return <ActivityView cwd={cwd} onOpenIssue={onOpenIssue} />
     case 'agents':
       return <AgentsView cwd={cwd} onOpenIssue={onOpenIssue} />
+    case 'duplicates':
+      return <DuplicatesView cwd={cwd} onOpenIssue={onOpenIssue} />
     default:
       return null
   }

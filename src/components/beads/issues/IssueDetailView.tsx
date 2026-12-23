@@ -47,6 +47,7 @@ import {
   InlineTextFieldEdit,
 } from './InlineDescriptionEdit'
 import { IssueActions } from './IssueActions'
+import { IssueReplaceForm } from './IssueReplaceForm'
 import { CopyIssueLink } from './CopyIssueLink'
 import { IssueLabelsEdit } from './IssueLabelsEdit'
 
@@ -247,6 +248,11 @@ export function IssueDetailView({
                     // Standalone use: nothing to close.
                   })
                 }
+              />
+              <IssueReplaceForm
+                key={`${cwd}|${issue.id}`}
+                cwd={cwd}
+                issue={issue}
               />
             </>
           ) : null}
