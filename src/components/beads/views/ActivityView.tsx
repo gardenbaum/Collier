@@ -8,11 +8,17 @@
  * Day headers and entries are one virtualized sequence
  * (Collier-Native-01, E03); new entries arriving while the reader is
  * further down do not move the reading point.
+ *
+ * The «History» tab (wave «Sicherheitsnetz und Vorlagen», package 2)
+ * reads bd's events journal instead: earlier sessions too, with the
+ * actor (`JournalActivity`).
  */
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { CirclePlus, History, PencilLine, Trash2 } from 'lucide-react'
-import { EmptyState, SectionLabel, VirtualRows } from '@/components/atoms'
+import { EmptyState, VirtualRows } from '@/components/atoms'
+import { ActivityDayHeader } from './ActivityDayHeader'
 import { Button } from '@/components/ui/button'
 import {
   collapseActivity,
@@ -21,22 +27,55 @@ import {
 } from '@/lib/activity'
 import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { useActivity, useActivityStore } from '@/store/activity-store'
+import { JournalActivity } from './JournalActivity'
 
 export interface ActivityViewProps {
   cwd: string
   onOpenIssue: (id: string) => void
 }
 
+type ActivityTab = 'session' | 'journal'
+
 export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
-  const { t, i18n } = useTranslation()
-  const entries = collapseActivity(useActivity(cwd))
-  const rows = toRows(groupByDay(entries, i18n.language))
+  const { t } = useTranslation()
+  const [tab, setTab] = useState<ActivityTab>('session')
+  const tabs: ActivityTab[] = ['session', 'journal']
 
   return (
     <section
       data-testid="activity-view"
       className="flex min-h-0 flex-1 flex-col gap-3 p-4"
     >
+      <div role="group" className="flex gap-1">
+        {tabs.map(id => (
+          <Button
+            key={id}
+            size="sm"
+            variant={tab === id ? 'secondary' : 'ghost'}
+            aria-pressed={tab === id}
+            data-testid={`activity-tab-${id}`}
+            onClick={() => setTab(id)}
+          >
+            {t(`beads.views.activity.tab.${id}`)}
+          </Button>
+        ))}
+      </div>
+      {tab === 'session' ? (
+        <SessionActivity cwd={cwd} onOpenIssue={onOpenIssue} />
+      ) : (
+        <JournalActivity cwd={cwd} onOpenIssue={onOpenIssue} />
+      )}
+    </section>
+  )
+}
+
+function SessionActivity({ cwd, onOpenIssue }: ActivityViewProps) {
+  const { t, i18n } = useTranslation()
+  const entries = collapseActivity(useActivity(cwd))
+  const rows = toRows(groupByDay(entries, i18n.language))
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[12px] text-[color:var(--muted-foreground)]">
           {t('beads.views.activity.hint')}
@@ -72,11 +111,7 @@ export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
         holdReadingPoint
         renderRow={row =>
           row.kind === 'day' ? (
-            <div className="pt-2">
-              <SectionLabel>
-                {row.label} <span className="font-normal">({row.count})</span>
-              </SectionLabel>
-            </div>
+            <ActivityDayHeader label={row.label} count={row.count} />
           ) : (
             <ActivityRow
               entry={row.entry}
@@ -94,7 +129,7 @@ export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
           )
         }
       />
-    </section>
+    </div>
   )
 }
 
@@ -114,7 +149,7 @@ function ActivityRow({ entry, summary, time, onOpen }: ActivityRowProps) {
         : PencilLine
   const content = (
     <>
-      <span className="w-10 shrink-0 text-[11px] tabular-nums text-[color:var(--muted-foreground)]">
+      <span className="w-14 shrink-0 whitespace-nowrap text-[11px] tabular-nums text-[color:var(--muted-foreground)]">
         {time}
       </span>
       <Icon

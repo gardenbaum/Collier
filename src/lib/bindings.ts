@@ -153,6 +153,16 @@ export const commands = {
 	 * stdout. Any other answer without checks falls back the same way.
 	 */
 	bdDoctor: (cwd: string, options?: InvokeOptions) => typedError<HealthReport, BdError>(__TAURI_INVOKE("bd_doctor", { cwd }, options)),
+	/**
+	 * Whether the journal records, and its newest entries (also entries
+	 * written while it was on, when it is off now).
+	 */
+	bdJournal: (cwd: string, options?: InvokeOptions) => typedError<JournalPage, BdError>(__TAURI_INVOKE("bd_journal", { cwd }, options)),
+	/**
+	 * `bd config set events-journal true`: bd records every mutation on
+	 * this clone from now on. Writes .beads/config.yaml.
+	 */
+	bdJournalEnable: (cwd: string, options?: InvokeOptions) => typedError<boolean, BdError>(__TAURI_INVOKE("bd_journal_enable", { cwd }, options)),
 	readIssuesJsonl: (cwd: string, options?: InvokeOptions) => typedError<JsonlResult, BdError>(__TAURI_INVOKE("read_issues_jsonl", { cwd }, options)),
 	/**
 	 * Tauri command wrapper for `detect`. Returns the aggregated
@@ -1327,6 +1337,11 @@ export type ImportOutcome = {
 	updated: number,
 	unchanged: number,
 	skipped: number,
+	/**
+	 *  Project knowledge entries (`bd remember`) in the file; bd
+	 *  writes each one, replacing a note under the same key.
+	 */
+	memories: number,
 	dryRun: boolean,
 };
 
@@ -1492,6 +1507,30 @@ export type Issue = {
 export type IssuePriority = "P0" | "P1" | "P2" | "P3" | "P4";
 
 export type IssueType = "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "gate";
+
+export type JournalEntry = {
+	seq: number,
+	/**  RFC 3339 time of the mutation. */
+	at: string,
+	/**
+	 *  bd's operation: create, update, close, reopen, delete, claim,
+	 *  comment, dep_add, dep_remove, label_add, label_remove, …
+	 */
+	op: string,
+	issueId: string,
+	title: string,
+	actor: string,
+	/**  The issue's status after the change, when bd sends it. */
+	status?: string | null,
+	/**  First line of the comment for `comment` entries. */
+	comment?: string | null,
+};
+
+export type JournalPage = {
+	enabled: boolean,
+	/**  Newest first, at most [`MAX_ENTRIES`]. */
+	entries: JournalEntry[],
+};
 
 export type JsonlResult = {
 	issues: Issue[],

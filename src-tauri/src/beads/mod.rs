@@ -5,6 +5,7 @@ pub mod facets;
 pub mod gates;
 pub mod graph;
 pub mod insights;
+pub mod journal;
 pub mod jsonl;
 pub mod list;
 pub mod lock;

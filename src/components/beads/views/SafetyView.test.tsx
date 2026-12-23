@@ -98,7 +98,14 @@ describe('SafetyView — export and import', () => {
     cmd.bdImportJsonl.mockImplementation((_cwd, _file, dryRun: boolean) =>
       Promise.resolve({
         status: 'ok',
-        data: { created: 1, updated: 2, unchanged: 3, skipped: 0, dryRun },
+        data: {
+          created: 1,
+          updated: 2,
+          unchanged: 3,
+          skipped: 0,
+          memories: 2,
+          dryRun,
+        },
       })
     )
     render(<SafetyView cwd="/r" />)
@@ -210,7 +217,14 @@ describe('SafetyView — errors and cancels', () => {
     dialog.open.mockResolvedValue('/tmp/in.jsonl')
     cmd.bdImportJsonl.mockResolvedValue({
       status: 'ok',
-      data: { created: 0, updated: 0, unchanged: 1, skipped: 0, dryRun: true },
+      data: {
+        created: 0,
+        updated: 0,
+        unchanged: 1,
+        skipped: 0,
+        memories: 0,
+        dryRun: true,
+      },
     })
     render(<SafetyView cwd="/r" />)
     fireEvent.click(screen.getByTestId('safety-import-pick'))

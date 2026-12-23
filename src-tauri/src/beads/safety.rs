@@ -38,6 +38,9 @@ pub struct ImportOutcome {
     pub updated: u32,
     pub unchanged: u32,
     pub skipped: u32,
+    /// Project knowledge entries (`bd remember`) in the file; bd
+    /// writes each one, replacing a note under the same key.
+    pub memories: u32,
     pub dry_run: bool,
 }
 
@@ -102,6 +105,7 @@ fn parse_import(value: &Value) -> ImportOutcome {
         updated: count("updated"),
         unchanged: count("unchanged"),
         skipped: count("skipped"),
+        memories: count("memories"),
         dry_run: d["dry_run"].as_bool().unwrap_or(false),
     }
 }
@@ -219,6 +223,36 @@ pub async fn bd_import_jsonl(
     runner::settle_write(&path, parsed)
 }
 
+/// The report in the stdout of a failed doctor run, if there is one.
+fn report_in(stdout: &str) -> Option<Value> {
+    serde_json::from_str::<Value>(stdout)
+        .ok()
+        .filter(|value| data(value)["checks"].is_array())
+}
+
+/// A doctor report. bd exits nonzero when a check fails but still
+/// prints the full report on stdout; read it there and keep genuine
+/// failures (no report) as errors.
+async fn doctor_report(args: &[&str], cwd: &Path) -> BdResult<Option<Value>> {
+    match runner::run_bd(args, cwd).await {
+        Ok(runner::BdOutput::Json { value }) => Ok(Some(value)),
+        Ok(runner::BdOutput::Text { .. }) => Ok(None),
+        Err(BdError::NonZeroExit {
+            code,
+            stdout,
+            stderr,
+        }) => match report_in(&stdout) {
+            Some(value) => Ok(Some(value)),
+            None => Err(BdError::NonZeroExit {
+                code,
+                stdout,
+                stderr,
+            }),
+        },
+        Err(other) => Err(other),
+    }
+}
+
 /// `bd doctor --json`, or its embedded-mode subset. Embedded
 /// workspaces go straight to `--check=conventions`: there bd answers
 /// the full run with an "unsupported" notice on stderr and nothing on
@@ -227,9 +261,7 @@ pub async fn bd_import_jsonl(
 pub async fn bd_doctor(cwd: String) -> BdResult<HealthReport> {
     let path = PathBuf::from(&cwd);
     if read_storage(&path).mode != StorageMode::Embedded {
-        if let runner::BdOutput::Json { value } =
-            runner::run_bd(&["doctor", "--json"], &path).await?
-        {
+        if let Some(value) = doctor_report(&["doctor", "--json"], &path).await? {
             if !is_unsupported(&value) {
                 return Ok(HealthReport {
                     checks: parse_checks(&value),
@@ -238,7 +270,11 @@ pub async fn bd_doctor(cwd: String) -> BdResult<HealthReport> {
             }
         }
     }
-    let reduced = runner::run_bd_json(&["doctor", "--check=conventions", "--json"], &path).await?;
+    let reduced = doctor_report(&["doctor", "--check=conventions", "--json"], &path)
+        .await?
+        .ok_or_else(|| BdError::ParseError {
+            message: "bd doctor --check=conventions: expected JSON".into(),
+        })?;
     Ok(HealthReport {
         checks: parse_checks(&reduced),
         limited: true,
@@ -284,6 +320,7 @@ mod tests {
                 updated: 0,
                 unchanged: 25,
                 skipped: 0,
+                memories: 0,
                 dry_run: true
             }
         );
@@ -305,6 +342,21 @@ mod tests {
         assert_eq!(parsed[0].fix.as_deref(), Some("bd lint"));
         assert_eq!(parsed[1].status, HealthStatus::Ok);
         assert_eq!(parse_status("error"), HealthStatus::Error);
+    }
+
+    #[test]
+    fn reads_the_report_of_a_failed_doctor_run() {
+        let report = r#"{"data": {"checks": [{"name": "db", "status": "error", "message": "x"}], "overall_ok": false}}"#;
+        let value = report_in(report).expect("report");
+        assert_eq!(parse_checks(&value)[0].status, HealthStatus::Error);
+        assert!(report_in("Error: no database").is_none());
+        assert!(report_in(r#"{"error": "boom"}"#).is_none());
+    }
+
+    #[test]
+    fn counts_memories_in_an_import() {
+        let v = json!({"data": {"created": 0, "skipped": 0, "memories": 1, "dry_run": true}});
+        assert_eq!(parse_import(&v).memories, 1);
     }
 
     #[test]
