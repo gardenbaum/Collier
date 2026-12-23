@@ -217,8 +217,12 @@ pub async fn bd_reclaim(
     runner::settle_write(&path, parse_envelope(output).and_then(reclaim_count))
 }
 
+/// `count` sits under `data` in envelope mode (which Collier always
+/// sets) and at the top level without it.
 fn reclaim_count(value: Value) -> BdResult<u32> {
     value
+        .get("data")
+        .unwrap_or(&value)
         .get("count")
         .and_then(Value::as_u64)
         .and_then(|n| u32::try_from(n).ok())
@@ -2045,6 +2049,9 @@ mod tests {
     fn reclaim_count_reads_the_summary() {
         let ok = serde_json::json!({"count": 1, "reclaimed": [], "scoped": true});
         assert_eq!(reclaim_count(ok).unwrap(), 1);
+        // Envelope mode, as Collier runs bd (BD_JSON_ENVELOPE=1).
+        let enveloped = serde_json::json!({"data": {"count": 2}, "schema_version": 1});
+        assert_eq!(reclaim_count(enveloped).unwrap(), 2);
         assert!(matches!(
             reclaim_count(serde_json::json!({"reclaimed": []})),
             Err(BdError::ParseError { .. })
