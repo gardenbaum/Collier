@@ -169,6 +169,18 @@ pub enum IssueType {
     Chore,
     Decision,
     Gate,
+    Spike,
+    Story,
+    Milestone,
+    /// System types bd creates itself: `bd mol pour` roots are
+    /// molecules, agent mail is a message, `bd set-state` writes events.
+    Molecule,
+    Message,
+    Event,
+    /// A custom type (`types.custom`) or one a newer bd adds. Before
+    /// this, one such issue made the whole list unreadable.
+    #[serde(other)]
+    Other,
 }
 
 // ============================================================================
@@ -950,6 +962,14 @@ mod tests {
     }
 
     #[test]
+    fn issue_type_reads_system_and_unknown_types() {
+        let parse = |raw: &str| serde_json::from_value::<IssueType>(serde_json::json!(raw));
+        assert_eq!(parse("molecule").expect("molecule"), IssueType::Molecule);
+        assert_eq!(parse("spike").expect("spike"), IssueType::Spike);
+        assert_eq!(parse("my-custom").expect("custom"), IssueType::Other);
+    }
+
+    #[test]
     fn issue_type_exhaustive_match() {
         match IssueType::Bug {
             IssueType::Bug
@@ -958,7 +978,14 @@ mod tests {
             | IssueType::Epic
             | IssueType::Chore
             | IssueType::Decision
-            | IssueType::Gate => {}
+            | IssueType::Gate
+            | IssueType::Spike
+            | IssueType::Story
+            | IssueType::Milestone
+            | IssueType::Molecule
+            | IssueType::Message
+            | IssueType::Event
+            | IssueType::Other => {}
         }
     }
 

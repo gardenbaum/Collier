@@ -25,6 +25,7 @@ pub mod storage;
 pub mod summary;
 pub mod swarm;
 pub mod sync;
+pub mod templates;
 pub mod types;
 pub mod watch_batch;
 pub mod watcher;
