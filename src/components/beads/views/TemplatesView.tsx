@@ -207,12 +207,15 @@ function PourForm({
       },
       {
         onSuccess: outcome => {
-          toast.success(
-            t('beads.views.templates.poured', {
-              count: outcome.created,
-              id: outcome.rootId,
-            })
-          )
+          const message = t('beads.views.templates.poured', {
+            count: outcome.created,
+            id: outcome.rootId,
+          })
+          if (outcome.renamed) toast.success(message)
+          else
+            toast.warning(
+              `${message}. ${t('beads.views.templates.notRenamed')}`
+            )
           onOpenIssue(outcome.rootId)
         },
       }

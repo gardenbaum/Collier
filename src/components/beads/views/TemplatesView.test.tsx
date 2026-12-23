@@ -11,7 +11,12 @@ const { cmd, mockToast } = vi.hoisted(() => ({
     bdPour: vi.fn(),
     bdDistill: vi.fn(),
   },
-  mockToast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
+  mockToast: {
+    success: vi.fn(),
+    info: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+  },
 }))
 vi.mock('@/lib/tauri-bindings', () => ({ commands: cmd }))
 vi.mock('sonner', () => ({ toast: mockToast }))
@@ -80,7 +85,7 @@ describe('TemplatesView', () => {
   it('pours a template with its variables and opens the epic', async () => {
     cmd.bdPour.mockResolvedValue({
       status: 'ok',
-      data: { rootId: 'r-mol-1', created: 3 },
+      data: { rootId: 'r-mol-1', created: 3, renamed: true },
     })
     const onOpenIssue = vi.fn()
     render(<TemplatesView cwd="/r" onOpenIssue={onOpenIssue} />)
@@ -215,6 +220,29 @@ describe('TemplatesView', () => {
     expect(
       await screen.findByTestId('template-distill-error')
     ).toBeInTheDocument()
+  })
+})
+
+describe('TemplatesView — rename after pour', () => {
+  it('opens the epic and warns when the rename failed', async () => {
+    cmd.bdPour.mockResolvedValue({
+      status: 'ok',
+      data: { rootId: 'r-mol-2', created: 3, renamed: false },
+    })
+    const onOpenIssue = vi.fn()
+    render(<TemplatesView cwd="/r" onOpenIssue={onOpenIssue} />)
+    fireEvent.click(await screen.findByTestId('template-release'))
+    fireEvent.change(await screen.findByTestId('template-var-version'), {
+      target: { value: '3' },
+    })
+    fireEvent.change(screen.getByTestId('template-title'), {
+      target: { value: 'Release 3' },
+    })
+    fireEvent.click(screen.getByTestId('template-pour-submit'))
+    await waitFor(() => expect(onOpenIssue).toHaveBeenCalledWith('r-mol-2'))
+    expect(mockToast.warning).toHaveBeenCalledWith(
+      expect.stringContaining('could not be renamed')
+    )
   })
 })
 

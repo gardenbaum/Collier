@@ -1741,6 +1741,11 @@ export type ParallelGroupRef = {
 export type PourOutcome = {
 	rootId: string,
 	created: number,
+	/**
+	 *  False when a title was asked for but the rename failed; the
+	 *  issues exist anyway, so the UI must not offer to pour again.
+	 */
+	renamed: boolean,
 };
 
 /**

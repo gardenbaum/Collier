@@ -1036,5 +1036,6 @@
   "beads.type.molecule": "Molekül",
   "beads.type.message": "Nachricht",
   "beads.type.event": "Ereignis",
-  "beads.type.other": "Anderer Typ"
+  "beads.type.other": "Anderer Typ",
+  "beads.views.templates.notRenamed": "Das Epic konnte nicht umbenannt werden; ändere den Titel im Detail."
 }

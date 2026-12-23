@@ -62,6 +62,9 @@ pub struct FormulaDetail {
 pub struct PourOutcome {
     pub root_id: String,
     pub created: u32,
+    /// False when a title was asked for but the rename failed; the
+    /// issues exist anyway, so the UI must not offer to pour again.
+    pub renamed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -194,6 +197,7 @@ fn parse_pour(value: &Value) -> BdResult<PourOutcome> {
         Some(id) if !id.is_empty() => Ok(PourOutcome {
             root_id: id.to_owned(),
             created: count(&d["created"]),
+            renamed: true,
         }),
         _ => Err(BdError::ParseError {
             message: format!("bd mol pour: no new_epic_id in {value}"),
@@ -273,14 +277,20 @@ pub async fn bd_pour(
             message: format!("bd mol pour: expected JSON, got {value}"),
         }),
     };
-    let outcome = runner::settle_write(&path, parsed)?;
+    let mut outcome = runner::settle_write(&path, parsed)?;
     if let Some(title) = title.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()) {
-        runner::run_bd_locked(
+        // The issues exist now: a failed rename must not read as a
+        // failed pour, or the user pours a second set.
+        if let Err(e) = runner::run_bd_locked(
             &write_lock,
             &["update", &outcome.root_id, "--title", &title, "--json"],
             &path,
         )
-        .await?;
+        .await
+        {
+            log::warn!("renaming poured epic {} failed: {e:?}", outcome.root_id);
+            outcome.renamed = false;
+        }
     }
     Ok(outcome)
 }
@@ -381,6 +391,7 @@ mod tests {
             parse_pour(&json!({"data": {"new_epic_id": "fx-mol-1", "created": 4}})).expect("pour");
         assert_eq!(pour.root_id, "fx-mol-1");
         assert_eq!(pour.created, 4);
+        assert!(pour.renamed);
         assert!(parse_pour(&json!({"data": {}})).is_err());
         let distill = parse_distill(&json!({"data": {
             "formula_name": "auth-flow", "formula_path": "/r/f.json", "steps": 3
