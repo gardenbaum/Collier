@@ -12,14 +12,12 @@
 //!   mode supports only some checks, so Collier falls back to
 //!   `--check=conventions` there.
 
-use std::path::{Path, PathBuf};
-
+use crate::beads::storage::{read_storage, StorageMode};
+use crate::beads::{runner, BdError, BdResult};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
-
-use crate::beads::storage::{read_storage, StorageMode};
-use crate::beads::{runner, BdError, BdResult};
+use std::path::{Path, PathBuf};
 
 /// Where the workspace is backed up and when that last happened.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
