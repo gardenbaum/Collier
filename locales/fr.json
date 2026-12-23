@@ -947,5 +947,12 @@
   "beads.views.memories.empty.title": "Aucune connaissance du projet",
   "beads.views.memories.empty.body": "Ajoutez une note ci-dessus ou utilisez bd remember dans un terminal.",
   "beads.views.memories.noMatch.title": "Aucune note correspondante",
-  "beads.views.memories.noMatch.body": "Aucune clé ni aucun texte ne contient votre recherche."
+  "beads.views.memories.noMatch.body": "Aucune clé ni aucun texte ne contient votre recherche.",
+  "diagnostics.store.size": "Stockage Beads de cet espace de travail : {{size}} Mo",
+  "diagnostics.store.clean": "Nettoyer le stockage",
+  "diagnostics.store.confirm": "Nettoyer maintenant",
+  "diagnostics.store.running": "Nettoyage…",
+  "diagnostics.store.hint": "Le stockage de bd conserve les anciennes données jusqu’au nettoyage, et la lecture ralentit à mesure qu’il grossit.",
+  "diagnostics.store.warning": "Lance bd gc : aucun ticket n’est supprimé, mais l’historique Dolt de plus de 30 jours est fusionné en un seul commit. Les autres processus bd de cet espace de travail attendent la fin.",
+  "diagnostics.store.done": "Stockage nettoyé : {{before}} Mo → {{after}} Mo"
 }

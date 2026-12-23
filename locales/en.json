@@ -947,5 +947,12 @@
   "beads.views.memories.empty.title": "No project knowledge yet",
   "beads.views.memories.empty.body": "Add a note above, or run bd remember in a terminal.",
   "beads.views.memories.noMatch.title": "No matching notes",
-  "beads.views.memories.noMatch.body": "No key or text contains your search."
+  "beads.views.memories.noMatch.body": "No key or text contains your search.",
+  "diagnostics.store.size": "Beads store of this workspace: {{size}} MB",
+  "diagnostics.store.clean": "Clean up store",
+  "diagnostics.store.confirm": "Clean up now",
+  "diagnostics.store.running": "Cleaning up…",
+  "diagnostics.store.hint": "bd's store keeps old data until it is cleaned up, and reads get slower as it grows.",
+  "diagnostics.store.warning": "Runs bd gc: no issue is deleted, but the Dolt history older than 30 days is merged into one commit. Other bd processes on this workspace wait until it is done.",
+  "diagnostics.store.done": "Store cleaned up: {{before}} MB → {{after}} MB"
 }

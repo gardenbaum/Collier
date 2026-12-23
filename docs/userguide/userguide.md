@@ -213,7 +213,11 @@ Collier costs right now: bd calls per minute, their latency (p50/p95)
 overall and per command, watcher events, cached workspaces (Collier
 keeps the data of the six most recently used) and the issues in
 memory. **Measure bd start** runs `bd --version` five times to show
-bd's bare start cost per call.
+bd's bare start cost per call. In a workspace with embedded storage, Diagnostics
+also shows the size of bd's store. bd keeps old data until it is cleaned up, and reads
+get slower as the store grows. **Clean up store** runs `bd gc` after a
+second click. It deletes no issue, but merges the Dolt history older
+than 30 days into one commit.
 
 **Due dates and deferral.** The issue detail has **Due** and **Defer
 until** under the text fields (`bd update --due` / `--defer`). A

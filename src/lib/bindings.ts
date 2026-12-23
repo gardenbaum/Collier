@@ -124,6 +124,13 @@ export const commands = {
 	 * clamped to 1–10.
 	 */
 	bdMeasureStartup: (runs: number, options?: InvokeOptions) => typedError<StartupCost, BdError>(__TAURI_INVOKE("bd_measure_startup", { runs }, options)),
+	/** Size of the embedded store; reads the directory off the UI thread. */
+	bdStoreSize: (cwd: string, options?: InvokeOptions) => typedError<StoreSize, BdError>(__TAURI_INVOKE("bd_store_size", { cwd }, options)),
+	/**
+	 * `bd gc --skip-decay --json` under the write lock: compacts old Dolt
+	 * commits and collects garbage, deletes no issue. Embedded only.
+	 */
+	bdGc: (cwd: string, options?: InvokeOptions) => typedError<GcOutcome, BdError>(__TAURI_INVOKE("bd_gc", { cwd }, options)),
 	readIssuesJsonl: (cwd: string, options?: InvokeOptions) => typedError<JsonlResult, BdError>(__TAURI_INVOKE("read_issues_jsonl", { cwd }, options)),
 	/**
 	 * Tauri command wrapper for `detect`. Returns the aggregated
@@ -1183,6 +1190,11 @@ export type GateEntry = {
 	isClosed: boolean,
 };
 
+export type GcOutcome = {
+	beforeMb: number | null,
+	afterMb: number | null,
+};
+
 /**
  *  The full graph payload. `nodes` are de-duplicated by id;
  *  `edges` is the multiset of dependency rows from `bd list`
@@ -1766,6 +1778,14 @@ export type StorageMode =
 "shared_server" | 
 /**  bd's per-workspace proxy in front of a child or external server. */
 "proxied_server";
+
+/**
+ *  Size of the workspace's embedded store. `None` for server modes
+ *  (the server owns its storage) and before the store exists.
+ */
+export type StoreSize = {
+	sizeMb?: number | null,
+};
 
 export type SummarySource = 
 /**  The active watcher's snapshot. */
