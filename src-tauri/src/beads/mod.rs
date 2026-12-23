@@ -15,6 +15,7 @@ pub mod read_share;
 pub mod ready_blocked;
 pub mod remote_poll;
 pub mod runner;
+pub mod safety;
 pub mod search_query;
 pub mod show_history;
 pub mod stats;

@@ -150,7 +150,7 @@ The sidebar shows the main areas: **Overview**, **Needs you**,
 **Graph** and **Activity**.
 The tool views moved out of the sidebar:
 
-- **Sync**, **Worktrees**, **Duplicates** and **Project knowledge**:
+- **Sync**, **Worktrees**, **Duplicates**, **Project knowledge** and **Backup and health**:
   workspace menu in the title bar (Sync also runs from the Sync button in the page header).
 - **Swarms** and **Raw command**: command palette (Cmd+K), like every
   other view ("Go to …" / "Open …").
@@ -217,7 +217,8 @@ bd's bare start cost per call. In a workspace with embedded storage, Diagnostics
 also shows the size of bd's store. bd keeps old data until it is cleaned up, and reads
 get slower as the store grows. **Clean up store** runs `bd gc` after a
 second click. It deletes no issue, but merges the Dolt history older
-than 30 days into one commit.
+than 30 days into one commit. **Back up first** next to the warning
+opens **Backup and health**.
 
 **Due dates and deferral.** The issue detail has **Due** and **Defer
 until** under the text fields (`bd update --due` / `--defer`). A
@@ -244,6 +245,22 @@ short notes bd hands to every agent session (`bd remember`, read by
 optional key (without one, bd derives it from the text); saving under
 an existing key replaces that note, and **Edit** loads a note into the
 form for that. **Delete** asks for a second click (`bd forget`).
+
+**Backup and health** (workspace menu or command palette):
+
+- **Backup** copies the whole beads database of the workspace, Dolt
+  history included, to a folder (`bd backup`). The first backup asks
+  for the folder; later ones reuse it, and **Change folder…** picks a
+  new one. Restore a backup in a terminal with `bd backup restore`.
+  bd refuses backups on a Dolt server it did not start itself.
+- **Export as JSONL…** writes the issues to a file (`bd export`),
+  optionally with the project knowledge. It is not a full backup.
+- **Choose JSONL file…** imports a file (`bd import`): Collier first
+  shows how many issues would be new, updated, unchanged or skipped,
+  and imports only after **Import now**.
+- **Check health** runs `bd doctor` and lists each check with its
+  result and bd's suggested fix. Embedded workspaces only get the
+  convention checks (missing sections, stale and orphaned issues).
 
 Filters only cost a moment: the list keeps one copy of the workspace's
 issues and filters it locally.

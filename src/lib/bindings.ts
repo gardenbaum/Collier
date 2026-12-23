@@ -131,6 +131,28 @@ export const commands = {
 	 * commits and collects garbage, deletes no issue. Embedded only.
 	 */
 	bdGc: (cwd: string, options?: InvokeOptions) => typedError<GcOutcome, BdError>(__TAURI_INVOKE("bd_gc", { cwd }, options)),
+	/** `bd backup status --json`. */
+	bdBackupStatus: (cwd: string, options?: InvokeOptions) => typedError<BackupStatus, BdError>(__TAURI_INVOKE("bd_backup_status", { cwd }, options)),
+	/**
+	 * Backs the workspace up. With `destination`, first points bd at that
+	 * folder (`bd backup init`); then pushes the database there
+	 * (`bd backup sync`). Returns the status afterwards.
+	 */
+	bdBackupSync: (cwd: string, destination: string | null, options?: InvokeOptions) => typedError<BackupStatus, BdError>(__TAURI_INVOKE("bd_backup_sync", { cwd, destination }, options)),
+	/**
+	 * `bd export -o <file>`: issues as JSONL, memories only on request.
+	 * Returns the number of exported lines.
+	 */
+	bdExportJsonl: (cwd: string, file: string, includeMemories: boolean, options?: InvokeOptions) => typedError<number, BdError>(__TAURI_INVOKE("bd_export_jsonl", { cwd, file, includeMemories }, options)),
+	/** `bd import <file>`; `dry_run` only reports what would change. */
+	bdImportJsonl: (cwd: string, file: string, dryRun: boolean, options?: InvokeOptions) => typedError<ImportOutcome, BdError>(__TAURI_INVOKE("bd_import_jsonl", { cwd, file, dryRun }, options)),
+	/**
+	 * `bd doctor --json`, or its embedded-mode subset. Embedded
+	 * workspaces go straight to `--check=conventions`: there bd answers
+	 * the full run with an "unsupported" notice on stderr and nothing on
+	 * stdout. Any other answer without checks falls back the same way.
+	 */
+	bdDoctor: (cwd: string, options?: InvokeOptions) => typedError<HealthReport, BdError>(__TAURI_INVOKE("bd_doctor", { cwd }, options)),
 	readIssuesJsonl: (cwd: string, options?: InvokeOptions) => typedError<JsonlResult, BdError>(__TAURI_INVOKE("read_issues_jsonl", { cwd }, options)),
 	/**
 	 * Tauri command wrapper for `detect`. Returns the aggregated
@@ -904,6 +926,15 @@ export type Backend =
  */
 "unknown";
 
+/**  Where the workspace is backed up and when that last happened. */
+export type BackupStatus = {
+	configured: boolean,
+	/**  `file:///…` or a DoltHub URL, as bd reports it. */
+	destination?: string | null,
+	/**  RFC 3339 time of the last successful sync. */
+	lastSync?: string | null,
+};
+
 /**  Whether a batch replaces the frontend's list or patches it. */
 export type BatchKind = 
 /**  `upserts` is the whole workspace; replace the list with it. */
@@ -1235,6 +1266,22 @@ export type GraphNode = {
 	issueType: IssueType,
 };
 
+export type HealthCheck = {
+	name: string,
+	status: HealthStatus,
+	message: string,
+	/**  bd's suggested remedy, usually a command. */
+	fix?: string | null,
+};
+
+export type HealthReport = {
+	checks: HealthCheck[],
+	/**  True when bd could only run the reduced embedded-mode checks. */
+	limited: boolean,
+};
+
+export type HealthStatus = "ok" | "warning" | "error";
+
 /**
  *  One entry from an issue's version history.
  * 
@@ -1272,6 +1319,15 @@ export type HistoryEntry = {
 	 *  the status. Helps the History tab render a useful one-liner.
 	 */
 	details?: string | null,
+};
+
+/**  Counts from `bd import --json` (dry run or real). */
+export type ImportOutcome = {
+	created: number,
+	updated: number,
+	unchanged: number,
+	skipped: number,
+	dryRun: boolean,
 };
 
 export type InsightsRequest = {

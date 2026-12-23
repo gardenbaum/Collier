@@ -264,6 +264,7 @@ describe('MainWindowContent — page title', () => {
     { view: 'agents', title: 'Agents' },
     { view: 'duplicates', title: 'Duplicates' },
     { view: 'memories', title: 'Project knowledge' },
+    { view: 'safety', title: 'Backup and health' },
   ]
 
   it('covers every WorkspaceView', () => {
