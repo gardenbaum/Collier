@@ -32,9 +32,13 @@ export function useRenameIssue(cwd: string) {
       if (result.status !== 'ok') throw result.error
       return newId.trim()
     },
-    onSuccess: newId => {
+    onSuccess: (newId, { id }) => {
       void queryClient.invalidateQueries({ queryKey: ['beads'] })
-      useWorkspaceStore.getState().openIssue(newId)
+      // Follow the renamed issue only while the user still looks at it in
+      // the same workspace; a switch or another selection meanwhile wins.
+      const { repoPath, selectedIssueId, openIssue } =
+        useWorkspaceStore.getState()
+      if (repoPath === cwd && selectedIssueId === id) openIssue(newId)
     },
   })
 }

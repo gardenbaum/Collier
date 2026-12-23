@@ -33,6 +33,7 @@ beforeEach(() => {
 describe('IssueRenameId', () => {
   it('renames within the prefix and opens the new ID', async () => {
     cmd.bdRename.mockResolvedValue({ status: 'ok', data: null })
+    useWorkspaceStore.setState({ repoPath: '/r', selectedIssueId: 'fx-32z' })
     render(<IssueRenameId cwd="/r" issueId="fx-32z" />)
     fireEvent.click(screen.getByTestId('issue-rename-open'))
     const input = screen.getByTestId('issue-rename-input')
@@ -52,6 +53,23 @@ describe('IssueRenameId', () => {
     )
     expect(mockToast.success).toHaveBeenCalledWith('fx-32z renamed to fx-login')
     expect(screen.queryByTestId('issue-rename-form')).toBeNull()
+  })
+
+  it('does not follow the rename after a workspace switch', async () => {
+    let finish: (v: unknown) => void = () => undefined
+    cmd.bdRename.mockReturnValue(new Promise(r => (finish = r)))
+    useWorkspaceStore.setState({ repoPath: '/r', selectedIssueId: 'fx-32z' })
+    render(<IssueRenameId cwd="/r" issueId="fx-32z" />)
+    fireEvent.click(screen.getByTestId('issue-rename-open'))
+    fireEvent.change(screen.getByTestId('issue-rename-input'), {
+      target: { value: 'fx-login' },
+    })
+    fireEvent.click(screen.getByTestId('issue-rename-save'))
+    await waitFor(() => expect(cmd.bdRename).toHaveBeenCalled())
+    useWorkspaceStore.setState({ repoPath: '/other', selectedIssueId: null })
+    finish({ status: 'ok', data: null })
+    await waitFor(() => expect(mockToast.success).toHaveBeenCalled())
+    expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
   })
 
   it('shows bd refusing an existing ID and can be cancelled', async () => {
