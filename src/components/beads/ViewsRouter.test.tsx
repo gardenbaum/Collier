@@ -348,3 +348,52 @@ describe('ViewsRouter — prop identity', () => {
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
   })
 })
+
+vi.mock('@/components/beads/views/AttentionView', () => ({
+  AttentionView: ({ cwd }: { cwd: string }) => (
+    <div data-testid="view-attention" data-cwd={cwd} />
+  ),
+}))
+vi.mock('@/components/beads/views/ProjectsView', () => ({
+  ProjectsView: ({ cwd }: { cwd: string }) => (
+    <div data-testid="view-projects" data-cwd={cwd} />
+  ),
+}))
+vi.mock('@/components/beads/views/ActivityView', () => ({
+  ActivityView: ({ cwd }: { cwd: string }) => (
+    <div data-testid="view-activity" data-cwd={cwd} />
+  ),
+}))
+vi.mock('@/components/beads/views/AgentsView', () => ({
+  AgentsView: ({ cwd }: { cwd: string }) => (
+    <div data-testid="view-agents" data-cwd={cwd} />
+  ),
+}))
+vi.mock('@/components/beads/views/DuplicatesView', () => ({
+  DuplicatesView: ({ cwd }: { cwd: string }) => (
+    <div data-testid="view-duplicates" data-cwd={cwd} />
+  ),
+}))
+vi.mock('@/components/beads/views/MemoriesView', () => ({
+  MemoriesView: ({ cwd }: { cwd: string }) => (
+    <div data-testid="view-memories" data-cwd={cwd} />
+  ),
+}))
+
+describe('ViewsRouter — later views', () => {
+  it.each([
+    'attention',
+    'projects',
+    'activity',
+    'agents',
+    'duplicates',
+    'memories',
+  ] as const)('mounts the matching view for activeView=%s', view => {
+    useWorkspaceStore.setState({ activeView: view })
+    render(<ViewsRouter cwd="/fake/repo" onOpenIssue={noop} />)
+    expect(screen.getByTestId(`view-${view}`)).toHaveAttribute(
+      'data-cwd',
+      '/fake/repo'
+    )
+  })
+})

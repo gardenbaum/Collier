@@ -947,5 +947,12 @@
   "beads.views.memories.empty.title": "Noch kein Projektwissen",
   "beads.views.memories.empty.body": "Füge oben eine Notiz hinzu oder nutze bd remember im Terminal.",
   "beads.views.memories.noMatch.title": "Keine passenden Notizen",
-  "beads.views.memories.noMatch.body": "Kein Schlüssel und kein Text enthält deine Suche."
+  "beads.views.memories.noMatch.body": "Kein Schlüssel und kein Text enthält deine Suche.",
+  "diagnostics.store.size": "Beads-Speicher dieses Workspaces: {{size}} MB",
+  "diagnostics.store.clean": "Speicher aufräumen",
+  "diagnostics.store.confirm": "Jetzt aufräumen",
+  "diagnostics.store.running": "Wird aufgeräumt…",
+  "diagnostics.store.hint": "Der Speicher von bd behält alte Daten, bis er aufgeräumt wird. Je grösser er wird, desto langsamer wird das Lesen.",
+  "diagnostics.store.warning": "Führt bd gc aus: Es wird kein Issue gelöscht, aber der Dolt-Verlauf älter als 30 Tage wird zu einem Commit zusammengefasst. Andere bd-Prozesse in diesem Workspace warten, bis es fertig ist.",
+  "diagnostics.store.done": "Speicher aufgeräumt: {{before}} MB → {{after}} MB"
 }

@@ -31,6 +31,8 @@ import { formatBdError } from '@/lib/error-format'
 import { cacheStats, WORKSPACE_CACHE_LIMIT } from '@/lib/workspace-cache'
 import { useUIStore } from '@/store/ui-store'
 import { visibleLatencyStats } from '@/lib/visible-latency'
+import { useWorkspaceStore } from '@/store/workspace-store'
+import { StoreMaintenance } from './StoreMaintenance'
 
 const REFRESH_MS = 2000
 
@@ -49,6 +51,7 @@ export function DiagnosticsDialog() {
 function DiagnosticsContent() {
   const { t } = useTranslation()
   const client = useQueryClient()
+  const repoPath = useWorkspaceStore(s => s.repoPath)
   const [cache, setCache] = useState(() => cacheStats(client))
   const [visible, setVisible] = useState(visibleLatencyStats)
   const stats = useQuery({
@@ -281,6 +284,7 @@ function DiagnosticsContent() {
           {t('diagnostics.startupHint')}
         </p>
       </div>
+      {repoPath ? <StoreMaintenance key={repoPath} cwd={repoPath} /> : null}
     </DialogContent>
   )
 }
