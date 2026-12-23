@@ -1037,5 +1037,11 @@
   "beads.type.message": "Nachricht",
   "beads.type.event": "Ereignis",
   "beads.type.other": "Anderer Typ",
-  "beads.views.templates.notRenamed": "Das Epic konnte nicht umbenannt werden; ändere den Titel im Detail."
+  "beads.views.templates.notRenamed": "Das Epic konnte nicht umbenannt werden; ändere den Titel im Detail.",
+  "beads.rename.open": "ID ändern",
+  "beads.rename.aria": "Neue ID",
+  "beads.rename.save": "Umbenennen",
+  "beads.rename.hint": "bd rename passt auch Verweise, Abhängigkeiten, Labels und Kommentare an. Die ID behält das Präfix {{prefix}}.",
+  "beads.rename.done": "{{from}} umbenannt in {{to}}",
+  "beads.lint.missing": "bd lint empfiehlt für diesen Typ diese Abschnitte: {{sections}}"
 }

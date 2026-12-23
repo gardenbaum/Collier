@@ -179,6 +179,13 @@ export const commands = {
 	 * already exists, because bd would overwrite that file.
 	 */
 	bdDistill: (cwd: string, epicId: string, name: string, options?: InvokeOptions) => typedError<DistillOutcome, BdError>(__TAURI_INVOKE("bd_distill", { cwd, epicId, name }, options)),
+	/** `bd lint <id> --json`: missing recommended sections of one issue. */
+	bdLint: (cwd: string, id: string, options?: InvokeOptions) => typedError<string[], BdError>(__TAURI_INVOKE("bd_lint", { cwd, id }, options)),
+	/**
+	 * `bd rename <old> <new>`: bd also rewrites references, dependencies,
+	 * labels and comments. bd refuses an ID that already exists.
+	 */
+	bdRename: (cwd: string, id: string, newId: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_rename", { cwd, id, newId }, options)),
 	readIssuesJsonl: (cwd: string, options?: InvokeOptions) => typedError<JsonlResult, BdError>(__TAURI_INVOKE("read_issues_jsonl", { cwd }, options)),
 	/**
 	 * Tauri command wrapper for `detect`. Returns the aggregated

@@ -4,6 +4,7 @@ pub mod envelope;
 pub mod facets;
 pub mod gates;
 pub mod graph;
+pub mod hygiene;
 pub mod insights;
 pub mod journal;
 pub mod jsonl;
