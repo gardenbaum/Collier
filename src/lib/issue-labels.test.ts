@@ -19,6 +19,7 @@ describe('issue labels', () => {
 
   it('keeps custom statuses and unknown types as their raw bd name', () => {
     expect(statusLabel(i18n.t, 'review')).toBe('review')
-    expect(typeLabel(i18n.t, 'spike')).toBe('spike')
+    expect(typeLabel(i18n.t, 'spike')).toBe('Spike')
+    expect(typeLabel(i18n.t, 'my-custom')).toBe('my-custom')
   })
 })

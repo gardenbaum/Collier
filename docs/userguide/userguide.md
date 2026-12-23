@@ -150,7 +150,7 @@ The sidebar shows the main areas: **Overview**, **Needs you**,
 **Graph** and **Activity**.
 The tool views moved out of the sidebar:
 
-- **Sync**, **Worktrees**, **Duplicates**, **Project knowledge** and **Backup and health**:
+- **Sync**, **Worktrees**, **Duplicates**, **Project knowledge**, **Templates** and **Backup and health**:
   workspace menu in the title bar (Sync also runs from the Sync button in the page header).
 - **Swarms** and **Raw command**: command palette (Cmd+K), like every
   other view ("Go to …" / "Open …").
@@ -253,6 +253,16 @@ short notes bd hands to every agent session (`bd remember`, read by
 optional key (without one, bd derives it from the text); saving under
 an existing key replaces that note, and **Edit** loads a note into the
 form for that. **Delete** asks for a second click (`bd forget`).
+
+**Templates** (workspace menu or command palette) turns recurring
+work into issues: a template is an epic with fixed steps, dependencies
+and variables (a bd formula in `.beads/formulas/` or
+`~/.beads/formulas/`). Click a template to see its steps, fill in its
+variables (required ones are marked \*), optionally give the epic a
+title and an assignee, and click **Create issues** (`bd mol pour`).
+Collier opens the new epic. **Save an epic as template** writes an
+existing epic and its children as a new template (`bd mol distill`);
+an existing template name is not overwritten.
 
 **Backup and health** (workspace menu or command palette):
 

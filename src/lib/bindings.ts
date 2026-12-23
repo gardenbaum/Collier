@@ -163,6 +163,22 @@ export const commands = {
 	 * this clone from now on. Writes .beads/config.yaml.
 	 */
 	bdJournalEnable: (cwd: string, options?: InvokeOptions) => typedError<boolean, BdError>(__TAURI_INVOKE("bd_journal_enable", { cwd }, options)),
+	/** `bd formula list --json`: every formula on bd's search paths. */
+	bdFormulas: (cwd: string, options?: InvokeOptions) => typedError<FormulaSummary[], BdError>(__TAURI_INVOKE("bd_formulas", { cwd }, options)),
+	/** `bd formula show <name> --json`: variables and steps. */
+	bdFormula: (cwd: string, name: string, options?: InvokeOptions) => typedError<FormulaDetail, BdError>(__TAURI_INVOKE("bd_formula", { cwd, name }, options)),
+	/**
+	 * `bd mol pour`: creates the epic and its steps as issues. With a
+	 * `title`, the root epic is renamed afterwards (bd names it after the
+	 * formula).
+	 */
+	bdPour: (cwd: string, name: string, vars: VarValue[], title: string | null, assignee: string | null, options?: InvokeOptions) => typedError<PourOutcome, BdError>(__TAURI_INVOKE("bd_pour", { cwd, name, vars, title, assignee }, options)),
+	/**
+	 * `bd mol distill <epic> <name>`: saves an epic and its children as a
+	 * formula in the project's `.beads/formulas/`. Refuses a name that
+	 * already exists, because bd would overwrite that file.
+	 */
+	bdDistill: (cwd: string, epicId: string, name: string, options?: InvokeOptions) => typedError<DistillOutcome, BdError>(__TAURI_INVOKE("bd_distill", { cwd, epicId, name }, options)),
 	readIssuesJsonl: (cwd: string, options?: InvokeOptions) => typedError<JsonlResult, BdError>(__TAURI_INVOKE("read_issues_jsonl", { cwd }, options)),
 	/**
 	 * Tauri command wrapper for `detect`. Returns the aggregated
@@ -1184,6 +1200,12 @@ export type DetailField = "description" | "notes" | "design" | "acceptance_crite
 /**  The `field: "details"` tag of [`ActivityChange::Details`]. */
 export type DetailsTag = "details";
 
+export type DistillOutcome = {
+	name: string,
+	path: string,
+	steps: number,
+};
+
 export type DuplicatePair = {
 	aId: string,
 	aTitle: string,
@@ -1209,6 +1231,41 @@ export type Facets = {
 	assignees: AssigneeWithCount[],
 	/**  Status counts (open, in progress, blocked, closed, active). */
 	summary: WorkspaceSummary,
+};
+
+export type FormulaDetail = {
+	name: string,
+	description: string,
+	vars: FormulaVar[],
+	steps: FormulaStep[],
+};
+
+export type FormulaStep = {
+	id: string,
+	title: string,
+	issueType: string,
+	priority?: number | null,
+	dependsOn: string[],
+};
+
+export type FormulaSummary = {
+	name: string,
+	description: string,
+	/**  workflow, expansion or aspect; only workflows can be poured. */
+	kind: string,
+	/**  File the formula was read from. */
+	source: string,
+	steps: number,
+	vars: number,
+};
+
+export type FormulaVar = {
+	name: string,
+	description: string,
+	default?: string | null,
+	required: boolean,
+	/**  Allowed values; empty means free text. */
+	options: string[],
 };
 
 /**
@@ -1506,7 +1563,17 @@ export type Issue = {
 
 export type IssuePriority = "P0" | "P1" | "P2" | "P3" | "P4";
 
-export type IssueType = "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "gate";
+export type IssueType = "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "gate" | "spike" | "story" | "milestone" | 
+/**
+ *  System types bd creates itself: `bd mol pour` roots are
+ *  molecules, agent mail is a message, `bd set-state` writes events.
+ */
+"molecule" | "message" | "event" | 
+/**
+ *  A custom type (`types.custom`) or one a newer bd adds. Before
+ *  this, one such issue made the whole list unreadable.
+ */
+string;
 
 export type JournalEntry = {
 	seq: number,
@@ -1669,6 +1736,11 @@ export type ParallelGroupRef = {
 	/**  Epic title when the epic is in the dataset. */
 	title?: string | null,
 	ids: string[],
+};
+
+export type PourOutcome = {
+	rootId: string,
+	created: number,
 };
 
 /**
@@ -2104,6 +2176,11 @@ export type UpdateInput = {
 };
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
+
+export type VarValue = {
+	name: string,
+	value: string,
+};
 
 /**
  *  Everything one reconciliation changed, sent as one event

@@ -24,6 +24,13 @@ const BUILTIN_TYPE_LABEL_KEYS: Readonly<Record<string, string>> = {
   chore: 'beads.type.chore',
   decision: 'beads.type.decision',
   gate: 'beads.type.gate',
+  spike: 'beads.type.spike',
+  story: 'beads.type.story',
+  milestone: 'beads.type.milestone',
+  molecule: 'beads.type.molecule',
+  message: 'beads.type.message',
+  event: 'beads.type.event',
+  other: 'beads.type.other',
 }
 
 /** Translated label for a bd status; custom statuses keep their raw name. */

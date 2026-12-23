@@ -265,6 +265,7 @@ describe('MainWindowContent — page title', () => {
     { view: 'duplicates', title: 'Duplicates' },
     { view: 'memories', title: 'Project knowledge' },
     { view: 'safety', title: 'Backup and health' },
+    { view: 'templates', title: 'Templates' },
   ]
 
   it('covers every WorkspaceView', () => {

@@ -5,9 +5,16 @@ import { useTranslation } from 'react-i18next'
 import type { IssueType } from '@/lib/bindings'
 import { typeLabel } from '@/lib/issue-labels'
 import {
+  Activity,
+  Atom,
+  BookOpen,
   Bug,
+  CircleDashed,
+  Flag,
+  FlaskConical,
   GitBranch,
   Lock,
+  Mail,
   Mountain,
   Sparkles,
   SquareCheck,
@@ -16,7 +23,7 @@ import {
 import { palette } from '@/lib/design-tokens'
 
 export interface TypeIconProps {
-  /** One of the 7 IssueType variants from bindings.ts. */
+  /** One of the IssueType variants from bindings.ts. */
   type: IssueType
   /** Pixel size (width + height). Defaults to 14 — matches a row in the list view. */
   size?: number
@@ -26,7 +33,7 @@ export interface TypeIconProps {
 // modern Lucide name for the old `CheckSquare` (renamed in lucide v0.4xx
 // and no longer shipped as a re-export in v1.18.0+). Mono only — the brand
 // colour is reserved for destructive + P0 per AC-14.
-const typeIcon: Record<IssueType, ComponentType<LucideProps>> = {
+const typeIcon: Readonly<Record<string, ComponentType<LucideProps>>> = {
   bug: Bug,
   feature: Sparkles,
   task: SquareCheck,
@@ -34,11 +41,17 @@ const typeIcon: Record<IssueType, ComponentType<LucideProps>> = {
   chore: Wrench,
   decision: GitBranch,
   gate: Lock,
+  spike: FlaskConical,
+  story: BookOpen,
+  milestone: Flag,
+  molecule: Atom,
+  message: Mail,
+  event: Activity,
 }
 
 /**
- * Mono-toned Lucide icon that signals a Beads issue type. Seven variants
- * matching the IssueType enum. Renders inline by default with `aria-hidden`
+ * Mono-toned Lucide icon that signals a Beads issue type, one per
+ * IssueType variant. Renders inline by default with `aria-hidden`
  * (the icon is decorative — the `title` attribute on the wrapper provides
  * the accessible name for screen readers).
  *
@@ -46,7 +59,7 @@ const typeIcon: Record<IssueType, ComponentType<LucideProps>> = {
  */
 export function TypeIcon({ type, size = 14 }: TypeIconProps) {
   const { t } = useTranslation()
-  const Icon = typeIcon[type]
+  const Icon = typeIcon[type] ?? CircleDashed
 
   const wrapperStyle: CSSProperties = {
     display: 'inline-flex',
