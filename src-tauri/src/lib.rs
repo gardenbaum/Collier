@@ -22,6 +22,7 @@ pub mod beads_export_for_tests {
     pub use crate::beads::ready_blocked;
     pub use crate::beads::remote_poll;
     pub use crate::beads::runner;
+    pub use crate::beads::show_history;
     pub use crate::beads::watcher::{diff_snapshot, WatcherSnapshot};
     pub use crate::beads::{BdError, Issue};
 }
