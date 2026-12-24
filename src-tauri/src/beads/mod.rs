@@ -1,3 +1,4 @@
+pub mod compact;
 pub mod detect;
 pub mod duplicates;
 pub mod envelope;

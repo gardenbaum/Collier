@@ -77,3 +77,39 @@ export function displayDestination(url: string): string {
     return url.slice('file://'.length)
   }
 }
+
+/** What `bd compact --days` would squash (wave «Collier verbindet», package 5). */
+export function useCompactPreview(cwd: string) {
+  return useMutation({
+    mutationFn: async (days: number) => {
+      const result = await commands.bdCompactPreview(cwd, days)
+      if (result.status === 'ok') return { days, preview: result.data }
+      throw result.error
+    },
+  })
+}
+
+/** Backs up, then squashes the history older than `days`. */
+export function useCompactHistory(cwd: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (days: number) => {
+      const result = await commands.bdCompactHistory(cwd, days)
+      if (result.status === 'ok') return result.data
+      throw result.error
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['beads'] }),
+  })
+}
+
+/** Closed issues `bd admin compact` would summarize. */
+export function useCompactCandidates(cwd: string) {
+  return useQuery({
+    queryKey: ['beads', 'compact-candidates', cwd],
+    queryFn: async () => {
+      const result = await commands.bdCompactCandidates(cwd)
+      if (result.status === 'ok') return result.data
+      throw result.error
+    },
+  })
+}

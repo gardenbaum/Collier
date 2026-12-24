@@ -11,6 +11,9 @@ const { cmd, dialog, mockToast } = vi.hoisted(() => ({
     bdExportJsonl: vi.fn(),
     bdImportJsonl: vi.fn(),
     bdDoctor: vi.fn(),
+    bdCompactPreview: vi.fn(),
+    bdCompactHistory: vi.fn(),
+    bdCompactCandidates: vi.fn(),
   },
   dialog: { open: vi.fn(), save: vi.fn() },
   mockToast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
@@ -30,6 +33,7 @@ const set = {
 beforeEach(() => {
   vi.clearAllMocks()
   cmd.bdBackupStatus.mockResolvedValue({ status: 'ok', data: unset })
+  cmd.bdCompactCandidates.mockResolvedValue({ status: 'ok', data: [] })
 })
 
 describe('SafetyView — backup', () => {
@@ -255,5 +259,112 @@ describe('displayDestination', () => {
     expect(displayDestination('https://doltremoteapi.dolthub.com/u/r')).toBe(
       'https://doltremoteapi.dolthub.com/u/r'
     )
+  })
+})
+
+describe('SafetyView — compact', () => {
+  const plan = {
+    cutoffDate: '2026-09-25',
+    oldCommits: 120,
+    recentCommits: 20,
+    totalCommits: 140,
+  }
+
+  it('previews, asks once more, then backs up and compacts', async () => {
+    cmd.bdBackupStatus.mockResolvedValue({ status: 'ok', data: set })
+    cmd.bdCompactPreview.mockResolvedValue({ status: 'ok', data: plan })
+    cmd.bdCompactHistory.mockResolvedValue({
+      status: 'ok',
+      data: { commitsBefore: 140, commitsAfter: 21, freedBytes: 2_097_152 },
+    })
+    render(<SafetyView cwd="/r" />)
+    await screen.findByText(/Backup folder/)
+    const runButton = screen.getByTestId('safety-compact-run')
+    expect(runButton).toBeDisabled()
+    fireEvent.click(screen.getByTestId('safety-compact-preview'))
+    expect(await screen.findByTestId('safety-compact-plan')).toHaveTextContent(
+      '120 of 140 commits before 2026-09-25 become one; the 20 newer ones stay.'
+    )
+    expect(cmd.bdCompactPreview).toHaveBeenCalledWith('/r', 90)
+    fireEvent.click(runButton)
+    expect(runButton).toHaveTextContent('Really compact?')
+    expect(cmd.bdCompactHistory).not.toHaveBeenCalled()
+    fireEvent.click(runButton)
+    await waitFor(() =>
+      expect(cmd.bdCompactHistory).toHaveBeenCalledWith('/r', 90)
+    )
+    await waitFor(() =>
+      expect(mockToast.success).toHaveBeenCalledWith(
+        'History compacted: 140 → 21 commits, 2 MB freed'
+      )
+    )
+    expect(screen.queryByTestId('safety-compact-plan')).toBeNull()
+  })
+
+  it('needs a new preview for other days, and a backup', async () => {
+    cmd.bdCompactPreview.mockResolvedValue({ status: 'ok', data: plan })
+    render(<SafetyView cwd="/r" />)
+    expect(
+      await screen.findByTestId('safety-compact-needs-backup')
+    ).toBeVisible()
+    fireEvent.click(screen.getByTestId('safety-compact-preview'))
+    await screen.findByTestId('safety-compact-plan')
+    expect(screen.getByTestId('safety-compact-run')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('safety-compact-days'), {
+      target: { value: '30' },
+    })
+    expect(screen.queryByTestId('safety-compact-plan')).toBeNull()
+  })
+
+  it('says when there is nothing to compact, and shows errors', async () => {
+    cmd.bdBackupStatus.mockResolvedValue({ status: 'ok', data: set })
+    cmd.bdCompactPreview.mockResolvedValueOnce({
+      status: 'ok',
+      data: { ...plan, oldCommits: 0 },
+    })
+    render(<SafetyView cwd="/r" />)
+    await screen.findByText(/Backup folder/)
+    fireEvent.click(screen.getByTestId('safety-compact-preview'))
+    expect(await screen.findByTestId('safety-compact-plan')).toHaveTextContent(
+      'nothing to compact'
+    )
+    expect(screen.getByTestId('safety-compact-run')).toBeDisabled()
+    cmd.bdCompactPreview.mockResolvedValueOnce({
+      status: 'error',
+      error: { type: 'IoError', message: 'locked' },
+    })
+    fireEvent.click(screen.getByTestId('safety-compact-preview'))
+    expect(await screen.findByTestId('safety-compact-error')).toHaveTextContent(
+      'I/O error: locked'
+    )
+  })
+
+  it('lists old closed issues bd could summarize', async () => {
+    cmd.bdCompactCandidates.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { id: 'c-1', title: 'Old login bug', sizeBytes: 137, ageDays: 113 },
+      ],
+    })
+    render(<SafetyView cwd="/r" />)
+    const list = await screen.findByTestId('safety-compact-candidates')
+    expect(list).toHaveTextContent('Old login bug')
+    expect(list).toHaveTextContent('closed 113 days ago')
+  })
+
+  it('shows an empty list and a failed read', async () => {
+    const { unmount } = render(<SafetyView cwd="/r" />)
+    expect(
+      await screen.findByTestId('safety-compact-candidates-empty')
+    ).toBeVisible()
+    unmount()
+    cmd.bdCompactCandidates.mockResolvedValue({
+      status: 'error',
+      error: { type: 'IoError', message: 'nope' },
+    })
+    render(<SafetyView cwd="/r2" />)
+    expect(
+      await screen.findByTestId('safety-compact-candidates-error')
+    ).toHaveTextContent('I/O error: nope')
   })
 })
