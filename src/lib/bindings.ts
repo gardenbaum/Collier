@@ -179,6 +179,13 @@ export const commands = {
 	 * `ref_kind` Collier picks one (SHA, PR URL, otherwise branch).
 	 */
 	bdProvenanceRecord: (cwd: string, issueId: string, kind: ProvenanceKind, reference: string, refKind: RefKind | null, options?: InvokeOptions) => typedError<RecordOutcome, BdError>(__TAURI_INVOKE("bd_provenance_record", { cwd, issueId, kind, reference, refKind }, options)),
+	/** The issue's changes per commit, newest first. */
+	bdHistorySteps: (cwd: string, id: string, options?: InvokeOptions) => typedError<HistoryStep[], BdError>(__TAURI_INVOKE("bd_history_steps", { cwd, id }, options)),
+	/**
+	 * What changed since `since` (a commit from an earlier call). Without
+	 * `since`, only reports the newest commit, to start the bookmark.
+	 */
+	bdChangesSince: (cwd: string, since: string | null, options?: InvokeOptions) => typedError<ChangesSince, BdError>(__TAURI_INVOKE("bd_changes_since", { cwd, since }, options)),
 	/**
 	 * Whether the journal records, and its newest entries (also entries
 	 * written while it was on, when it is off now).
@@ -1106,6 +1113,13 @@ export type ChangeCategories = {
 	store: boolean,
 };
 
+export type ChangesSince = {
+	/**  The newest commit now: the next bookmark. */
+	head?: string | null,
+	headAt?: string | null,
+	changes: IssueDiff[],
+};
+
 export type CommandStats = {
 	command: string,
 	count: number,
@@ -1233,6 +1247,8 @@ export type DetailField = "description" | "notes" | "design" | "acceptance_crite
 /**  The `field: "details"` tag of [`ActivityChange::Details`]. */
 export type DetailsTag = "details";
 
+export type DiffKind = "added" | "removed" | "modified";
+
 export type DistillOutcome = {
 	name: string,
 	path: string,
@@ -1264,6 +1280,13 @@ export type Facets = {
 	assignees: AssigneeWithCount[],
 	/**  Status counts (open, in progress, blocked, closed, active). */
 	summary: WorkspaceSummary,
+};
+
+export type FieldChange = {
+	field: HistoryField,
+	/**  Raw values as bd stores them (priority as `"2"`); `None` = unset. */
+	old?: string | null,
+	new?: string | null,
 };
 
 export type FormulaDetail = {
@@ -1444,6 +1467,19 @@ export type HistoryEntry = {
 	details?: string | null,
 };
 
+export type HistoryField = "title" | "description" | "status" | "priority" | "issue_type" | "assignee";
+
+export type HistoryStep = {
+	/**  Dolt commit hash. */
+	commit: string,
+	/**  RFC 3339. */
+	at: string,
+	committer?: string | null,
+	/**  The first snapshot: the issue was created here. */
+	created: boolean,
+	changes: FieldChange[],
+};
+
 /**  Counts from `bd import --json` (dry run or real). */
 export type ImportOutcome = {
 	created: number,
@@ -1615,6 +1651,15 @@ export type Issue = {
 	lease_expires_at?: string | null,
 	/**  Last `bd heartbeat` of the claim holder. Default = `None`. */
 	heartbeat_at?: string | null,
+};
+
+export type IssueDiff = {
+	issueId: string,
+	kind: DiffKind,
+	/**  The newest title known (new, else old). */
+	title?: string | null,
+	/**  Title, status and priority changes; bd's diff carries no more. */
+	changes: FieldChange[],
 };
 
 export type IssuePriority = "P0" | "P1" | "P2" | "P3" | "P4";

@@ -216,6 +216,20 @@ history** writes `events-journal: true` to `.beads/config.yaml`.
 Changes that arrive through a sync are not journaled, because the
 journal only records what this clone changed.
 
+**Since last visit** compares the workspace with a bookmark: the
+newest change at the moment you clicked **Mark as seen**. It lists the
+issues that are new, deleted or changed since then (title, status,
+priority), also through a sync, by a colleague or while Collier was
+closed (`bd diff`). Click a row to open the issue. The bookmark is kept
+per workspace on this computer.
+
+The **History** tab of an issue shows each change bd stored for it
+(`bd history`): when, by whom, and which fields went from what to
+what. **Restore** next to a field sets it back to the old value with
+an ordinary `bd update`, so the restore shows up as a new change and
+can be undone the same way. A closed status can't be restored this
+way; reopen the issue instead.
+
 **Diagnostics** (command palette: "Open diagnostics") shows what
 Collier costs right now: bd calls per minute, their latency (p50/p95)
 overall and per command, watcher events, cached workspaces (Collier

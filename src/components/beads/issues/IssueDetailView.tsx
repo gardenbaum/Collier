@@ -27,11 +27,12 @@ import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { commands } from '@/lib/tauri-bindings'
-import type { Comment, HistoryEntry, Issue } from '@/lib/bindings'
+import type { Comment, Issue } from '@/lib/bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import { primaryButtonStyle, textareaStyle } from '@/lib/form-styles'
 import { formatBdError, formatError } from '@/lib/error-format'
 import { statusLabel, typeLabel } from '@/lib/issue-labels'
+import { HistoryTab } from './HistoryTab'
 import { TypeIcon } from './badges/TypeIcon'
 import { DependencyBadge } from './badges/DependencyBadge'
 import { ScheduleBadge } from './badges/ScheduleBadge'
@@ -147,17 +148,6 @@ export function IssueDetailView({
       throw result.error
     },
     enabled: activeTab === 'comments',
-  })
-
-  // History tab query — lazy, same pattern.
-  const historyQuery = useQuery({
-    queryKey: ['beads', 'history', cwd, issueId],
-    queryFn: async () => {
-      const result = await commands.bdHistory(cwd, issueId)
-      if (result.status === 'ok') return result.data
-      throw result.error
-    },
-    enabled: activeTab === 'history',
   })
 
   const addCommentMutation = useMutation({
@@ -310,7 +300,9 @@ export function IssueDetailView({
           {activeTab === 'comments' ? (
             <CommentsTab query={commentsQuery} mutation={addCommentMutation} />
           ) : null}
-          {activeTab === 'history' ? <HistoryTab query={historyQuery} /> : null}
+          {activeTab === 'history' ? (
+            <HistoryTab cwd={cwd} issueId={issueId} />
+          ) : null}
           {activeTab === 'origin' ? (
             <ProvenanceTab cwd={cwd} issueId={issueId} />
           ) : null}
@@ -573,60 +565,6 @@ function CommentsTab({
   )
 }
 
-function HistoryTab({
-  query,
-}: {
-  query: {
-    data: HistoryEntry[] | undefined
-    isLoading: boolean
-    isError: boolean
-    error: unknown
-  }
-}) {
-  const { t } = useTranslation()
-  if (query.isLoading) {
-    return (
-      <div data-testid="history-loading" style={messageStyle}>
-        {t('beads.issueDetail.loading')}
-      </div>
-    )
-  }
-  if (query.isError) {
-    return (
-      <div data-testid="history-error" style={messageStyle} role="alert">
-        {formatBdError(query.error)}
-      </div>
-    )
-  }
-  const entries = query.data ?? []
-  if (entries.length === 0) {
-    return (
-      <div data-testid="history-empty" style={messageStyle}>
-        {t('beads.issueDetail.history.empty')}
-      </div>
-    )
-  }
-  return (
-    <ul data-testid="history-list" style={historyListStyle}>
-      {entries.map(e => (
-        <li
-          key={e.id}
-          data-testid="history-row"
-          data-history-id={e.id}
-          style={historyRowStyle}
-        >
-          <div style={historyHeaderStyle}>
-            <span style={historyTimestampStyle}>{formatDate(e.timestamp)}</span>
-            <span style={historyActionStyle}>{e.action}</span>
-            {e.actor ? <span style={historyActorStyle}>{e.actor}</span> : null}
-          </div>
-          {e.details ? <p style={historyDetailsStyle}>{e.details}</p> : null}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function formatDate(iso: string): string {
   // ponytail: ISO strings round-trip cleanly through `new Date(…)`; the
   // toLocaleString defaults to the host's locale and 24h time. Cheap
@@ -877,56 +815,4 @@ const mutationErrorStyle: CSSProperties = {
   backgroundColor: palette.surface,
   border: `1px solid ${palette.borderStrong}`,
   padding: space[2],
-}
-
-const historyListStyle: CSSProperties = {
-  listStyle: 'none',
-  margin: 0,
-  padding: 0,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: space[2],
-}
-
-const historyRowStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: space[1],
-  borderLeft: `2px solid ${palette.borderStrong}`,
-  paddingInline: space[3],
-  paddingBlock: space[2],
-}
-
-const historyHeaderStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'baseline',
-  gap: space[2],
-  flexWrap: 'wrap',
-}
-
-const historyTimestampStyle: CSSProperties = {
-  fontFamily: 'ui-monospace, SFMono-Regular, monospace',
-  fontSize: type.fontSize.xs,
-  color: palette.textMuted,
-}
-
-const historyActionStyle: CSSProperties = {
-  fontFamily: type.fontFamily.sans,
-  fontSize: type.fontSize.sm,
-  fontWeight: type.fontWeight.medium,
-  color: palette.textPrimary,
-}
-
-const historyActorStyle: CSSProperties = {
-  fontFamily: 'ui-monospace, SFMono-Regular, monospace',
-  fontSize: type.fontSize.xs,
-  color: palette.textMuted,
-}
-
-const historyDetailsStyle: CSSProperties = {
-  fontFamily: type.fontFamily.sans,
-  fontSize: type.fontSize.xs,
-  color: palette.textMuted,
-  whiteSpace: 'pre-wrap',
-  margin: 0,
 }

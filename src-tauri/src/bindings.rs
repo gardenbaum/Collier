@@ -6,7 +6,8 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
     use crate::beads::{
         detect, duplicates, facets, gates, github, graph, hygiene, insights, journal, jsonl, list,
         maintenance, memories, mutations, provenance, ready_blocked, runner, safety, search_query,
-        show_history, stats, statuses, summary, swarm, sync, templates, watcher, worktree,
+        show_history, stats, statuses, summary, swarm, sync, templates, time_travel, watcher,
+        worktree,
     };
     use crate::commands::{
         app_metadata, deep_link, diagnostic_log, notifications, preferences, quick_pane,
@@ -50,6 +51,8 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             provenance::bd_provenance_log,
             provenance::bd_provenance_by_ref,
             provenance::bd_provenance_record,
+            time_travel::bd_history_steps,
+            time_travel::bd_changes_since,
             journal::bd_journal,
             journal::bd_journal_enable,
             templates::bd_formulas,
