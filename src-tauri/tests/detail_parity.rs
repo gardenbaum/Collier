@@ -15,9 +15,10 @@ mod common;
 /// What the two sources may differ in, and why:
 /// - `dependents`: bd list never sends them and bd show only in some
 ///   versions; the frontend reads them from the dependents view.
-/// - `dependent_count`: bd show counts children of an epic, bd list
-///   (the list's and the badge's meaning) only blocking edges.
-const NOT_COMPARED: [&str; 2] = ["dependents", "dependent_count"];
+///
+/// `dependent_count` is compared: both count blocking edges only
+/// (`show_via_bd` corrects bd show's wider count, Collier-e9u).
+const NOT_COMPARED: [&str; 1] = ["dependents"];
 
 fn comparable(issue: &impl serde::Serialize) -> Value {
     let mut value = serde_json::to_value(issue).expect("issue serialises");

@@ -83,16 +83,8 @@ fn counts_as_dependency(kind: &DependencyType) -> bool {
 }
 
 fn backfill_dependency_counts(issue: &mut Issue) {
-    let from_dependencies = issue
-        .dependencies
-        .iter()
-        .filter(|d| counts_as_dependency(&d.dependency_type))
-        .count() as u32;
-    let from_dependents = issue
-        .dependents
-        .iter()
-        .filter(|d| counts_as_dependency(&d.dependency_type))
-        .count() as u32;
+    let from_dependencies = blocking_count(&issue.dependencies);
+    let from_dependents = blocking_count(&issue.dependents);
     // A present array is the truth: bd show's own counts include
     // `supersedes` / `duplicates` links that bd list leaves out.
     if !issue.dependencies.is_empty() {
@@ -175,7 +167,28 @@ pub async fn show_via_bd(cwd: &str, id: &str) -> BdResult<Issue> {
     // what `bd list --json`'s `dependency_count` already does.
     backfill_dependency_counts(&mut issue);
 
+    // bd 1.4 sends `dependent_count` without the `dependents` array,
+    // and that count includes parent-child children: an epic's tasks
+    // and the closed `event` records `bd set-state` adds. The badge
+    // calls them "blocks N" (Collier-e9u). Only then, ask for the
+    // edges and count the blocking ones; on failure the wire value
+    // stays.
+    if issue.dependents.is_empty() && issue.dependent_count > 0 {
+        if let Ok(dependents) =
+            crate::beads::mutations::bd_dep_dependents(cwd.to_string(), id.to_string()).await
+        {
+            issue.dependent_count = blocking_count(&dependents);
+        }
+    }
+
     Ok(issue)
+}
+
+fn blocking_count(edges: &[crate::beads::Dependency]) -> u32 {
+    edges
+        .iter()
+        .filter(|d| counts_as_dependency(&d.dependency_type))
+        .count() as u32
 }
 
 /// Raw Dolt commit shape returned by `bd history <id> --json`.

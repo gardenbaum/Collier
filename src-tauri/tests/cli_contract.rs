@@ -7,7 +7,9 @@
 use std::process::Command;
 
 use serde_json::Value;
-use tauri_app_lib::beads_export_for_tests::{envelope, ready_blocked, remote_poll, runner};
+use tauri_app_lib::beads_export_for_tests::{
+    envelope, ready_blocked, remote_poll, runner, show_history, watch_batch, FULL_LIST_ARGV,
+};
 use tempfile::TempDir;
 
 mod common;
@@ -126,4 +128,60 @@ async fn table_hashes_parse_and_move_after_a_write() {
     }
     .expect("hashes after write parse");
     assert_ne!(before, after, "a title change moves the issues hash");
+}
+
+/// Collier-e9u: `bd show` counts parent-child children in
+/// `dependent_count` and sends no `dependents` array. An epic's task
+/// and the `event` record `bd set-state` adds must not read as
+/// "blocks N"; only the real `blocks` edge counts.
+#[tokio::test]
+async fn detail_blocks_count_leaves_out_children_and_state_events() {
+    if common::skip_if_no_bd() {
+        return;
+    }
+    let tmp = TempDir::new().expect("tempdir");
+    let dir = common::run_fixture(&tmp);
+    let cwd = dir.to_string_lossy().into_owned();
+    let new_id = |value: Value| -> String {
+        value
+            .pointer("/data/id")
+            .or_else(|| value.pointer("/id"))
+            .and_then(Value::as_str)
+            .expect("bd create returns the new id")
+            .to_string()
+    };
+
+    let epic = new_id(bd_json(&dir, &["create", "E9U epic", "-t", "epic"]).await);
+    bd_json(&dir, &["create", "E9U child", "--parent", &epic]).await;
+    let blocked = new_id(bd_json(&dir, &["create", "E9U blocked"]).await);
+    runner::run_bd(&["dep", "add", &blocked, &epic], &dir)
+        .await
+        .expect("bd dep add");
+    runner::run_bd(
+        &["set-state", &epic, "phase=review", "--reason", "e9u"],
+        &dir,
+    )
+    .await
+    .expect("bd set-state");
+
+    let shown = show_history::show_via_bd(&cwd, &epic)
+        .await
+        .expect("bd show parses");
+    assert_eq!(
+        shown.dependent_count, 1,
+        "only the blocks edge counts, not the child or the state event"
+    );
+
+    // The detail drawer is answered from the watcher's snapshot when
+    // it is current (Native-02 B3): the full list must agree.
+    let read = match runner::run_bd(&FULL_LIST_ARGV, &dir)
+        .await
+        .expect("full list read")
+    {
+        runner::BdOutput::Json { value } => envelope::extract_issues(value).expect("issues"),
+        runner::BdOutput::Text { value } => panic!("expected JSON, got {value}"),
+    };
+    let snapshot = watch_batch::fold(None, 1, &cwd, read, false).snapshot;
+    let held = snapshot.detail(&epic).expect("the snapshot holds the epic");
+    assert_eq!(held.dependent_count, 1, "the snapshot's detail agrees");
 }

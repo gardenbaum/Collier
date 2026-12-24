@@ -145,18 +145,23 @@ export function Sidebar() {
         <SidebarNavigation />
 
         <SectionLabel>{t('sidebar.sections.filters')}</SectionLabel>
-        {hasAnyFilter ? (
-          <button
-            type="button"
-            data-testid="sidebar-filter-clear-all"
-            onClick={() => clearAll()}
-            aria-label={t('sidebar.clearAllFilters')}
-            className="mb-1 inline-flex items-center gap-1 h-6 px-2 text-[11px] text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)] rounded-[var(--radius)]"
-          >
-            <X size={10} aria-hidden="true" />
-            <span>{t('beads.filters.clearAll')}</span>
-          </button>
-        ) : null}
+        {/* Reserve the row even without filters: the chips below must
+            not jump when the first filter turns this button on, or a
+            second click lands on the chip above (Collier-gvs). */}
+        <div className="mb-1 h-6">
+          {hasAnyFilter ? (
+            <button
+              type="button"
+              data-testid="sidebar-filter-clear-all"
+              onClick={() => clearAll()}
+              aria-label={t('sidebar.clearAllFilters')}
+              className="inline-flex items-center gap-1 h-6 px-2 text-[11px] text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)] rounded-[var(--radius)]"
+            >
+              <X size={10} aria-hidden="true" />
+              <span>{t('beads.filters.clearAll')}</span>
+            </button>
+          ) : null}
+        </div>
 
         <FilterGroup
           testidPrefix="sidebar-filter-status"
