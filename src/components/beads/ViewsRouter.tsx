@@ -35,6 +35,9 @@ import { TemplatesView } from './views/TemplatesView'
 const ConnectionsView = lazy(() =>
   import('./views/ConnectionsView').then(m => ({ default: m.ConnectionsView }))
 )
+const ReportsView = lazy(() =>
+  import('./views/ReportsView').then(m => ({ default: m.ReportsView }))
+)
 
 export interface ViewsRouterProps {
   /** Active workspace repository root. */
@@ -91,6 +94,12 @@ export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
       return (
         <Suspense fallback={null}>
           <ConnectionsView key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
+        </Suspense>
+      )
+    case 'reports':
+      return (
+        <Suspense fallback={null}>
+          <ReportsView key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
         </Suspense>
       )
     default:

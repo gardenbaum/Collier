@@ -186,6 +186,13 @@ export const commands = {
 	 * `since`, only reports the newest commit, to start the bookmark.
 	 */
 	bdChangesSince: (cwd: string, since: string | null, options?: InvokeOptions) => typedError<ChangesSince, BdError>(__TAURI_INVOKE("bd_changes_since", { cwd, since }, options)),
+	/** Tauri command: the report of `cwd`. */
+	bdReport: (cwd: string, request: ReportRequest, options?: InvokeOptions) => typedError<Report, BdError>(__TAURI_INVOKE("bd_report", { cwd, request }, options)),
+	/**
+	 * Tauri command: write the report of `cwd` as CSV to `file` (a path
+	 * from the save dialog).
+	 */
+	bdReportCsv: (cwd: string, request: ReportRequest, file: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_report_csv", { cwd, request, file }, options)),
 	/**
 	 * Whether the journal records, and its newest entries (also entries
 	 * written while it was on, when it is off now).
@@ -1263,6 +1270,13 @@ export type DuplicatePair = {
 	similarity: number | null,
 };
 
+export type EpicProgress = {
+	id: string,
+	title: string,
+	closed: number,
+	total: number,
+};
+
 export type EventCount = {
 	event: string,
 	count: number,
@@ -1745,6 +1759,14 @@ export type LabelWithCount = {
 /**  The `field: "labels"` tag of [`ActivityChange::Labels`]. */
 export type LabelsTag = "labels";
 
+export type LeadTime = {
+	/**  Issues closed in the window. */
+	count: number,
+	/**  Days from creation to closing. */
+	medianDays?: number | null,
+	p85Days?: number | null,
+};
+
 /**  The bd 1.4 claim lease of a piece of work in progress. */
 export type LeaseState = 
 /**  No lease on this machine: the hour threshold decides. */
@@ -1854,6 +1876,13 @@ export type PourOutcome = {
 	 *  issues exist anyway, so the UI must not offer to pour again.
 	 */
 	renamed: boolean,
+};
+
+export type PriorityAge = {
+	/**  0–4. */
+	priority: number,
+	/**  Open issues by age: under 7 days, 7–30, 30–90, older. */
+	buckets: [number, number, number, number],
 };
 
 /**
@@ -2002,6 +2031,24 @@ export type RemoteKind =
 "local_folder" | 
 /**  Object storage (`aws://`, `gs://`, `oci://`, `az://`). */
 "cloud_storage" | "other";
+
+export type Report = {
+	/**  Oldest week first. */
+	weeks: WeekCount[],
+	leadTime: LeadTime,
+	/**  P0 first; every priority is listed. */
+	openByPriority: PriorityAge[],
+	/**  Open epics with children, furthest along first. */
+	epics: EpicProgress[],
+	open: number,
+};
+
+export type ReportRequest = {
+	/**  The evaluation time, ms since the Unix epoch. */
+	nowMs: number | null,
+	/**  Weeks shown, the current one included (1–52). */
+	weeks: number,
+};
 
 /**  A field the activity feed shows as before → after. */
 export type ScalarField = "status" | "priority" | "assignee" | "title" | "issue_type" | "parent";
@@ -2368,6 +2415,13 @@ export type WatcherBatch = {
 	 *  delta changed them, `None` when they stayed the same.
 	 */
 	facets?: Facets | null,
+};
+
+export type WeekCount = {
+	/**  Monday of the week, `YYYY-MM-DD`. */
+	start: string,
+	created: number,
+	done: number,
 };
 
 /**  A single workspace the dropdown can switch to. */

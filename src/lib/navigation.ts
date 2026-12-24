@@ -5,7 +5,7 @@
  *
  *   - Overview (`status`), «Braucht dich» (`attention`, with a
  *     counter) and Agents (`agents`), then the Issues group (`list`, `ready`, `blocked`,
- *     `epic`, `search` plus saved views), then Graph and Activity. Gates are part
+ *     `epic`, `search` plus saved views), then Graph, Activity and Reports. Gates are part
  *     of «Braucht dich» (which links to the full gate list) and the
  *     palette.
  *   - `sync`, `worktree`, `duplicates`, `memories`, `templates`, `connections` and `safety`: workspace menu (sync also in the page
@@ -31,6 +31,7 @@ export const ISSUE_VIEWS: readonly WorkspaceView[] = [
 export const PRIMARY_VIEWS_AFTER_ISSUES: readonly WorkspaceView[] = [
   'graph',
   'activity',
+  'reports',
 ]
 
 /** Tool views listed in the workspace menu (all are in the palette). */
@@ -67,4 +68,5 @@ export const NAV_VIEW_LABEL_KEYS: Record<WorkspaceView, string> = {
   safety: 'beads.tabs.safety',
   templates: 'beads.tabs.templates',
   connections: 'beads.tabs.connections',
+  reports: 'beads.tabs.reports',
 }

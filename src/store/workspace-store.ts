@@ -50,6 +50,7 @@ export type WorkspaceView =
   | 'safety'
   | 'templates'
   | 'connections'
+  | 'reports'
 
 export const WORKSPACE_VIEWS: readonly WorkspaceView[] = [
   'list',
@@ -73,6 +74,7 @@ export const WORKSPACE_VIEWS: readonly WorkspaceView[] = [
   'safety',
   'templates',
   'connections',
+  'reports',
 ] as const
 
 interface WorkspaceState {
