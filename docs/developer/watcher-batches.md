@@ -25,18 +25,30 @@ repo_path, read, store_write)` turns a full `bd list` read into the next
   explained by them and does not set `store`.
 - A failed read sends nothing, keeps its store-write reason and retries
   after 2 s, doubling to 60 s.
-- Commands: `watcher_resync` (send the snapshot again as a baseline, no
+- Commands: `watcher_position` (session and revision of the snapshot),
+  `watcher_resync` (send the snapshot again as a baseline, no
   bd call), `watcher_refresh` (one more read, coalesced; false without a
   watcher) and `watcher_confirm` (rows from a read that starts after the
   call).
 
 ## Frontend
 
-- `useBeadsRealtimeSync` applies batches in order per workspace
-  (`classifyBatch` in `src/lib/watcher-batch.ts`): older sessions and
-  replays are ignored, a gap triggers one `watcherResync`.
+- `src/lib/watcher-sync.ts` owns the order (Native-02, epic C; no React,
+  no query cache). `receiveBatch` puts every batch into its workspace's
+  queue: it is classified against the last batch **applied** there
+  (`classifyBatch`), written, and only then counted as applied. Batches of
+  one workspace never overlap, so a baseline that waits on the cache can't
+  be overtaken by the delta behind it. Older sessions and replays are
+  dropped; a gap or a failed write asks for one `watcherResync`.
+- `useBeadsRealtimeSync` listens to the event and passes how a batch is
+  written (`applyToCaches`).
 - A batch patches the unfiltered list caches in one pass (`applyRows`,
-  `applyBaseline`); untouched rows keep their object.
+  `applyBaseline`); untouched rows keep their object. A delta replaces
+  updated rows where they are, drops deleted ones and appends created
+  ones. When that would not be bd's order (a created issue that sorts
+  first, a moved row), the delta carries `order`, every id in bd's
+  order, and the list follows it: after any run of deltas the list equals
+  a baseline.
 - Dependent views refetch by category (`isStaleAfter`), once per burst
   (100 ms). A title change refetches no gate, remote or worktree view; a
   store batch keeps the broad reload for its workspace.
@@ -48,6 +60,10 @@ repo_path, read, store_write)` turns a full `bd list` read into the next
 - Window focus (`useBeadsInvalidation`) calls `watcherRefresh` and only
   refetches what the watcher can't see (sync status, worktrees, gates,
   swarms). Without a watcher it refetches the workspace as before.
+- Window focus also compares `watcherPosition` (session and revision of
+  Rust's snapshot, no bd call) with the last applied batch
+  (`reconcilePosition`). A lost last batch has no successor to reveal the
+  gap; if the frontend is still behind after 300 ms, it asks for a resync.
 
 ## Tests
 
@@ -58,7 +74,8 @@ repo_path, read, store_write)` turns a full `bd list` read into the next
   the batches of a fixed change trail in
   `src-tauri/tests/fixtures/watcher-replay.golden`. A change to event order
   or count fails it; regenerate on purpose with `WATCHER_REPLAY_WRITE=1`.
-- Frontend: `src/lib/watcher-batch.test.ts`,
+- Frontend: `src/lib/watcher-sync.test.ts` (order, failed writes, gaps,
+  position check), `src/lib/watcher-batch.test.ts`,
   `src/hooks/useBeadsRealtimeSync.test.tsx` (one list update for a 500-row
   delta, replays, gaps, held-back rows, categories).
 

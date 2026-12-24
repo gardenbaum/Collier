@@ -7,7 +7,7 @@ function issue(id: string, overrides: Partial<Issue> = {}): Issue {
     id,
     title: id,
     status: 'open',
-    priority: 2 as unknown as Issue['priority'],
+    priority: 2,
     issue_type: 'task',
     created_at: '2026-12-01T00:00:00Z',
     ...overrides,
@@ -21,7 +21,7 @@ describe('buildBoard', () => {
     const [lane] = buildBoard(
       [
         issue('c-2'),
-        issue('c-1', { priority: 0 as unknown as Issue['priority'] }),
+        issue('c-1', { priority: 0 }),
         issue('c-3', { status: 'closed' }),
       ],
       STATUSES,

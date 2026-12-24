@@ -5,7 +5,6 @@
  * only renders what this returns.
  */
 import type { Issue } from '@/lib/bindings'
-import { priorityNumber } from '@/lib/issue-filter'
 
 export type BoardGroup = 'none' | 'assignee' | 'parent'
 
@@ -23,7 +22,7 @@ export interface BoardLane {
 
 /** Highest priority first, then by id, so the order is stable. */
 function compareCards(a: Issue, b: Issue): number {
-  const byPriority = priorityNumber(a.priority) - priorityNumber(b.priority)
+  const byPriority = a.priority - b.priority
   return byPriority !== 0 ? byPriority : a.id.localeCompare(b.id)
 }
 

@@ -316,6 +316,12 @@ export const commands = {
 	 * hides them by default, which silently shrinks the list the user
 	 * sees. The frontend's status filter is the surface for "hide
 	 * closed"; the app never hides them by default.
+	 * 
+	 * The unfiltered list is what the active watcher's snapshot holds:
+	 * it is answered from there without a bd process (Native-02 B1), at
+	 * once when the snapshot is current, else by the watcher's next
+	 * read. Without a watcher for `cwd`, or when that read fails, bd is
+	 * asked as for any filtered list.
 	 */
 	bdList: (cwd: string, filters: ListFilters, options?: InvokeOptions) => typedError<Issue[], BdError>(__TAURI_INVOKE("bd_list", { cwd, filters }, options)),
 	/**
@@ -795,6 +801,14 @@ export const commands = {
 	 * no watcher covers `repo_path`.
 	 */
 	watcherConfirm: (repoPath: string, ids: string[], options?: InvokeOptions) => typedError<ConfirmedRows, string>(__TAURI_INVOKE("watcher_confirm", { repoPath, ids }, options)),
+	/**
+	 * Tauri command: the session and revision of the active watcher's
+	 * snapshot, without a bd call. The frontend compares it with the
+	 * last batch it applied (window focus) and asks for a resync when
+	 * they differ: a lost last batch has no successor to reveal the gap.
+	 * `None` without a watcher for `repo_path` or before its first read.
+	 */
+	watcherPosition: (repoPath: string, options?: InvokeOptions) => __TAURI_INVOKE<WatcherPosition | null>("watcher_position", { repoPath }, options),
 	/** Run `bd worktree list --json` in `cwd`. */
 	bdWorktreeList: (cwd: string, options?: InvokeOptions) => typedError<WorktreeEntry[], BdError>(__TAURI_INVOKE("bd_worktree_list", { cwd }, options)),
 };
@@ -1222,7 +1236,7 @@ export type CreateInput = {
 	 *  integer 0..4 (`IssuePriority` is `#[repr(u8)] Serialize_repr`).
 	 *  If `None`, the CLI defaults to `2` (P2).
 	 */
-	priority?: IssuePriority | null,
+	priority?: 0 | 1 | 2 | 3 | 4 | null,
 	/**
 	 *  Optional assignee / owner. Maps to `bd create --assignee`.
 	 *  Empty string is treated as "not set".
@@ -1465,7 +1479,7 @@ export type GraphNode = {
 	id: string,
 	title: string,
 	status: string,
-	priority: IssuePriority,
+	priority: 0 | 1 | 2 | 3 | 4,
 	issueType: IssueType,
 };
 
@@ -1566,7 +1580,7 @@ export type Issue = {
 	id: string,
 	title: string,
 	status: string,
-	priority: IssuePriority,
+	priority: 0 | 1 | 2 | 3 | 4,
 	issue_type: IssueType,
 	created_at: string,
 	/**
@@ -1719,8 +1733,6 @@ export type IssueDiff = {
 	changes: FieldChange[],
 };
 
-export type IssuePriority = "P0" | "P1" | "P2" | "P3" | "P4";
-
 export type IssueType = "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "gate" | "spike" | "story" | "milestone" | 
 /**
  *  System types bd creates itself: `bd mol pour` roots are
@@ -1842,7 +1854,7 @@ export type ListFilters = {
 	 *  Filter by priority. One value maps to `bd list --priority`
 	 *  (bare integer 0..4); several are filtered after the fetch.
 	 */
-	priority?: IssuePriority[] | null,
+	priority?: (0 | 1 | 2 | 3 | 4)[] | null,
 	/**
 	 *  Filter by issue type. One value maps to `bd list --type`;
 	 *  several are filtered after the fetch.
@@ -2388,7 +2400,7 @@ export type UpdateInput = {
 	 *  New priority. Maps to `bd update --priority` as a bare integer
 	 *  0..4 (`IssuePriority` is `#[repr(u8)] Serialize_repr`).
 	 */
-	priority?: IssuePriority | null,
+	priority?: 0 | 1 | 2 | 3 | 4 | null,
 	/**
 	 *  New lifecycle status. Maps to `bd update --status` (bare enum
 	 *  name, e.g. `"in_progress"`).
@@ -2469,6 +2481,13 @@ export type WatcherBatch = {
 	created: string[],
 	/**  Ids that vanished (delta only). */
 	deleted: string[],
+	/**
+	 *  Every id in bd's order, on a delta whose rows the frontend
+	 *  can't place by itself: it replaces updated rows where they
+	 *  are, drops deleted ones and appends created ones in `upserts`
+	 *  order. `None` when that already yields bd's order.
+	 */
+	order?: string[] | null,
 	activity: ActivityRecord[],
 	categories: ChangeCategories,
 	/**
@@ -2476,6 +2495,12 @@ export type WatcherBatch = {
 	 *  delta changed them, `None` when they stayed the same.
 	 */
 	facets?: Facets | null,
+};
+
+/**  Where a watcher stands, for [`watcher_position`]. */
+export type WatcherPosition = {
+	session: number,
+	revision: number,
 };
 
 export type WeekCount = {

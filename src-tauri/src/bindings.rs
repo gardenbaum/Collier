@@ -1,5 +1,7 @@
 use tauri_specta::{collect_commands, Builder};
 
+#[cfg(test)]
+mod contract;
 pub mod types;
 
 pub fn generate_bindings() -> Builder<tauri::Wry> {
@@ -131,6 +133,7 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             watcher::watcher_resync,
             watcher::watcher_refresh,
             watcher::watcher_confirm,
+            watcher::watcher_position,
             worktree::bd_worktree_list,
         ])
         // The watcher's event payload has no command returning it.

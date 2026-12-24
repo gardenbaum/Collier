@@ -56,15 +56,6 @@ vi.mock('sonner', () => ({
 }))
 
 const importSut = () => import('./InlineIssueEdit')
-// `priorityToLabel` is `@internal` and lives in the sibling file
-// `./priority-label` (kept separate so `InlineIssueEdit.tsx` stays
-// components-only for `react-refresh/only-export-components`). Production
-// code only feeds it values from `ALL_PRIORITIES` (string form) or
-// `issue.priority` (bare integer form, via `priorityToValue`), so the
-// numeric + P-prefix edge-case branches are dead in the integration
-// tests above. Importing it directly lets us cover the defensive
-// fallbacks without spying on String.prototype or hacking through the
-// JSX.
 const importPriorityToLabel = () =>
   import('./priority-label').then(m => m.priorityToLabel)
 
@@ -72,7 +63,7 @@ const baseIssue: Issue = {
   id: 'beads-42',
   title: 'Original title',
   status: 'open',
-  priority: 'P2',
+  priority: 2,
   issue_type: 'task',
   created_at: '2026-06-17T00:00:00Z',
   updated_at: null,
@@ -203,11 +194,7 @@ describe('InlinePriorityEdit', () => {
     const select = screen.getByTestId(
       'inline-priority-select'
     ) as HTMLSelectElement
-    // ponytail: option values are the bare integer 0..4 strings
-    // (matching the Rust wire format) and labels are the
-    // human-friendly "P0".."P4" form. The mutation handler reads
-    // `select.value` (the integer string) and the user sees
-    // `P1` in the dropdown label.
+    // Option values are the priority 0..4; labels read "P0".."P4".
     const values = Array.from(select.options).map(o => o.value)
     expect(values).toEqual(['0', '1', '2', '3', '4'])
     const labels = Array.from(select.options).map(o => o.textContent)
@@ -216,16 +203,7 @@ describe('InlinePriorityEdit', () => {
 
   it('fires bdUpdate with only the changed priority field on change', async () => {
     const { InlinePriorityEdit } = await importSut()
-    // ponytail: the <option value="..."> is the bare integer
-    // string 0..4 (matching the Rust wire format) — see the
-    // InlineIssueEdit component for the same convention. The
-    // mutation passes the wire shape straight through to
-    // `bd update`, and the deserialiser accepts both shapes, so
-    // the assertion below matches the actual call payload.
-    const updated: Issue = {
-      ...baseIssue,
-      priority: 0 as unknown as Issue['priority'],
-    }
+    const updated: Issue = { ...baseIssue, priority: 0 }
     mockBdUpdate.mockResolvedValue({ status: 'ok', data: updated })
     render(<InlinePriorityEdit cwd="/fake" issue={baseIssue} />)
     const select = screen.getByTestId(
@@ -768,29 +746,15 @@ describe('InlineIssueEdit — no-op guards', () => {
   // has. The status guard (L260) is already covered by the
   // 'does NOT fire bdUpdate when the selected value equals the
   // current value' test above. The priority guard (L347) and
-  // assignee guard (L442) live in the same shape but were not
-  // exercised — the priority guard uses `String(next) ===
-  // String(issue.priority)` so the test must pick a value whose
-  // string form matches the issue's current priority.
+  // assignee guard (L442) live in the same shape.
   it('InlinePriorityEdit does NOT fire bdUpdate when the selected value equals the current priority', async () => {
     const { InlinePriorityEdit } = await importSut()
-    // ponytail: the source compares `String(next) === String(issue.priority)`.
-    // The default baseIssue has `priority: 'P2'` so the wire value
-    // (priorityToValue('P2')) is '2' and the same-as-current
-    // comparison is `'2' === 'P2'` → false. Bump the issue to
-    // a numeric-string priority ('2') so the guard actually trips.
-    const issueP2AsWire: Issue = {
-      ...baseIssue,
-      priority: '2' as unknown as Issue['priority'],
-    }
-    mockBdUpdate.mockResolvedValue({ status: 'ok', data: issueP2AsWire })
-    render(<InlinePriorityEdit cwd="/fake" issue={issueP2AsWire} />)
+    mockBdUpdate.mockResolvedValue({ status: 'ok', data: baseIssue })
+    render(<InlinePriorityEdit cwd="/fake" issue={baseIssue} />)
     const select = screen.getByTestId(
       'inline-priority-select'
     ) as HTMLSelectElement
-    // The select's value (priorityToValue('2')) is '2' — same as
-    // the current priority. The guard should fire and skip the
-    // mutation.
+    // Selecting the current priority (2) skips the mutation.
     expect(select.value).toBe('2')
     act(() => {
       setNativeSelect(select, '2')
@@ -895,7 +859,7 @@ describe('InlineIssueEdit — no-op guards', () => {
     })
     resolveUpdate({
       status: 'ok',
-      data: { ...baseIssue, priority: 0 as unknown as Issue['priority'] },
+      data: { ...baseIssue, priority: 0 },
     })
   })
 
@@ -942,35 +906,6 @@ describe('InlineIssueEdit — no-op guards', () => {
   })
 })
 
-describe('InlineIssueEdit — priority wire-format coverage', () => {
-  // ponytail: `priorityToValue` falls back to `String(p)` when the
-  // input is NOT a P-prefixed string (numeric priority, the
-  // serialized Rust wire-format). The default fixture uses the
-  // specta-style 'P2' string and so the fallback branch at L96
-  // was never reached. Render with a numeric priority so the
-  // fallback is exercised on both the select value and the
-  // data-priority attribute.
-  it('InlinePriorityEdit renders a numeric priority as the wire-format integer string', async () => {
-    const { InlinePriorityEdit } = await importSut()
-    const numericIssue: Issue = {
-      ...baseIssue,
-      priority: 2 as unknown as Issue['priority'],
-    }
-    render(<InlinePriorityEdit cwd="/fake" issue={numericIssue} />)
-    const select = screen.getByTestId(
-      'inline-priority-select'
-    ) as HTMLSelectElement
-    // The select control is controlled by priorityToValue(priority);
-    // for a numeric input priorityToValue returns String(p) — the
-    // wire-format integer. The matching DOM option has the value
-    // '2', so the React controlled select finds it.
-    expect(select.value).toBe('2')
-    // The data-priority attribute mirrors issue.priority directly
-    // (React stringifies the value into the DOM attribute).
-    expect(select.getAttribute('data-priority')).toBe('2')
-  })
-})
-
 describe('InlineAssigneeEdit — assignees query error path', () => {
   // ponytail: the assignees queryFn's `else` branch (L427-429)
   // throws when `commands.bdAssigneeListAll` returns a
@@ -1009,79 +944,11 @@ describe('InlineAssigneeEdit — assignees query error path', () => {
   })
 })
 
-// ponytail: `priorityToLabel` is the helper that bridges the two wire
-// shapes Rust's `#[repr(u8)] Serialize_repr` and specta's variant-name
-// string union produce. The component's integration tests above only
-// exercise the happy paths (string form via `ALL_PRIORITIES`, numeric
-// form via `priorityToValue`). The defensive fallbacks below cover
-// everything else: out-of-range integers, NaN/Infinity, non-P-prefixed
-// strings, and P-prefixed strings whose suffix isn't a valid integer.
-describe('priorityToLabel — direct unit tests (defensive fallbacks)', () => {
-  it('maps a bare integer 0..4 to the P-form (production wire format)', async () => {
-    // This is the path `priorityToValue(issue.priority)` would also
-    // take if `priorityToLabel` were ever called with the integer form
-    // directly (e.g. via the `PriorityDot` fallback). The numeric
-    // branch (`const n = Number(p)`) and its `in-range` arm must both
-    // fire to return `P2`.
+describe('priorityToLabel', () => {
+  it('renders 0..4 as "P0".."P4"', async () => {
     const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel(0 as unknown as Issue['priority'])).toBe('P0')
-    expect(priorityToLabel(2 as unknown as Issue['priority'])).toBe('P2')
-    expect(priorityToLabel(4 as unknown as Issue['priority'])).toBe('P4')
-  })
-
-  it('falls back to String(p) when the integer is out of range', async () => {
-    // 99 is finite and ≥0 but > 4, so the `Number.isFinite(n) && n >= 0 && n <= 4`
-    // guard fails and we hit `return String(p)` at the bottom of the
-    // function. The component never produces this shape, but if a
-    // future deserializer change widens the Rust enum and a stale
-    // frontend sees a value > 4, we still render *something* instead
-    // of crashing the `<option>` map.
-    const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel(99 as unknown as Issue['priority'])).toBe('99')
-    expect(priorityToLabel(-1 as unknown as Issue['priority'])).toBe('-1')
-  })
-
-  it('falls back to String(p) when the input is NaN or non-finite', async () => {
-    // `Number.isFinite(NaN)` is false → out-of-range branch → `String(NaN)`
-    // is `'NaN'`. Defensive: real data should never carry NaN, but the
-    // helper is the last line of defense before the DOM render.
-    const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel(Number.NaN as unknown as Issue['priority'])).toBe(
-      'NaN'
-    )
-    expect(
-      priorityToLabel(Number.POSITIVE_INFINITY as unknown as Issue['priority'])
-    ).toBe('Infinity')
-  })
-
-  it('returns the input unchanged when a P-prefixed string is out of range', async () => {
-    // The string branch fires (typeof p === 'string' && p.startsWith('P')),
-    // the parsed integer is finite but > 4, so the `n <= 4` arm fails
-    // and we hit `return p` (the defensive fallback). Same shape that
-    // a future specta bump might emit if the Rust enum gains a new
-    // variant the frontend hasn't picked up yet.
-    const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel('P9' as unknown as Issue['priority'])).toBe('P9')
-    expect(priorityToLabel('P42' as unknown as Issue['priority'])).toBe('P42')
-  })
-
-  it('returns the input unchanged when a P-prefixed string has a non-numeric suffix', async () => {
-    // `Number.parseInt('foo', 10)` is NaN → `Number.isFinite` is false
-    // → falls to `return p`. Same defensive shape as the out-of-range
-    // integer case above; covered separately so the failure mode is
-    // unambiguous if one branch regresses.
-    const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel('Pfoo' as unknown as Issue['priority'])).toBe('Pfoo')
-    expect(priorityToLabel('P-1' as unknown as Issue['priority'])).toBe('P-1')
-  })
-
-  it('falls back to String(p) when the input is not P-prefixed and not numeric', async () => {
-    // The outer `typeof p === 'string' && p.startsWith('P')` guard fails
-    // (no P prefix), so we drop into the numeric branch. `Number('foo')`
-    // is NaN → `Number.isFinite` is false → `return String(p)` returns
-    // the original input verbatim. Same shape as a future migration
-    // that renames the variant prefix.
-    const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel('foo' as unknown as Issue['priority'])).toBe('foo')
+    expect(priorityToLabel(0)).toBe('P0')
+    expect(priorityToLabel(2)).toBe('P2')
+    expect(priorityToLabel(4)).toBe('P4')
   })
 })

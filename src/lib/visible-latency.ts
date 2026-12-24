@@ -20,14 +20,16 @@ export function recordVisibleLatency(ms: number): void {
 }
 
 /**
- * Measure from now until the frame after the caller's cache update.
- * `frame` is injectable for tests.
+ * Measure until the frame after the caller's cache update, from
+ * `started` (when the batch arrived; default: now). Call it once the
+ * cache holds the batch, so the frame measured is one that can show
+ * it. `now` and `frame` are injectable for tests.
  */
 export function measureUntilVisible(
   now: () => number = () => performance.now(),
-  frame: (cb: () => void) => void = cb => requestAnimationFrame(() => cb())
+  frame: (cb: () => void) => void = cb => requestAnimationFrame(() => cb()),
+  started: number = now()
 ): void {
-  const started = now()
   frame(() => recordVisibleLatency(now() - started))
 }
 

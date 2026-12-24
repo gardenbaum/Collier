@@ -14,7 +14,8 @@
  * These enums are part of the v1 Beads schema (`bd create` CLI)
  * and never change at runtime.
  */
-import type { IssuePriority, IssueType } from '@/lib/bindings'
+import type { IssueType } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 
 /**
  * Closed Beads issue-type enum. Order is the order rendered in the
@@ -31,7 +32,7 @@ export const ISSUE_TYPES: IssueType[] = [
 ]
 
 /**
- * Closed Beads priority enum P0..P4. Order is the order rendered in
+ * Closed Beads priority enum 0..4 (shown as P0..P4). Order is the order rendered in
  * the radiogroup and matches the v1 schema (`bd create --priority`).
  */
-export const PRIORITIES: IssuePriority[] = ['P0', 'P1', 'P2', 'P3', 'P4']
+export const PRIORITIES: IssuePriority[] = [0, 1, 2, 3, 4]

@@ -16,7 +16,7 @@ describe('beads-enums', () => {
     })
 
     it('lists P0..P4 in numeric order', () => {
-      expect(PRIORITIES).toEqual(['P0', 'P1', 'P2', 'P3', 'P4'])
+      expect(PRIORITIES).toEqual([0, 1, 2, 3, 4])
     })
   })
 

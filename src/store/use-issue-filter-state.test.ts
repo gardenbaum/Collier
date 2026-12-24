@@ -83,9 +83,9 @@ describe('useIssueFilterStateAndActions', () => {
     it('adds a priority via the hook action', () => {
       const { result } = renderHook(() => useIssueFilterStateAndActions())
       act(() => {
-        result.current.togglePriority('P0')
+        result.current.togglePriority(0)
       })
-      expect(result.current.priority).toEqual(['P0'])
+      expect(result.current.priority).toEqual([0])
     })
   })
 
@@ -123,7 +123,7 @@ describe('useIssueFilterStateAndActions', () => {
     it('empties every dimension in one call', () => {
       useIssueFilterStore.setState({
         status: ['open'],
-        priority: ['P0'],
+        priority: [0],
         type: ['bug'],
         labels: ['urgent'],
         assignees: ['alice'],

@@ -344,7 +344,7 @@ describe('Sidebar — chip toggling', () => {
     act(() => {
       screen.getByTestId('sidebar-filter-priority-chip-P0').click()
     })
-    expect(useIssueFilterStore.getState().priority).toEqual(['P0'])
+    expect(useIssueFilterStore.getState().priority).toEqual([0])
   })
 
   it('clicking a type chip toggles the store', () => {
@@ -364,7 +364,7 @@ describe('Sidebar — chip toggling', () => {
     })
     const s = useIssueFilterStore.getState()
     expect(s.status).toEqual(['open'])
-    expect(s.priority).toEqual(['P1'])
+    expect(s.priority).toEqual([1])
     expect(s.type).toEqual(['task'])
     // All three chips show active state.
     expect(
@@ -565,7 +565,7 @@ describe('Sidebar — Clear all', () => {
   it('clicking Clear all empties every dimension in one click', () => {
     useIssueFilterStore.setState({
       status: ['open', 'in_progress'],
-      priority: ['P0', 'P1'],
+      priority: [0, 1],
       type: ['bug'],
       labels: ['urgent'],
       assignees: ['alice'],
@@ -605,7 +605,7 @@ describe('Sidebar — chip payload shape (AND composition proof)', () => {
     // store projection in IssueListView is caught.
     useIssueFilterStore.setState({
       status: ['open', 'in_progress'],
-      priority: ['P0', 'P1'],
+      priority: [0, 1],
       type: ['bug', 'feature'],
       labels: ['urgent'],
       assignees: ['alice', 'bob'],
@@ -622,7 +622,7 @@ describe('Sidebar — chip payload shape (AND composition proof)', () => {
     }
 
     expect(projected.status).toEqual(['open', 'in_progress'])
-    expect(projected.priority).toEqual(['P0', 'P1'])
+    expect(projected.priority).toEqual([0, 1])
     expect(projected.issueType).toEqual(['bug', 'feature'])
     expect(projected.labels).toEqual(['urgent'])
     expect(projected.assignees).toEqual(['alice', 'bob'])

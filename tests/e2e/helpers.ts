@@ -225,7 +225,7 @@ export async function openFixtureWorkspace(specLabel: string): Promise<void> {
   //    localStorage (which lives in the Tauri data dir on disk) is
   //    shared across the wdio worker processes within a single CI
   //    run -- so an earlier spec's AND-composition test (r2-filters)
-  //    leaves `status=[open] priority=[P1]` persisted, and the next
+  //    leaves `status=[open] priority=[1]` persisted, and the next
   //    spec's first `bd list` query is then `bd list --all --status
   //    open --priority 1 --json`. That narrower query never resolves
   //    within 150s on the CI runner (Dolt's hot cache from the

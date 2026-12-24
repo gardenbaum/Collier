@@ -48,7 +48,7 @@ function makeIssue(overrides: Partial<Issue> = {}): Issue {
     id: 'beads-1',
     title: 'Sample',
     status: 'open',
-    priority: 'P2',
+    priority: 2,
     issue_type: 'task',
     created_at: '2026-01-01T00:00:00Z',
     updated_at: null,
@@ -171,6 +171,7 @@ function delta(
     deleted = [],
     categories = { ...NONE, rows: true },
     activity = [],
+    order = null,
     repoPath = REPO,
     session = SESSION,
   }: Partial<WatcherBatch> = {}
@@ -183,6 +184,7 @@ function delta(
     upserts,
     created,
     deleted,
+    order,
     activity,
     categories,
   }
@@ -306,6 +308,47 @@ describe('useBeadsRealtimeSync', () => {
     ])
     expect(qc.getQueryData(filtered)).toEqual([])
     expect(qc.getQueryData(['beads', 'show', REPO, 'b'])).toBeUndefined()
+  })
+
+  it('places a created row where the delta says bd lists it (A3)', async () => {
+    const qc = makeQueryClient()
+    qc.setQueryData(LIST, [])
+    await mount(qc)
+    await send(baseline([makeIssue({ id: 'a' }), makeIssue({ id: 'b' })]))
+
+    await send(
+      delta(2, {
+        upserts: [makeIssue({ id: 'x' })],
+        created: ['x'],
+        order: ['x', 'a', 'b'],
+      })
+    )
+    await vi.waitFor(() =>
+      expect(list(qc)?.map(i => i.id)).toEqual(['x', 'a', 'b'])
+    )
+  })
+
+  it('applies batches that arrive together in their order (A4)', async () => {
+    const qc = makeQueryClient()
+    qc.setQueryData(LIST, [])
+    await mount(qc)
+    // The baseline waits on the cache (facets, in-flight fetches);
+    // the deltas behind it must not be written first.
+    await act(async () => {
+      emit(EVENT, {
+        ...baseline([makeIssue({ id: 'a', title: 'one' })]),
+        facets: facetsOf([makeIssue({ id: 'a' })]),
+      })
+      emit(EVENT, delta(2, { upserts: [makeIssue({ id: 'a', title: 'two' })] }))
+      emit(
+        EVENT,
+        delta(3, { upserts: [makeIssue({ id: 'a', title: 'three' })] })
+      )
+      await Promise.resolve()
+    })
+    await vi.waitFor(() =>
+      expect(list(qc)?.map(i => i.title)).toEqual(['three'])
+    )
   })
 
   it('ignores replays, older sessions and other workspaces, in any order', async () => {

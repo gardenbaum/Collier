@@ -1,9 +1,9 @@
 {
-  "about": "Shared filter semantics (Collier-Native-01 E06). Vitest checks filterIssues (list and board), Rust checks ListFilters::matches and the priority normalisation on the same cases. Priorities arrive from bd as numbers or as P0..P4.",
+  "about": "Shared filter semantics (Collier-Native-01 E06). Vitest checks filterIssues (list and board), Rust checks ListFilters::matches on the same cases. Priorities are the numbers 0..4.",
   "issues": [
     {
       "id": "f-1",
-      "title": "P0 numeric",
+      "title": "P0 bug",
       "status": "open",
       "priority": 0,
       "issue_type": "bug",
@@ -13,9 +13,9 @@
     },
     {
       "id": "f-2",
-      "title": "P0 string",
+      "title": "P0 task",
       "status": "in_progress",
-      "priority": "P0",
+      "priority": 0,
       "issue_type": "task",
       "created_at": "2026-12-01T00:00:00Z",
       "assignee": "bob",
@@ -34,7 +34,7 @@
       "id": "f-4",
       "title": "Closed",
       "status": "closed",
-      "priority": "P1",
+      "priority": 1,
       "issue_type": "bug",
       "created_at": "2026-12-01T00:00:00Z",
       "assignee": "ada",
@@ -54,7 +54,7 @@
       "id": "f-6",
       "title": "Epic",
       "status": "blocked",
-      "priority": "P2",
+      "priority": 2,
       "issue_type": "epic",
       "created_at": "2026-12-01T00:00:00Z",
       "assignee": "bob",
@@ -68,18 +68,13 @@
       "expect": ["f-1", "f-2", "f-3", "f-4", "f-5", "f-6"]
     },
     {
-      "name": "P0 matches numeric 0 and string P0",
-      "select": { "priority": ["P0"] },
-      "expect": ["f-1", "f-2"]
-    },
-    {
-      "name": "numeric priority 0 selection",
+      "name": "one priority",
       "select": { "priority": [0] },
       "expect": ["f-1", "f-2"]
     },
     {
       "name": "several priorities are OR",
-      "select": { "priority": ["P1", "P4"] },
+      "select": { "priority": [1, 4] },
       "expect": ["f-4", "f-5"]
     },
     {
@@ -116,7 +111,7 @@
       "name": "combined filters are AND across dimensions",
       "select": {
         "status": ["open", "blocked"],
-        "priority": ["P0", "P2"],
+        "priority": [0, 2],
         "labels": ["urgent"],
         "assignees": ["ada", "bob"]
       },

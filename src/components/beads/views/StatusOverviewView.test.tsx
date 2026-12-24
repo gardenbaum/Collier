@@ -60,7 +60,7 @@ function makeIssue(overrides: IssueOverrides): Issue {
   const base = {
     id: 'beads-1',
     title: 'Ship T15b',
-    priority: 'P1' as const,
+    priority: 1 as const,
     issue_type: 'task' as const,
     created_at: '2026-06-17T00:00:00Z',
     updated_at: null,

@@ -28,7 +28,7 @@ function issue(id: string, overrides: Partial<Issue> = {}): Issue {
     id,
     title: `Title ${id}`,
     status: 'open',
-    priority: 2 as unknown as Issue['priority'],
+    priority: 2,
     issue_type: 'task',
     created_at: '2026-12-01T00:00:00Z',
     ...overrides,

@@ -38,7 +38,7 @@ interface BdIssue {
   id: string
   title: string
   status: string
-  priority: number | string
+  priority: number
   issue_type?: string
 }
 
@@ -83,8 +83,7 @@ function bdAsync(cwd: string, args: string[]): Promise<void> {
   })
 }
 
-const norm = (i: BdIssue) =>
-  `${i.id}|${i.title}|${i.status}|${String(i.priority).replace(/^P/, '')}`
+const norm = (i: BdIssue) => `${i.id}|${i.title}|${i.status}|${i.priority}`
 
 /** Every list cache entry for `cwd`: [filters, rows]. */
 async function listCaches(cwd: string): Promise<[unknown, BdIssue[]][]> {
@@ -209,7 +208,7 @@ describe('Collier-Native-01 F03 concurrent edits', () => {
     let local = pick()
     while (local.id === external.id) local = pick()
     const priorities = ['0', '1', '2', '3', '4'].filter(
-      p => p !== String(local.priority).replace(/^P/, '')
+      p => p !== String(local.priority)
     )
     const newPriority =
       priorities[Math.floor(random() * priorities.length)] ?? '0'
@@ -277,7 +276,7 @@ describe('Collier-Native-01 F03 concurrent edits', () => {
     await browser.waitUntil(
       async () => {
         const [shown] = bdJson<BdIssue[]>(A, ['show', local.id])
-        return String(shown?.priority).replace(/^P/, '') === newPriority
+        return String(shown?.priority) === newPriority
       },
       {
         timeout: 15_000,

@@ -19,14 +19,14 @@
  *   - `value` is the controlled current selection.
  *   - `onChange` fires with the new value typed as
  *     `IssuePriority`; the parent doesn't need to cast.
- *   - `testIdPrefix` is concatenated with the priority (e.g.
- *     `"create-priority"` + `"P1"` → `"create-priority-P1"`) so
- *     existing tests keep working unchanged.
+ *   - `testIdPrefix` is concatenated with the priority label (e.g.
+ *     `"create-priority"` + `"P1"` → `"create-priority-P1"`).
  *
  * `PRIORITIES` lives in `./beads-enums` (closed v1 Beads enum).
  */
-import type { IssuePriority } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 import { PRIORITIES } from './beads-enums'
+import { priorityToLabel } from './priority-label'
 
 export interface IssuePriorityFieldProps {
   /** Controlled current selection. */
@@ -55,17 +55,18 @@ export function IssuePriorityField({
     <div className="flex gap-1" role="radiogroup" aria-label={ariaLabel}>
       {PRIORITIES.map(p => {
         const selected = p === value
+        const label = priorityToLabel(p)
         return (
           <button
             key={p}
             type="button"
             role="radio"
             aria-checked={selected}
-            data-testid={`${testIdPrefix}-${p}`}
+            data-testid={`${testIdPrefix}-${label}`}
             onClick={() => onChange(p)}
             className={selected ? buttonSelectedClassName : buttonClassName}
           >
-            {p}
+            {label}
           </button>
         )
       })}

@@ -54,7 +54,7 @@ function workspace(count: number): Issue[] {
     id: `w-${i}`,
     title: `Issue ${i}`,
     status: statuses[next(5)] ?? 'open',
-    priority: `P${next(5)}` as Issue['priority'],
+    priority: next(5) as Issue['priority'],
     issue_type: types[next(5)] as Issue['issue_type'],
     created_at: '2026-12-01T00:00:00Z',
     assignee: people[next(5)],
@@ -78,12 +78,12 @@ describe('filter cost at 10,000 issues', () => {
     const data = workspace(10_000)
     const selections: IssueFilterSelection[] = [
       { ...EMPTY, status: ['open'] },
-      { ...EMPTY, priority: ['P0', 'P1'] },
+      { ...EMPTY, priority: [0, 1] },
       { ...EMPTY, labels: ['ui', 'urgent'] },
       { ...EMPTY, assignees: ['ada', 'bob'], type: ['bug', 'feature'] },
       {
         status: ['open', 'in_progress', 'blocked'],
-        priority: ['P0', 'P2'],
+        priority: [0, 2],
         type: ['bug', 'task'],
         labels: ['ui'],
         assignees: ['ada'],

@@ -28,7 +28,7 @@ const sampleIssue = {
   id: 'beads-42',
   title: 'Tame the dragon',
   status: 'open' as const,
-  priority: 'P1' as const,
+  priority: 1 as const,
   issue_type: 'task' as const,
   created_at: '2026-06-16T00:00:00Z',
   updated_at: null,

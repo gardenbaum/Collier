@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { commands } from '@/lib/tauri-bindings'
 import { useAssigneeFacets } from '@/hooks/useIssueFacets'
-import type { IssuePriority } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import {
   actionButtonStyle,
@@ -40,7 +40,7 @@ export interface BulkActionBarProps {
 
 type BulkAction =
   | { kind: 'close' }
-  | { kind: 'priority'; value: number }
+  | { kind: 'priority'; value: IssuePriority }
   | { kind: 'assignee'; value: string }
   | { kind: 'label'; value: string }
 
@@ -73,9 +73,7 @@ export function BulkActionBar({
                 cwd,
                 ids,
                 action.kind === 'priority'
-                  ? // The Rust side reads IssuePriority as a bare u8
-                    // (see InlinePriorityEdit for the same cast).
-                    { priority: action.value as unknown as IssuePriority }
+                  ? { priority: action.value }
                   : { assignee: action.value }
               )
       if (result.status === 'ok') return { action, count: ids.length }
@@ -154,7 +152,10 @@ export function BulkActionBar({
         value={PLACEHOLDER}
         onChange={e => {
           if (e.target.value === PLACEHOLDER) return
-          mutation.mutate({ kind: 'priority', value: Number(e.target.value) })
+          mutation.mutate({
+            kind: 'priority',
+            value: Number(e.target.value) as IssuePriority,
+          })
         }}
         disabled={pending}
         style={selectStyle}

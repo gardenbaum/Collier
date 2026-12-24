@@ -13,12 +13,21 @@ vi.mock('@/lib/logger', () => ({
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
-  commands: { watcherRefresh: vi.fn() },
+  commands: {
+    watcherRefresh: vi.fn(),
+    watcherPosition: vi.fn(),
+    watcherResync: vi.fn(),
+  },
 }))
 
 import { commands } from '@/lib/tauri-bindings'
 import { useWorkspaceStore } from '@/store/workspace-store'
-import { useBeadsInvalidation } from './useBeadsInvalidation'
+import {
+  POSITION_SETTLE_MS,
+  useBeadsInvalidation,
+} from './useBeadsInvalidation'
+import { receiveBatch, resetWatcherSyncForTests } from '@/lib/watcher-sync'
+import type { WatcherBatch } from '@/lib/bindings'
 
 const REPO = '/repo'
 
@@ -53,6 +62,9 @@ const KEYS = [
 
 beforeEach(() => {
   vi.mocked(commands.watcherRefresh).mockReset()
+  vi.mocked(commands.watcherPosition).mockReset().mockResolvedValue(null)
+  vi.mocked(commands.watcherResync).mockReset().mockResolvedValue(true)
+  resetWatcherSyncForTests()
   useWorkspaceStore.setState({ repoPath: REPO })
 })
 
@@ -95,6 +107,68 @@ describe('useBeadsInvalidation', () => {
       expect(stale(qc, ['beads', 'list', REPO, {}])).toBe(true)
     )
     expect(stale(qc, ['beads', 'show', REPO, 'a'])).toBe(true)
+  })
+
+  const baseline = (revision: number): WatcherBatch => ({
+    repoPath: REPO,
+    session: 1,
+    revision,
+    kind: 'baseline',
+    upserts: [],
+    created: [],
+    deleted: [],
+    activity: [],
+    categories: {
+      rows: false,
+      dependencies: false,
+      labels: false,
+      comments: false,
+      store: false,
+    },
+  })
+  const applied = (revision: number) =>
+    receiveBatch(baseline(revision), {
+      apply: () => undefined,
+      resync: () => Promise.resolve(),
+    })
+  const wait = (ms: number) =>
+    act(() => new Promise<void>(resolve => setTimeout(resolve, ms)))
+
+  it('asks for the snapshot when the last batch never arrived', async () => {
+    vi.mocked(commands.watcherRefresh).mockResolvedValue(true)
+    vi.mocked(commands.watcherPosition).mockResolvedValue({
+      session: 1,
+      revision: 2,
+    })
+    await applied(1)
+    renderWithClient(seeded(KEYS))
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    expect(commands.watcherPosition).toHaveBeenCalledWith(REPO)
+    // Not before the batch had its time to arrive.
+    expect(commands.watcherResync).not.toHaveBeenCalled()
+    await wait(POSITION_SETTLE_MS + 50)
+    expect(commands.watcherResync).toHaveBeenCalledWith(REPO)
+  })
+
+  it('asks for nothing when the frontend is level with the watcher', async () => {
+    vi.mocked(commands.watcherRefresh).mockResolvedValue(true)
+    vi.mocked(commands.watcherPosition).mockResolvedValue({
+      session: 1,
+      revision: 1,
+    })
+    await applied(1)
+    renderWithClient(seeded(KEYS))
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await wait(POSITION_SETTLE_MS + 50)
+
+    expect(commands.watcherResync).not.toHaveBeenCalled()
   })
 
   it('stops refetching on focus after unmount', async () => {

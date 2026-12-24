@@ -187,6 +187,21 @@ it into a temp file and fails with the first differing lines when the
 committed file is out of date, so a changed wire struct without
 `bun run rust:bindings` fails `check:rust` locally and in CI.
 
+### IPC contract samples
+
+The bindings say what specta believes a type looks like; serde decides
+what goes over the wire. `src-tauri/src/bindings/contract.rs` serialises
+populated values of the IPC types (`Issue` as detail and as row,
+`WatcherBatch` as baseline, delta and store, `UpdateInput`,
+`ListFilters`) and writes them to
+`src/lib/ipc-contract.generated.test.ts` as `{...} satisfies T`.
+`bun run typecheck` fails when serde sends another shape than the
+bindings declare, or a field they don't know. `bun run rust:bindings`
+regenerates the file, and
+`bindings::contract::tests::committed_contract_samples_match_the_rust_types`
+fails when the committed one is out of date. Add a sample there for
+every new type with a hand-written `Serialize`, `Deserialize` or `Type`.
+
 ## Rust Testing
 
 ### Unit Tests

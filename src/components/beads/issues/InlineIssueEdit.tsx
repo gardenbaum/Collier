@@ -51,39 +51,21 @@ import { useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { useAssigneeFacets } from '@/hooks/useIssueFacets'
-import type { Issue, IssuePriority, UpdateInput } from '@/lib/bindings'
+import type { Issue, UpdateInput } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useIssueFieldUpdate } from '@/hooks/useIssueFieldUpdate'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { statusLabel } from '@/lib/issue-labels'
 import { PriorityDot } from './badges/PriorityDot'
 import { StatusPill } from './badges/StatusPill'
+import { PRIORITIES } from './beads-enums'
 import { priorityToLabel } from './priority-label'
 
 // Status set comes from `useStatusCatalog` (which reads
 // `bd statuses --json`) — the M6 contract. Hardcoding the 5
 // built-ins here would silently drop any custom status a
 // workspace has configured (`bd config set status.custom`).
-
-// ponytail: `IssuePriority` is `#[repr(u8)] Serialize_repr` on the
-// Rust side, so `bd list --json` emits priority as the bare
-// integer 0..4 at runtime even though the generated TS type
-// advertises the variant-name string union. The rendered
-// `data-issue-priority` attribute and the `<select>` value are
-// both the bare integer — the user sees a priority of `1`, the
-// fixture data and the test contract match. `toLabel` is the
-// only surface that needs the human-friendly "P1" form.
-const ALL_PRIORITIES: readonly IssuePriority[] = ['P0', 'P1', 'P2', 'P3', 'P4']
-const priorityToValue = (p: IssuePriority): string => {
-  // Same dance as `priorityToLabel` but for the <option value="">
-  // — we always want the bare integer so the rendered DOM matches
-  // the Rust wire format (and React's controlled <select value={X}>
-  // finds a matching option).
-  if (typeof p === 'string' && p.startsWith('P')) {
-    return p.slice(1)
-  }
-  return String(p)
-}
 
 /** Common base shape for the three inline-editable cells. */
 interface InlineCellBaseProps {
@@ -322,34 +304,17 @@ export function InlinePriorityEdit({
   const guard = hostGuardProps(swallowHostEvents)
 
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    // ponytail: the <option value="..."> is the bare integer
-    // string 0..4 (matching the Rust wire format). The TS type
-    // for `IssuePriority` is the variant-name string union, but
-    // our deserialiser accepts both shapes. Pass the wire shape
-    // through directly so the optimistic patch in
-    // useIssueFieldUpdate lands the same value the next `bd list`
-    // refetch will see — no shape round-trip, no String() vs
-    // Number drift between the cache and the rendered DOM.
-    //
-    // Send the value as a JS `number` to the Rust command:
-    // the specta-generated deserializer for `IssuePriority`
-    // (a `#[repr(u8)] Serialize_repr` enum) reads a `u8` off
-    // the wire, and Tauri's command dispatcher rejects a
-    // `string` with `invalid type: string "2", expected u8`.
-    // `issue.priority` is the bare integer on the live data
-    // (Rust emits u8), so `String(issue.priority) === String(2)`
-    // matches the DOM value '2' without a cast.
-    const next = e.target.value
-    if (String(next) === String(issue.priority)) return
-    const nextNumeric = Number.parseInt(next, 10)
+    // The <option value> is the priority as a decimal string.
+    const next = Number(e.target.value) as IssuePriority
+    if (next === issue.priority) return
     mutation.mutate(
-      { kind: 'priority', value: nextNumeric as unknown as IssuePriority },
+      { kind: 'priority', value: next },
       {
         onSuccess: () =>
           toast.success(
             t('beads.inlineEdit.priorityChanged', {
               id: issue.id,
-              priority: nextNumeric,
+              priority: next,
             })
           ),
       }
@@ -370,7 +335,7 @@ export function InlinePriorityEdit({
         data-testid="inline-priority-select"
         data-priority={issue.priority}
         aria-label={t('beads.inlineEdit.changePriority')}
-        value={priorityToValue(issue.priority)}
+        value={issue.priority}
         onChange={handleChange}
         disabled={mutation.isPending}
         style={{
@@ -378,8 +343,8 @@ export function InlinePriorityEdit({
           opacity: hovered || mutation.isPending ? 1 : 0,
         }}
       >
-        {ALL_PRIORITIES.map(p => (
-          <option key={p} value={priorityToValue(p)}>
+        {PRIORITIES.map(p => (
+          <option key={p} value={p}>
             {priorityToLabel(p)}
           </option>
         ))}

@@ -21,13 +21,13 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@/test/test-utils'
-import type { IssuePriority } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 import { IssuePriorityField } from './IssuePriorityField'
 
-const PRIORITIES: IssuePriority[] = ['P0', 'P1', 'P2', 'P3', 'P4']
+const PRIORITIES: IssuePriority[] = [0, 1, 2, 3, 4]
 
 const defaultProps = {
-  value: 'P2' as IssuePriority,
+  value: 2 as IssuePriority,
   onChange: vi.fn(),
   testIdPrefix: 'create-priority',
   ariaLabel: 'Priority',
@@ -41,7 +41,7 @@ describe('IssuePriorityField', () => {
       render(<IssuePriorityField {...defaultProps} />)
       for (const p of PRIORITIES) {
         expect(
-          screen.getByTestId(`${defaultProps.testIdPrefix}-${p}`)
+          screen.getByTestId(`${defaultProps.testIdPrefix}-P${p}`)
         ).toBeInTheDocument()
       }
     })
@@ -61,19 +61,19 @@ describe('IssuePriorityField', () => {
       ).toBeInTheDocument()
     })
 
-    it('renders each button label as the priority string', () => {
+    it('renders each button label as P0..P4', () => {
       render(<IssuePriorityField {...defaultProps} />)
       for (const p of PRIORITIES) {
         expect(
-          screen.getByTestId(`${defaultProps.testIdPrefix}-${p}`).textContent
-        ).toBe(p)
+          screen.getByTestId(`${defaultProps.testIdPrefix}-P${p}`).textContent
+        ).toBe(`P${p}`)
       }
     })
   })
 
   describe('selection state (aria-checked)', () => {
     it('with value=P2 marks exactly the P2 button aria-checked=true', () => {
-      render(<IssuePriorityField {...defaultProps} value="P2" />)
+      render(<IssuePriorityField {...defaultProps} value={2} />)
       const checked = screen.getAllByRole('radio', { checked: true })
       expect(checked).toHaveLength(1)
       expect(checked[0]).toBe(screen.getByTestId('create-priority-P2'))
@@ -83,7 +83,7 @@ describe('IssuePriorityField', () => {
     })
 
     it('with value=P0 marks P0 aria-checked=true and the others false', () => {
-      render(<IssuePriorityField {...defaultProps} value="P0" />)
+      render(<IssuePriorityField {...defaultProps} value={0} />)
       expect(screen.getByTestId('create-priority-P0')).toHaveAttribute(
         'aria-checked',
         'true'
@@ -97,7 +97,7 @@ describe('IssuePriorityField', () => {
     })
 
     it('with value=P4 marks P4 aria-checked=true and the others false', () => {
-      render(<IssuePriorityField {...defaultProps} value="P4" />)
+      render(<IssuePriorityField {...defaultProps} value={4} />)
       expect(screen.getByTestId('create-priority-P4')).toHaveAttribute(
         'aria-checked',
         'true'
@@ -114,7 +114,7 @@ describe('IssuePriorityField', () => {
   describe('class wiring (selected vs unselected)', () => {
     it('applies buttonSelectedClassName to the selected button only', () => {
       const { container } = render(
-        <IssuePriorityField {...defaultProps} value="P1" />
+        <IssuePriorityField {...defaultProps} value={1} />
       )
       const selected = screen.getByTestId('create-priority-P1')
       expect(selected.className).toContain('btn-selected')
@@ -133,7 +133,7 @@ describe('IssuePriorityField', () => {
       render(
         <IssuePriorityField
           {...defaultProps}
-          value="P3"
+          value={3}
           buttonClassName="pill-off"
           buttonSelectedClassName="pill-on"
         />
@@ -149,28 +149,26 @@ describe('IssuePriorityField', () => {
   })
 
   describe('click handlers', () => {
-    it('clicking the P3 button fires onChange with "P3"', () => {
+    it('clicking the P3 button fires onChange with 3', () => {
       const onChange = vi.fn()
       render(
-        <IssuePriorityField {...defaultProps} value="P2" onChange={onChange} />
+        <IssuePriorityField {...defaultProps} value={2} onChange={onChange} />
       )
       fireEvent.click(screen.getByTestId('create-priority-P3'))
       expect(onChange).toHaveBeenCalledTimes(1)
-      expect(onChange).toHaveBeenCalledWith('P3')
+      expect(onChange).toHaveBeenCalledWith(3)
     })
 
     it.each(PRIORITIES)(
-      'clicking the %s button fires onChange("%s") exactly once',
+      'clicking the P%s button fires onChange(%s) exactly once',
       p => {
         const onChange = vi.fn()
         render(
-          <IssuePriorityField
-            {...defaultProps}
-            value="P2"
-            onChange={onChange}
-          />
+          <IssuePriorityField {...defaultProps} value={2} onChange={onChange} />
         )
-        fireEvent.click(screen.getByTestId(`${defaultProps.testIdPrefix}-${p}`))
+        fireEvent.click(
+          screen.getByTestId(`${defaultProps.testIdPrefix}-P${p}`)
+        )
         expect(onChange).toHaveBeenCalledTimes(1)
         expect(onChange).toHaveBeenCalledWith(p)
       }
@@ -179,11 +177,11 @@ describe('IssuePriorityField', () => {
     it('clicking the currently-selected button still fires onChange (uncontrolled-style)', () => {
       const onChange = vi.fn()
       render(
-        <IssuePriorityField {...defaultProps} value="P2" onChange={onChange} />
+        <IssuePriorityField {...defaultProps} value={2} onChange={onChange} />
       )
       fireEvent.click(screen.getByTestId('create-priority-P2'))
       expect(onChange).toHaveBeenCalledTimes(1)
-      expect(onChange).toHaveBeenCalledWith('P2')
+      expect(onChange).toHaveBeenCalledWith(2)
     })
 
     it('does not mutate parent state without a click', () => {
@@ -203,9 +201,9 @@ describe('IssuePriorityField', () => {
         />
       )
       for (const p of PRIORITIES) {
-        expect(screen.getByTestId(`update-priority-${p}`)).toBeInTheDocument()
+        expect(screen.getByTestId(`update-priority-P${p}`)).toBeInTheDocument()
         // Old prefix should not be present.
-        expect(screen.queryByTestId(`create-priority-${p}`)).toBeNull()
+        expect(screen.queryByTestId(`create-priority-P${p}`)).toBeNull()
       }
       expect(
         screen.getByRole('radiogroup', { name: 'Update Priority' })

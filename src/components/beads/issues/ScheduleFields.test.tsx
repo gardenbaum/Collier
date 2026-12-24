@@ -22,7 +22,7 @@ const issue = {
   id: 'c-1',
   title: 't',
   status: 'open',
-  priority: 'P2',
+  priority: 2,
   issue_type: 'task',
   created_at: '2026-12-01T00:00:00Z',
   due_at: fromDateInput('2026-12-24', true),

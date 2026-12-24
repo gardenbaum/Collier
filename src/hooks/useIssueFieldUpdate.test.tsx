@@ -78,7 +78,7 @@ function makeIssue(id: string, overrides: Partial<Issue> = {}): Issue {
     id,
     title: `Issue ${id}`,
     status: 'open',
-    priority: 'P2',
+    priority: 2,
     issue_type: 'task',
     created_at: '2026-07-04T00:00:00Z',
     updated_at: null,

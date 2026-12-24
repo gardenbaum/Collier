@@ -61,6 +61,47 @@ describe('applyRows', () => {
   })
 })
 
+describe('applyRows with an order', () => {
+  const list = [row('a'), row('b'), row('c')]
+
+  it('puts a created row where bd lists it', () => {
+    const x = row('x')
+    const next = applyRows(list, new Map([['x', x]]), new Set(), [
+      'x',
+      'a',
+      'b',
+      'c',
+    ])
+    expect(next.map(r => r.id)).toEqual(['x', 'a', 'b', 'c'])
+    // Untouched rows keep their object.
+    expect(next[1]).toBe(list[0])
+  })
+
+  it('equals the baseline order after edits, creations and deletions', () => {
+    const b2 = row('b', 'B2')
+    const d = row('d')
+    const next = applyRows(
+      list,
+      new Map([
+        ['b', b2],
+        ['d', d],
+      ]),
+      new Set(['a']),
+      ['d', 'c', 'b']
+    )
+    expect(next).toEqual([d, list[2], b2])
+  })
+
+  it('returns the list itself when rows and order are unchanged', () => {
+    expect(applyRows(list, new Map(), new Set(), ['a', 'b', 'c'])).toBe(list)
+  })
+
+  it('keeps a row the order does not name, at the end', () => {
+    const next = applyRows(list, new Map(), new Set(), ['c', 'a'])
+    expect(next.map(r => r.id)).toEqual(['c', 'a', 'b'])
+  })
+})
+
 describe('applyBaseline', () => {
   it('reuses equal rows, keeps rows with a write in flight, adds new ones', () => {
     const same = row('a')

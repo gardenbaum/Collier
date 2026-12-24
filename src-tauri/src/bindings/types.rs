@@ -136,6 +136,12 @@ fn is_multi<T>(values: &Option<Vec<T>>) -> bool {
 }
 
 impl ListFilters {
+    /// No filter and no limit: the list is the whole workspace, i.e.
+    /// exactly what the watcher's snapshot holds.
+    pub fn is_unfiltered(&self) -> bool {
+        self.limit.is_none() && self.to_args().is_empty() && !self.needs_post_filter()
+    }
+
     /// Convert the filter struct into the `bd list` CLI argv (no leading
     /// subcommand, no trailing `--json` — the caller is responsible for
     /// adding both).
@@ -880,8 +886,8 @@ mod update_input_tests {
     /// applies status and labels and single values; Rust only
     /// post-filters multi-value priority, type and assignee. A single
     /// value is doubled here so the post-filter handles it too, which
-    /// checks the shared semantics (OR within a dimension, numeric 0
-    /// equals P0, case-sensitive assignees, unassigned never matches).
+    /// checks the shared semantics (OR within a dimension,
+    /// case-sensitive assignees, unassigned never matches).
     #[test]
     fn filter_parity_fixture_matches_the_frontend_cases() {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
@@ -890,10 +896,6 @@ mod update_input_tests {
         .expect("fixture is JSON");
         let issues: Vec<Issue> =
             serde_json::from_value(fixture["issues"].clone()).expect("fixture issues parse");
-        assert_eq!(
-            issues[0].priority, issues[1].priority,
-            "numeric 0 and \"P0\" normalise to the same priority"
-        );
 
         fn doubled<T: serde::de::DeserializeOwned + Clone>(
             v: &serde_json::Value,

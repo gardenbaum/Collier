@@ -18,12 +18,12 @@ export const TYPES = ['bug', 'feature', 'task', 'epic', 'chore'] as const
 export const LABELS = ['ui', 'backend', 'docs', 'perf', 'auth'] as const
 export const ASSIGNEES = ['alice', 'bob', 'carol'] as const
 
-/** A list issue as `bd list --json` emits it (priority as 0..4). */
+/** A list issue as `bd list --json` emits it. */
 export const issueArb = (index: number): fc.Arbitrary<Issue> =>
   fc
     .record({
       status: fc.constantFrom(...STATUSES),
-      priority: fc.integer({ min: 0, max: 4 }),
+      priority: fc.constantFrom<Issue['priority']>(0, 1, 2, 3, 4),
       issue_type: fc.constantFrom(...TYPES),
       labels: fc.uniqueArray(fc.constantFrom(...LABELS), { maxLength: 3 }),
       assignee: fc.option(fc.constantFrom(...ASSIGNEES), { nil: undefined }),
@@ -35,7 +35,6 @@ export const issueArb = (index: number): fc.Arbitrary<Issue> =>
           title: `Issue ${index}`,
           created_at: '2026-12-01T00:00:00Z',
           ...fields,
-          priority: fields.priority as unknown as Issue['priority'],
           labels: fields.labels.map(name => ({ name })),
         }) as Issue
     )
@@ -69,7 +68,7 @@ export function selectionArb(
     values.length === 0 ? fc.constant([] as T[]) : pick(values, max)
   return fc.record({
     status: dim(pools.statuses, 2),
-    priority: dim([0, 1, 2, 3, 4], many),
+    priority: dim<Issue['priority']>([0, 1, 2, 3, 4], many),
     type: dim(pools.types, many),
     labels: dim(pools.labels, 2),
     assignees: dim(pools.assignees, many),

@@ -46,13 +46,17 @@ export function classifyBatch(
 /**
  * Patch `list` with a delta in one pass: replace upserted rows in
  * place, drop deleted ones and append ids the list lacks (new
- * issues, in batch order). Returns `list` itself when nothing in it
- * changed, and keeps every untouched row object.
+ * issues, in batch order). With `order` (bd's id order, sent when
+ * that placement would differ from it) the rows are then put in
+ * that order; a row the order doesn't name keeps its place at the
+ * end. Returns `list` itself when nothing in it changed, and keeps
+ * every untouched row object.
  */
 export function applyRows(
   list: readonly Issue[],
   upserts: ReadonlyMap<string, Issue>,
-  deleted: ReadonlySet<string>
+  deleted: ReadonlySet<string>,
+  order?: readonly string[] | null
 ): Issue[] {
   let changed = false
   const seen = new Set<string>()
@@ -77,7 +81,27 @@ export function applyRows(
       next.push(issue)
     }
   }
-  return changed ? next : (list as Issue[])
+  if (order == null) return changed ? next : (list as Issue[])
+  const ordered = inOrder(next, order)
+  const same = !changed && ordered.every((row, index) => row === list[index])
+  return same ? (list as Issue[]) : ordered
+}
+
+/** `rows` in the order of `ids`; rows `ids` doesn't name come last. */
+function inOrder(rows: readonly Issue[], ids: readonly string[]): Issue[] {
+  const byId = new Map(rows.map(row => [row.id, row]))
+  const ordered: Issue[] = []
+  for (const id of ids) {
+    const row = byId.get(id)
+    if (row !== undefined) {
+      ordered.push(row)
+      byId.delete(id)
+    }
+  }
+  for (const row of rows) {
+    if (byId.has(row.id)) ordered.push(row)
+  }
+  return ordered
 }
 
 /**

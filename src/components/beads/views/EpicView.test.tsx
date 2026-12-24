@@ -48,14 +48,14 @@ function makeEpic(
     id: string
     title: string
     status: 'open' | 'in_progress' | 'blocked' | 'closed' | 'deferred'
-    priority: 'P0' | 'P1' | 'P2' | 'P3' | 'P4'
+    priority: 0 | 1 | 2 | 3 | 4
   }>
 ) {
   return {
     id: 'epic-1',
     title: 'Auth epic',
     status: 'open' as const,
-    priority: 'P1' as const,
+    priority: 1 as const,
     issue_type: 'epic' as const,
     created_at: '2026-06-16T00:00:00Z',
     updated_at: null,
@@ -80,13 +80,13 @@ function makeChild(
     title: string
     status: 'open' | 'in_progress' | 'blocked' | 'closed' | 'deferred'
     parent: string | null
-    priority: 'P0' | 'P1' | 'P2' | 'P3' | 'P4'
+    priority: 0 | 1 | 2 | 3 | 4
   }>
 ) {
   return {
     title: 'Login form',
     status: 'closed' as const,
-    priority: 'P2' as const,
+    priority: 2 as const,
     issue_type: 'task' as const,
     created_at: '2026-06-16T00:00:00Z',
     updated_at: null,
@@ -189,12 +189,12 @@ describe('EpicView', () => {
     const authEpic = makeEpic({
       id: 'epic-auth',
       title: 'Auth epic',
-      priority: 'P1',
+      priority: 1,
     })
     const perfEpic = makeEpic({
       id: 'epic-perf',
       title: 'Perf epic',
-      priority: 'P2',
+      priority: 2,
     })
     mockBdList.mockResolvedValue({
       status: 'ok',
@@ -703,9 +703,9 @@ describe('EpicView', () => {
       mockBdList.mockResolvedValue({
         status: 'ok',
         data: [
-          makeEpic({ id: 'epic-auth', priority: 'P1' }),
-          makeEpic({ id: 'epic-perf', priority: 'P2' }),
-          makeEpic({ id: 'epic-release', priority: 'P3' }),
+          makeEpic({ id: 'epic-auth', priority: 1 }),
+          makeEpic({ id: 'epic-perf', priority: 2 }),
+          makeEpic({ id: 'epic-release', priority: 3 }),
         ],
       })
 
@@ -740,8 +740,7 @@ describe('EpicView', () => {
         makeEpic({
           id: `epic-${i}`,
           title: `Epic ${i}`,
-          priority: `P${(i % 5).toString()}` as
-            'P0' | 'P1' | 'P2' | 'P3' | 'P4',
+          priority: (i % 5) as 0 | 1 | 2 | 3 | 4,
           status: 'open',
         })
       )
@@ -789,8 +788,7 @@ describe('EpicView', () => {
         makeEpic({
           id: `epic-${i}`,
           title: `Epic ${i}`,
-          priority: `P${(i % 5).toString()}` as
-            'P0' | 'P1' | 'P2' | 'P3' | 'P4',
+          priority: (i % 5) as 0 | 1 | 2 | 3 | 4,
           status: 'open',
         })
       )

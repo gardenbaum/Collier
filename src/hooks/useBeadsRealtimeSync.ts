@@ -10,9 +10,10 @@
  * session and revision, the activity entries Rust computed and the
  * kinds of data it touched. This hook:
  *
- *   - applies batches in order, once: old sessions and replays are
- *     ignored, and a gap asks Rust to resend its snapshot
- *     (`watcherResync`, no bd call) instead of guessing;
+ *   - hands every batch to `lib/watcher-sync`, which applies the
+ *     batches of a workspace in order, once, and one at a time: old
+ *     sessions and replays are ignored, and a gap or a failed write
+ *     asks Rust to resend its snapshot (`watcherResync`, no bd call);
  *   - writes each batch into the unfiltered list caches in one pass,
  *     keeping the object of every untouched row;
  *   - holds back rows of issues with an edit in flight
@@ -36,14 +37,17 @@ import { useWorkspaceStore } from '@/store/workspace-store'
 import {
   applyBaseline,
   applyRows,
-  classifyBatch,
   isStaleAfter,
   isUnfilteredList,
   mergeCategories,
   NO_CHANGES,
   WATCHER_BATCH_EVENT,
-  type BatchPosition,
 } from '@/lib/watcher-batch'
+import {
+  appliedPosition,
+  receiveBatch,
+  resetWatcherSyncForTests,
+} from '@/lib/watcher-sync'
 import { deferRow, hasWriteInFlight, markDeleted } from '@/lib/issue-revisions'
 
 /**
@@ -52,15 +56,16 @@ import { deferRow, hasWriteInFlight, markDeleted } from '@/lib/issue-revisions'
  */
 export const DEPENDENT_VIEWS_DELAY_MS = 100
 
-/** The last batch applied per workspace. */
-const positions = new Map<string, BatchPosition>()
-/** Workspaces with a resync request in flight. */
-const resyncing = new Set<string>()
-
 /** @internal Test helper: forget every applied batch. */
 export function resetWatcherPositionsForTests(): void {
-  positions.clear()
-  resyncing.clear()
+  resetWatcherSyncForTests()
+}
+
+/** Ask Rust to send `cwd`'s snapshot again as a baseline. */
+export function resyncWatcher(cwd: string): Promise<unknown> {
+  return commands.watcherResync(cwd).catch((error: unknown) => {
+    logger.warn('watcher resync failed', { error })
+  })
 }
 
 const unfilteredLists = (cwd: string) => ({
@@ -140,7 +145,7 @@ async function applyToCaches(
     markDeleted(cwd, id)
   }
   queryClient.setQueriesData<Issue[]>(unfilteredLists(cwd), prev =>
-    prev === undefined ? prev : applyRows(prev, upserts, deleted)
+    prev === undefined ? prev : applyRows(prev, upserts, deleted, batch.order)
   )
   if (deleted.size > 0) {
     // Filtered variants refetch, but a deleted row must vanish now.
@@ -178,7 +183,7 @@ export async function confirmIssues(
     return false
   }
   const { session, revision, issues } = result.data
-  const last = positions.get(cwd)
+  const last = appliedPosition(cwd)
   // A newer batch already carried these rows, or the watcher
   // restarted and its baseline is on the way.
   if (
@@ -262,16 +267,25 @@ export function useBeadsRealtimeSync(): void {
       if (d !== undefined && by > 0) d[key] = (d[key] ?? 0) + by
     }
 
-    const requestResync = (cwd: string): void => {
-      if (resyncing.has(cwd)) return
-      resyncing.add(cwd)
-      bump('resync')
-      void commands
-        .watcherResync(cwd)
-        .catch((error: unknown) =>
-          logger.warn('watcher resync failed', { error })
-        )
-        .finally(() => resyncing.delete(cwd))
+    const apply = async (batch: WatcherBatch, receivedAt: number) => {
+      const cwd = batch.repoPath
+      if (batch.kind === 'baseline') bump('dataReset')
+      if (batch.kind === 'store') bump('storeChanged')
+      if (batch.kind === 'delta') {
+        bump('issueCreated', batch.created.length)
+        bump('issueUpdated', batch.upserts.length - batch.created.length)
+        bump('issueDeleted', batch.deleted.length)
+      }
+      const at = Date.now()
+      useActivityStore.getState().recordMany(
+        cwd,
+        batch.activity.map(record => activityFromRecord(record, at))
+      )
+      const ids = await applyToCaches(queryClient, batch)
+      if (batch.kind !== 'baseline' || batch.activity.length > 0) {
+        measureUntilVisible(undefined, undefined, receivedAt)
+      }
+      scheduleDependentViews(cwd, batch.categories, ids)
     }
 
     const onBatch = (batch: WatcherBatch): void => {
@@ -281,39 +295,27 @@ export function useBeadsRealtimeSync(): void {
         bump('droppedRepoMismatch')
         return
       }
-      const verdict = classifyBatch(positions.get(cwd), batch)
-      if (verdict === 'stale') {
-        bump('droppedStale')
-        return
-      }
-      if (verdict === 'gap') {
-        logger.debug('watcher batch gap, resyncing', {
-          last: positions.get(cwd),
-          session: batch.session,
-          revision: batch.revision,
-        })
-        requestResync(cwd)
-        return
-      }
-      positions.set(cwd, { session: batch.session, revision: batch.revision })
-      if (batch.kind === 'baseline') bump('dataReset')
-      if (batch.kind === 'store') bump('storeChanged')
-      if (batch.kind === 'delta') {
-        bump('issueCreated', batch.created.length)
-        bump('issueUpdated', batch.upserts.length - batch.created.length)
-        bump('issueDeleted', batch.deleted.length)
-      }
-      if (batch.kind !== 'baseline' || batch.activity.length > 0) {
-        measureUntilVisible()
-      }
-      const at = Date.now()
-      useActivityStore.getState().recordMany(
-        cwd,
-        batch.activity.map(record => activityFromRecord(record, at))
-      )
-      void applyToCaches(queryClient, batch).then(ids =>
-        scheduleDependentViews(cwd, batch.categories, ids)
-      )
+      const receivedAt = performance.now()
+      void receiveBatch(batch, {
+        apply: next => apply(next, receivedAt),
+        resync: target => {
+          bump('resync')
+          return resyncWatcher(target)
+        },
+        onOutcome: (outcome, dropped, error) => {
+          if (outcome === 'stale') bump('droppedStale')
+          if (outcome === 'gap') {
+            logger.debug('watcher batch gap, resyncing', {
+              last: appliedPosition(cwd),
+              session: dropped.session,
+              revision: dropped.revision,
+            })
+          }
+          if (outcome === 'failed') {
+            logger.warn('watcher batch not applied, resyncing', { error })
+          }
+        },
+      })
     }
 
     listen<WatcherBatch>(WATCHER_BATCH_EVENT, event => onBatch(event.payload))

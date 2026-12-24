@@ -4,7 +4,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { i18n } from './i18n/config'
 import './i18n'
 import App from './App'
-import { commands } from './lib/tauri-bindings'
+import { commands, type IssuePriority } from './lib/tauri-bindings'
 import type { Issue, UpdateInput } from './lib/bindings'
 import { queryClient } from './lib/query-client'
 import { installQueryClient, useWorkspaceStore } from './store/workspace-store'
@@ -142,7 +142,7 @@ if (import.meta.env.VITE_E2E === '1') {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).__collierRevertIssue__ = async (
     issueId: string,
-    fields: { status?: string; priority?: number }
+    fields: { status?: string; priority?: IssuePriority }
   ): Promise<Issue> => {
     const cwd = useWorkspaceStore.getState().repoPath
     if (cwd === null) {
@@ -150,13 +150,7 @@ if (import.meta.env.VITE_E2E === '1') {
     }
     const input: UpdateInput = {}
     if (fields.status != null) input.status = fields.status
-    if (fields.priority != null) {
-      // IssuePriority is the specta string union "P0".."P4", but
-      // bd reads a bare integer 0..4 off the wire. The same dance
-      // `useIssueFieldUpdate` does in applyToIssue — see the
-      // ponytail in InlineIssueEdit.tsx for the full story.
-      input.priority = fields.priority as unknown as UpdateInput['priority']
-    }
+    if (fields.priority != null) input.priority = fields.priority
     // The spec's own inline edits may still hold the write lock when its
     // cleanup runs (the lock times out after 2 s). This is test
     // isolation, not the edit flow under test, so wait the lock out.

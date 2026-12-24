@@ -12,7 +12,7 @@ function makeNode(overrides: Partial<GraphNode> = {}): GraphNode {
     id: 'n',
     title: 'T',
     status: 'open',
-    priority: 'P2',
+    priority: 2,
     issueType: 'task',
     ...overrides,
   }

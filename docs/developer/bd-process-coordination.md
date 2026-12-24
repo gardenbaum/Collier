@@ -55,6 +55,18 @@ poll don't start a process each.
   revisions). Evaluations compute outside every lock; the old revision
   is freed when its last reader drops it. No view for another
   workspace, before the first read, after a stop or after a failed read.
+- `WatcherState::current(repo_path)` hands out the snapshot once it is
+  current (Native-02 B1): read at the workspace's read-share generation
+  of the call or later, so it holds every Collier write and change signal
+  known then. It answers at once when no write or signal came since the
+  snapshot's read, joins a read in flight or queued that covers the call,
+  and asks for one read otherwise. `None` without a watcher or when that
+  read fails.
+- `bd_list(cwd, filters)` with no filter and no limit is answered from
+  `current` (no bd process of its own); filtered lists, and workspaces
+  without a watcher, ask bd. In server mode a remote change is known
+  only after the hash poll saw it, so the list can trail the remote by
+  one poll interval, as the watcher batches do.
 - `bd_workspace_summary(cwd)` returns status counts only
   (`WorkspaceSummary`). Sources: the watcher view (no bd call), else
   `bd count --by-status --exclude-type gate --json` (gates are excluded

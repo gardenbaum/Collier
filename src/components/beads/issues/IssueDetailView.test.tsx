@@ -86,7 +86,7 @@ const issueFixture = {
   id: 'beads-42',
   title: 'Fix the thing',
   status: 'open' as const,
-  priority: 'P1' as const,
+  priority: 1 as const,
   issue_type: 'bug' as const,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: null,

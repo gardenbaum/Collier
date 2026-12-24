@@ -62,6 +62,10 @@ pub(super) struct RefresherInner<S: EventSink> {
     pub(super) last_success: std::sync::atomic::AtomicU64,
     /// Wakes everything waiting on this watcher when it stops (C05).
     pub(super) stop: tokio::sync::Notify,
+    /// Workspace generation ([`read_share`]) at the start of the read
+    /// in flight, and of the read the snapshot comes from.
+    pub(super) running_generation: std::sync::atomic::AtomicU64,
+    pub(super) snapshot_generation: std::sync::atomic::AtomicU64,
 }
 
 #[derive(Default)]
@@ -97,6 +101,8 @@ impl<S: EventSink> Refresher<S> {
                 failures: std::sync::atomic::AtomicU32::new(0),
                 last_success: std::sync::atomic::AtomicU64::new(0),
                 stop: tokio::sync::Notify::new(),
+                running_generation: std::sync::atomic::AtomicU64::new(0),
+                snapshot_generation: std::sync::atomic::AtomicU64::new(0),
             }),
         }
     }
@@ -156,6 +162,7 @@ impl<S: EventSink> Refresher<S> {
             return;
         }
         queue.running = true;
+        self.inner.mark_read_generation();
         drop(queue);
         let inner = Arc::clone(&self.inner);
         tauri::async_runtime::spawn(inner.run());
@@ -184,6 +191,49 @@ impl<S: EventSink> Refresher<S> {
         self.request(ChangeSignal::Touched);
         tokio::time::timeout(timeout, wait).await.ok()?;
         if self.is_stopped() || self.last_read_failed() {
+            return None;
+        }
+        inner.snapshot.current()
+    }
+
+    /// The snapshot, once it is current: read at the workspace
+    /// generation of this call or later, so it holds every write and
+    /// change signal known now (Native-02 B1). Answers at once when
+    /// the snapshot is current, waits for a read in flight or queued
+    /// that covers the call, and asks for one read otherwise. `None`
+    /// when that read failed, the watcher stopped or `timeout` passed;
+    /// the caller then reads by itself.
+    pub(super) async fn current_read(
+        &self,
+        timeout: Duration,
+    ) -> Option<Arc<watch_batch::Snapshot>> {
+        let inner = &self.inner;
+        let want = crate::beads::read_share::current_generation(&inner.repo_path);
+        let wait = async {
+            loop {
+                let notified = inner.read_finished.notified();
+                if inner.last_success.load(Ordering::SeqCst) > 0
+                    && inner.snapshot_generation.load(Ordering::SeqCst) >= want
+                    && !self.last_read_failed()
+                {
+                    return true;
+                }
+                let covered = {
+                    let queue = inner.lock_queue();
+                    queue.pending
+                        || (queue.running
+                            && inner.running_generation.load(Ordering::SeqCst) >= want)
+                };
+                if !covered {
+                    self.request(ChangeSignal::Touched);
+                }
+                notified.await;
+                if self.is_stopped() || self.last_read_failed() {
+                    return false;
+                }
+            }
+        };
+        if self.is_stopped() || !tokio::time::timeout(timeout, wait).await.ok()? {
             return None;
         }
         inner.snapshot.current()
@@ -227,6 +277,7 @@ impl<S: EventSink> RefresherInner<S> {
             let store_write = std::mem::take(&mut self.lock_queue().store_write);
             let seq = stats::next_reconcile_seq();
             let number = self.reads_started.fetch_add(1, Ordering::SeqCst) + 1;
+            let generation = self.running_generation.load(Ordering::SeqCst);
             let read_started = Instant::now();
             let read = (self.read)(self.repo_path.clone());
             let issues = tokio::select! {
@@ -247,6 +298,7 @@ impl<S: EventSink> RefresherInner<S> {
                     Some(issues) => {
                         self.failures.store(0, Ordering::SeqCst);
                         let folded = self.fold(issues, store_write);
+                        self.snapshot_generation.store(generation, Ordering::SeqCst);
                         self.last_success.store(number, Ordering::SeqCst);
                         folded
                     }
@@ -278,7 +330,17 @@ impl<S: EventSink> RefresherInner<S> {
                 return;
             }
             queue.pending = false;
+            self.mark_read_generation();
         }
+    }
+
+    /// Note the workspace generation the next read starts at. Called
+    /// with the queue locked, where a read is claimed, so
+    /// [`Refresher::current_read`] never sees a claimed read with the
+    /// generation of the one before (and asks for a needless read).
+    fn mark_read_generation(&self) {
+        let generation = crate::beads::read_share::current_generation(&self.repo_path);
+        self.running_generation.store(generation, Ordering::SeqCst);
     }
 
     /// Retry a failed read after 2 s, doubling per consecutive

@@ -19,7 +19,7 @@ const issue = (over: Partial<Issue> = {}) =>
     id: 'fx-32z',
     title: 'Login',
     status: 'open',
-    priority: 'P2',
+    priority: 2,
     issue_type: 'task',
     created_at: '2026-12-23T08:00:00Z',
     updated_at: '2026-12-23T09:00:00Z',

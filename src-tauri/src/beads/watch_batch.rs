@@ -106,7 +106,8 @@ impl Snapshot {
     }
 
     /// The list rows sent to the UI ([`Issue::row`], E04).
-    fn owned_rows(&self) -> Vec<Issue> {
+    /// The list rows ([`Issue::row`]) in bd's order.
+    pub fn owned_rows(&self) -> Vec<Issue> {
         self.rows.iter().map(|issue| issue.row()).collect()
     }
 }
@@ -249,6 +250,11 @@ pub struct WatcherBatch {
     pub created: Vec<String>,
     /// Ids that vanished (delta only).
     pub deleted: Vec<String>,
+    /// Every id in bd's order, on a delta whose rows the frontend
+    /// can't place by itself: it replaces updated rows where they
+    /// are, drops deleted ones and appends created ones in `upserts`
+    /// order. `None` when that already yields bd's order.
+    pub order: Option<Vec<String>>,
     pub activity: Vec<ActivityRecord>,
     pub categories: ChangeCategories,
     /// Facets of this revision (E05): set on a baseline and whenever a
@@ -365,6 +371,7 @@ pub fn fold(
                 upserts: Vec::new(),
                 created: Vec::new(),
                 deleted: Vec::new(),
+                order: None,
                 activity: Vec::new(),
                 categories: ChangeCategories {
                     store: true,
@@ -406,6 +413,7 @@ pub fn fold(
             revision: snapshot.revision,
             kind: BatchKind::Delta,
             upserts,
+            order: delta_order(prev, &snapshot, &created),
             created,
             deleted,
             activity,
@@ -420,6 +428,25 @@ pub fn fold(
     }
 }
 
+/// The id order a delta has to carry: `None` when the frontend's own
+/// placement (previous order without the deleted ids, then the
+/// created ids as the batch lists them) is already bd's order.
+fn delta_order(prev: &Snapshot, next: &Snapshot, created: &[String]) -> Option<Vec<String>> {
+    let next_ids: HashSet<&str> = next.rows().iter().map(|i| i.id.as_str()).collect();
+    let created_ids: HashSet<&str> = created.iter().map(String::as_str).collect();
+    let placed = prev
+        .rows()
+        .iter()
+        .map(|i| i.id.as_str())
+        .filter(|id| next_ids.contains(id) && !created_ids.contains(id))
+        .chain(created.iter().map(String::as_str));
+    if placed.eq(next.rows().iter().map(|i| i.id.as_str())) {
+        None
+    } else {
+        Some(next.rows().iter().map(|i| i.id.clone()).collect())
+    }
+}
+
 /// A baseline batch for `snapshot` (also used to heal a gap the
 /// frontend reported, without a new bd call).
 pub fn baseline_batch(snapshot: &Snapshot, repo_path: &str) -> WatcherBatch {
@@ -431,6 +458,7 @@ pub fn baseline_batch(snapshot: &Snapshot, repo_path: &str) -> WatcherBatch {
         upserts: snapshot.owned_rows(),
         created: Vec::new(),
         deleted: Vec::new(),
+        order: None,
         activity: Vec::new(),
         categories: ChangeCategories::everything(),
         facets: Some(snapshot.facets.to_wire(Some(snapshot.revision))),
@@ -663,6 +691,57 @@ mod tests {
             .chain(batch.deleted.iter().map(String::as_str))
             .collect();
         assert_eq!(all.len(), 3);
+    }
+
+    /// A3: the frontend appends created rows. A row bd lists
+    /// elsewhere needs the order with it; one bd appends does not.
+    #[test]
+    fn delta_carries_the_order_only_when_the_frontend_cannot_place_rows() {
+        let prev = start(vec![issue("a", "A"), issue("b", "B"), issue("c", "C")]);
+        let front = fold(
+            Some(&prev),
+            7,
+            "/r",
+            vec![
+                issue("x", "X"),
+                issue("a", "A"),
+                issue("b", "B"),
+                issue("c", "C"),
+            ],
+            false,
+        );
+        let batch = front.batch.expect("delta");
+        assert_eq!(batch.kind, BatchKind::Delta);
+        assert_eq!(
+            batch.order.as_deref(),
+            Some(&["x", "a", "b", "c"].map(String::from)[..])
+        );
+
+        let end = fold(
+            Some(&prev),
+            7,
+            "/r",
+            vec![issue("a", "A2"), issue("c", "C"), issue("y", "Y")],
+            false,
+        );
+        let batch = end.batch.expect("delta");
+        assert_eq!(batch.deleted, ["b"]);
+        assert_eq!(batch.order, None);
+
+        // An edit that also moves its row.
+        let moved = fold(
+            Some(&prev),
+            7,
+            "/r",
+            vec![issue("c", "C2"), issue("a", "A"), issue("b", "B")],
+            false,
+        );
+        let batch = moved.batch.expect("delta");
+        assert_eq!(ids(&batch), ["c"]);
+        assert_eq!(
+            batch.order.as_deref(),
+            Some(&["c", "a", "b"].map(String::from)[..])
+        );
     }
 
     #[test]

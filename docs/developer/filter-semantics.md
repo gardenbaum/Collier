@@ -17,7 +17,8 @@ and why the filter stays in the frontend (Collier-Native-01, E06).
 
 - Dimensions combine with AND. Within a dimension, values combine with OR, except labels.
 - Labels combine with AND: an issue must carry every selected label.
-- Priority compares the number: `0` and `"P0"` are the same priority (bd sends either form).
+- Priority is the number `0`..`4` everywhere: in bd's output, over IPC and in the stores. The
+  old `"P0"` spelling is refused; persisted filters and saved views are migrated once.
 - Labels and assignees are case-sensitive, like bd (`ui` is not `UI`, `ada` is not `Ada`).
 - An assignee filter never matches an unassigned issue.
 - Status is free text, so custom statuses (for example `review`) filter like the built-in ones.
@@ -29,7 +30,7 @@ and why the filter stays in the frontend (Collier-Native-01, E06).
 - `src/lib/filter-parity.test.ts` checks every case for `filterIssues` and checks that the
   board holds exactly the list's ids.
 - `bindings::types` tests (`filter_parity_fixture_matches_the_frontend_cases`) load the same
-  fixture in Rust. They check that numeric `0` and `"P0"` parse to the same priority and run
+  fixture in Rust and run
   every priority, type and assignee case through `ListFilters::matches`. Status and labels are
   bd's job on that path.
 - `IssueListView.test.tsx` ("filter and sort changes start no bd process") changes priority,

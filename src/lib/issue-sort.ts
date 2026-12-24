@@ -56,22 +56,6 @@ function statusRank(status: string): number {
   }
 }
 
-// ponytail: `IssuePriority` is `#[repr(u8)] Serialize_repr` on the Rust
-// side, so `bd list --json` emits priority as the bare integer 0..4
-// at runtime even though the generated TS type advertises the
-// "P0"|"P1"|...|"P4" string union. The sort runs in the browser over
-// the live data, so the lookup keys MUST be numbers — string keys
-// resolve to `undefined`, `undefined - undefined === NaN`, and the
-// sort treats every pair as equal, silently leaving the list in bd's
-// native order. Mirrors the EpicView priorityRank.
-const priorityRank: Record<number, number> = {
-  0: 0, // P0
-  1: 1, // P1
-  2: 2, // P2
-  3: 3, // P3
-  4: 4, // P4,
-}
-
 export function compareIssues(a: Issue, b: Issue, sort: SortState): number {
   const sign = sort.direction === 'asc' ? 1 : -1
   const primary = comparePrimary(a, b, sort.key, sign)
@@ -92,11 +76,8 @@ function comparePrimary(
       return a.id.localeCompare(b.id) * sign
     case 'status':
       return (statusRank(a.status) - statusRank(b.status)) * sign
-    case 'priority': {
-      const pa = priorityRank[Number(a.priority)] ?? Number.MAX_SAFE_INTEGER
-      const pb = priorityRank[Number(b.priority)] ?? Number.MAX_SAFE_INTEGER
-      return (pa - pb) * sign
-    }
+    case 'priority':
+      return (a.priority - b.priority) * sign
     case 'type':
       return a.issue_type.localeCompare(b.issue_type) * sign
     case 'assignee': {

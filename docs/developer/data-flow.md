@@ -37,10 +37,12 @@ in a terminal.
 4. **Publish.** One `beads-watcher-batch` event leaves Rust:
    `{ kind: "delta", session, revision: n+1, upserts: [proj-42], activity, categories: { rows: true }, facets }`.
    It only carries facets when the counts changed.
-5. **Apply.** `useBeadsRealtimeSync` drops batches from an older session or an old
-   revision, and asks for a resync on a gap. It patches the one row into the list
-   cache, sets `['beads','facets',cwd]`, and records the activity. A row with a local
-   edit in flight is deferred until the edit settles.
+5. **Apply.** `lib/watcher-sync` queues the batch for its workspace: batches are
+   applied one at a time, in order, and count as applied only once written. A batch
+   from an older session or an old revision is dropped; a gap or a failed write asks
+   for a resync. `useBeadsRealtimeSync` patches the one row into the list cache, sets
+   `['beads','facets',cwd]`, and records the activity. A row with a local edit in
+   flight is deferred until the edit settles.
 6. **Render.** List and board filter the cached rows locally. Only the windowed rows
    re-render: proj-42 moves to the Closed column, and the sidebar and rail counters
    change because the facets changed.

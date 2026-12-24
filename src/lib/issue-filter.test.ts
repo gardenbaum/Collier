@@ -4,13 +4,10 @@ import {
   filterIssues,
   isEmptySelection,
   matchesFilters,
-  priorityNumber,
   type IssueFilterSelection,
 } from './issue-filter'
 
-const issue = (
-  overrides: Omit<Partial<Issue>, 'priority'> & { priority?: number }
-): Issue =>
+const issue = (overrides: Partial<Issue>): Issue =>
   ({
     id: 'c-1',
     title: 't',
@@ -27,15 +24,6 @@ const none: IssueFilterSelection = {
   labels: [],
   assignees: [],
 }
-
-describe('priorityNumber', () => {
-  it('accepts the store, wire and plain string shapes', () => {
-    expect(priorityNumber('P3')).toBe(3)
-    expect(priorityNumber(1)).toBe(1)
-    expect(priorityNumber('4')).toBe(4)
-    expect(Number.isNaN(priorityNumber('xyz'))).toBe(true)
-  })
-})
 
 describe('filterIssues', () => {
   const issues = [
@@ -63,7 +51,7 @@ describe('filterIssues', () => {
 
   it('ORs values within status, priority, type and assignee', () => {
     expect(ids({ status: ['open', 'closed'] })).toEqual(['a', 'b', 'd'])
-    expect(ids({ priority: ['P0', 'P1'] })).toEqual(['a', 'b', 'c'])
+    expect(ids({ priority: [0, 1] })).toEqual(['a', 'b', 'c'])
     expect(ids({ type: ['bug', 'epic'] })).toEqual(['b'])
     expect(ids({ assignees: ['alice', 'bob'] })).toEqual(['a', 'c'])
   })
@@ -80,10 +68,10 @@ describe('filterIssues', () => {
   })
 
   it('ANDs the dimensions', () => {
-    expect(ids({ priority: ['P1'], status: ['in_progress'] })).toEqual(['c'])
-    expect(
-      ids({ priority: ['P1'], labels: ['urgent'], type: ['bug'] })
-    ).toEqual([])
+    expect(ids({ priority: [1], status: ['in_progress'] })).toEqual(['c'])
+    expect(ids({ priority: [1], labels: ['urgent'], type: ['bug'] })).toEqual(
+      []
+    )
   })
 })
 

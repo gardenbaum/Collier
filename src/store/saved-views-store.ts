@@ -13,7 +13,7 @@ import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
 import type { SortState } from '@/lib/issue-sort'
 import type { TableConfig } from '@/lib/table-columns'
-import type { IssueFilter } from './issue-filter-store'
+import { migrateStoredFilter, type IssueFilter } from './issue-filter-store'
 
 export interface SavedView {
   id: string
@@ -71,7 +71,26 @@ export const useSavedViewsStore = create<SavedViewsState>()(
             'deleteView'
           ),
       }),
-      { name: 'collier-saved-views', version: 1 }
+      {
+        name: 'collier-saved-views',
+        version: 2,
+        // v1 → v2: filter priorities were stored as "P0".."P4".
+        migrate: (persistedState: unknown) => {
+          const obj = persistedState as
+            Partial<Pick<SavedViewsState, 'byRepo'>> | undefined
+          return {
+            byRepo: Object.fromEntries(
+              Object.entries(obj?.byRepo ?? {}).map(([repo, views]) => [
+                repo,
+                views.map(v => ({
+                  ...v,
+                  filter: migrateStoredFilter(v.filter),
+                })),
+              ])
+            ),
+          }
+        },
+      }
     ),
     { name: 'saved-views-store' }
   )

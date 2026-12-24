@@ -207,6 +207,17 @@ impl WatcherState {
         self.refresher_for(repo_path)?.view()
     }
 
+    /// The active watcher's snapshot of `repo_path`, current as of
+    /// this call (see [`Refresher::current_read`]): at once when no
+    /// write or change signal came since its read, else after the
+    /// watcher's next read. `None` without a watcher for `repo_path`
+    /// or when that read failed; callers fall back to their own read.
+    pub async fn current(&self, repo_path: &str) -> Option<Arc<watch_batch::Snapshot>> {
+        self.refresher_for(repo_path)?
+            .current_read(Duration::from_secs(15))
+            .await
+    }
+
     fn refresher_for(&self, repo_path: &str) -> Option<Refresher<AppHandle>> {
         let guard = self.inner.lock().ok()?;
         let handle = guard.as_ref()?;
@@ -398,6 +409,31 @@ pub fn watcher_refresh(state: tauri::State<'_, WatcherState>, repo_path: String)
         }
         None => false,
     }
+}
+
+/// Where a watcher stands, for [`watcher_position`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatcherPosition {
+    pub session: u32,
+    pub revision: u32,
+}
+
+/// Tauri command: the session and revision of the active watcher's
+/// snapshot, without a bd call. The frontend compares it with the
+/// last batch it applied (window focus) and asks for a resync when
+/// they differ: a lost last batch has no successor to reveal the gap.
+/// `None` without a watcher for `repo_path` or before its first read.
+#[tauri::command]
+pub fn watcher_position(
+    state: tauri::State<'_, WatcherState>,
+    repo_path: String,
+) -> Option<WatcherPosition> {
+    let snapshot = state.refresher_for(&repo_path)?.view()?;
+    Some(WatcherPosition {
+        session: snapshot.session,
+        revision: snapshot.revision,
+    })
 }
 
 /// Rows of a confirmed watcher read, for [`watcher_confirm`].
@@ -1156,6 +1192,106 @@ mod tests {
         assert_eq!(events.len(), 1, "{events:?}");
         assert_eq!(events[0].0, WATCHER_BATCH_EVENT);
         assert_eq!(events[0].1["upserts"][0]["status"], ISSUE_STATUS_CLOSED);
+    }
+
+    /// A reader that counts its reads; read `n` waits for a permit
+    /// when `gated(n)`, and fails when `fails(n)`.
+    fn counting_read(
+        issues: Vec<Issue>,
+        gated: fn(usize) -> bool,
+        fails: fn(usize) -> bool,
+    ) -> (
+        ReadFn,
+        Arc<std::sync::atomic::AtomicUsize>,
+        Arc<tokio::sync::Semaphore>,
+    ) {
+        let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        let read: ReadFn = {
+            let (reads, gate) = (Arc::clone(&reads), Arc::clone(&gate));
+            Box::new(move |_| {
+                let n = reads.fetch_add(1, Ordering::SeqCst);
+                let gate = Arc::clone(&gate);
+                let issues = issues.clone();
+                Box::pin(async move {
+                    if gated(n) {
+                        let _permit = gate.acquire().await.expect("gate open");
+                    }
+                    (!fails(n)).then_some(issues)
+                })
+            })
+        };
+        (read, reads, gate)
+    }
+
+    /// B1: a snapshot read at the current generation answers at once.
+    #[test]
+    fn current_read_answers_from_a_current_snapshot_without_a_read() {
+        let open = vec![make_issue("beads-1", "Keep", ISSUE_STATUS_OPEN.to_string())];
+        let (read, reads, _gate) = counting_read(open, |_| false, |_| false);
+        let (refresher, _sink) = recording_refresher_with(Path::new("/repo-current-1"), read);
+        refresher.request(ChangeSignal::Touched);
+        assert!(wait_until(Duration::from_secs(5), || refresher
+            .view()
+            .is_some()
+            && !refresher.inner.lock_queue().running));
+        let snapshot =
+            tauri::async_runtime::block_on(refresher.current_read(Duration::from_secs(5)));
+        assert_eq!(snapshot.expect("current snapshot").len(), 1);
+        assert_eq!(reads.load(Ordering::SeqCst), 1, "no read of its own");
+    }
+
+    /// B1: after a write (a new generation) the snapshot is behind;
+    /// the caller gets the watcher's next read, not the old rows.
+    #[test]
+    fn current_read_waits_for_one_read_after_a_write() {
+        let open = vec![make_issue("beads-1", "Keep", ISSUE_STATUS_OPEN.to_string())];
+        let path = Path::new("/repo-current-2");
+        let (read, reads, _gate) = counting_read(open, |_| false, |_| false);
+        let (refresher, _sink) = recording_refresher_with(path, read);
+        refresher.request(ChangeSignal::Touched);
+        assert!(wait_until(Duration::from_secs(5), || !refresher
+            .inner
+            .lock_queue()
+            .running));
+        crate::beads::read_share::bump_generation(path);
+        let snapshot =
+            tauri::async_runtime::block_on(refresher.current_read(Duration::from_secs(5)));
+        assert!(snapshot.is_some());
+        assert_eq!(reads.load(Ordering::SeqCst), 2, "exactly one more read");
+    }
+
+    /// B1: the list asked for while the watcher's first read runs
+    /// waits for that read instead of starting a second one.
+    #[test]
+    fn current_read_joins_a_read_that_covers_the_call() {
+        let open = vec![make_issue("beads-1", "Keep", ISSUE_STATUS_OPEN.to_string())];
+        let (read, reads, gate) = counting_read(open, |n| n == 0, |_| false);
+        let (refresher, _sink) = recording_refresher_with(Path::new("/repo-current-3"), read);
+        // Asked right behind the watcher's first request (the app's
+        // start): the read may not even have begun.
+        refresher.request(ChangeSignal::Touched);
+        let waiter = {
+            let refresher = refresher.clone();
+            tauri::async_runtime::spawn(async move {
+                refresher.current_read(Duration::from_secs(5)).await
+            })
+        };
+        std::thread::sleep(Duration::from_millis(50));
+        gate.add_permits(1);
+        let snapshot = tauri::async_runtime::block_on(waiter).expect("join");
+        assert_eq!(snapshot.expect("snapshot of the running read").len(), 1);
+        assert_eq!(reads.load(Ordering::SeqCst), 1, "no second read");
+    }
+
+    /// B1: a failed read answers `None`; the caller reads by itself.
+    #[test]
+    fn current_read_gives_up_when_the_read_fails() {
+        let (read, _reads, _gate) = counting_read(Vec::new(), |_| false, |_| true);
+        let (refresher, _sink) = recording_refresher_with(Path::new("/repo-current-4"), read);
+        let snapshot =
+            tauri::async_runtime::block_on(refresher.current_read(Duration::from_secs(5)));
+        assert!(snapshot.is_none());
     }
 
     #[test]

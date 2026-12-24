@@ -47,8 +47,23 @@ pub fn list_argv(filters: &ListFilters) -> Vec<String> {
 /// hides them by default, which silently shrinks the list the user
 /// sees. The frontend's status filter is the surface for "hide
 /// closed"; the app never hides them by default.
+///
+/// The unfiltered list is what the active watcher's snapshot holds:
+/// it is answered from there without a bd process (Native-02 B1), at
+/// once when the snapshot is current, else by the watcher's next
+/// read. Without a watcher for `cwd`, or when that read fails, bd is
+/// asked as for any filtered list.
 #[tauri::command]
-pub async fn bd_list(cwd: String, filters: ListFilters) -> BdResult<Vec<Issue>> {
+pub async fn bd_list(
+    state: tauri::State<'_, crate::beads::watcher::WatcherState>,
+    cwd: String,
+    filters: ListFilters,
+) -> BdResult<Vec<Issue>> {
+    if filters.is_unfiltered() {
+        if let Some(snapshot) = state.current(&cwd).await {
+            return Ok(snapshot.owned_rows());
+        }
+    }
     let path = std::path::PathBuf::from(&cwd);
     // Multi-value priority / type / assignee filters cannot be
     // expressed on the bd CLI (Collier-328); apply them here. The

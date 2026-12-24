@@ -33,7 +33,7 @@ const graph = (n: number): Graph => ({
     id: `n${i}`,
     title: 't',
     status: 'open',
-    priority: 'P2',
+    priority: 2,
     issueType: 'task',
   })),
   edges: [],
