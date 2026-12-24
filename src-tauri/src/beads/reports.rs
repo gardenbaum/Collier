@@ -197,11 +197,19 @@ pub fn evaluate(issues: &[Arc<Issue>], request: &ReportRequest) -> Report {
     }
 }
 
+/// One CSV cell. Text starting like a formula (`=`, `+`, `-`, `@`,
+/// tab, CR) gets a leading `'`, so a spreadsheet shows a title such as
+/// `=1+1` as text instead of running it.
 fn csv_field(value: &str) -> String {
+    let value = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    };
     if value.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", value.replace('"', "\"\""))
     } else {
-        value.to_owned()
+        value
     }
 }
 
@@ -405,5 +413,9 @@ mod tests {
         assert!(csv.contains("window,0,,\n"));
         assert!(csv.contains("P4,0,0,0,0\n"));
         assert!(csv.ends_with("e1,\"Say \"\"hi\"\", world\",1,2\n"));
+        assert_eq!(csv_field("=1+1"), "'=1+1");
+        assert_eq!(csv_field("@SUM(A1)"), "'@SUM(A1)");
+        assert_eq!(csv_field("-2,3"), "\"'-2,3\"");
+        assert_eq!(csv_field("plain"), "plain");
     }
 }
