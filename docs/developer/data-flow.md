@@ -83,8 +83,12 @@ real tracker.
   and the capability is checked again after five minutes at most.
 - **Caches.** At most six full workspace datasets stay cached (LRU). Workspaces beyond
   that are read again when you open them.
-- **Desktop memory.** App and WebView memory have not been measured in CI. Endurance
-  reports mark them as open.
+- **Desktop memory.** The `app-memory` job of `endurance.yml` (Collier-8jw) runs the
+  built app under Xvfb, cycles views, opens issues and changes one from the terminal,
+  and samples the resident memory of `collier` and its WebKit processes from /proc
+  (`tests/e2e/app-memory/`). Growth compares the median of the first and last quarter
+  of the samples. A local 2-minute run with the 25-issue fixture (24.12.2026): app
+  about 185 MB, WebKit about 460 MB, no growth.
 
 ## Historical notes (not current)
 

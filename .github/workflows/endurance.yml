@@ -7,6 +7,11 @@ name: endurance
 # shows p50/p95, the memory series and the process counts, and flags a
 # read median more than 10 % slower than the baseline for remeasuring.
 # Times only compare across comparable runners.
+#
+# The app-memory job (Collier-8jw) runs the built desktop app under
+# Xvfb in parallel: it cycles views, opens issues and changes one from
+# the terminal for app_minutes, and samples the resident memory of the
+# collier process and its WebKit processes from /proc.
 
 on:
   workflow_dispatch:
@@ -20,6 +25,9 @@ on:
       burst:
         description: Issues changed per load phase
         default: '500'
+      app_minutes:
+        description: Duration of the app memory run
+        default: '30'
 
 permissions:
   contents: read
@@ -112,7 +120,7 @@ jobs:
               print(f"Dolt store (.beads): {st['first']:.0f} MB after the first cycle, {st['last']:.0f} MB at the end")
           print(f"Max child processes after a cycle: {max(s['child_processes'] or 0 for s in r['samples'])}")
           print(f"Regression check: {json.dumps(r['regression'])}")
-          print("App and WebView memory: open (needs the desktop app)")
+          print("App and WebView memory: see the app-memory job")
           PY
 
       - name: Upload reports
@@ -123,4 +131,113 @@ jobs:
           path: |
             ${{ runner.temp }}/baseline.json
             ${{ runner.temp }}/endurance.json
+          if-no-files-found: warn
+
+  app-memory:
+    name: app memory (${{ inputs.app_minutes }} min)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          save-if: false
+
+      - name: Install Linux Tauri v2 + E2E runtime dependencies
+        uses: ./.github/actions/setup-linux-deps
+        with:
+          extra-packages: libayatana-appindicator3-dev xvfb
+
+      - name: Install WebKitWebDriver
+        run: |
+          sudo apt-get -o Acquire::Retries=5 install -y webkitgtk-webdriver \
+            || sudo apt-get -o Acquire::Retries=5 install -y webkit2gtk-driver
+          command -v WebKitWebDriver
+
+      - name: Install Beads (bd)
+        run: |
+          set -euo pipefail
+          url="https://github.com/steveyegge/beads/releases/download/${BEADS_VERSION}/beads_${BEADS_VERSION#v}_linux_amd64.tar.gz"
+          curl -sSL --fail "$url" | sudo tar xz -C /usr/local/bin bd
+          bd --version
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --version "^2.0" --locked
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build the app (debug, no bundle)
+        env:
+          VITE_E2E: '1'
+        run: bun run tauri build --debug --no-bundle
+
+      - name: Generate fixture workspace
+        run: scripts/make-fixture.sh /tmp/app-memory-ws
+
+      - name: Start tauri-driver under Xvfb
+        run: |
+          set -euo pipefail
+          cd /tmp/app-memory-ws
+          export WEBKIT_DISABLE_SANDBOX_THIS_PROCESS=1
+          export WEBKIT_DISABLE_DMABUF_RENDERER=1
+          export GIO_USE_VFS=local
+          export NO_AT_BRIDGE=1
+          nohup dbus-run-session -- xvfb-run -a tauri-driver --port 4444 \
+            > /tmp/tauri-driver.log 2>&1 &
+          for _ in $(seq 1 120); do
+            if curl -sf http://127.0.0.1:4444/status > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          tail -50 /tmp/tauri-driver.log >&2 || true
+          exit 1
+
+      - name: App memory run
+        env:
+          COLLIER_APP_MEMORY_MINUTES: ${{ inputs.app_minutes }}
+          COLLIER_APP_MEMORY_WORKSPACE: /tmp/app-memory-ws
+          COLLIER_APP_MEMORY_OUT: ${{ runner.temp }}/app-memory.json
+        run: bunx wdio run tests/e2e/app-memory/wdio.conf.ts
+
+      - name: Summary
+        if: always()
+        env:
+          OUT: ${{ runner.temp }}/app-memory.json
+        run: |
+          if [ ! -f "$OUT" ]; then
+            echo "No app memory report: the run failed before writing it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 - "$OUT" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"### App memory, {r['minutes']} min, {r['cycles']} cycles, {len(r['samples'])} samples")
+          print("| process | first MB | max MB | last MB | growth |")
+          print("| --- | --- | --- | --- | --- |")
+          for key, label in (("app", "collier"), ("webkit", "WebKit processes"), ("total", "total")):
+              s = r[key]
+              print(f"| {label} | {s['first']/1024:.0f} | {s['max']/1024:.0f} | {s['last']/1024:.0f} | {s['growthPct']:+.1f} % |")
+          print(f"\nGrowth compares the median of the first and last quarter of the samples. Max processes: {r['maxProcesses']}")
+          PY
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-memory-${{ inputs.app_minutes }}min
+          path: ${{ runner.temp }}/app-memory.json
           if-no-files-found: warn
