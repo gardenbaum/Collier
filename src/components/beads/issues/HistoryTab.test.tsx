@@ -72,7 +72,12 @@ describe('HistoryTab', () => {
     render(<HistoryTab cwd="/r" issueId="c-1" />)
     fireEvent.click(await screen.findByTestId('history-restore'))
     await waitFor(() => {
-      expect(cmd.bdUpdate).toHaveBeenCalledWith('/r', 'c-1', { priority: 2 })
+      expect(cmd.bdUpdate).toHaveBeenCalledWith(
+        '/r',
+        'c-1',
+        { priority: 2 },
+        null
+      )
     })
     await waitFor(() => expect(mockToast.success).toHaveBeenCalled())
   })

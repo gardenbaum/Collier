@@ -58,11 +58,13 @@ use tauri::{AppHandle, Emitter};
 
 use crate::beads::{remote_poll, stats, storage, watch_batch, BdError, Issue, IssueRow};
 
+mod pending;
 mod poll;
 mod refresher;
 mod signals;
 mod snapshot;
 
+pub use pending::{Ended, PendingWrites, WriteEnd};
 use poll::*;
 use refresher::*;
 use signals::*;
@@ -224,6 +226,34 @@ impl WatcherState {
         self.refresher_for(repo_path)?.current_now()
     }
 
+    /// A write to issue `id` of `repo_path` starts (C3). With
+    /// `optimistic`, that row is shown until the write is confirmed.
+    /// Hand the write's answer to [`WriteTicket::finish`]; a ticket
+    /// dropped without it counts as a write whose outcome is unknown.
+    /// Without a watcher for `repo_path` the ticket does nothing.
+    pub fn write(&self, repo_path: &str, id: &str, optimistic: Option<IssueRow>) -> WriteTicket {
+        let refresher = self.refresher_for(repo_path);
+        // A row for another issue than the one written is not shown.
+        let optimistic = optimistic.filter(|row| row.id == id);
+        let began = optimistic.is_some() && refresher.is_some();
+        if let (Some(refresher), Some(row)) = (&refresher, optimistic) {
+            refresher.begin_write(row);
+        }
+        WriteTicket {
+            refresher,
+            id: id.to_string(),
+            began,
+        }
+    }
+
+    /// Issue `id` of `repo_path` was deleted by a command: it leaves
+    /// the view at once; the next read confirms it.
+    pub fn note_deleted(&self, repo_path: &str, id: &str) {
+        if let Some(refresher) = self.refresher_for(repo_path) {
+            refresher.note_deleted(id);
+        }
+    }
+
     fn refresher_for(&self, repo_path: &str) -> Option<Refresher<AppHandle>> {
         let guard = self.inner.lock().ok()?;
         let handle = guard.as_ref()?;
@@ -231,6 +261,39 @@ impl WatcherState {
             return None;
         }
         handle.refresher.clone()
+    }
+}
+
+/// One write to one issue, from its start to bd's answer
+/// ([`WatcherState::write`]).
+pub struct WriteTicket {
+    refresher: Option<Refresher<AppHandle>>,
+    id: String,
+    began: bool,
+}
+
+impl WriteTicket {
+    /// The write ended with `result`: bd's answer is shown at once, a
+    /// refusal gives the confirmed row back, an unclear outcome keeps
+    /// what is shown until the next read settles it.
+    pub fn finish(mut self, result: &Result<Issue, BdError>) {
+        let end = match result {
+            Ok(issue) if issue.id == self.id => WriteEnd::Accepted(Box::new(issue.row())),
+            Ok(_) | Err(BdError::WriteUnclear { .. }) => WriteEnd::Unclear,
+            Err(_) => WriteEnd::Refused,
+        };
+        if let Some(refresher) = self.refresher.take() {
+            refresher.end_write(&self.id, self.began, end);
+        }
+    }
+}
+
+impl Drop for WriteTicket {
+    fn drop(&mut self) {
+        // The command was dropped before bd answered.
+        if let Some(refresher) = self.refresher.take() {
+            refresher.end_write(&self.id, self.began, WriteEnd::Unclear);
+        }
     }
 }
 
@@ -439,43 +502,6 @@ pub fn watcher_position(
     Some(WatcherPosition {
         session: snapshot.session,
         revision: snapshot.revision,
-    })
-}
-
-/// Rows of a confirmed watcher read, for [`watcher_confirm`].
-#[derive(Debug, Clone, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ConfirmedRows {
-    pub session: u32,
-    pub revision: u32,
-    /// One entry per requested id: the row, or `null` if it is gone.
-    pub issues: Vec<Option<IssueRow>>,
-}
-
-/// Tauri command: wait for a watcher read that starts after this
-/// call (so it sees every write that finished before it) and return
-/// the requested rows from it (B05). Errors when that read fails or
-/// no watcher covers `repo_path`.
-#[tauri::command]
-pub async fn watcher_confirm(
-    state: tauri::State<'_, WatcherState>,
-    repo_path: String,
-    ids: Vec<String>,
-) -> Result<ConfirmedRows, String> {
-    let refresher = state
-        .refresher_for(&repo_path)
-        .ok_or_else(|| "no watcher for this workspace".to_string())?;
-    let snapshot = refresher
-        .fresh_read(Duration::from_secs(15))
-        .await
-        .ok_or_else(|| "the confirming read failed".to_string())?;
-    Ok(ConfirmedRows {
-        session: snapshot.session,
-        revision: snapshot.revision,
-        issues: ids
-            .iter()
-            .map(|id| snapshot.get(id).map(|issue| issue.row()))
-            .collect(),
     })
 }
 
@@ -1228,6 +1254,152 @@ mod tests {
             })
         };
         (read, reads, gate)
+    }
+
+    /// A reader over a list the test can change, and a helper that
+    /// runs one read to its end.
+    fn changing_read(issues: Vec<Issue>) -> (ReadFn, Arc<Mutex<Vec<Issue>>>) {
+        let store = Arc::new(Mutex::new(issues));
+        let read: ReadFn = {
+            let store = Arc::clone(&store);
+            Box::new(move |_| {
+                let issues = store.lock().expect("store").clone();
+                Box::pin(async move { Some(issues) })
+            })
+        };
+        (read, store)
+    }
+
+    fn read_once(refresher: &Refresher<Recorder>) {
+        refresher.request(ChangeSignal::Touched);
+        settle(refresher);
+    }
+
+    fn titles(event: &serde_json::Value) -> Vec<String> {
+        event["upserts"]
+            .as_array()
+            .expect("upserts")
+            .iter()
+            .map(|row| row["title"].as_str().expect("title").to_string())
+            .collect()
+    }
+
+    /// C3: the row of a write in flight goes out at once, covers
+    /// whatever a read brings meanwhile, and gives way to bd's answer.
+    #[test]
+    fn a_write_in_flight_is_never_undone_by_a_read() {
+        let path = Path::new("/repo-pending-accepted");
+        let open = make_issue("a", "Old", ISSUE_STATUS_OPEN.to_string());
+        let (read, store) = changing_read(vec![open.clone()]);
+        let (refresher, sink) = recording_refresher_with(path, read);
+        read_once(&refresher);
+        let baseline = sink.take();
+        let r0 = baseline[0].1["revision"].as_u64().unwrap();
+
+        let mut typed = open.row();
+        typed.title = "Typed".to_string();
+        refresher.begin_write(typed);
+        let events = sink.take();
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0].1["kind"], "delta");
+        assert_eq!(events[0].1["revision"].as_u64().unwrap(), r0 + 1);
+        assert_eq!(titles(&events[0].1), ["Typed"]);
+        assert_eq!(events[0].1["pending"], serde_json::json!(["a"]));
+
+        // Someone else assigns the issue while the write runs: the
+        // read still carries the old title.
+        store.lock().unwrap()[0].assignee = Some("bob".to_string());
+        read_once(&refresher);
+        let events = sink.take();
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(titles(&events[0].1), ["Typed"], "the typed row stays");
+        assert_eq!(events[0].1["pending"], serde_json::json!(["a"]));
+        // A resync must not undo it either.
+        assert!(refresher.resync());
+        assert_eq!(titles(&sink.take()[0].1), ["Typed"]);
+
+        // bd accepts the write.
+        crate::beads::read_share::bump_generation(path);
+        let saved = {
+            let mut store = store.lock().unwrap();
+            store[0].title = "Typed".to_string();
+            store[0].row()
+        };
+        refresher.end_write("a", true, WriteEnd::Accepted(Box::new(saved)));
+        settle(&refresher);
+        let events = sink.take();
+        assert_eq!(titles(&events[0].1), ["Typed"]);
+        assert_eq!(events[0].1["upserts"][0]["assignee"], "bob", "bd's answer");
+        for (_, event) in &events {
+            assert_eq!(event["pending"], serde_json::json!([]), "{event}");
+        }
+        assert!(
+            refresher.inner.lock_view().is_empty(),
+            "confirmed by the read"
+        );
+    }
+
+    /// A watcher over one issue "a" titled "Old", read once, with a
+    /// write of the title "Typed" in flight.
+    fn typing_refresher(path: &Path) -> (Refresher<Recorder>, Recorder) {
+        let open = make_issue("a", "Old", ISSUE_STATUS_OPEN.to_string());
+        let (read, _store) = changing_read(vec![open.clone()]);
+        let (refresher, sink) = recording_refresher_with(path, read);
+        read_once(&refresher);
+        sink.take();
+        let mut typed = open.row();
+        typed.title = "Typed".to_string();
+        refresher.begin_write(typed);
+        (refresher, sink)
+    }
+
+    /// C3: a deleted issue leaves the view at once and takes its
+    /// pending row along.
+    #[test]
+    fn a_deleted_issue_leaves_the_view_at_once() {
+        let (refresher, sink) = typing_refresher(Path::new("/repo-pending-deleted"));
+        sink.take();
+        refresher.note_deleted("a");
+        let events = sink.take();
+        assert_eq!(events[0].1["deleted"], serde_json::json!(["a"]));
+        assert_eq!(events[0].1["pending"], serde_json::json!([]));
+        assert!(refresher.inner.lock_view().is_empty());
+    }
+
+    /// C3: a refused write gives the confirmed row back at once,
+    /// without a read.
+    #[test]
+    fn a_refused_write_shows_the_confirmed_row_again() {
+        let path = Path::new("/repo-pending-refused");
+        let (refresher, sink) = typing_refresher(path);
+        refresher.end_write("a", true, WriteEnd::Refused);
+        let events = sink.take();
+        assert_eq!(events.len(), 2, "{events:?}");
+        assert_eq!(titles(&events[1].1), ["Old"]);
+        assert_eq!(events[1].1["pending"], serde_json::json!([]));
+        assert!(refresher.inner.lock_view().is_empty());
+    }
+
+    /// C3: a write without an answer keeps its row; the next read
+    /// decides. Here it did not commit, and nothing else changed, so
+    /// the confirmed row has to go out without a diff.
+    #[test]
+    fn an_unclear_write_is_settled_by_the_next_read() {
+        let path = Path::new("/repo-pending-unclear");
+        let (refresher, sink) = typing_refresher(path);
+        crate::beads::read_share::bump_generation(path);
+        refresher.end_write("a", true, WriteEnd::Unclear);
+        settle(&refresher);
+        let events = sink.take();
+        assert_eq!(events.len(), 2, "{events:?}");
+        assert_eq!(titles(&events[0].1), ["Typed"]);
+        assert_eq!(titles(&events[1].1), ["Old"], "the read did not see it");
+        let revisions: Vec<u64> = events
+            .iter()
+            .map(|(_, e)| e["revision"].as_u64().unwrap())
+            .collect();
+        assert_eq!(revisions[1], revisions[0] + 1, "no gap for the frontend");
+        assert!(refresher.inner.lock_view().is_empty());
     }
 
     /// I1: a batch says when its read was asked for, started and

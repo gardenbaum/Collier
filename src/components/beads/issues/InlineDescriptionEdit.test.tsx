@@ -14,7 +14,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
 import type { IssueRow } from '@/lib/tauri-bindings'
-import { toIssueRow } from '@/lib/issue-row'
+import { toIssueRow } from '@/test/issue-rows'
+import { getWorkspaceRows } from '@/lib/workspace-rows'
+import { seedWorkspaceRows } from '@/test/workspace-rows'
 
 const { mockBdUpdate } = vi.hoisted(() => ({
   mockBdUpdate: vi.fn(),
@@ -196,9 +198,14 @@ describe('InlineDescriptionEdit — edit flow', () => {
     // title / status / priority / assignee leaks. Sending the full
     // struct would cause the CLI to write a no-op history entry
     // for every unchanged field.
-    expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-      description: 'Updated body text.',
-    })
+    expect(mockBdUpdate).toHaveBeenCalledWith(
+      '/repo',
+      'beads-42',
+      {
+        description: 'Updated body text.',
+      },
+      null
+    )
   })
 
   it('sends an empty description (clear) for whitespace-only drafts', async () => {
@@ -216,9 +223,14 @@ describe('InlineDescriptionEdit — edit flow', () => {
     fireEvent.click(screen.getByTestId('inline-description-save'))
 
     await waitFor(() => {
-      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        description: '',
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        {
+          description: '',
+        },
+        null
+      )
     })
   })
 
@@ -255,9 +267,14 @@ describe('InlineDescriptionEdit — edit flow', () => {
     fireEvent.click(screen.getByTestId('inline-description-save'))
 
     await waitFor(() => {
-      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        description: '',
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        {
+          description: '',
+        },
+        null
+      )
     })
   })
 
@@ -347,7 +364,7 @@ describe('InlineDescriptionEdit — optimistic cache patch', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/repo'], [baseRow])
+    seedWorkspaceRows('/repo', [baseRow])
     qc.setQueryData(['beads', 'show', '/repo', 'beads-42'], baseIssue)
 
     // Pending promise so the React state stays "in flight" long
@@ -385,13 +402,13 @@ describe('InlineDescriptionEdit — optimistic cache patch', () => {
       ])
       expect(cachedShow?.description).toBe('optimistic value')
     })
-    expect(qc.getQueryData<IssueRow[]>(['beads', 'list', '/repo'])).toEqual([
-      baseRow,
-    ])
+    expect(getWorkspaceRows('/repo')).toEqual([baseRow])
+    // No optimistic row goes to Rust either: nothing a row shows changed.
+    expect(mockBdUpdate.mock.calls[0]?.[3]).toBeNull()
 
     // Resolve the mutation; the success path keeps the optimistic
     // value (now authoritative from the server response). The list
-    // takes the answer's row, still without the text.
+    // row comes from the watcher, not from here.
     await act(async () => {
       resolveUpdate({
         status: 'ok',
@@ -402,11 +419,7 @@ describe('InlineDescriptionEdit — optimistic cache patch', () => {
         },
       })
     })
-    const cachedList = qc.getQueryData<IssueRow[]>(['beads', 'list', '/repo'])
-    expect(cachedList).toEqual([
-      { ...baseRow, updated_at: '2026-06-18T00:00:00Z' },
-    ])
-    expect(cachedList?.[0]).not.toHaveProperty('description')
+    expect(getWorkspaceRows('/repo')).toEqual([baseRow])
     expect(
       qc.getQueryData<Issue>(['beads', 'show', '/repo', 'beads-42'])
         ?.description
@@ -421,7 +434,7 @@ describe('InlineDescriptionEdit — optimistic cache patch', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/repo'], [baseRow])
+    seedWorkspaceRows('/repo', [baseRow])
     qc.setQueryData(['beads', 'show', '/repo', 'beads-42'], baseIssue)
 
     mockBdUpdate.mockRejectedValue({
@@ -447,7 +460,7 @@ describe('InlineDescriptionEdit — optimistic cache patch', () => {
     // After the error, the detail reverts to the original
     // description; the list row was never patched.
     await waitFor(() => {
-      const cachedList = qc.getQueryData<IssueRow[]>(['beads', 'list', '/repo'])
+      const cachedList = getWorkspaceRows('/repo')
       const cachedShow = qc.getQueryData<Issue>([
         'beads',
         'show',
@@ -548,9 +561,14 @@ describe('InlineTextFieldEdit — notes / design / acceptance (Collier-3rb)', ()
     fireEvent.click(screen.getByTestId('inline-acceptance-save'))
 
     await waitFor(() => {
-      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        acceptanceCriteria: 'Tests pass',
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        {
+          acceptanceCriteria: 'Tests pass',
+        },
+        null
+      )
     })
   })
 
@@ -575,9 +593,14 @@ describe('InlineTextFieldEdit — notes / design / acceptance (Collier-3rb)', ()
     fireEvent.click(screen.getByTestId('inline-notes-save'))
 
     await waitFor(() => {
-      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        notes: '',
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        {
+          notes: '',
+        },
+        null
+      )
     })
   })
 
@@ -595,9 +618,14 @@ describe('InlineTextFieldEdit — notes / design / acceptance (Collier-3rb)', ()
     fireEvent.click(screen.getByTestId('inline-design-save'))
 
     await waitFor(() => {
-      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        design: 'Use a queue',
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        {
+          design: 'Use a queue',
+        },
+        null
+      )
     })
   })
 })

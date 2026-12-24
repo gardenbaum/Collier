@@ -7,8 +7,9 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
-import type { IssueRow } from '@/lib/tauri-bindings'
-import { toIssueRow } from '@/lib/issue-row'
+import { toIssueRow } from '@/test/issue-rows'
+import { getWorkspaceRows } from '@/lib/workspace-rows'
+import { seedWorkspaceRows } from '@/test/workspace-rows'
 import { issueCommands, registerCommands } from '@/lib/commands'
 import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
@@ -83,9 +84,14 @@ describe('IssueActions', () => {
     fireEvent.click(screen.getByTestId('issue-action-claim'))
 
     await waitFor(() => {
-      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        claim: true,
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        {
+          claim: true,
+        },
+        null
+      )
     })
   })
 
@@ -155,7 +161,7 @@ describe('IssueActions', () => {
     })
   })
 
-  it('puts the row of the answer into the lists and merges it into the detail', async () => {
+  it('merges the answer into the detail and leaves the list row to the watcher', async () => {
     const detail: Issue = {
       ...openIssue,
       description: 'Long text',
@@ -166,9 +172,8 @@ describe('IssueActions', () => {
     const answer: Issue = { ...bare, status: 'closed' }
     mockBdClose.mockResolvedValue({ status: 'ok', data: answer })
     const qc = new QueryClient()
-    const listKey = ['beads', 'list', '/repo', {}]
     const showKey = ['beads', 'show', '/repo', 'beads-42']
-    qc.setQueryData<IssueRow[]>(listKey, [toIssueRow(detail)])
+    seedWorkspaceRows('/repo', [toIssueRow(detail)])
     qc.setQueryData<Issue>(showKey, detail)
     const { IssueActions } = await importSut()
     render(
@@ -181,17 +186,13 @@ describe('IssueActions', () => {
     fireEvent.click(screen.getByTestId('issue-close-confirm'))
 
     await waitFor(() => {
-      expect(qc.getQueryData<IssueRow[]>(listKey)).toEqual([
-        { ...toIssueRow(detail), status: 'closed' },
-      ])
+      expect(qc.getQueryData<Issue>(showKey)).toEqual({
+        ...detail,
+        status: 'closed',
+      })
     })
-    expect(qc.getQueryData<IssueRow[]>(listKey)?.[0]).not.toHaveProperty(
-      'description'
-    )
-    expect(qc.getQueryData<Issue>(showKey)).toEqual({
-      ...detail,
-      status: 'closed',
-    })
+    // The list row is Rust's to send (the answer arrives as a batch).
+    expect(getWorkspaceRows('/repo')).toEqual([toIssueRow(detail)])
   })
 
   it('closes without a reason when the field stays empty', async () => {
@@ -327,9 +328,14 @@ describe('IssueActions', () => {
     })
 
     await waitFor(() => {
-      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        claim: true,
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        {
+          claim: true,
+        },
+        null
+      )
     })
   })
 

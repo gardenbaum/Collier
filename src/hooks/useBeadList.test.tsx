@@ -1,37 +1,34 @@
 /**
- * Tests for useBeadList — the shared fetch hook for the
- * full-bead-list views (`EpicView`, `StatusOverviewView`).
+ * Tests for useBeadList — the full issue list of a workspace.
  *
  * Contract:
- *   - Queries `commands.bdList(cwd, {})` keyed by
- *     `['beads', 'list', cwd, {}]`.
- *   - Returns the issue array on `ok`.
- *   - Throws (surfaces via `error`) on a non-`ok` IPC result.
- *   - The hook is disabled when `cwd === null` (no query fires
- *     before a workspace is selected).
- *
- * **Keyspace**: the realtime sync + invalidation hooks
- * (`useBeadsRealtimeSync`, `useBeadsInvalidation`) patch every
- * cached list variant via the 3-segment prefix
- * `['beads', 'list', cwd]`. The 4-segment key here is a
- * sub-query of that prefix so the watcher lands `created` /
- * `updated` / `deleted` events on the EpicView / StatusOverview
- * cache in ≤1s without the consumers re-subscribing.
+ *   - `data` is what the workspace rows store holds.
+ *   - One loader query (`['beads', 'rows', cwd]`) calls
+ *     `commands.bdList(cwd, {})` once and seeds the store.
+ *   - A watcher batch that arrives while the load runs wins.
+ *   - Once the watcher feeds the workspace, the loader asks it for a
+ *     read instead of loading the list.
+ *   - A failed load is the hook's error.
+ *   - Disabled when `cwd === null`.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { useBeadList } from './useBeadList'
+import { loadWorkspaceRows, useBeadList } from './useBeadList'
 import type { IssueRow } from '@/lib/tauri-bindings'
+import { applyBatchToRows, getWorkspaceRows } from '@/lib/workspace-rows'
+import { seedWorkspaceRows, watcherBatch } from '@/test/workspace-rows'
 
-const { mockBdList } = vi.hoisted(() => ({
+const { mockBdList, mockWatcherRefresh } = vi.hoisted(() => ({
   mockBdList: vi.fn(),
+  mockWatcherRefresh: vi.fn(),
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     bdList: mockBdList,
+    watcherRefresh: mockWatcherRefresh,
   },
 }))
 
@@ -60,21 +57,28 @@ function makeIssue(id: string, overrides: Partial<IssueRow> = {}): IssueRow {
   }
 }
 
-function makeWrapper() {
-  const client = new QueryClient({
+function makeClient() {
+  return new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: 0 },
     },
   })
+}
+
+function makeWrapper(client: QueryClient = makeClient()) {
   function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>
   }
   return Wrapper
 }
 
+const baseline = (cwd: string, upserts: IssueRow[]) =>
+  applyBatchToRows(watcherBatch(cwd, { kind: 'baseline', upserts }))
+
 describe('useBeadList', () => {
   beforeEach(() => {
     mockBdList.mockReset()
+    mockWatcherRefresh.mockReset()
   })
 
   it('calls commands.bdList(cwd, {}) exactly once and returns the data array on ok', async () => {
@@ -132,78 +136,130 @@ describe('useBeadList', () => {
     expect(mockBdList).not.toHaveBeenCalled()
   })
 
-  it('uses the 4-segment query key so the realtime sync prefix matches', async () => {
+  it('keeps the loader under a key of its own, not a list key', async () => {
     mockBdList.mockResolvedValue({ status: 'ok', data: [] })
-
-    const client = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false, gcTime: 0 },
-      },
-    })
-    function Wrapper({ children }: { children: ReactNode }) {
-      return (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      )
-    }
-
-    renderHook(() => useBeadList('/fake'), { wrapper: Wrapper })
-
-    // The 4-segment key shape is what makes the realtime sync
-    // (`setQueriesData({ queryKey: ['beads', 'list', cwd] })`)
-    // find this cache entry — pinning the literal shape guards
-    // against an accidental refactor that breaks the ≤1s patch
-    // contract for EpicView / StatusOverviewView.
+    const client = makeClient()
+    renderHook(() => useBeadList('/fake'), { wrapper: makeWrapper(client) })
     await waitFor(() => {
-      const cached = client.getQueryCache().findAll()
-      const keys = cached.map(q => JSON.stringify(q.queryKey))
-      expect(keys).toContain(JSON.stringify(['beads', 'list', '/fake', {}]))
+      const keys = client
+        .getQueryCache()
+        .findAll()
+        .map(q => JSON.stringify(q.queryKey))
+      expect(keys).toEqual([JSON.stringify(['beads', 'rows', '/fake'])])
     })
+    // The rows are in the store, not in the query.
+    expect(getWorkspaceRows('/fake')).toEqual([])
+    expect(client.getQueryData(['beads', 'rows', '/fake'])).toBe(0)
+  })
+
+  it('shows rows the store already holds while the load runs', () => {
+    seedWorkspaceRows('/fake', [makeIssue('task-1')])
+    mockBdList.mockReturnValue(new Promise(() => undefined))
+    const { result } = renderHook(() => useBeadList('/fake'), {
+      wrapper: makeWrapper(),
+    })
+    expect(result.current.data?.map(i => i.id)).toEqual(['task-1'])
+    expect(result.current.isLoading).toBe(false)
+  })
+
+  it('follows the store: a batch re-renders, the array is stable between', async () => {
+    mockBdList.mockResolvedValue({ status: 'ok', data: [makeIssue('task-1')] })
+    const { result, rerender } = renderHook(() => useBeadList('/fake'), {
+      wrapper: makeWrapper(),
+    })
+    await waitFor(() => expect(result.current.data).toHaveLength(1))
+    const first = result.current.data
+    rerender()
+    expect(result.current.data).toBe(first)
+    act(
+      () =>
+        void applyBatchToRows(
+          watcherBatch('/fake', {
+            upserts: [makeIssue('task-2')],
+            created: ['task-2'],
+          })
+        )
+    )
+    expect(result.current.data?.map(i => i.id)).toEqual(['task-1', 'task-2'])
+  })
+
+  it('a baseline that arrives during the load wins over the loaded rows', async () => {
+    let answer!: (value: unknown) => void
+    mockBdList.mockReturnValue(new Promise(resolve => (answer = resolve)))
+    const { result } = renderHook(() => useBeadList('/fake'), {
+      wrapper: makeWrapper(),
+    })
+    expect(result.current.isLoading).toBe(true)
+    act(
+      () => void baseline('/fake', [makeIssue('task-1', { title: 'watcher' })])
+    )
+    // The rows are there before the load answers.
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.data?.[0]?.title).toBe('watcher')
+    await act(async () => {
+      answer({ status: 'ok', data: [makeIssue('task-1', { title: 'older' })] })
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(mockBdList).toHaveBeenCalledTimes(1))
+    expect(result.current.data?.[0]?.title).toBe('watcher')
+    expect(result.current.error).toBeNull()
+  })
+
+  it('asks the watcher for a read instead of loading a list it feeds', async () => {
+    baseline('/fake', [makeIssue('task-1')])
+    mockWatcherRefresh.mockResolvedValue(true)
+    const client = makeClient()
+    const { result } = renderHook(() => useBeadList('/fake'), {
+      wrapper: makeWrapper(client),
+    })
+    await waitFor(() =>
+      expect(mockWatcherRefresh).toHaveBeenCalledWith('/fake')
+    )
+    expect(result.current.data).toHaveLength(1)
+    // A broad invalidation after a write costs one more read request.
+    await act(() => client.invalidateQueries({ queryKey: ['beads'] }))
+    expect(mockWatcherRefresh).toHaveBeenCalledTimes(2)
+    expect(mockBdList).not.toHaveBeenCalled()
+  })
+
+  it('loads the list again when the watcher is gone', async () => {
+    baseline('/fake', [makeIssue('task-1')])
+    mockWatcherRefresh.mockRejectedValue(new Error('no ipc'))
+    mockBdList.mockResolvedValue({ status: 'ok', data: [makeIssue('task-9')] })
+    const { result } = renderHook(() => useBeadList('/fake'), {
+      wrapper: makeWrapper(),
+    })
+    await waitFor(() =>
+      expect(result.current.data?.map(i => i.id)).toEqual(['task-9'])
+    )
+    mockWatcherRefresh.mockResolvedValue(false)
+    expect(await loadWorkspaceRows('/fake')).toBe(1)
+    expect(mockBdList).toHaveBeenCalledTimes(2)
+  })
+
+  it('reloads on invalidation without a watcher', async () => {
+    mockBdList.mockResolvedValue({ status: 'ok', data: [makeIssue('task-1')] })
+    const client = makeClient()
+    const { result } = renderHook(() => useBeadList('/fake'), {
+      wrapper: makeWrapper(client),
+    })
+    await waitFor(() => expect(result.current.data).toHaveLength(1))
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [makeIssue('task-1'), makeIssue('task-2')],
+    })
+    await act(() => client.invalidateQueries({ queryKey: ['beads'] }))
+    expect(result.current.data).toHaveLength(2)
+    expect(mockWatcherRefresh).not.toHaveBeenCalled()
   })
 
   it('queryFn throws a defensive error when invoked with cwd === null', async () => {
-    // The `enabled: cwd !== null` gate at the bottom of useBeadList
-    // keeps queryFn from running automatically while no workspace is
-    // selected, but queryFn itself still carries the same null-check
-    // as an explicit throw (useBeadList.ts L80-82) — the comment
-    // there calls it a defensive backstop for a future regression of
-    // the `enabled` gate. This test exercises that backstop directly
-    // by registering the hook with cwd=null (which seeds a cache
-    // entry whose queryFn closure captures cwd=null) and then
-    // invoking the registered queryFn out of band. The thrown error
-    // is the only observable proof that the inner guard still fires,
-    // and pinning its message guards against a typo like
-    // `throw new Error(...)` losing the literal `cwd is null` string
-    // the production stack traces rely on.
-    const client = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false, gcTime: 0 },
-      },
-    })
-    function Wrapper({ children }: { children: ReactNode }) {
-      return (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      )
-    }
-
-    renderHook(() => useBeadList(null), { wrapper: Wrapper })
-
-    const query = client
-      .getQueryCache()
-      .find({ queryKey: ['beads', 'list', null, {}] })
-    // Belt and braces: confirm the entry registered with cwd=null —
-    // otherwise the test below would silently cover a stale cache
-    // from a prior render.
-    if (!query) throw new Error('expected query entry for cwd=null')
-    // The registered queryFn is the same closure the hook wires up —
-    // invoking it out of band drives the L80-82 guard with cwd=null
-    // captured in scope. The throw must surface unchanged to the
-    // caller's `error` channel if the `enabled` gate ever regressed.
-    const queryFn = query.options.queryFn as () => Promise<unknown>
-    expect(queryFn).toBeDefined()
-    await expect(queryFn()).rejects.toThrow('useBeadList: cwd is null')
-    // The throw must short-circuit before any `commands.bdList` call —
-    // otherwise a regression that flipped the order would still hit
-    // the wire and burn a real repo roundtrip from the defensive path.
+    // `enabled: cwd !== null` keeps the loader from running while no
+    // workspace is selected; the loader itself still refuses, before
+    // any IPC call.
+    await expect(loadWorkspaceRows(null)).rejects.toThrow(
+      'useBeadList: cwd is null'
+    )
     expect(mockBdList).not.toHaveBeenCalled()
   })
 })

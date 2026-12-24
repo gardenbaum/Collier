@@ -8,7 +8,7 @@ and why the filter stays in the frontend (Collier-Native-01, E06).
 
 | Layer                                      | What it does                                                                                                                                                                          |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useBeadList` (TanStack)                   | Holds the one unfiltered dataset per workspace (`bd_list(cwd, {})`), kept current by watcher batches.                                                                                 |
+| `useBeadList` (rows store)                 | Holds the one unfiltered dataset per workspace (`bd_list(cwd, {})`), kept current by watcher batches.                                                                                 |
 | `filterIssues` (`src/lib/issue-filter.ts`) | The single filter for the list, the board and saved views. Returns the input array when nothing is selected.                                                                          |
 | `buildBoard` (`src/lib/board.ts`)          | Groups the already filtered rows into lanes and columns. It never filters on its own.                                                                                                 |
 | `ListFilters` (Rust)                       | Only for direct `bd_list` callers: single values go to bd as flags, multi-value priority, type and assignee are post-filtered by `ListFilters::matches`. No view uses it for filters. |

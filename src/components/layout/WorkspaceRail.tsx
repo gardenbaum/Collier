@@ -3,7 +3,7 @@
  * known workspace (emoji or initials), so switching is one click.
  *
  * Each button shows how many issues are still open in that workspace,
- * read from the cached issue dataset (`['beads', 'list', path, {}]`):
+ * read from the cached facets (`['beads', 'facets', path]`):
  * the active workspace always has it, others once they were opened
  * or loaded by "All projects". The rail never starts a bd call for a
  * workspace that isn't active.

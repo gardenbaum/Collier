@@ -8,15 +8,15 @@
  * in one place. The pattern is:
  *
  *   1. User picks a new value in the dropdown.
- *   2. The TanStack Query cache for `['beads', 'list', cwd]` (and the
- *      `['beads', 'show', cwd, issueId]` cache, if mounted) is
- *      patched in place via `setQueryData`. The UI re-renders with
- *      the new value immediately — this is the "optimistic" half.
+ *   2. The hook computes the list row the user should see and
+ *      sends it with the write. Rust shows it at once as a watcher
+ *      batch (the "optimistic" half); the cached detail
+ *      (`['beads', 'show', cwd, issueId]`, if mounted) is patched
+ *      in place.
  *   3. The `bd update` Tauri command runs in the background. On
- *      success, `onSuccess` patches the list/show caches with the
- *      returned issue; the watcher's next batch (handled by
- *      `useBeadsRealtimeSync`) confirms it. On
- *      error, we revert the cache patch and toast a message.
+ *      success Rust shows bd's answer and the hook puts it into the
+ *      detail. On error Rust shows the confirmed row again, the
+ *      hook reverts the detail and toasts a message.
  *
  * Each subcomponent renders the existing badge / pill (StatusPill,
  * PriorityDot, TypeIcon) plus an `<select>` overlay that's invisible
@@ -110,24 +110,10 @@ interface InlineCellBaseProps {
  * cell's call site collapses to a single `useInlineFieldMutation(
  * cwd, issue.id)` line.
  *
- * ponytail: optimistic update strategy. The issue list view
- * keys its query as `['beads', 'list', cwd, filters]` — the
- * `filters` segment carries the active sidebar selection, so a
- * query exists for EVERY (status, priority, type, label,
- * assignee) combination the user has visited, not just one
- * cache slot. Patching only `['beads', 'list', cwd]` (no
- * filters) leaves the rendered list stale until the watcher
- * tick reconciles, which is exactly what the r3-inline-edit E2E
- * observed as "row X status never updated to open
- * optimistically". The shared hook walks every list cache
- * variant for this cwd and patches each one in place. The
- * detail drawer (`['beads', 'show', cwd, issueId]`) is
- * single-keyed, so it patches as before.
- *
- * The watcher tick (which always fires after a successful bd
- * write) will refetch every list variant and confirm the
- * optimistic value. On mutation error, the hook reverts every
- * patch and toasts the error.
+ * Optimistic update strategy: see `useIssueFieldUpdate`. The list
+ * row belongs to Rust (it arrives as a watcher batch); the hook only
+ * patches the detail drawer (`['beads', 'show', cwd, issueId]`) and
+ * reverts it on a mutation error.
  */
 type Field =
   | { kind: 'status'; value: string }

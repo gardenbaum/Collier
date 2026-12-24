@@ -134,9 +134,9 @@ function DiagnosticsContent() {
           value={cache.issuesInMemory}
         />
         <Metric
-          id="writes-tracked"
-          label={t('diagnostics.writesTracked')}
-          value={cache.writesTracked}
+          id="writes-pending"
+          label={t('diagnostics.writesPending')}
+          value={cache.writesPending}
         />
         <Metric
           id="queries"

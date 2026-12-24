@@ -52,7 +52,7 @@ pub(super) struct RefresherInner<S: EventSink> {
     /// The server poll then reads again even if no hash moved.
     pub(super) last_read_failed: AtomicBool,
     /// Reads started / finished so far, and a wake-up for
-    /// [`Refresher::fresh_read`] waiters.
+    /// [`Refresher::current_read`] waiters.
     pub(super) reads_started: std::sync::atomic::AtomicU64,
     pub(super) reads_done: std::sync::atomic::AtomicU64,
     pub(super) read_finished: tokio::sync::Notify,
@@ -66,6 +66,10 @@ pub(super) struct RefresherInner<S: EventSink> {
     /// in flight, and of the read the snapshot comes from.
     pub(super) running_generation: std::sync::atomic::AtomicU64,
     pub(super) snapshot_generation: std::sync::atomic::AtomicU64,
+    /// Rows of writes not confirmed yet, laid over every batch (C3).
+    /// Held while a batch is built and sent, so folds and writes
+    /// reach the frontend in one order.
+    pub(super) view: Mutex<PendingWrites>,
 }
 
 #[derive(Default)]
@@ -106,6 +110,7 @@ impl<S: EventSink> Refresher<S> {
                 stop: tokio::sync::Notify::new(),
                 running_generation: std::sync::atomic::AtomicU64::new(0),
                 snapshot_generation: std::sync::atomic::AtomicU64::new(0),
+                view: Mutex::new(PendingWrites::default()),
             }),
         }
     }
@@ -174,32 +179,6 @@ impl<S: EventSink> Refresher<S> {
 }
 
 impl<S: EventSink> Refresher<S> {
-    /// Wait for a read that starts after this call and return the
-    /// snapshot it produced (B05: settle a race between an edit and
-    /// a watcher batch). `None` when that read failed or the watcher
-    /// stopped.
-    pub(super) async fn fresh_read(&self, timeout: Duration) -> Option<Arc<watch_batch::Snapshot>> {
-        let inner = &self.inner;
-        // Every read numbered above `floor` starts after this call:
-        // a read running now has number `floor` (or lower).
-        let floor = inner.reads_started.load(Ordering::SeqCst);
-        let wait = async {
-            loop {
-                let notified = inner.read_finished.notified();
-                if inner.reads_done.load(Ordering::SeqCst) > floor {
-                    return;
-                }
-                notified.await;
-            }
-        };
-        self.request(ChangeSignal::Touched);
-        tokio::time::timeout(timeout, wait).await.ok()?;
-        if self.is_stopped() || self.last_read_failed() {
-            return None;
-        }
-        inner.snapshot.current()
-    }
-
     /// The snapshot if it is current right now (see
     /// [`Refresher::current_read`]), without waiting or reading.
     /// For answers a single cheap bd call gives as well: when a write
@@ -267,17 +246,85 @@ impl<S: EventSink> Refresher<S> {
             self.request(ChangeSignal::Touched);
             return false;
         };
-        self.inner.send_batch(watch_batch::baseline_batch(
-            &snapshot,
-            &self.inner.repo_path_str,
-        ));
+        let mut view = self.inner.lock_view();
+        // Taken again under the lock: a write may just have moved it.
+        let snapshot = self.inner.snapshot.current().unwrap_or(snapshot);
+        let mut batch = watch_batch::baseline_batch(&snapshot, &self.inner.repo_path_str);
+        view.cover(&mut batch);
+        self.inner.send_batch(batch);
         true
+    }
+
+    /// A write to an issue starts; `row` is what the user should see
+    /// until it is confirmed. Goes out at once (C3).
+    pub(super) fn begin_write(&self, row: IssueRow) {
+        let mut view = self.inner.lock_view();
+        view.begin(row.clone());
+        self.inner.send_view(&mut view, vec![row]);
+    }
+
+    /// A command deleted issue `id`: tell the frontend now, the next
+    /// read confirms it.
+    pub(super) fn note_deleted(&self, id: &str) {
+        {
+            let mut view = self.inner.lock_view();
+            if let Some(snapshot) = self.inner.snapshot.advance() {
+                let mut batch =
+                    watch_batch::view_batch(&snapshot, &self.inner.repo_path_str, Vec::new());
+                batch.deleted.push(id.to_string());
+                view.cover(&mut batch);
+                self.inner.send_batch(batch);
+            }
+        }
+        self.request(ChangeSignal::Touched);
+    }
+
+    /// A write to `id` ended. `began` says whether
+    /// [`Self::begin_write`] was called for it.
+    pub(super) fn end_write(&self, id: &str, began: bool, end: WriteEnd) {
+        let refused = end == WriteEnd::Refused;
+        {
+            let generation = crate::beads::read_share::current_generation(&self.inner.repo_path);
+            let mut view = self.inner.lock_view();
+            match view.end(id, began, end, generation) {
+                Ended::Show(row) => self.inner.send_view(&mut view, vec![*row]),
+                Ended::Confirmed => {
+                    let row = self
+                        .inner
+                        .snapshot
+                        .current()
+                        .and_then(|s| s.get(id).map(|i| i.row()));
+                    self.inner.send_view(&mut view, row.into_iter().collect());
+                }
+                Ended::Nothing => {}
+            }
+        }
+        if !refused {
+            // The read that confirms it.
+            self.request(ChangeSignal::Touched);
+        }
     }
 }
 
 impl<S: EventSink> RefresherInner<S> {
     pub(super) fn lock_queue(&self) -> std::sync::MutexGuard<'_, RefreshQueue> {
         self.queue.lock().expect("refresh queue poisoned")
+    }
+
+    pub(super) fn lock_view(&self) -> std::sync::MutexGuard<'_, PendingWrites> {
+        self.view.lock().expect("pending writes poisoned")
+    }
+
+    /// Send `rows` as a change of the view alone, under the next
+    /// revision. Nothing before the first read: the frontend has no
+    /// rows yet, and the baseline will be covered.
+    fn send_view(&self, view: &mut PendingWrites, rows: Vec<IssueRow>) {
+        let Some(snapshot) = self.snapshot.advance() else {
+            return;
+        };
+        let mut batch = watch_batch::view_batch(&snapshot, &self.repo_path_str, rows);
+        view.cover(&mut batch);
+        self.send_batch(batch);
     }
 
     pub(super) async fn until_stopped(&self) {
@@ -329,7 +376,8 @@ impl<S: EventSink> RefresherInner<S> {
                             read_started_at,
                             read_finished_at: unix_ms(),
                         };
-                        let folded = self.fold_timed(issues, store_write, Some(timing));
+                        let folded =
+                            self.fold_timed(issues, store_write, Some((timing, generation)));
                         self.snapshot_generation.store(generation, Ordering::SeqCst);
                         self.last_success.store(number, Ordering::SeqCst);
                         folded
@@ -411,14 +459,39 @@ impl<S: EventSink> RefresherInner<S> {
         &self,
         issues: Vec<Issue>,
         store_write: bool,
-        timing: Option<ReadTiming>,
+        read: Option<(ReadTiming, u64)>,
     ) -> Folded {
         let repo_path = &self.repo_path_str;
+        let mut view = self.lock_view();
         let count = u32::try_from(issues.len()).unwrap_or(u32::MAX);
         let diff_started = Instant::now();
         let folded = self.snapshot.fold(repo_path, issues, store_write);
         let diff_ms = elapsed_ms(diff_started);
-        let Some(mut batch) = folded.batch else {
+        // Writes this read has seen are confirmed: their rows come off
+        // the view. Where the confirmed row differs from the one shown
+        // and the diff doesn't carry it, it is sent along.
+        let confirmed = read.map_or_else(Vec::new, |(_, generation)| view.confirmed_by(generation));
+        let mut settled: Vec<IssueRow> = confirmed
+            .into_iter()
+            .filter_map(|shown| {
+                let row = folded.snapshot.get(&shown.id)?.row();
+                (row != shown).then_some(row)
+            })
+            .collect();
+        let timing = read.map(|(timing, _)| timing);
+        let batch = match folded.batch {
+            Some(mut batch) => {
+                settled.retain(|row| !batch.upserts.iter().any(|sent| sent.id == row.id));
+                batch.upserts.append(&mut settled);
+                Some(batch)
+            }
+            None if settled.is_empty() => None,
+            None => self
+                .snapshot
+                .advance()
+                .map(|snapshot| watch_batch::view_batch(&snapshot, repo_path, settled)),
+        };
+        let Some(mut batch) = batch else {
             log::debug!("beads watcher read for {repo_path}: no change against the baseline");
             return Folded {
                 outcome: stats::ReconcileOutcome::Unchanged,
@@ -444,6 +517,7 @@ impl<S: EventSink> RefresherInner<S> {
             read_finished_at: read.read_finished_at,
             sent_at: unix_ms(),
         });
+        view.cover(&mut batch);
         self.send_batch(batch);
         Folded {
             outcome,

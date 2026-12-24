@@ -1,5 +1,9 @@
 import '@testing-library/jest-dom/vitest'
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
+import { resetWorkspaceRowsForTests } from '@/lib/workspace-rows'
+
+// The issue rows live in a module store; every test starts empty.
+beforeEach(() => resetWorkspaceRowsForTests())
 
 // Mock matchMedia for tests
 Object.defineProperty(window, 'matchMedia', {
@@ -160,10 +164,7 @@ vi.mock('@/lib/tauri-bindings', () => ({
       .fn()
       .mockResolvedValue({ status: 'ok', data: null }),
     writeLogLine: vi.fn().mockResolvedValue({ status: 'ok', data: null }),
-    // No watcher in unit tests: confirmations fall back to a refetch.
-    watcherConfirm: vi
-      .fn()
-      .mockResolvedValue({ status: 'error', error: 'no watcher' }),
+    // No watcher in unit tests.
     watcherResync: vi.fn().mockResolvedValue(false),
     watcherRefresh: vi.fn().mockResolvedValue(false),
     // Rust rules (D04): nothing stale, no agents.

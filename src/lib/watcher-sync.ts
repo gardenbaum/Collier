@@ -4,7 +4,9 @@
  * the last batch *applied* there, written, and only then counted as
  * applied. Nothing here knows React or the query cache; the caller
  * passes how to write a batch and how to ask Rust for a resync, so
- * the ordering rules are testable alone.
+ * the ordering rules are testable alone. The rows of a first load
+ * come through here too (`seedWorkspace`), so the sync path is the
+ * only writer of the rows store.
  *
  *   - Batches of one workspace never overlap: a baseline that waits
  *     on the cache can't be overtaken by the delta after it.
@@ -15,7 +17,9 @@
  *     last batch of a burst got lost.
  */
 import type { WatcherBatch } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { classifyBatch, type BatchPosition } from '@/lib/watcher-batch'
+import { seedRows } from '@/lib/workspace-rows'
 
 export interface WatcherSyncDeps {
   /** Write `batch` where the UI reads it. A throw means: not applied. */
@@ -126,6 +130,20 @@ export async function reconcilePosition(
     return reconcilePosition(cwd, actual, deps)
   }
   requestResync(cwd, deps)
+}
+
+/**
+ * Take the rows of a first load (`useBeadList`) that started when
+ * `cwd` had taken `mark` batches (`rowsMark`). They fill the rows
+ * store unless a batch arrived since: the batch is newer. Returns
+ * whether the rows were taken.
+ */
+export function seedWorkspace(
+  cwd: string,
+  rows: readonly IssueRow[],
+  mark: number
+): boolean {
+  return seedRows(cwd, rows, mark)
 }
 
 /** Test helper: forget every applied batch and queue. */

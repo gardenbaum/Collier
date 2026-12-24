@@ -852,7 +852,7 @@
   "diagnostics.sharedReads": "Mit laufendem Aufruf geteilte Lesezugriffe",
   "diagnostics.issuesInMemory": "Issues im Speicher",
   "diagnostics.queries": "Zwischengespeicherte Abfragen",
-  "diagnostics.writesTracked": "Verfolgte Bearbeitungen",
+  "diagnostics.writesPending": "Laufende Bearbeitungen",
   "diagnostics.workspaces": "Zwischengespeicherte Workspaces",
   "diagnostics.workspacesValue": "{{count}} von höchstens {{limit}}",
   "diagnostics.watcherEvents": "Watcher-Ereignisse",

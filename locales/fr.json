@@ -852,7 +852,7 @@
   "diagnostics.sharedReads": "Lectures partagées avec un appel en cours",
   "diagnostics.issuesInMemory": "Issues en mémoire",
   "diagnostics.queries": "Requêtes en cache",
-  "diagnostics.writesTracked": "Modifications suivies",
+  "diagnostics.writesPending": "Modifications en cours",
   "diagnostics.workspaces": "Espaces de travail en cache",
   "diagnostics.workspacesValue": "{{count}} sur {{limit}} au plus",
   "diagnostics.watcherEvents": "Événements du watcher",

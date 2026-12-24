@@ -13,7 +13,6 @@ import i18n from '@/i18n/config'
 import type { BdError } from '@/lib/bindings'
 import { commands } from '@/lib/tauri-bindings'
 import { formatError } from '@/lib/error-format'
-import { isUnfilteredList } from '@/lib/watcher-batch'
 
 type WriteUnclear = Extract<BdError, { type: 'WriteUnclear' }>
 
@@ -27,10 +26,10 @@ export function isUnclearWrite(err: unknown): err is WriteUnclear {
 
 /**
  * Read `cwd` again: one watcher read and a refetch of the workspace's
- * other views. The watcher (and the edit's confirmed read) patch only
- * the unfiltered dataset; filtered lists refetch, since an optimistic
- * value that never committed differs from no baseline and so gets no
- * corrective batch. Without a watcher every view refetches.
+ * other views. The watcher's batches bring the rows (an optimistic
+ * row that never committed is replaced by the confirmed one), so the
+ * rows loader is left alone. Without a watcher every view refetches,
+ * the rows included.
  */
 export async function reconcileWorkspace(
   queryClient: QueryClient,
@@ -42,8 +41,7 @@ export async function reconcileWorkspace(
   await queryClient.invalidateQueries({
     queryKey: ['beads'],
     predicate: ({ queryKey }) =>
-      queryKey[2] === cwd &&
-      (!watched || queryKey[1] !== 'list' || !isUnfilteredList(queryKey)),
+      queryKey[2] === cwd && (!watched || queryKey[1] !== 'rows'),
   })
 }
 

@@ -22,8 +22,8 @@
  * Each child row, when expanded, is a clickable button that opens
  * the issue detail via `onOpenIssue`.
  *
- * State onion: server state lives in TanStack Query
- * (`['beads', 'list', cwd, {}]` keyspace), expand/collapse state is a
+ * State onion: the issue rows come from `useBeadList` (the
+ * workspace rows store), expand/collapse state is a
  * local `useState<Set<string>>` of expanded epic ids. Default: all
  * epics expanded — the user can collapse the ones they don't care
  * about; collapsing on view change is the follow-up (persisted

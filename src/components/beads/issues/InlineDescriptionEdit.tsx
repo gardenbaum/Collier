@@ -75,10 +75,10 @@ export interface InlineDescriptionEditProps {
  * ponytail: optimistic-update strategy. We patch the detail
  * drawer's cache, `['beads', 'show', cwd, issueId]`, so the text we
  * are editing doesn't snap back to the server value while the
- * mutation is in flight. The list caches get no optimistic patch:
- * a list row (`IssueRow`) carries none of the long texts. On
- * success the hook writes the answer's row fields (`updated_at`)
- * into the lists.
+ * mutation is in flight. The list shows no optimistic value:
+ * a list row (`IssueRow`) carries none of the long texts. The
+ * answer's row fields (`updated_at`) reach the list as a watcher
+ * batch.
  *
  * The watcher tick (which always fires after a successful bd
  * write) confirms the value. On mutation error, the hook reverts the patch and

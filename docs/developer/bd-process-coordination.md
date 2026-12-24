@@ -43,8 +43,8 @@ poll don't start a process each.
   so it is never retried (`mutations.retry: 0`).
 - The global `MutationCache.onError` (`src/lib/write-outcome.ts`)
   reconciles the workspace (watcher read, else refetch) and shows a
-  warning with "Check now". Field edits keep their optimistic row
-  until the confirmed read settles it.
+  warning with "Check now". Rust keeps the optimistic row of a field
+  edit until the next read settles it.
 - A bulk command that fails after several ids shows that some issues
   may already have changed.
 
@@ -97,9 +97,12 @@ poll don't start a process each.
 - `installWorkspacePruning` re-applies the six-workspace limit when a
   workspace query loses its last observer (e.g. after «All projects»
   closes). Summaries don't count and are never pruned.
-- `issue-revisions` forgets an issue once its writes settled; a late
-  answer of a settled write is never the latest. Diagnostics show the
-  number of tracked edits.
+- The rows store (`workspace-rows`) drops the rows of a workspace
+  beyond the limit together with its queries, unless a view reads them.
+  Diagnostics count the rows in the store and the ids with a write in
+  flight (the batches' `pending`).
+- `useIssueFieldUpdate` keeps its per-issue sequence only while a write
+  to the issue runs.
 - Activity feeds: 300 entries per workspace, 10 workspaces.
 
 ## Agent and attention rules, critical path (D04, D05)

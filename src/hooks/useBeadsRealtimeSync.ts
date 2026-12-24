@@ -1,26 +1,28 @@
 /**
  * useBeadsRealtimeSync — applies the Rust watcher's batches to the
- * TanStack Query cache (wave Collier-Native-01, epic B).
+ * workspace rows store (`lib/workspace-rows`) and the query cache.
  *
  * The watcher (`src-tauri/src/beads/watcher/`) diffs every read
  * against its own snapshot and sends one `beads-watcher-batch` event
  * per reconciliation: a `baseline` (the whole list), a `delta`
  * (upserts and deletions) or a `store` batch (a write the list doesn't
- * show, e.g. a gate or a comment edit). Each batch carries its
- * session and revision, the activity entries Rust computed and the
- * kinds of data it touched. This hook:
+ * show, e.g. a gate or a comment edit). Rust also sends a delta for
+ * every step of an edit: the optimistic row, bd's answer, and the
+ * confirmed row again when bd refused the write. Each batch carries
+ * its session and revision, the ids with a write in flight, the
+ * activity entries Rust computed and the kinds of data it touched.
+ * This hook:
  *
  *   - hands every batch to `lib/watcher-sync`, which applies the
  *     batches of a workspace in order, once, and one at a time: old
  *     sessions and replays are ignored, and a gap or a failed write
  *     asks Rust to resend its snapshot (`watcherResync`, no bd call);
- *   - writes each batch into the unfiltered list caches in one pass,
- *     keeping the object of every untouched row;
- *   - holds back rows of issues with an edit in flight
- *     (`issue-revisions`, B05) and confirms them once the edit settles;
+ *   - writes each batch into the rows store, the only place list rows
+ *     live, and the batch's facets into the query cache;
  *   - records the batch's activity in the feed;
  *   - marks only the views stale that the batch's categories touch
- *     (B06), once per burst.
+ *     (B06), once per burst. A batch without any category only moves
+ *     the view and marks nothing stale.
  *
  * Mounted once in `MainWindowContent`, next to `useBeadsInvalidation`.
  */
@@ -28,7 +30,7 @@ import { useEffect } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { listen } from '@tauri-apps/api/event'
 import type { ChangeCategories, WatcherBatch } from '@/lib/bindings'
-import { commands, type IssueRow } from '@/lib/tauri-bindings'
+import { commands } from '@/lib/tauri-bindings'
 import { logger } from '@/lib/logger'
 import { activityFromRecord } from '@/lib/activity'
 import { useActivityStore } from '@/store/activity-store'
@@ -36,10 +38,7 @@ import { measureBatchStages } from '@/lib/batch-stages'
 import { measureUntilVisible } from '@/lib/visible-latency'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import {
-  applyBaseline,
-  applyRows,
   isStaleAfter,
-  isUnfilteredList,
   mergeCategories,
   NO_CHANGES,
   WATCHER_BATCH_EVENT,
@@ -49,7 +48,7 @@ import {
   receiveBatch,
   resetWatcherSyncForTests,
 } from '@/lib/watcher-sync'
-import { deferRow, hasWriteInFlight, markDeleted } from '@/lib/issue-revisions'
+import { applyBatchToRows, rowsLoaderKey } from '@/lib/workspace-rows'
 
 /**
  * Dependent views are invalidated this long after the first batch of
@@ -69,44 +68,24 @@ export function resyncWatcher(cwd: string): Promise<unknown> {
   })
 }
 
-const unfilteredLists = (cwd: string) => ({
-  queryKey: ['beads', 'list', cwd],
-  predicate: (query: { queryKey: readonly unknown[] }) =>
-    isUnfilteredList(query.queryKey),
-})
-
-/**
- * A list fetch that started before the batch would land after it and
- * undo it. Cancel such fetches (the cancel restores the patched data)
- * and mark them stale, so mounted views refetch at least as new data.
- */
-function refetchStaleInFlightLists(
-  queryClient: QueryClient,
-  cwd: string
-): void {
-  const inFlight = queryClient.getQueryCache().findAll({
-    queryKey: ['beads', 'list', cwd],
-    predicate: query => query.state.fetchStatus === 'fetching',
-  })
-  for (const query of inFlight) {
-    void query
-      .cancel({ revert: true })
-      .then(() =>
-        queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true })
-      )
-  }
+/** True when a batch reports no kind of change: it only moves the
+ *  view (an edit's optimistic row, bd's answer, a rollback). */
+function isViewOnly(categories: ChangeCategories): boolean {
+  return !Object.values(categories).some(Boolean)
 }
 
 /**
- * Write a batch into the list caches. Returns the ids whose rows
- * changed (for the detail and comment views).
+ * Write a batch into the rows store and the facets. Returns the ids
+ * a delta names (for the detail and comment views). Throws when the
+ * store can't take the batch; `watcher-sync` then asks for a baseline.
  */
 async function applyToCaches(
   queryClient: QueryClient,
   batch: WatcherBatch
 ): Promise<Set<string>> {
   const cwd = batch.repoPath
-  const changed = new Set<string>()
+  // First, so a batch the store refuses writes nothing at all.
+  const named = applyBatchToRows(batch)
   // Facets are counted in Rust and travel with the batch (E05).
   if (batch.facets != null) {
     // A bd_facets read still in flight counted an older state; it
@@ -118,106 +97,16 @@ async function applyToCaches(
     queryClient.setQueryData(['beads', 'facets', cwd], batch.facets)
   }
   if (batch.kind === 'baseline') {
-    for (const row of batch.upserts) {
-      if (hasWriteInFlight(cwd, row.id)) deferRow(cwd, row.id)
-    }
-    // A list fetch still in flight may have read before the
-    // baseline; its result must not overwrite it.
-    await queryClient.cancelQueries(unfilteredLists(cwd))
-    queryClient.setQueriesData<IssueRow[]>(unfilteredLists(cwd), prev =>
-      applyBaseline(prev, batch.upserts, id => hasWriteInFlight(cwd, id))
-    )
-    return changed
-  }
-  if (batch.kind === 'store') return changed
-
-  const upserts = new Map<string, IssueRow>()
-  for (const row of batch.upserts) {
-    changed.add(row.id)
-    if (hasWriteInFlight(cwd, row.id)) {
-      deferRow(cwd, row.id)
-    } else {
-      upserts.set(row.id, row)
+    // The rows are there now: a first load that failed is settled.
+    const loader = rowsLoaderKey(cwd)
+    if (queryClient.getQueryState(loader)?.status === 'error') {
+      void queryClient.invalidateQueries({ queryKey: loader, exact: true })
     }
   }
-  const deleted = new Set(batch.deleted)
-  for (const id of deleted) {
-    changed.add(id)
-    markDeleted(cwd, id)
-  }
-  queryClient.setQueriesData<IssueRow[]>(unfilteredLists(cwd), prev =>
-    prev === undefined ? prev : applyRows(prev, upserts, deleted, batch.order)
-  )
-  if (deleted.size > 0) {
-    // Filtered variants refetch, but a deleted row must vanish now.
-    queryClient.setQueriesData<IssueRow[]>(
-      {
-        queryKey: ['beads', 'list', cwd],
-        predicate: query => !isUnfilteredList(query.queryKey),
-      },
-      prev => prev?.filter(row => !deleted.has(row.id))
-    )
-    for (const id of deleted) {
-      queryClient.removeQueries({ queryKey: ['beads', 'show', cwd, id] })
-    }
-  }
-  refetchStaleInFlightLists(queryClient, cwd)
-  return changed
-}
-
-/**
- * After the last edit of `ids` settled with a held-back watcher row
- * (or an unclear outcome), take the rows from a watcher read that
- * started after the edit. Returns false when no watcher could
- * confirm them; the caller then falls back to a refetch.
- */
-export async function confirmIssues(
-  queryClient: QueryClient,
-  cwd: string,
-  ids: string[]
-): Promise<boolean> {
-  const result = await Promise.resolve()
-    .then(() => commands.watcherConfirm(cwd, ids))
-    .catch((error: unknown) => ({ status: 'error' as const, error }))
-  if (result.status === 'error') {
-    logger.debug('watcher confirm unavailable', { error: result.error })
-    return false
-  }
-  const { session, revision, issues } = result.data
-  const last = appliedPosition(cwd)
-  // A newer batch already carried these rows, or the watcher
-  // restarted and its baseline is on the way.
-  if (
-    last !== undefined &&
-    (last.session !== session || last.revision > revision)
-  ) {
-    return true
-  }
-  const upserts = new Map<string, IssueRow>()
-  const deleted = new Set<string>()
-  ids.forEach((id, index) => {
-    // A newer edit of this issue started while the read ran: the row
-    // may predate it. Hold it back; that edit confirms on its settle.
-    if (hasWriteInFlight(cwd, id)) {
-      deferRow(cwd, id)
-      return
-    }
-    const row = issues[index]
-    if (row === null || row === undefined) deleted.add(id)
-    else upserts.set(id, row)
-  })
-  // Only rows that are cached already: a confirmation is no creation.
-  queryClient.setQueriesData<IssueRow[]>(unfilteredLists(cwd), prev => {
-    if (prev === undefined) return prev
-    const known = new Map(
-      [...upserts].filter(([id]) => prev.some(row => row.id === id))
-    )
-    return applyRows(prev, known, deleted)
-  })
-  for (const id of deleted) {
+  for (const id of batch.deleted) {
     queryClient.removeQueries({ queryKey: ['beads', 'show', cwd, id] })
   }
-  return true
+  return named
 }
 
 export function useBeadsRealtimeSync(): void {
@@ -276,7 +165,10 @@ export function useBeadsRealtimeSync(): void {
       const cwd = batch.repoPath
       if (batch.kind === 'baseline') bump('dataReset')
       if (batch.kind === 'store') bump('storeChanged')
-      if (batch.kind === 'delta') {
+      const viewOnly = batch.kind === 'delta' && isViewOnly(batch.categories)
+      if (viewOnly) {
+        bump('viewUpdated', batch.upserts.length)
+      } else if (batch.kind === 'delta') {
         bump('issueCreated', batch.created.length)
         bump('issueUpdated', batch.upserts.length - batch.created.length)
         bump('issueDeleted', batch.deleted.length)
@@ -291,7 +183,9 @@ export function useBeadsRealtimeSync(): void {
         measureUntilVisible(undefined, undefined, receivedAt)
       }
       measureBatchStages(batch.timing, receivedWall)
-      scheduleDependentViews(cwd, batch.categories, ids)
+      // A view-only batch changed nothing in bd: no view is stale.
+      // The edit that caused it rereads its own detail.
+      if (!viewOnly) scheduleDependentViews(cwd, batch.categories, ids)
     }
 
     const onBatch = (batch: WatcherBatch): void => {

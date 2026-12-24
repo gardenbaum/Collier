@@ -7,6 +7,14 @@ import {
   touchWorkspace,
   WORKSPACE_CACHE_LIMIT,
 } from './workspace-cache'
+import {
+  getWorkspaceRows,
+  useWorkspaceRows,
+  workspaceRowsStats,
+} from './workspace-rows'
+import { renderHook } from '@testing-library/react'
+import { issueRow } from '@/test/issue-rows'
+import { seedWorkspaceRows } from '@/test/workspace-rows'
 
 let client: QueryClient
 
@@ -15,7 +23,7 @@ beforeEach(() => {
 })
 
 const seed = (path: string) => {
-  client.setQueryData(['beads', 'list', path, {}], [])
+  client.setQueryData(['beads', 'rows', path], 0)
   client.setQueryData(['beads', 'show', path, 'c-1'], {})
 }
 
@@ -36,12 +44,12 @@ describe('workspace-cache', () => {
     seed('/a')
     seed('/b')
     const observer = new QueryObserver(client, {
-      queryKey: ['beads', 'list', '/a', {}],
+      queryKey: ['beads', 'rows', '/a'],
       enabled: false,
     })
     const unsubscribe = observer.subscribe(() => undefined)
     touchWorkspace(client, '/b', { limit: 1 })
-    expect(client.getQueryData(['beads', 'list', '/a', {}])).toEqual([])
+    expect(client.getQueryData(['beads', 'rows', '/a'])).toBe(0)
     expect(client.getQueryData(['beads', 'show', '/a', 'c-1'])).toBeUndefined()
     unsubscribe()
   })
@@ -60,18 +68,42 @@ describe('workspace-cache', () => {
     expect(touchWorkspace(client, '/a', { previous: '/a' })).toEqual([])
   })
 
-  it('counts queries, workspaces and issues in memory', () => {
-    client.setQueryData(['beads', 'list', '/a', {}], [{ id: 'x' }, { id: 'y' }])
-    client.setQueryData(['beads', 'list', '/b', {}], [{ id: 'z' }])
+  it('counts queries, workspaces and the rows in the store', () => {
+    seedWorkspaceRows('/a', [issueRow({ id: 'x' }), issueRow({ id: 'y' })])
+    seedWorkspaceRows('/b', [issueRow({ id: 'z' })])
     client.setQueryData(['beads', 'show', '/a', 'x'], { id: 'x' })
-    client.setQueryData(['beads', 'list', '/c', {}], undefined)
     client.setQueryData(['other'], 1)
     expect(cacheStats(client)).toEqual({
-      queries: 4,
+      queries: 2,
       workspaces: 2,
       issuesInMemory: 3,
-      writesTracked: 0,
+      writesPending: 0,
     })
+  })
+
+  it('drops the rows of an evicted workspace with its queries', () => {
+    for (const p of ['/a', '/b', '/c']) {
+      seed(p)
+      seedWorkspaceRows(p, [issueRow({ id: `${p}-1` })])
+    }
+    touchWorkspace(client, '/a')
+    touchWorkspace(client, '/b')
+    expect(touchWorkspace(client, '/c', { limit: 2 })).toEqual(['/a'])
+    expect(getWorkspaceRows('/a')).toBeUndefined()
+    expect(workspaceRowsStats().workspaces.sort()).toEqual(['/b', '/c'])
+    expect(cacheStats(client).issuesInMemory).toBe(2)
+  })
+
+  it('counts a workspace that only has rows, and keeps rows a view reads', () => {
+    seedWorkspaceRows('/a', [issueRow()])
+    seedWorkspaceRows('/b', [issueRow()])
+    expect(cachedWorkspaces(client)).toEqual(['/a', '/b'])
+    const view = renderHook(() => useWorkspaceRows('/a'))
+    touchWorkspace(client, '/b', { limit: 1 })
+    expect(getWorkspaceRows('/a')).toHaveLength(1)
+    view.unmount()
+    touchWorkspace(client, '/b', { limit: 1 })
+    expect(getWorkspaceRows('/a')).toBeUndefined()
   })
 
   it('stays at the limit after 100 switches, also once «All projects» closes (D03)', async () => {
@@ -83,7 +115,7 @@ describe('workspace-cache', () => {
       for (const p of paths) seed(p)
       const observers = paths.map(p =>
         new QueryObserver(client, {
-          queryKey: ['beads', 'list', p, {}],
+          queryKey: ['beads', 'rows', p],
           enabled: false,
         }).subscribe(() => undefined)
       )

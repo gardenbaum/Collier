@@ -1,90 +1,91 @@
 /**
- * useBeadList — read the full bead (issue) list for the active
- * workspace.
+ * useBeadList — the full issue list of a workspace.
  *
- * M2 R5/R6 in the milestone. Both `EpicView` (the collapsible
- * epic tree with progress bars) and `StatusOverviewView` (the
- * per-status card grid) need the full issue set to render — the
- * Rust command passes `--all` so closed issues are visible by
- * default (see `src-tauri/src/beads/list.rs`). Two consumers with
- * identical fetch shape → one hook.
+ * The rows live in the workspace rows store (`lib/workspace-rows`),
+ * which the watcher sync writes batch by batch. This hook reads them
+ * and makes sure they get loaded once:
  *
- * The hook returns the raw TanStack Query shape:
- *   - `data`: the issue list when loaded, otherwise `undefined`.
- *   - `isLoading`: true while the initial fetch is in flight.
- *   - `error`: the typed error from the failed fetch, or null.
+ *   - `data`: the rows in bd's order once loaded, otherwise
+ *     `undefined`. The array keeps its identity until the next change.
+ *   - `isLoading`: true until the first rows arrive.
+ *   - `isError` / `error`: the failed load.
  *
- * Consumers decide what "no data yet" means for their UI — the
- * epic tree renders a skeleton row, the status grid renders a
- * 5-skeleton card row. Both reads of `data ?? []` collapse to the
- * same shape so the loading skeletons stay consistent across
- * views.
+ * The loader is one query per workspace (`rowsLoaderKey`). Its data
+ * is only a marker. When it runs it makes the store current:
  *
- * **Keyspace note**: the realtime sync + invalidation hooks
- * (`useBeadsRealtimeSync`, `useBeadsInvalidation`) watch the
- * `['beads', 'list', cwd]` 3-segment prefix, and the show cache
- * lives at `['beads', 'show', cwd, id]`. The 4-segment
- * `['beads', 'list', cwd, {}]` key this hook uses is therefore a
- * **sub-query** of the realtime sync keyspace — the
- * `setQueriesData({ queryKey: ['beads', 'list', cwd] })` call in
- * the realtime sync matches it via prefix, so a `created` /
- * `updated` / `deleted` event from the watcher lands on the
- * EpicView / StatusOverviewView cache in ≤1s without the
- * consumers having to subscribe themselves.
+ *   - A workspace the watcher already feeds is asked for one more
+ *     read (`watcherRefresh`); any change arrives as a batch.
+ *   - Otherwise it calls `bd_list` (Rust answers from the watcher's
+ *     snapshot when it has one) and hands the rows to the sync module
+ *     as a seed. A batch that arrived meanwhile wins over the seed.
  *
- * This is the workspace's one issue dataset: `IssueListView`
- * filters and sorts it locally, and the sidebar facets, the label
- * editor and the assignee pickers derive their values from it
- * (`useIssueFacets`). Every consumer shares the same cache entry,
- * so a workspace costs one `bd list` per refresh, not one per view.
+ * So the many `invalidateQueries({ queryKey: ['beads'] })` calls after
+ * a write cost one watcher read request with a watcher, and reload the
+ * list without one. Batches never mark the loader stale
+ * (`isStaleAfter`).
+ *
+ * This is the workspace's one issue dataset: `IssueListView` filters
+ * and sorts it locally, and the epic tree, the status overview and
+ * the agent views read the same rows.
  */
 import { useQuery } from '@tanstack/react-query'
 import { commands, type IssueRow } from '@/lib/tauri-bindings'
+import { rowsLoaderKey, rowsMark, useWorkspaceRows } from '@/lib/workspace-rows'
+import { seedWorkspace } from '@/lib/watcher-sync'
 
 /**
- * Return shape of [`useBeadList`]. Kept flat — the hook is a thin
- * wrapper over `useQuery` and the consumers (`EpicView`,
- * `StatusOverviewView`) only read `data`, `isLoading`, and
- * `error`. No fallback values: each view renders its own
- * skeleton / empty / error state so the UI stays specific.
+ * Return shape of [`useBeadList`]. No fallback values: each view
+ * renders its own skeleton / empty / error state.
  */
 export interface BeadListState {
-  /** Full issue list — `undefined` while loading or on error. */
+  /** Full issue list — `undefined` until the first rows arrive. */
   data: IssueRow[] | undefined
-  /** True only on the initial fetch. */
+  /** True until the first rows arrive (or the load fails). */
   isLoading: boolean
-  /** True when the last fetch failed. */
+  /** True when the last load failed. */
   isError: boolean
-  /** Typed error from a failed fetch, or null. */
+  /** Typed error from a failed load, or null. */
   error: unknown
 }
 
 /**
- * Read the full bead list for `cwd`. Pass `null` to disable the
- * query (e.g. before the workspace is selected — the bootstrap
- * flow shows a folder picker, never the beads views).
- *
- * The 4-segment `['beads', 'list', cwd, {}]` query key is
- * intentional: the realtime sync + invalidation hooks key off
- * the 3-segment prefix `['beads', 'list', cwd]` and patch every
- * cached list variant in place, so the empty-filter variant
- * stays in sync without a per-view subscription. `{}` is a
- * stable identity so the key doesn't reshuffle between renders.
+ * Make the rows of `cwd` current (the loader's query function).
+ * Exported for tests.
+ */
+export async function loadWorkspaceRows(cwd: string | null): Promise<number> {
+  // `enabled` below gates the query; the throw keeps the contract
+  // obvious in stack traces if the gate ever regresses.
+  if (cwd === null) {
+    throw new Error('useBeadList: cwd is null')
+  }
+  const mark = rowsMark(cwd)
+  if (mark > 0) {
+    const watched = await Promise.resolve()
+      .then(() => commands.watcherRefresh(cwd))
+      .catch(() => false)
+    if (watched) return mark
+  }
+  const result = await commands.bdList(cwd, {})
+  if (result.status === 'error') throw result.error
+  seedWorkspace(cwd, result.data, mark)
+  return mark
+}
+
+/**
+ * Read the full bead list for `cwd`. Pass `null` to disable it
+ * (before a workspace is selected).
  */
 export function useBeadList(cwd: string | null): BeadListState {
-  return useQuery({
-    queryKey: ['beads', 'list', cwd, {}],
-    queryFn: async () => {
-      // Defensive — `enabled: cwd !== null` below already gates
-      // the query, but the explicit throw keeps the contract
-      // obvious in stack traces if the gate ever regresses.
-      if (cwd === null) {
-        throw new Error('useBeadList: cwd is null')
-      }
-      const result = await commands.bdList(cwd, {})
-      if (result.status === 'ok') return result.data
-      throw result.error
-    },
+  const { rows, loaded } = useWorkspaceRows(cwd)
+  const loader = useQuery({
+    queryKey: rowsLoaderKey(cwd),
+    queryFn: () => loadWorkspaceRows(cwd),
     enabled: cwd !== null,
   })
+  return {
+    data: loaded ? rows : undefined,
+    isLoading: !loaded && loader.isLoading,
+    isError: loader.isError,
+    error: loader.error,
+  }
 }

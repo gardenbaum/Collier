@@ -692,7 +692,7 @@ impl Issue {
 /// ever sends rows (no `Deserialize`), so every field is always there:
 /// in TypeScript an [`Issue`], whose fields may be missing, is not a
 /// row, and a list cache can't take a detail by accident.
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct IssueRow {
     pub id: String,
     pub title: String,

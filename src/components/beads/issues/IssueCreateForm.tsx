@@ -71,7 +71,7 @@ export function IssueCreateForm({
 }: IssueCreateFormProps) {
   const { t } = useTranslation()
   const [parent, setParent] = useState(initialParent ?? '')
-  // Parent candidates: open epics from the shared list cache. The
+  // Parent candidates: open epics from the shared issue rows. The
   // preselected parent stays selectable even if it is not an open
   // epic (or the list has not loaded yet).
   const listQuery = useBeadList(cwd)

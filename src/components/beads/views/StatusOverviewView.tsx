@@ -31,8 +31,8 @@
  * order with a default palette color so the E2E contract doesn't
  * regress when a custom status sneaks in.
  *
- * State onion: server state lives in TanStack Query
- * (`['beads', 'list', cwd, {}]` keyspace); UI state (loading,
+ * State onion: the issue rows come from `useBeadList` (the
+ * workspace rows store); UI state (loading,
  * error, empty, grid) is derived in the component. The filter
  * store is the only mutable side-effect (click handler).
  */

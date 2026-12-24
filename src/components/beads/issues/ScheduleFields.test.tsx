@@ -3,8 +3,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
-import type { IssueRow } from '@/lib/tauri-bindings'
-import { toIssueRow } from '@/lib/issue-row'
+import { toIssueRow } from '@/test/issue-rows'
+import { seedWorkspaceRows } from '@/test/workspace-rows'
 import { fromDateInput } from '@/lib/schedule'
 import { ScheduleFields } from './ScheduleFields'
 
@@ -51,9 +51,14 @@ describe('ScheduleFields', () => {
       target: { value: '2027-01-10' },
     })
     await waitFor(() => expect(mockBdUpdate).toHaveBeenCalledTimes(1))
-    expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'c-1', {
-      defer: fromDateInput('2027-01-10', false),
-    })
+    expect(mockBdUpdate).toHaveBeenCalledWith(
+      '/repo',
+      'c-1',
+      {
+        defer: fromDateInput('2027-01-10', false),
+      },
+      null
+    )
     await waitFor(() => expect(mockToast).toHaveBeenCalled())
   })
 
@@ -61,16 +66,20 @@ describe('ScheduleFields', () => {
     render(<ScheduleFields cwd="/repo" issue={issue} />)
     fireEvent.click(screen.getByTestId('schedule-due-clear'))
     await waitFor(() =>
-      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'c-1', { due: '' })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        '/repo',
+        'c-1',
+        { due: '' },
+        null
+      )
     )
   })
 
-  it('patches the list row and the detail before bd answers', async () => {
+  it('sends the optimistic list row and patches the detail before bd answers', async () => {
     mockBdUpdate.mockImplementation(() => new Promise(() => undefined))
     const qc = new QueryClient()
-    const listKey = ['beads', 'list', '/repo', {}]
     const showKey = ['beads', 'show', '/repo', 'c-1']
-    qc.setQueryData<IssueRow[]>(listKey, [toIssueRow(issue)])
+    seedWorkspaceRows('/repo', [toIssueRow(issue)])
     qc.setQueryData<Issue>(showKey, issue)
     render(
       <QueryClientProvider client={qc}>
@@ -79,12 +88,12 @@ describe('ScheduleFields', () => {
     )
     fireEvent.click(screen.getByTestId('schedule-due-clear'))
 
-    await waitFor(() =>
-      expect(qc.getQueryData<IssueRow[]>(listKey)?.[0]?.due_at).toBeNull()
-    )
-    expect(qc.getQueryData<IssueRow[]>(listKey)).toEqual([
-      { ...toIssueRow(issue), due_at: null },
-    ])
+    await waitFor(() => expect(mockBdUpdate).toHaveBeenCalledTimes(1))
+    // The row goes to Rust, which sends it back as a watcher batch.
+    expect(mockBdUpdate.mock.calls[0]?.[3]).toEqual({
+      ...toIssueRow(issue),
+      due_at: null,
+    })
     expect(qc.getQueryData<Issue>(showKey)?.due_at).toBeNull()
   })
 

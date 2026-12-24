@@ -220,14 +220,14 @@ A list shows an `IssueRow`, a detail an `Issue` (Native-02 A8). A row
 has no `description`, `acceptance_criteria`, `notes`, `design`,
 `dependencies` or `dependents`: not sent can't be read as empty.
 `bd_list`, `bd_ready`, `bd_blocked`, `bd_search`, `bd_query`, the watcher
-batches and `watcher_confirm` send rows; `bd_show` and the answers of
+batches send rows; `bd_show` and the answers of
 writes send an `Issue`.
 
 `IssueRow` only derives `Serialize` and has no `serde(default)`, so its
 lists and counts are required in TypeScript (`labels: Label[]`,
 `dependency_count: number`). An `Issue`, where they may be missing, is
-therefore not assignable to a row. Put a write's answer into a list cache through `toIssueRow`, never
-by spreading the issue. Type a new list-side value as `IssueRow`; a
+therefore not assignable to a row. The frontend never turns a write's answer into a list row: Rust
+sends the row as a watcher batch. Type a new list-side value as `IssueRow`; a
 value typed `Issue` accepts a row silently and hides a missing text.
 
 ### `u64` / `i64` become `number`
@@ -273,66 +273,66 @@ vi.mock('@/lib/tauri-bindings', () => ({
 
 Every command also accepts an optional trailing `options?: InvokeOptions` argument (Tauri invoke headers), omitted below. `Result<T, E>` is the type from `@/lib/tauri-bindings`; `BdError` is the structured error enum from `src-tauri/src/beads/types.rs`. The source of truth is `collect_commands!` in `src-tauri/src/bindings.rs` and the generated `src/lib/bindings.ts`.
 
-| Command                       | Parameters                                                           | Resolves to                            |
-| ----------------------------- | -------------------------------------------------------------------- | -------------------------------------- |
-| `getAppMetadata`              | none                                                                 | `Result<AppMetadata, string>`          |
-| `writeLogLine`                | `line: LogLine`                                                      | `Result<null, BdError>`                |
-| `setDiagnosticLogging`        | `enabled: boolean`                                                   | `Result<null, BdError>`                |
-| `isDiagnosticLoggingEnabled`  | none                                                                 | `Result<boolean, BdError>`             |
-| `loadPreferences`             | none                                                                 | `Result<AppPreferences, BdError>`      |
-| `savePreferences`             | `preferences: AppPreferences`                                        | `Result<null, BdError>`                |
-| `sendNativeNotification`      | `title: string, body: string \| null`                                | `Result<null, BdError>`                |
-| `saveEmergencyData`           | `filename: string, data: Value`                                      | `Result<null, BdError>`                |
-| `loadEmergencyData`           | `filename: string`                                                   | `Result<Value, BdError>`               |
-| `cleanupOldRecoveryFiles`     | none                                                                 | `Result<number, BdError>`              |
-| `showQuickPane`               | none                                                                 | `Result<null, string>`                 |
-| `dismissQuickPane`            | none                                                                 | `Result<null, string>`                 |
-| `toggleQuickPane`             | none                                                                 | `Result<null, string>`                 |
-| `getDefaultQuickPaneShortcut` | none                                                                 | `string`                               |
-| `updateQuickPaneShortcut`     | `shortcut: string \| null`                                           | `Result<null, string>`                 |
-| `runBdCommand`                | `args: string[], cwd: string`                                        | `Result<BdOutput, BdError>`            |
-| `checkBdVersionCmd`           | none                                                                 | `Result<string, BdError>`              |
-| `bdExecutablePathCmd`         | none                                                                 | `Result<string, BdError>`              |
-| `checkSchemaVersionCmd`       | `cwd: string`                                                        | `Result<number, BdError>`              |
-| `readIssuesJsonl`             | `cwd: string`                                                        | `Result<JsonlResult, BdError>`         |
-| `detectBd`                    | `cwd: string`                                                        | `Result<BdInfo, BdError>`              |
-| `addRecentRepo`               | `path: string`                                                       | `Result<null, string>`                 |
-| `getCurrentDir`               | none                                                                 | `Result<string, string>`               |
-| `listWorkspaces`              | `current: string \| null`                                            | `Result<WorkspaceEntry[], string>`     |
-| `bdReady`                     | `cwd: string`                                                        | `Result<Issue[], BdError>`             |
-| `bdBlocked`                   | `cwd: string`                                                        | `Result<Issue[], BdError>`             |
-| `bdSearch`                    | `cwd: string, query: string`                                         | `Result<Issue[], BdError>`             |
-| `bdQuery`                     | `cwd: string, query: string`                                         | `Result<Issue[], BdError>`             |
-| `bdList`                      | `cwd: string, filters: ListFilters`                                  | `Result<Issue[], BdError>`             |
-| `bdGraph`                     | `cwd: string`                                                        | `Result<Graph, BdError>`               |
-| `bdCreate`                    | `cwd: string, input: CreateInput`                                    | `Result<Issue, BdError>`               |
-| `bdUpdate`                    | `cwd: string, id: string, input: UpdateInput`                        | `Result<Issue, BdError>`               |
-| `bdClose`                     | `cwd: string, id: string`                                            | `Result<Issue, BdError>`               |
-| `bdReopen`                    | `cwd: string, id: string`                                            | `Result<Issue, BdError>`               |
-| `bdDelete`                    | `cwd: string, id: string`                                            | `Result<null, BdError>`                |
-| `bdDepList`                   | `cwd: string, id: string`                                            | `Result<Dependency[], BdError>`        |
-| `bdDepAdd`                    | `cwd: string, fromId: string, toId: string, depType: DependencyType` | `Result<null, BdError>`                |
-| `bdDepRemove`                 | `cwd: string, fromId: string, toId: string`                          | `Result<null, BdError>`                |
-| `bdDepTree`                   | `cwd: string, id: string`                                            | `Result<Dependency[], BdError>`        |
-| `bdDepCheckCycle`             | `cwd: string, fromId: string, toId: string`                          | `Result<boolean, BdError>`             |
-| `bdLabelAdd`                  | `cwd: string, issueId: string, label: string`                        | `Result<null, BdError>`                |
-| `bdLabelRemove`               | `cwd: string, issueId: string, label: string`                        | `Result<null, BdError>`                |
-| `bdLabelPropagate`            | `cwd: string, parentId: string, label: string`                       | `Result<PropagationReport, BdError>`   |
-| `bdLabelListAll`              | `cwd: string`                                                        | `Result<LabelWithCount[], BdError>`    |
-| `bdAssigneeListAll`           | `cwd: string`                                                        | `Result<AssigneeWithCount[], BdError>` |
-| `bdNotify`                    | `title: string, body: string`                                        | `Result<null, BdError>`                |
-| `bdShow`                      | `cwd: string, id: string`                                            | `Result<Issue, BdError>`               |
-| `bdHistory`                   | `cwd: string, id: string`                                            | `Result<HistoryEntry[], BdError>`      |
-| `bdComments`                  | `cwd: string, id: string`                                            | `Result<Comment[], BdError>`           |
-| `bdAddComment`                | `cwd: string, id: string, body: string`                              | `Result<null, BdError>`                |
-| `bdStatuses`                  | `cwd: string`                                                        | `Result<StatusCatalog, BdError>`       |
-| `bdGateList`                  | `cwd: string, includeClosed: boolean \| null`                        | `Result<GateEntry[], BdError>`         |
-| `bdSwarmList`                 | `cwd: string`                                                        | `Result<SwarmSummary[], BdError>`      |
-| `bdSwarmStatus`               | `cwd: string, id: string`                                            | `Result<SwarmStatus, BdError>`         |
-| `bdSyncStatus`                | `cwd: string`                                                        | `Result<SyncStatus, BdError>`          |
-| `bdSyncCheckRemotes`          | `cwd: string`                                                        | `Result<RemoteCheck[], BdError>`       |
-| `attachWatchRepo`             | `repoPath: string`                                                   | `Result<null, string>`                 |
-| `bdWorktreeList`              | `cwd: string`                                                        | `Result<WorktreeEntry[], BdError>`     |
+| Command                       | Parameters                                                                  | Resolves to                            |
+| ----------------------------- | --------------------------------------------------------------------------- | -------------------------------------- |
+| `getAppMetadata`              | none                                                                        | `Result<AppMetadata, string>`          |
+| `writeLogLine`                | `line: LogLine`                                                             | `Result<null, BdError>`                |
+| `setDiagnosticLogging`        | `enabled: boolean`                                                          | `Result<null, BdError>`                |
+| `isDiagnosticLoggingEnabled`  | none                                                                        | `Result<boolean, BdError>`             |
+| `loadPreferences`             | none                                                                        | `Result<AppPreferences, BdError>`      |
+| `savePreferences`             | `preferences: AppPreferences`                                               | `Result<null, BdError>`                |
+| `sendNativeNotification`      | `title: string, body: string \| null`                                       | `Result<null, BdError>`                |
+| `saveEmergencyData`           | `filename: string, data: Value`                                             | `Result<null, BdError>`                |
+| `loadEmergencyData`           | `filename: string`                                                          | `Result<Value, BdError>`               |
+| `cleanupOldRecoveryFiles`     | none                                                                        | `Result<number, BdError>`              |
+| `showQuickPane`               | none                                                                        | `Result<null, string>`                 |
+| `dismissQuickPane`            | none                                                                        | `Result<null, string>`                 |
+| `toggleQuickPane`             | none                                                                        | `Result<null, string>`                 |
+| `getDefaultQuickPaneShortcut` | none                                                                        | `string`                               |
+| `updateQuickPaneShortcut`     | `shortcut: string \| null`                                                  | `Result<null, string>`                 |
+| `runBdCommand`                | `args: string[], cwd: string`                                               | `Result<BdOutput, BdError>`            |
+| `checkBdVersionCmd`           | none                                                                        | `Result<string, BdError>`              |
+| `bdExecutablePathCmd`         | none                                                                        | `Result<string, BdError>`              |
+| `checkSchemaVersionCmd`       | `cwd: string`                                                               | `Result<number, BdError>`              |
+| `readIssuesJsonl`             | `cwd: string`                                                               | `Result<JsonlResult, BdError>`         |
+| `detectBd`                    | `cwd: string`                                                               | `Result<BdInfo, BdError>`              |
+| `addRecentRepo`               | `path: string`                                                              | `Result<null, string>`                 |
+| `getCurrentDir`               | none                                                                        | `Result<string, string>`               |
+| `listWorkspaces`              | `current: string \| null`                                                   | `Result<WorkspaceEntry[], string>`     |
+| `bdReady`                     | `cwd: string`                                                               | `Result<Issue[], BdError>`             |
+| `bdBlocked`                   | `cwd: string`                                                               | `Result<Issue[], BdError>`             |
+| `bdSearch`                    | `cwd: string, query: string`                                                | `Result<Issue[], BdError>`             |
+| `bdQuery`                     | `cwd: string, query: string`                                                | `Result<Issue[], BdError>`             |
+| `bdList`                      | `cwd: string, filters: ListFilters`                                         | `Result<Issue[], BdError>`             |
+| `bdGraph`                     | `cwd: string`                                                               | `Result<Graph, BdError>`               |
+| `bdCreate`                    | `cwd: string, input: CreateInput`                                           | `Result<Issue, BdError>`               |
+| `bdUpdate`                    | `cwd: string, id: string, input: UpdateInput, optimistic: IssueRow \| null` | `Result<Issue, BdError>`               |
+| `bdClose`                     | `cwd: string, id: string`                                                   | `Result<Issue, BdError>`               |
+| `bdReopen`                    | `cwd: string, id: string`                                                   | `Result<Issue, BdError>`               |
+| `bdDelete`                    | `cwd: string, id: string`                                                   | `Result<null, BdError>`                |
+| `bdDepList`                   | `cwd: string, id: string`                                                   | `Result<Dependency[], BdError>`        |
+| `bdDepAdd`                    | `cwd: string, fromId: string, toId: string, depType: DependencyType`        | `Result<null, BdError>`                |
+| `bdDepRemove`                 | `cwd: string, fromId: string, toId: string`                                 | `Result<null, BdError>`                |
+| `bdDepTree`                   | `cwd: string, id: string`                                                   | `Result<Dependency[], BdError>`        |
+| `bdDepCheckCycle`             | `cwd: string, fromId: string, toId: string`                                 | `Result<boolean, BdError>`             |
+| `bdLabelAdd`                  | `cwd: string, issueId: string, label: string`                               | `Result<null, BdError>`                |
+| `bdLabelRemove`               | `cwd: string, issueId: string, label: string`                               | `Result<null, BdError>`                |
+| `bdLabelPropagate`            | `cwd: string, parentId: string, label: string`                              | `Result<PropagationReport, BdError>`   |
+| `bdLabelListAll`              | `cwd: string`                                                               | `Result<LabelWithCount[], BdError>`    |
+| `bdAssigneeListAll`           | `cwd: string`                                                               | `Result<AssigneeWithCount[], BdError>` |
+| `bdNotify`                    | `title: string, body: string`                                               | `Result<null, BdError>`                |
+| `bdShow`                      | `cwd: string, id: string`                                                   | `Result<Issue, BdError>`               |
+| `bdHistory`                   | `cwd: string, id: string`                                                   | `Result<HistoryEntry[], BdError>`      |
+| `bdComments`                  | `cwd: string, id: string`                                                   | `Result<Comment[], BdError>`           |
+| `bdAddComment`                | `cwd: string, id: string, body: string`                                     | `Result<null, BdError>`                |
+| `bdStatuses`                  | `cwd: string`                                                               | `Result<StatusCatalog, BdError>`       |
+| `bdGateList`                  | `cwd: string, includeClosed: boolean \| null`                               | `Result<GateEntry[], BdError>`         |
+| `bdSwarmList`                 | `cwd: string`                                                               | `Result<SwarmSummary[], BdError>`      |
+| `bdSwarmStatus`               | `cwd: string, id: string`                                                   | `Result<SwarmStatus, BdError>`         |
+| `bdSyncStatus`                | `cwd: string`                                                               | `Result<SyncStatus, BdError>`          |
+| `bdSyncCheckRemotes`          | `cwd: string`                                                               | `Result<RemoteCheck[], BdError>`       |
+| `attachWatchRepo`             | `repoPath: string`                                                          | `Result<null, string>`                 |
+| `bdWorktreeList`              | `cwd: string`                                                               | `Result<WorktreeEntry[], BdError>`     |
 
 ## Dependencies
 

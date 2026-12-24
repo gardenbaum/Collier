@@ -282,6 +282,9 @@ pub struct WatcherBatch {
     /// When the stages behind this batch happened (I1). `None` for
     /// a batch no read stands behind (a resync).
     pub timing: Option<BatchTiming>,
+    /// Ids with a write in flight after this batch: their rows are
+    /// what the user typed, not yet what bd confirmed (C3).
+    pub pending: Vec<String>,
     pub activity: Vec<ActivityRecord>,
     pub categories: ChangeCategories,
     /// Facets of this revision (E05): set on a baseline and whenever a
@@ -400,6 +403,7 @@ pub fn fold(
                 deleted: Vec::new(),
                 order: None,
                 timing: None,
+                pending: Vec::new(),
                 activity: Vec::new(),
                 categories: ChangeCategories {
                     store: true,
@@ -443,6 +447,7 @@ pub fn fold(
             upserts,
             order: delta_order(prev, &snapshot, &created),
             timing: None,
+            pending: Vec::new(),
             created,
             deleted,
             activity,
@@ -489,9 +494,42 @@ pub fn baseline_batch(snapshot: &Snapshot, repo_path: &str) -> WatcherBatch {
         deleted: Vec::new(),
         order: None,
         timing: None,
+        pending: Vec::new(),
         activity: Vec::new(),
         categories: ChangeCategories::everything(),
         facets: Some(snapshot.facets.to_wire(Some(snapshot.revision))),
+    }
+}
+
+/// A delta that only changes what is shown: rows of writes in flight
+/// or just answered, or the confirmed row after a refused write
+/// (C3). No read stands behind it, so it reports no activity and no
+/// changed category.
+pub fn view_batch(snapshot: &Snapshot, repo_path: &str, rows: Vec<IssueRow>) -> WatcherBatch {
+    WatcherBatch {
+        repo_path: repo_path.to_string(),
+        session: snapshot.session,
+        revision: snapshot.revision,
+        kind: BatchKind::Delta,
+        upserts: rows,
+        created: Vec::new(),
+        deleted: Vec::new(),
+        order: None,
+        timing: None,
+        pending: Vec::new(),
+        activity: Vec::new(),
+        categories: ChangeCategories::default(),
+        facets: None,
+    }
+}
+
+impl Snapshot {
+    /// The same state under the next revision, for a batch that
+    /// changes the view without a read ([`view_batch`]).
+    pub fn advanced(&self) -> Self {
+        let mut next = self.clone();
+        next.revision += 1;
+        next
     }
 }
 

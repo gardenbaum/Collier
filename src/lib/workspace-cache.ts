@@ -6,10 +6,13 @@
  * of the `WORKSPACE_CACHE_LIMIT` most recently used workspaces and
  * drops the rest at once, but never data a mounted view still reads
  * (a query with observers, e.g. in «All projects»).
+ *
+ * The issue rows are not in the query cache but in the rows store
+ * (`workspace-rows`). They count as workspace data here and are
+ * dropped with the queries of an evicted workspace.
  */
 import type { QueryClient } from '@tanstack/react-query'
-import type { IssueRow } from '@/lib/tauri-bindings'
-import { trackedWrites } from '@/lib/issue-revisions'
+import { dropWorkspaceRows, workspaceRowsStats } from '@/lib/workspace-rows'
 
 export const WORKSPACE_CACHE_LIMIT = 6
 
@@ -29,9 +32,9 @@ function workspaceOf(queryKey: readonly unknown[]): string | null {
     : null
 }
 
-/** Paths with cached beads data, most recently used first. */
+/** Paths with cached beads data or rows, most recently used first. */
 export function cachedWorkspaces(client: QueryClient): string[] {
-  const paths = new Set<string>()
+  const paths = new Set<string>(workspaceRowsStats().workspaces)
   for (const query of client.getQueryCache().getAll()) {
     const path = workspaceOf(query.queryKey)
     if (path !== null) paths.add(path)
@@ -89,6 +92,7 @@ export function pruneWorkspaces(
       predicate: query =>
         workspaceOf(query.queryKey) === old && query.getObserversCount() === 0,
     })
+    dropWorkspaceRows(old)
   }
   return evicted
 }
@@ -120,26 +124,19 @@ export function installWorkspacePruning(
 export interface CacheStats {
   queries: number
   workspaces: number
+  /** Rows in the rows store, over all workspaces. */
   issuesInMemory: number
-  /** Issues with edit state kept for ordering (`issue-revisions`). */
-  writesTracked: number
+  /** Issues with a write in flight (the batches' `pending` ids). */
+  writesPending: number
 }
 
-/** Counts over the TanStack Query cache. */
+/** Counts over the TanStack Query cache and the rows store. */
 export function cacheStats(client: QueryClient): CacheStats {
-  let issuesInMemory = 0
-  const all = client.getQueryCache().getAll()
-  for (const query of all) {
-    const [root, kind] = query.queryKey
-    const data = query.state.data
-    if (root === 'beads' && kind === 'list' && Array.isArray(data)) {
-      issuesInMemory += (data as IssueRow[]).length
-    }
-  }
+  const rows = workspaceRowsStats()
   return {
-    queries: all.length,
+    queries: client.getQueryCache().getAll().length,
     workspaces: cachedWorkspaces(client).length,
-    issuesInMemory,
-    writesTracked: trackedWrites(),
+    issuesInMemory: rows.rows,
+    writesPending: rows.pending,
   }
 }

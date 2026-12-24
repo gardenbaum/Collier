@@ -74,6 +74,15 @@ impl WatcherSnapshot {
         folded
     }
 
+    /// Move the baseline to its next revision without a read, for a
+    /// batch that only changes the view. `None` before the first read.
+    pub fn advance(&self) -> Option<Arc<watch_batch::Snapshot>> {
+        let mut guard = self.inner.lock().ok()?;
+        let next = Arc::new(guard.as_ref()?.advanced());
+        *guard = Some(Arc::clone(&next));
+        Some(next)
+    }
+
     /// Number of issues currently in the baseline.
     #[allow(dead_code)]
     pub fn len(&self) -> usize {

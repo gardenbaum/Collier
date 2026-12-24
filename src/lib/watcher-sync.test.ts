@@ -1,10 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WatcherBatch } from '@/lib/bindings'
 import {
+  applyBatchToRows,
+  getWorkspaceRows,
+  rowsMark,
+} from '@/lib/workspace-rows'
+import { issueRow } from '@/test/issue-rows'
+import {
   appliedPosition,
   receiveBatch,
   reconcilePosition,
   resetWatcherSyncForTests,
+  seedWorkspace,
   type WatcherSyncDeps,
 } from '@/lib/watcher-sync'
 
@@ -21,6 +28,7 @@ const batch = (
   upserts: [],
   created: [],
   deleted: [],
+  pending: [],
   activity: [],
   categories: {
     rows: false,
@@ -182,5 +190,16 @@ describe('reconcilePosition', () => {
     await receiveBatch(batch(5, 'baseline'), d)
     await reconcilePosition('/r', { session: 2, revision: 1 }, d)
     expect(d.resync).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('seedWorkspace', () => {
+  it('fills the rows store unless a batch arrived since the load started', () => {
+    const mark = rowsMark('/r')
+    expect(seedWorkspace('/r', [issueRow({ id: 'a' })], mark)).toBe(true)
+    expect(getWorkspaceRows('/r')?.map(row => row.id)).toEqual(['a'])
+    applyBatchToRows({ ...batch(1, 'baseline'), upserts: [issueRow()] })
+    expect(seedWorkspace('/r', [], mark)).toBe(false)
+    expect(getWorkspaceRows('/r')).toHaveLength(1)
   })
 })

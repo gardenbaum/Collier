@@ -58,7 +58,7 @@ export function HistoryTab({ cwd, issueId }: { cwd: string; issueId: string }) {
   })
   const restore = useMutation({
     mutationFn: async (input: UpdateInput) => {
-      const result = await commands.bdUpdate(cwd, issueId, input)
+      const result = await commands.bdUpdate(cwd, issueId, input, null)
       if (result.status === 'ok') return result.data
       throw result.error
     },

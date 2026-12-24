@@ -171,6 +171,33 @@ app_builder = app_builder
 
 `tests/architecture.rs` enforces the first point: it fails when a Tauri state or handle shows up in `beads/` outside a command signature or the `EventSink` implementation.
 
+## One Crate, Not a Cargo Workspace
+
+Decision of Native-02 (D1, 24.12.2026): the Rust side stays one crate. A split into `collier-domain`, `-beads`, `-engine`, `-sync`, `-analysis` and `-desktop` was proposed and is not done.
+
+- What a split would enforce is enforced already: `tests/architecture.rs` keeps Tauri out of the core, and the core's functions run in tests and benchmarks without an app.
+- The core is about 22,000 lines in 46 files. Crate borders would mostly cut through `watcher`, `watch_batch` and `read_share`, which change together.
+- The cost is real: every type that crosses IPC needs `specta::Type` in the lowest crate, the release profile and CI caches are per workspace, and the bindings test has to collect types from several crates.
+
+Look at it again when a second program needs the core (a command line tool, a headless service) or when building the benchmarks without the Tauri system libraries becomes worth it. The first step would then be one `collier-core` crate for `beads/`, not six.
+
+## One View: Confirmed Rows and Writes in Flight
+
+The frontend shows one view of a workspace and Rust owns it (Native-02 C3). The watcher's snapshot holds the confirmed rows of the last read. `watcher/pending.rs` (`PendingWrites`) holds the rows of writes that are not confirmed yet and lays them over every batch before it is sent:
+
+| Moment                                                            | What Rust does                                                                                                   |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| A write starts with a row to show (`bd_update` with `optimistic`) | Sends that row at once as a delta; the id is listed in the batch's `pending`.                                    |
+| A read finishes while the write runs                              | Its batch carries the shown row for that issue, not the one it read.                                             |
+| bd accepts the write                                              | Sends bd's answer as the row.                                                                                    |
+| bd refuses the write                                              | Sends the confirmed row again, at once.                                                                          |
+| No answer (timeout, unreadable answer)                            | Keeps the row shown and asks for a read.                                                                         |
+| A read that started after the write ended is folded               | Drops the row; if the confirmed row differs from the one shown and the diff does not carry it, it is sent along. |
+
+Such a batch is an ordinary delta with the next revision (`watch_batch::view_batch`), so the frontend applies it like any other and needs no rule of its own for edits. A command takes part through `WatcherState::write`, which returns a `WriteTicket`; `ticket.finish(&result)` reports bd's answer, and a ticket dropped without it counts as an unclear write. `bd_close`, `bd_reopen` and `bd_unclaim` use a ticket without a row, so their answer is on screen before the next read.
+
+"Started after the write ended" is decided by the workspace generation (`read_share`): every write bumps it, a read remembers the generation it started at.
+
 ## Writes to a Workspace
 
 Every `bd` call that may write takes the per-workspace `WriteLock` (`beads/lock.rs`), keyed by the canonical repo path: edits through `runner::run_bd_locked` (2 s wait), sync and setup in `beads/sync.rs` for the whole exchange (30 s wait), raw commands unless `is_read_only_command` knows them as reads. A new write command takes `write_lock: tauri::State<'_, WriteLock>` and goes through `run_bd_locked`. Agents outside the app don't see this lock; bd's own locking and the watcher cover them.

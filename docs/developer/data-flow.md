@@ -40,10 +40,11 @@ in a terminal.
 5. **Apply.** `lib/watcher-sync` queues the batch for its workspace: batches are
    applied one at a time, in order, and count as applied only once written. A batch
    from an older session or an old revision is dropped; a gap or a failed write asks
-   for a resync. `useBeadsRealtimeSync` patches the one row into the list cache, sets
-   `['beads','facets',cwd]`, and records the activity. A row with a local edit in
-   flight is deferred until the edit settles.
-6. **Render.** List and board filter the cached rows locally. Only the windowed rows
+   for a resync. `useBeadsRealtimeSync` writes the one row into the workspace rows
+   store (`lib/workspace-rows`), sets `['beads','facets',cwd]`, and records the
+   activity. A row with a local edit in flight needs no special care: Rust already
+   laid the edited row over the batch and lists its id in `pending`.
+6. **Render.** List and board filter the rows of the store locally. Only the windowed rows
    re-render: proj-42 moves to the Closed column, and the sidebar and rail counters
    change because the facets changed.
 

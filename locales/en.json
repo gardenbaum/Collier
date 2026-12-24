@@ -852,7 +852,7 @@
   "diagnostics.sharedReads": "Reads shared with a running call",
   "diagnostics.issuesInMemory": "Issues in memory",
   "diagnostics.queries": "Cached queries",
-  "diagnostics.writesTracked": "Edits being tracked",
+  "diagnostics.writesPending": "Edits in flight",
   "diagnostics.workspaces": "Cached workspaces",
   "diagnostics.workspacesValue": "{{count}} of at most {{limit}}",
   "diagnostics.watcherEvents": "Watcher events",

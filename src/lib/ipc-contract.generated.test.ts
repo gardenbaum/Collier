@@ -165,6 +165,7 @@ const batchBaseline = {
   "deleted": [],
   "order": null,
   "timing": null,
+  "pending": [],
   "activity": [],
   "categories": {
     "rows": true,
@@ -295,6 +296,7 @@ const batchDelta = {
     "readFinishedAt": 1780000000410,
     "sentAt": 1780000000415
   },
+  "pending": [],
   "activity": [
     {
       "issueId": "c-3",
@@ -380,6 +382,7 @@ const batchStore = {
   "deleted": [],
   "order": null,
   "timing": null,
+  "pending": [],
   "activity": [],
   "categories": {
     "rows": false,

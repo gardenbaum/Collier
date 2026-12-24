@@ -3,12 +3,12 @@
  *
  * Contract: each inline cell renders the existing badge plus a
  * native `<select>` overlay; selecting a new value fires
- * `commands.bdUpdate(cwd, id, input)` with the minimal-diff
- * UpdateInput (only the changed field). The TanStack Query cache
- * for `['beads', 'list', cwd]` is patched optimistically (so the
- * UI updates instantly) and the watcher tick reconciles the value
- * via `useBeadsInvalidation`. On mutation error, the cache is
- * reverted and an error toast fires.
+ * `commands.bdUpdate(cwd, id, input, optimisticRow)` with the
+ * minimal-diff UpdateInput (only the changed field) and the list
+ * row the user should see meanwhile. Rust sends that row back as a
+ * watcher batch and takes it back when bd refuses the write; the
+ * cells never write list rows. On mutation error an error toast
+ * fires.
  */
 import { issuesFromFacetMocks } from '@/test/facet-fixtures'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -16,7 +16,9 @@ import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
 import type { IssueRow } from '@/lib/tauri-bindings'
-import { toIssueRow } from '@/lib/issue-row'
+import { toIssueRow } from '@/test/issue-rows'
+import { getWorkspaceRows } from '@/lib/workspace-rows'
+import { seedWorkspaceRows } from '@/test/workspace-rows'
 
 const { mockBdUpdate, mockBdAssigneeListAll, mockBdListFacets } = vi.hoisted(
   () => ({
@@ -160,9 +162,14 @@ describe('InlineStatusEdit', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     })
-    expect(mockBdUpdate).toHaveBeenCalledWith('/fake', 'beads-42', {
-      status: 'in_progress',
-    })
+    expect(mockBdUpdate).toHaveBeenCalledWith(
+      '/fake',
+      'beads-42',
+      {
+        status: 'in_progress',
+      },
+      null
+    )
   })
 
   it('does NOT fire bdUpdate when the selected value equals the current value', async () => {
@@ -220,9 +227,14 @@ describe('InlinePriorityEdit', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     })
-    expect(mockBdUpdate).toHaveBeenCalledWith('/fake', 'beads-42', {
-      priority: 0,
-    })
+    expect(mockBdUpdate).toHaveBeenCalledWith(
+      '/fake',
+      'beads-42',
+      {
+        priority: 0,
+      },
+      null
+    )
   })
 })
 
@@ -288,9 +300,14 @@ describe('InlineAssigneeEdit', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     })
-    expect(mockBdUpdate).toHaveBeenCalledWith('/fake', 'beads-42', {
-      assignee: 'bob',
-    })
+    expect(mockBdUpdate).toHaveBeenCalledWith(
+      '/fake',
+      'beads-42',
+      {
+        assignee: 'bob',
+      },
+      null
+    )
   })
 
   it('maps the (unassigned) sentinel to an empty assignee string', async () => {
@@ -313,9 +330,14 @@ describe('InlineAssigneeEdit', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     })
-    expect(mockBdUpdate).toHaveBeenCalledWith('/fake', 'beads-42', {
-      assignee: '',
-    })
+    expect(mockBdUpdate).toHaveBeenCalledWith(
+      '/fake',
+      'beads-42',
+      {
+        assignee: '',
+      },
+      null
+    )
   })
 
   it('keeps an owner missing from the assignee catalog selected, so a no-op save does not unassign', async () => {
@@ -427,7 +449,7 @@ describe('InlineAssigneeEdit', () => {
 })
 
 describe('InlineIssueEdit — optimistic cache patch', () => {
-  it('patches the list cache optimistically on status change', async () => {
+  it('sends the optimistic list row with a status change', async () => {
     const { InlineStatusEdit } = await importSut()
     const { QueryClient, QueryClientProvider } =
       await import('@tanstack/react-query')
@@ -438,7 +460,7 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
       },
     })
     const issueList: IssueRow[] = [baseRow]
-    qc.setQueryData(['beads', 'list', '/fake'], issueList)
+    seedWorkspaceRows('/fake', issueList)
     // pending=true so the React state stays "in flight" long enough
     // to observe the patched cache; we resolve manually.
     let resolveUpdate: (v: { status: 'ok'; data: Issue }) => void = () =>
@@ -460,25 +482,25 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
     act(() => {
       setNativeSelect(select, 'in_progress')
     })
-    // While the mutation is pending, the cache should already
-    // reflect the optimistic patch (status=in_progress).
+    // The row the user should see goes to Rust with the write;
+    // Rust sends it back as a watcher batch (status=in_progress).
     await waitFor(() => {
-      const cached = qc.getQueryData<IssueRow[]>(['beads', 'list', '/fake'])
-      expect(cached?.[0]?.status).toBe('in_progress')
+      expect(mockBdUpdate.mock.calls[0]?.[3]).toEqual({
+        ...baseRow,
+        status: 'in_progress',
+      })
     })
-    // Resolve the mutation; the success path should preserve the
-    // optimistic value (now authoritative from the server response).
     await act(async () => {
       resolveUpdate({
         status: 'ok',
         data: { ...baseIssue, status: 'in_progress' },
       })
     })
-    const cached = qc.getQueryData<IssueRow[]>(['beads', 'list', '/fake'])
-    expect(cached?.[0]?.status).toBe('in_progress')
+    // The component itself never writes the list row.
+    expect(getWorkspaceRows('/fake')).toEqual([baseRow])
   })
 
-  it('reverts the cache patch on mutation error', async () => {
+  it('leaves the list row to Rust when the write fails', async () => {
     const { InlineStatusEdit } = await importSut()
     const { QueryClient, QueryClientProvider } =
       await import('@tanstack/react-query')
@@ -488,7 +510,7 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/fake'], [baseRow])
+    seedWorkspaceRows('/fake', [baseRow])
     mockBdUpdate.mockRejectedValue({ type: 'NonZeroExit', stderr: 'denied' })
     render(
       <QueryClientProvider client={qc}>
@@ -504,12 +526,15 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalled()
     })
-    // After the error, the cache is reverted to the original
-    // status — the user's optimistic change didn't persist.
-    await waitFor(() => {
-      const cached = qc.getQueryData<IssueRow[]>(['beads', 'list', '/fake'])
-      expect(cached?.[0]?.status).toBe('open')
+    // Rust gives the confirmed row back when bd refuses the write;
+    // the list row was never changed here.
+    expect(mockBdUpdate.mock.calls[0]?.[3]).toEqual({
+      ...baseRow,
+      status: 'closed',
     })
+    const { toast } = await import('sonner')
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(getWorkspaceRows('/fake')?.[0]?.status).toBe('open')
   })
 })
 
@@ -826,7 +851,7 @@ describe('InlineIssueEdit — no-op guards', () => {
   // patched with the matching field. Keeps the test surface
   // identical to the existing 'patches the list cache
   // optimistically on status change' test.
-  it('applyFieldToIssue priority arm patches the list cache optimistically', async () => {
+  it('applyFieldToIssue priority arm builds the optimistic list row', async () => {
     const { InlinePriorityEdit } = await importSut()
     const { QueryClient, QueryClientProvider } =
       await import('@tanstack/react-query')
@@ -836,7 +861,7 @@ describe('InlineIssueEdit — no-op guards', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/fake'], [baseRow])
+    seedWorkspaceRows('/fake', [baseRow])
     let resolveUpdate: (v: { status: 'ok'; data: Issue }) => void = () =>
       undefined
     mockBdUpdate.mockImplementation(
@@ -856,11 +881,12 @@ describe('InlineIssueEdit — no-op guards', () => {
     act(() => {
       setNativeSelect(select, '0')
     })
-    // While the mutation is pending, the cache should already
-    // reflect the optimistic priority patch (priority=0).
+    // The optimistic row carries the new priority (priority=0).
     await waitFor(() => {
-      const cached = qc.getQueryData<IssueRow[]>(['beads', 'list', '/fake'])
-      expect(cached?.[0]?.priority).toBe(0)
+      expect(mockBdUpdate.mock.calls[0]?.[3]).toEqual({
+        ...baseRow,
+        priority: 0,
+      })
     })
     resolveUpdate({
       status: 'ok',
@@ -868,7 +894,7 @@ describe('InlineIssueEdit — no-op guards', () => {
     })
   })
 
-  it('applyFieldToIssue assignee arm patches the list cache optimistically', async () => {
+  it('applyFieldToIssue assignee arm builds the optimistic list row', async () => {
     const { InlineAssigneeEdit } = await importSut()
     const { QueryClient, QueryClientProvider } =
       await import('@tanstack/react-query')
@@ -878,7 +904,7 @@ describe('InlineIssueEdit — no-op guards', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/fake'], [baseRow])
+    seedWorkspaceRows('/fake', [baseRow])
     let resolveUpdate: (v: { status: 'ok'; data: Issue }) => void = () =>
       undefined
     mockBdUpdate.mockImplementation(
@@ -901,11 +927,12 @@ describe('InlineIssueEdit — no-op guards', () => {
     act(() => {
       setNativeSelect(select, 'bob')
     })
-    // While the mutation is pending, the cache should already
-    // reflect the optimistic assignee patch (owner='bob').
+    // The optimistic row carries the new assignee.
     await waitFor(() => {
-      const cached = qc.getQueryData<IssueRow[]>(['beads', 'list', '/fake'])
-      expect(cached?.[0]?.assignee).toBe('bob')
+      expect(mockBdUpdate.mock.calls[0]?.[3]).toMatchObject({
+        id: 'beads-42',
+        assignee: 'bob',
+      })
     })
     resolveUpdate({ status: 'ok', data: { ...baseIssue, assignee: 'bob' } })
   })

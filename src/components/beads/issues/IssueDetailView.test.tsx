@@ -24,7 +24,7 @@ import {
 } from '@/hooks/useBeadsRealtimeSync'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import type { IssueRow } from '@/lib/tauri-bindings'
-import { toIssueRow } from '@/lib/issue-row'
+import { toIssueRow } from '@/test/issue-rows'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fn.
 // `bdShow` is the only command that fires on mount; `bdComments` and
@@ -462,6 +462,7 @@ describe('IssueDetailView', () => {
           upserts: [issue],
           created: [],
           deleted: [],
+          pending: [],
           activity: [],
           categories: {
             rows: true,
@@ -637,9 +638,14 @@ describe('IssueDetailView', () => {
       fireEvent.click(screen.getByTestId('inline-description-save'))
 
       await waitFor(() => {
-        expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-          description: 'A clearer description for the widget.',
-        })
+        expect(mockBdUpdate).toHaveBeenCalledWith(
+          '/repo',
+          'beads-42',
+          {
+            description: 'A clearer description for the widget.',
+          },
+          null
+        )
       })
     })
 

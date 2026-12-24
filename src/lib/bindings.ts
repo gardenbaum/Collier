@@ -362,7 +362,7 @@ export const commands = {
 	 * Same envelope shape as `bd create` (1-element array under `data`).
 	 * The robust parser handles the bare-object CLI variant as well.
 	 */
-	bdUpdate: (cwd: string, id: string, input: UpdateInput, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_update", { cwd, id, input }, options)),
+	bdUpdate: (cwd: string, id: string, input: UpdateInput, optimistic: IssueRow | null, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_update", { cwd, id, input, optimistic }, options)),
 	/**
 	 * Run `bd close <id> --json` in `cwd` and return the closed issue.
 	 * 
@@ -806,13 +806,6 @@ export const commands = {
 	 */
 	watcherRefresh: (repoPath: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("watcher_refresh", { repoPath }, options),
 	/**
-	 * Tauri command: wait for a watcher read that starts after this
-	 * call (so it sees every write that finished before it) and return
-	 * the requested rows from it (B05). Errors when that read fails or
-	 * no watcher covers `repo_path`.
-	 */
-	watcherConfirm: (repoPath: string, ids: string[], options?: InvokeOptions) => typedError<ConfirmedRows, string>(__TAURI_INVOKE("watcher_confirm", { repoPath, ids }, options)),
-	/**
 	 * Tauri command: the session and revision of the active watcher's
 	 * snapshot, without a bd call. The frontend compares it with the
 	 * last batch it applied (window focus) and asks for a resync when
@@ -1230,14 +1223,6 @@ export type CompactPreview = {
 	oldCommits: number,
 	recentCommits: number,
 	totalCommits: number,
-};
-
-/**  Rows of a confirmed watcher read, for [`watcher_confirm`]. */
-export type ConfirmedRows = {
-	session: number,
-	revision: number,
-	/**  One entry per requested id: the row, or `null` if it is gone. */
-	issues: (IssueRow | null)[],
 };
 
 /**
@@ -2560,6 +2545,11 @@ export type WatcherBatch = {
 	 *  a batch no read stands behind (a resync).
 	 */
 	timing?: BatchTiming | null,
+	/**
+	 *  Ids with a write in flight after this batch: their rows are
+	 *  what the user typed, not yet what bd confirmed (C3).
+	 */
+	pending: string[],
 	activity: ActivityRecord[],
 	categories: ChangeCategories,
 	/**

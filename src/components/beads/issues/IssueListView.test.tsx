@@ -11,18 +11,16 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
-import { useEffect, type CSSProperties } from 'react'
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQueryClient,
-} from '@tanstack/react-query'
+import type { CSSProperties } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import i18n from '@/i18n/config'
 import { useIssueSortStore } from '@/store/issue-sort-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import type { ListFilters } from '@/lib/bindings'
 import type { IssueRow } from '@/lib/tauri-bindings'
+import { applyBatchToRows } from '@/lib/workspace-rows'
+import { watcherBatch } from '@/test/workspace-rows'
 import { palette } from '@/lib/design-tokens'
 import type * as ReactVirtual from '@tanstack/react-virtual'
 
@@ -631,14 +629,14 @@ describe('IssueListView', () => {
     expect((inner as HTMLElement).style.height).toBe('40000px')
   })
 
-  it('watcher tick (query refetch) does not re-render the full 1000-row list', async () => {
+  it('watcher tick (a new baseline) does not re-render the full 1000-row list', async () => {
     // ponytail: the watcher's payload is a fresh array from
     // `bd list --json` — every issue is a new object reference. The
     // virtualizer only mounts viewport rows, so even when ALL 1000
     // references change, only the windowed slice re-renders. We assert
-    // this end-to-end by: (1) rendering 1000 issues, (2) refetching
-    // with a wholly new 1000-issue payload (simulating a watcher tick
-    // re-invalidating the query), and (3) confirming the DOM still
+    // this end-to-end by: (1) rendering 1000 issues, (2) applying a
+    // baseline with a wholly new 1000-issue payload (a watcher
+    // tick), and (3) confirming the DOM still
     // carries < 100 rows after the swap — proving the windowing math
     // + reference identity together keep render scope bounded.
     const initial = Array.from({ length: 1000 }, (_, i) =>
@@ -654,29 +652,15 @@ describe('IssueListView', () => {
       })
     )
     mockBdList.mockResolvedValueOnce({ status: 'ok', data: initial })
-    mockBdList.mockResolvedValueOnce({ status: 'ok', data: updated })
 
     const { IssueListView } = await importSut()
     const onOpenIssue = vi.fn()
-    let client: QueryClient | null = null
-    const Probe = ({ onClient }: { onClient: (qc: QueryClient) => void }) => {
-      const qc = useQueryClient()
-      useEffect(() => onClient(qc), [qc, onClient])
-      return null
-    }
     render(
-      <>
-        <Probe
-          onClient={qc => {
-            client = qc
-          }}
-        />
-        <IssueListView
-          cwd="/fake"
-          onOpenIssue={onOpenIssue}
-          containerHeight={200}
-        />
-      </>
+      <IssueListView
+        cwd="/fake"
+        onOpenIssue={onOpenIssue}
+        containerHeight={200}
+      />
     )
 
     // First mount: query resolves to `initial`.
@@ -689,15 +673,13 @@ describe('IssueListView', () => {
       '1000 issues'
     )
 
-    // Simulate a watcher tick: re-key the query by toggling a filter
-    // checkbox. `useBeadsInvalidation` calls
-    // `queryClient.invalidateQueries({ queryKey: ['beads'] })` in
-    // production; toggling a filter achieves the same re-key/re-fetch
-    // for this test without dragging the full Tauri event bus into
-    // the test setup. The new payload is `updated` — completely fresh
-    // issue references.
-    await act(async () => {
-      await client?.invalidateQueries({ queryKey: ['beads', 'list'] })
+    // A watcher tick: the baseline carries `updated`, completely
+    // fresh issue references, and goes into the rows store the way
+    // the watcher sync writes it.
+    act(() => {
+      applyBatchToRows(
+        watcherBatch('/fake', { kind: 'baseline', upserts: updated })
+      )
     })
 
     // After refetch, the windowed rows still show new data (proves

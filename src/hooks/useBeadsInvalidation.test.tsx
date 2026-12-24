@@ -50,14 +50,14 @@ const stale = (qc: QueryClient, key: unknown[]) =>
   qc.getQueryState(key)?.isInvalidated ?? false
 
 const KEYS = [
-  ['beads', 'list', REPO, {}],
+  ['beads', 'rows', REPO],
   ['beads', 'list', REPO, { issueType: ['gate'] }],
   ['beads', 'show', REPO, 'a'],
   ['beads', 'sync-status', REPO],
   ['beads', 'worktrees', REPO],
   ['beads', 'gates', REPO, false],
   ['beads', 'provenance', REPO, 'a'],
-  ['beads', 'list', '/other', {}],
+  ['beads', 'rows', '/other'],
 ]
 
 beforeEach(() => {
@@ -88,10 +88,10 @@ describe('useBeadsInvalidation', () => {
     expect(stale(qc, ['beads', 'list', REPO, { issueType: ['gate'] }])).toBe(
       true
     )
-    expect(stale(qc, ['beads', 'list', REPO, {}])).toBe(false)
+    expect(stale(qc, ['beads', 'rows', REPO])).toBe(false)
     expect(stale(qc, ['beads', 'show', REPO, 'a'])).toBe(false)
     // Other workspaces are marked stale for their next mount.
-    expect(stale(qc, ['beads', 'list', '/other', {}])).toBe(true)
+    expect(stale(qc, ['beads', 'rows', '/other'])).toBe(true)
   })
 
   it('refetches the whole workspace when no watcher covers it', async () => {
@@ -103,9 +103,7 @@ describe('useBeadsInvalidation', () => {
       window.dispatchEvent(new Event('focus'))
     })
 
-    await waitFor(() =>
-      expect(stale(qc, ['beads', 'list', REPO, {}])).toBe(true)
-    )
+    await waitFor(() => expect(stale(qc, ['beads', 'rows', REPO])).toBe(true))
     expect(stale(qc, ['beads', 'show', REPO, 'a'])).toBe(true)
   })
 
@@ -117,6 +115,7 @@ describe('useBeadsInvalidation', () => {
     upserts: [],
     created: [],
     deleted: [],
+    pending: [],
     activity: [],
     categories: {
       rows: false,
