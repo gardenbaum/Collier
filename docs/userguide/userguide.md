@@ -330,6 +330,15 @@ which issue a commit, pull request or branch belongs to.
 - **Check health** runs `bd doctor` and lists each check with its
   result and bd's suggested fix. Embedded workspaces only get the
   convention checks (missing sections, stale and orphaned issues).
+- **Compact history** (`bd compact`) merges the Dolt commits older
+  than the days you keep (30 to 365) into one commit, so reading gets
+  faster. The issues stay as they are; their History tab and «Since
+  last visit» only reach back to the cutoff. **Preview** shows how many
+  commits would merge; **Back up and compact** needs a backup folder,
+  backs up first (the backup keeps the full history) and asks once
+  more. Below it, Collier lists closed issues bd could shorten to a
+  summary (`bd admin compact`); bd 1.4.2 does that only in server
+  mode, from the terminal.
 
 Filters only cost a moment: the list keeps one copy of the workspace's
 issues and filters it locally.

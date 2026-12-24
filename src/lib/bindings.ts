@@ -193,6 +193,15 @@ export const commands = {
 	 * from the save dialog).
 	 */
 	bdReportCsv: (cwd: string, request: ReportRequest, file: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_report_csv", { cwd, request, file }, options)),
+	/** `bd compact --days N --dry-run`: what a compaction would squash. */
+	bdCompactPreview: (cwd: string, days: number, options?: InvokeOptions) => typedError<CompactPreview, BdError>(__TAURI_INVOKE("bd_compact_preview", { cwd, days }, options)),
+	/**
+	 * Syncs the configured backup, then `bd compact --days N --force`.
+	 * Refuses without a backup: the squashed history is only kept there.
+	 */
+	bdCompactHistory: (cwd: string, days: number, options?: InvokeOptions) => typedError<CompactOutcome, BdError>(__TAURI_INVOKE("bd_compact_history", { cwd, days }, options)),
+	/** `bd admin compact --analyze`: closed issues bd would summarize. */
+	bdCompactCandidates: (cwd: string, options?: InvokeOptions) => typedError<CompactCandidate[], BdError>(__TAURI_INVOKE("bd_compact_candidates", { cwd }, options)),
 	/**
 	 * Whether the journal records, and its newest entries (also entries
 	 * written while it was on, when it is off now).
@@ -1141,6 +1150,28 @@ export type Comment = {
 	body: string,
 	created_at: string,
 	updated_at?: string | null,
+};
+
+export type CompactCandidate = {
+	id: string,
+	title: string,
+	sizeBytes: number,
+	ageDays: number,
+};
+
+export type CompactOutcome = {
+	commitsBefore: number,
+	commitsAfter: number,
+	/**  Bytes the Dolt GC reclaimed. */
+	freedBytes: number | null,
+};
+
+export type CompactPreview = {
+	/**  `YYYY-MM-DD`: commits before it are squashed. */
+	cutoffDate: string,
+	oldCommits: number,
+	recentCommits: number,
+	totalCommits: number,
 };
 
 /**  Rows of a confirmed watcher read, for [`watcher_confirm`]. */
