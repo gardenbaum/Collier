@@ -62,7 +62,7 @@ export function SinceActivity({
   const markSeen = () => {
     const head = query.data?.head
     if (!head) return
-    const next: SinceBookmark = { hash: head, at: query.data?.headAt ?? null }
+    const next: SinceBookmark = { hash: head, at: new Date().toISOString() }
     writeSinceBookmark(cwd, next)
     setBookmark(next)
   }

@@ -1116,7 +1116,6 @@ export type ChangeCategories = {
 export type ChangesSince = {
 	/**  The newest commit now: the next bookmark. */
 	head?: string | null,
-	headAt?: string | null,
 	changes: IssueDiff[],
 };
 

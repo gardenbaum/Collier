@@ -90,7 +90,6 @@ pub struct IssueDiff {
 pub struct ChangesSince {
     /// The newest commit now: the next bookmark.
     pub head: Option<String>,
-    pub head_at: Option<String>,
     pub changes: Vec<IssueDiff>,
 }
 
@@ -180,36 +179,15 @@ pub async fn bd_history_steps(cwd: String, id: String) -> BdResult<Vec<HistorySt
     Ok(steps_from_history(&value))
 }
 
-/// The newest commit that touched an issue, and when.
-async fn head(path: &Path) -> BdResult<Option<(String, String)>> {
-    let list = runner::run_bd_json(
-        &[
-            "list", "--all", "--sort", "updated", "--limit", "1", "--json",
-        ],
-        path,
-    )
-    .await?;
-    let Some(id) = list
-        .get("data")
-        .and_then(Value::as_array)
-        .and_then(|a| a.first())
-        .and_then(|i| i["id"].as_str())
-        .map(str::to_owned)
-    else {
-        return Ok(None);
-    };
-    let history = runner::run_bd_json(&["history", &id, "--limit", "1", "--json"], path).await?;
-    let newest = history
-        .get("data")
-        .and_then(Value::as_array)
-        .and_then(|a| a.first())
-        .cloned();
-    Ok(newest.and_then(|entry| {
-        Some((
-            entry["CommitHash"].as_str()?.to_owned(),
-            entry["CommitDate"].as_str().unwrap_or_default().to_owned(),
-        ))
-    }))
+/// The database's current Dolt commit (`bd vc status`). A deletion
+/// moves it too, which the newest issue's history would not show.
+async fn head(path: &Path) -> BdResult<Option<String>> {
+    let status = runner::run_bd_json(&["vc", "status", "--json"], path).await?;
+    let data = status.get("data").unwrap_or(&status);
+    Ok(data["commit"]
+        .as_str()
+        .filter(|c| is_commit(c))
+        .map(str::to_owned))
 }
 
 const DIFF_FIELDS: [(HistoryField, &str); 3] = [
@@ -253,12 +231,10 @@ fn parse_diff(value: &Value) -> Vec<IssueDiff> {
 #[tauri::command]
 pub async fn bd_changes_since(cwd: String, since: Option<String>) -> BdResult<ChangesSince> {
     let path = PathBuf::from(cwd);
-    let newest = head(&path).await?;
-    let (head, head_at) = newest.map_or((None, None), |(h, a)| (Some(h), Some(a)));
+    let head = head(&path).await?;
     let Some(since) = since.filter(|s| head.as_deref() != Some(s.as_str())) else {
         return Ok(ChangesSince {
             head,
-            head_at,
             changes: Vec::new(),
         });
     };
@@ -272,11 +248,7 @@ pub async fn bd_changes_since(cwd: String, since: Option<String>) -> BdResult<Ch
         // «No changes between …» is plain text.
         runner::BdOutput::Text { .. } => Vec::new(),
     };
-    Ok(ChangesSince {
-        head,
-        head_at,
-        changes,
-    })
+    Ok(ChangesSince { head, changes })
 }
 
 #[cfg(test)]

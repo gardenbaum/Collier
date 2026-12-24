@@ -25,7 +25,7 @@ describe('Activity — Since last visit', () => {
   it('starts without a bookmark and sets one at the newest commit', async () => {
     cmd.bdChangesSince.mockResolvedValue({
       status: 'ok',
-      data: { head: HEAD, headAt: '2026-12-24T08:00:00Z', changes: [] },
+      data: { head: HEAD, changes: [] },
     })
     render(<ActivityView cwd="/r" onOpenIssue={vi.fn()} />)
     openSince()
@@ -35,7 +35,7 @@ describe('Activity — Since last visit', () => {
     fireEvent.click(mark)
     expect(readSinceBookmark('/r')).toEqual({
       hash: HEAD,
-      at: '2026-12-24T08:00:00Z',
+      at: expect.any(String),
     })
     await waitFor(() => expect(screen.getByTestId('since-empty')).toBeVisible())
     expect(screen.getByTestId('since-mark-seen')).toBeDisabled()
@@ -47,7 +47,6 @@ describe('Activity — Since last visit', () => {
       status: 'ok',
       data: {
         head: HEAD,
-        headAt: null,
         changes: [
           {
             issueId: 'c-1',
@@ -92,6 +91,23 @@ describe('Activity — Since last visit', () => {
       'I/O error: no diff'
     )
   })
+})
+
+it('reads the bookmark of the workspace it shows', async () => {
+  writeSinceBookmark('/a', { hash: OLD, at: null })
+  cmd.bdChangesSince.mockResolvedValue({
+    status: 'ok',
+    data: { head: HEAD, changes: [] },
+  })
+  const { rerender } = render(<ActivityView cwd="/a" onOpenIssue={vi.fn()} />)
+  openSince()
+  await waitFor(() =>
+    expect(cmd.bdChangesSince).toHaveBeenCalledWith('/a', OLD)
+  )
+  rerender(<ActivityView cwd="/b" onOpenIssue={vi.fn()} />)
+  await waitFor(() =>
+    expect(cmd.bdChangesSince).toHaveBeenCalledWith('/b', null)
+  )
 })
 
 describe('since bookmark storage', () => {

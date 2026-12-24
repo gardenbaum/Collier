@@ -68,7 +68,7 @@ export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
       ) : tab === 'journal' ? (
         <JournalActivity cwd={cwd} onOpenIssue={onOpenIssue} />
       ) : (
-        <SinceActivity cwd={cwd} onOpenIssue={onOpenIssue} />
+        <SinceActivity key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
       )}
     </section>
   )
