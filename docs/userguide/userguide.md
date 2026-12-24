@@ -230,6 +230,13 @@ an ordinary `bd update`, so the restore shows up as a new change and
 can be undone the same way. A closed status can't be restored this
 way; reopen the issue instead.
 
+**Reports** (sidebar, under Activity) look back over 4, 12 or 26
+weeks: issues done per week (as bars and as a table), the lead time
+from creation to closing (median, and the time within which 85 % were
+done), open issues by priority and age, and how far each open epic
+is. Weeks start on Monday (UTC). **Export CSV** saves the same numbers
+for a spreadsheet.
+
 **Diagnostics** (command palette: "Open diagnostics") shows what
 Collier costs right now: bd calls per minute, their latency (p50/p95)
 overall and per command, watcher events, cached workspaces (Collier

@@ -18,6 +18,7 @@ pub mod provenance;
 pub mod read_share;
 pub mod ready_blocked;
 pub mod remote_poll;
+pub mod reports;
 pub mod runner;
 pub mod safety;
 pub mod search_query;
