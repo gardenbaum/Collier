@@ -8,7 +8,7 @@
  *     `epic`, `search` plus saved views), then Graph and Activity. Gates are part
  *     of «Braucht dich» (which links to the full gate list) and the
  *     palette.
- *   - `sync`, `worktree`, `duplicates`, `memories`, `templates` and `safety`: workspace menu (sync also in the page
+ *   - `sync`, `worktree`, `duplicates`, `memories`, `templates`, `connections` and `safety`: workspace menu (sync also in the page
  *     header); `swarm` and `raw`: command palette. Every view has a
  *     palette entry (`go-to-view-*` in navigation-commands.ts).
  */
@@ -40,6 +40,7 @@ export const WORKSPACE_MENU_VIEWS: readonly WorkspaceView[] = [
   'duplicates',
   'memories',
   'templates',
+  'connections',
   'safety',
 ]
 
@@ -65,4 +66,5 @@ export const NAV_VIEW_LABEL_KEYS: Record<WorkspaceView, string> = {
   memories: 'beads.tabs.memories',
   safety: 'beads.tabs.safety',
   templates: 'beads.tabs.templates',
+  connections: 'beads.tabs.connections',
 }

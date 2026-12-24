@@ -28,6 +28,7 @@ import { DuplicatesView } from './views/DuplicatesView'
 import { MemoriesView } from './views/MemoriesView'
 import { SafetyView } from './views/SafetyView'
 import { TemplatesView } from './views/TemplatesView'
+import { ConnectionsView } from './views/ConnectionsView'
 
 export interface ViewsRouterProps {
   /** Active workspace repository root. */
@@ -80,6 +81,8 @@ export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
       return <SafetyView key={cwd} cwd={cwd} />
     case 'templates':
       return <TemplatesView key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
+    case 'connections':
+      return <ConnectionsView key={cwd} cwd={cwd} />
     default:
       return null
   }

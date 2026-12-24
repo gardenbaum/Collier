@@ -153,6 +153,19 @@ export const commands = {
 	 * stdout. Any other answer without checks falls back the same way.
 	 */
 	bdDoctor: (cwd: string, options?: InvokeOptions) => typedError<HealthReport, BdError>(__TAURI_INVOKE("bd_doctor", { cwd }, options)),
+	/** `bd github status`: the configured repository and the token source. */
+	bdGithubStatus: (cwd: string, options?: InvokeOptions) => typedError<GithubStatus, BdError>(__TAURI_INVOKE("bd_github_status", { cwd }, options)),
+	/**
+	 * Links the workspace to a GitHub repository
+	 * (`bd config set github.repository owner/repo`, in the project's
+	 * `.beads/config.yaml`). Returns the status afterwards.
+	 */
+	bdGithubSetRepository: (cwd: string, repository: string, options?: InvokeOptions) => typedError<GithubStatus, BdError>(__TAURI_INVOKE("bd_github_set_repository", { cwd, repository }, options)),
+	/**
+	 * `bd github sync`. `issues` limits the sync to those beads (empty =
+	 * all). A dry run changes nothing and lists what would happen.
+	 */
+	bdGithubSync: (cwd: string, direction: GithubDirection, conflict: GithubConflict, dryRun: boolean, issues: string[], options?: InvokeOptions) => typedError<GithubSyncOutcome, BdError>(__TAURI_INVOKE("bd_github_sync", { cwd, direction, conflict, dryRun, issues }, options)),
 	/**
 	 * Whether the journal records, and its newest entries (also entries
 	 * written while it was on, when it is off now).
@@ -1300,6 +1313,29 @@ export type GcOutcome = {
 	afterMb: number | null,
 };
 
+/**  What wins when an issue changed on both sides. */
+export type GithubConflict = "newer" | "local" | "github";
+
+export type GithubDirection = "both" | "pull_only" | "push_only";
+
+export type GithubStatus = {
+	/**  `owner/repo`, when both are configured. */
+	repository?: string | null,
+	tokenSource: TokenSource,
+	/**  Repository and token are both there: a sync can run. */
+	ready: boolean,
+};
+
+export type GithubSyncOutcome = {
+	dryRun: boolean,
+	/**  What a dry run would do; empty after a real sync. */
+	planned: PlannedChange[],
+	pulled?: SyncCounts | null,
+	pushed?: SyncCounts | null,
+	/**  bd's `Warning:` lines (an item it could not fetch, …). */
+	warnings: string[],
+};
+
 /**
  *  The full graph payload. `nodes` are de-duplicated by id;
  *  `edges` is the multiset of dependency rows from `bd list`
@@ -1745,6 +1781,14 @@ export type ParallelGroupRef = {
 	ids: string[],
 };
 
+export type PlannedAction = "create_on_github" | "update_on_github" | "create_local" | "update_local" | "other";
+
+export type PlannedChange = {
+	action: PlannedAction,
+	/**  The issue's title as bd prints it (whole line for `Other`). */
+	title: string,
+};
+
 export type PourOutcome = {
 	rootId: string,
 	created: number,
@@ -2044,6 +2088,12 @@ export type SyncAction =
 /**  Pull and settle conflicts taking the remote version. */
 "pull_take_remote";
 
+export type SyncCounts = {
+	total: number,
+	created?: number | null,
+	updated?: number | null,
+};
+
 /**  How a [`bd_sync_run`] ended, short of a hard error. */
 export type SyncOutcome = 
 /**  Done (or nothing to do). */
@@ -2091,6 +2141,15 @@ export type SyncStatus = {
 	/**  Embedded Dolt or which kind of SQL server holds the issues. */
 	storage: StorageInfo,
 };
+
+/**  Where the token for `bd github` comes from. */
+export type TokenSource = 
+/**  `GITHUB_TOKEN` in Collier's environment. */
+"environment" | 
+/**  Borrowed from the GitHub CLI (`gh auth token`). */
+"github_cli" | 
+/**  `github.token` in bd's user config. */
+"bd_config" | "missing";
 
 /**
  *  Input struct for `bd update <id> <flags> --json`.
