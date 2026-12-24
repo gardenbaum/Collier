@@ -1173,5 +1173,20 @@
   "beads.views.safety.compact.candidates.hint": "Fermés depuis 30 jours ou plus : bd peut remplacer leurs longs textes par un court résumé (bd admin compact). bd ne le fait qu'en mode serveur, depuis le terminal. bd restore rétablit l'original.",
   "beads.views.safety.compact.candidates.empty": "Aucun ticket fermé n'est assez ancien.",
   "beads.views.safety.compact.candidates.age_one": "fermé depuis {{count}} jour",
-  "beads.views.safety.compact.candidates.age_other": "fermé depuis {{count}} jours"
+  "beads.views.safety.compact.candidates.age_other": "fermé depuis {{count}} jours",
+  "beads.issueDetail.tabs.state": "État",
+  "beads.state.hint": "État opérationnel sous la forme dimension = valeur, par exemple health = failing. Chaque dimension a une valeur ; chaque changement est conservé avec sa raison (bd set-state).",
+  "beads.state.empty": "Aucun état défini.",
+  "beads.state.change": "Définir une nouvelle valeur pour cette dimension",
+  "beads.state.dimension": "dimension",
+  "beads.state.value": "valeur",
+  "beads.state.reason": "Raison (facultatif)",
+  "beads.state.set": "Définir",
+  "beads.state.saved": "État enregistré",
+  "beads.state.history": "Changements",
+  "beads.wisps.title": "Tickets éphémères (wisps)",
+  "beads.wisps.hint": "Les agents et bd create --ephemeral écrivent des tickets éphémères, non versionnés et absents de la liste ; bd les supprime après un moment. « Garder » en fait un ticket normal avec le même identifiant.",
+  "beads.wisps.empty": "Aucun ticket éphémère.",
+  "beads.wisps.promote": "Garder",
+  "beads.wisps.promoted": "{{id}} est maintenant un ticket normal"
 }

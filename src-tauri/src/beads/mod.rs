@@ -24,6 +24,7 @@ pub mod runner;
 pub mod safety;
 pub mod search_query;
 pub mod show_history;
+pub mod states;
 pub mod stats;
 pub mod statuses;
 pub mod storage;

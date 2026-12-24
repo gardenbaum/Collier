@@ -26,6 +26,7 @@ import {
   useFormulas,
   usePour,
 } from '@/hooks/useTemplates'
+import { WispList } from './WispList'
 
 export interface TemplatesViewProps {
   cwd: string
@@ -108,6 +109,7 @@ export function TemplatesView({ cwd, onOpenIssue }: TemplatesViewProps) {
       ) : null}
 
       <DistillForm cwd={cwd} />
+      <WispList cwd={cwd} onOpenIssue={onOpenIssue} />
     </section>
   )
 }

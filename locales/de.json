@@ -1173,5 +1173,20 @@
   "beads.views.safety.compact.candidates.hint": "Seit 30 Tagen oder länger erledigt: bd kann ihre langen Texte durch eine kurze Zusammenfassung ersetzen (bd admin compact). bd macht das nur im Server-Modus, dort im Terminal. bd restore holt das Original zurück.",
   "beads.views.safety.compact.candidates.empty": "Kein erledigtes Issue ist alt genug.",
   "beads.views.safety.compact.candidates.age_one": "seit {{count}} Tag erledigt",
-  "beads.views.safety.compact.candidates.age_other": "seit {{count}} Tagen erledigt"
+  "beads.views.safety.compact.candidates.age_other": "seit {{count}} Tagen erledigt",
+  "beads.issueDetail.tabs.state": "Zustand",
+  "beads.state.hint": "Betriebszustand als Dimension = Wert, zum Beispiel health = failing. Jede Dimension hat einen Wert; jede Änderung bleibt mit ihrem Grund erhalten (bd set-state).",
+  "beads.state.empty": "Kein Zustand gesetzt.",
+  "beads.state.change": "Neuen Wert für diese Dimension setzen",
+  "beads.state.dimension": "Dimension",
+  "beads.state.value": "Wert",
+  "beads.state.reason": "Grund (optional)",
+  "beads.state.set": "Setzen",
+  "beads.state.saved": "Zustand gespeichert",
+  "beads.state.history": "Änderungen",
+  "beads.wisps.title": "Flüchtige Issues (Wisps)",
+  "beads.wisps.hint": "Agenten und bd create --ephemeral schreiben kurzlebige Issues, die nicht versioniert sind und nicht in der Issue-Liste stehen; bd entfernt sie nach einer Weile. «Behalten» macht daraus ein normales Issue mit derselben ID.",
+  "beads.wisps.empty": "Keine flüchtigen Issues.",
+  "beads.wisps.promote": "Behalten",
+  "beads.wisps.promoted": "{{id}} ist jetzt ein normales Issue"
 }
