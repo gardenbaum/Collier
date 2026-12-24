@@ -249,7 +249,20 @@ describe('Collier M1 R2 filter sidebar', () => {
           `[data-testid="sidebar-filter-${dimension}-chip-${chip}"]`
         )
         await el.waitForDisplayed({ timeout: 5_000 })
+        // Confirm that this chip, not a neighbour, turned on before
+        // the next click. The v0.6.0 release run toggled Feature
+        // instead of Chore: the sidebar's «Clear all» row appeared
+        // after the first click and pushed the chips down mid-click
+        // (Collier-gvs; the row is reserved now).
+        await el.scrollIntoView({ block: 'center' })
         await el.click()
+        await browser.waitUntil(
+          async () => (await el.getAttribute('aria-pressed')) === 'true',
+          {
+            timeout: 5_000,
+            timeoutMsg: `${dimension} chip ${chip} did not turn on`,
+          }
+        )
       }
 
       await browser.waitUntil(
