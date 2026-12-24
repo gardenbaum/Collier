@@ -396,7 +396,7 @@ export async function waitForFirstIssueRow(
  * makes the helper robust against fixture-path churn (e.g.
  * `/tmp` vs `/private/tmp` on macOS).
  *
- * The list cache stores `Issue[]` so we return either the
+ * The list cache stores `IssueRow[]` so we return either the
  * requested field (`status`, `priority`, …) or the whole issue.
  */
 export interface CachedIssueLike {
@@ -434,8 +434,9 @@ export async function getCachedIssue(
       // `src/store/issue-filter-store.ts` and the
       // `useQuery({ queryKey: ['beads', 'list', cwd, filters] })`
       // call in `IssueListView.tsx`. The show cache is
-      // `['beads', 'show', cwd, id]` — both carry the same Issue
-      // payload, so we accept either.
+      // `['beads', 'show', cwd, id]` — a list row (`IssueRow`) and a
+      // detail (`Issue`) share the fields read here, so we accept
+      // either.
       const isBeadsList =
         Array.isArray(key) && key[0] === 'beads' && key[1] === 'list'
       const isBeadsShow =

@@ -89,7 +89,7 @@ pub async fn bd_update(
         // JSON envelope, which surfaced as a parse error
         // (Collier-mnx). Treat it as a no-op and return the current
         // issue so callers can reconcile their cache.
-        return crate::beads::show_history::bd_show(cwd, id).await;
+        return crate::beads::show_history::show_via_bd(&cwd, &id).await;
     }
     let path = PathBuf::from(&cwd);
     owned_args.push("--json".to_string());

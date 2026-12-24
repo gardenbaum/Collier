@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { ChangeCategories, Issue } from '@/lib/bindings'
+import type { ChangeCategories } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import {
   applyBaseline,
   applyRows,
@@ -11,8 +13,7 @@ import {
   NO_CHANGES,
 } from './watcher-batch'
 
-const row = (id: string, title = 'T'): Issue =>
-  ({ id, title, status: 'open' }) as Issue
+const row = (id: string, title = 'T'): IssueRow => issueRow({ id, title })
 
 describe('classifyBatch', () => {
   const at = { session: 2, revision: 5 }
@@ -35,9 +36,9 @@ describe('classifyBatch', () => {
 describe('applyRows', () => {
   it('returns the same list when nothing changes', () => {
     const list = [row('a')]
-    expect(applyRows(list, new Map([['a', list[0] as Issue]]), new Set())).toBe(
-      list
-    )
+    expect(
+      applyRows(list, new Map([['a', list[0] as IssueRow]]), new Set())
+    ).toBe(list)
     expect(applyRows(list, new Map(), new Set(['zz']))).toBe(list)
   })
 

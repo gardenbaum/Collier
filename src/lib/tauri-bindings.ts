@@ -18,7 +18,7 @@
  */
 
 export { commands } from './bindings'
-export type { AppPreferences, BdError, Value } from './bindings'
+export type { AppPreferences, BdError, IssueRow, Value } from './bindings'
 
 import type { Issue } from './bindings'
 

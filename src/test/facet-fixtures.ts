@@ -4,12 +4,9 @@
  * facet rows they want; these helpers build issues that produce
  * exactly those rows.
  */
-import type {
-  AssigneeWithCount,
-  BdError,
-  Issue,
-  LabelWithCount,
-} from '@/lib/bindings'
+import type { AssigneeWithCount, BdError, LabelWithCount } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 
 type Result<T> = { status: 'ok'; data: T } | { status: 'error'; error: BdError }
 
@@ -17,16 +14,9 @@ type Result<T> = { status: 'ok'; data: T } | { status: 'error'; error: BdError }
 export function issuesWithFacets(
   labels: readonly LabelWithCount[],
   assignees: readonly AssigneeWithCount[]
-): Issue[] {
-  const issues: Issue[] = []
-  const base = (id: string): Issue =>
-    ({
-      id,
-      title: id,
-      status: 'open',
-      priority: 2,
-      issue_type: 'task',
-    }) as unknown as Issue
+): IssueRow[] {
+  const issues: IssueRow[] = []
+  const base = (id: string): IssueRow => issueRow({ id, title: id })
   for (const { label, count } of labels) {
     for (let i = 0; i < count; i++) {
       issues.push({
@@ -54,7 +44,7 @@ type FacetMock = () => unknown
 export async function issuesFromFacetMocks(
   labelsMock: FacetMock,
   assigneesMock: FacetMock
-): Promise<Result<Issue[]>> {
+): Promise<Result<IssueRow[]>> {
   const [labels, assignees] = (await Promise.all([
     labelsMock(),
     assigneesMock(),

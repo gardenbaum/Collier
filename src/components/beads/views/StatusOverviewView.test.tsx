@@ -21,7 +21,7 @@ import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 
 const { mockBdList } = vi.hoisted(() => ({
   mockBdList: vi.fn(),
@@ -50,34 +50,30 @@ const importSut = () => import('./StatusOverviewView')
  * enumerate them. */
 interface IssueOverrides {
   id?: string
-  status: Issue['status'] | string
+  status: string
   title?: string
-  priority?: Issue['priority']
-  issue_type?: Issue['issue_type']
+  priority?: IssueRow['priority']
+  issue_type?: IssueRow['issue_type']
 }
 
-function makeIssue(overrides: IssueOverrides): Issue {
-  const base = {
+function makeIssue(overrides: IssueOverrides): IssueRow {
+  return {
     id: 'beads-1',
     title: 'Ship T15b',
-    priority: 1 as const,
-    issue_type: 'task' as const,
+    priority: 1,
+    issue_type: 'task',
     created_at: '2026-06-17T00:00:00Z',
     updated_at: null,
     closed_at: null,
-    description: null,
     owner: null,
     labels: [],
-    dependencies: [],
     dependency_count: 0,
     dependent_count: 0,
     comment_count: 0,
     parent: null,
-    acceptance_criteria: null,
     external_ref: null,
     ...overrides,
-  } as unknown
-  return base as Issue
+  }
 }
 
 beforeEach(() => {
@@ -222,7 +218,7 @@ describe('StatusOverviewView', () => {
         makeIssue({ id: 'r-3', status: 'review' }),
         // Add a zero-count custom status — should NOT render a
         // card because no issues carry it.
-      ] as Issue[],
+      ],
     })
 
     const { StatusOverviewView } = await importSut()

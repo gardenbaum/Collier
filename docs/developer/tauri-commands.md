@@ -214,6 +214,22 @@ if (issue.owner !== null) { … }
 
 The ast-grep rule `no-strict-null-on-optional-field` (`.ast-grep/rules/bindings/`) flags `===`/`!==` comparisons of these fields with `null` or `undefined`. It matches by field name (ast-grep has no type information), so when `bun run rust:bindings` adds a new `Option<T>` field, add its name to the rule's `FIELD` regex (the rule file has the command that lists them).
 
+### List rows and details are two types
+
+A list shows an `IssueRow`, a detail an `Issue` (Native-02 A8). A row
+has no `description`, `acceptance_criteria`, `notes`, `design`,
+`dependencies` or `dependents`: not sent can't be read as empty.
+`bd_list`, `bd_ready`, `bd_blocked`, `bd_search`, `bd_query`, the watcher
+batches and `watcher_confirm` send rows; `bd_show` and the answers of
+writes send an `Issue`.
+
+`IssueRow` only derives `Serialize` and has no `serde(default)`, so its
+lists and counts are required in TypeScript (`labels: Label[]`,
+`dependency_count: number`). An `Issue`, where they may be missing, is
+therefore not assignable to a row. Put a write's answer into a list cache through `toIssueRow`, never
+by spreading the issue. Type a new list-side value as `IssueRow`; a
+value typed `Issue` accepts a row silently and hides a missing text.
+
 ### `u64` / `i64` become `number`
 
 `dangerously_cast_bigints_to_number()` in `bindings.rs` exports 64-bit integers as `number` instead of failing the export. Only use 64-bit integers for values that stay below `Number.MAX_SAFE_INTEGER`.

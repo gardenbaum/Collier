@@ -56,7 +56,7 @@ async fn blocked_set_parses_from_real_output() {
     }
     let tmp = TempDir::new().expect("tempdir");
     let dir = common::run_fixture(&tmp);
-    let blocked = ready_blocked::bd_blocked(dir.to_string_lossy().into_owned())
+    let blocked = ready_blocked::blocked_via_bd(dir.to_string_lossy().into_owned())
         .await
         .expect("bd blocked parses");
     assert!(

@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { render } from '@/test/test-utils'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import { IssuesArea } from './IssuesArea'
 import { useIssueLayoutStore } from '@/store/issue-layout-store'
 import { useIssueTableStore } from '@/store/issue-table-store'
@@ -17,15 +19,8 @@ vi.mock('@/lib/tauri-bindings', () => ({
 
 const REPO = '/repo'
 
-const issue = (id: string, overrides: Record<string, unknown> = {}) => ({
-  id,
-  title: `Title ${id}`,
-  status: 'open',
-  priority: 2,
-  issue_type: 'task',
-  created_at: '2026-12-01T00:00:00Z',
-  ...overrides,
-})
+const issue = (id: string, overrides: Partial<IssueRow> = {}) =>
+  issueRow({ id, title: `Title ${id}`, ...overrides })
 
 beforeEach(() => {
   useIssueLayoutStore.setState({ layout: 'list', boardGroup: 'none' })

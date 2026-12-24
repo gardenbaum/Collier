@@ -1,18 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { GateEntry, Issue } from '@/lib/bindings'
+import type { GateEntry } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import type { SyncRunRecord } from '@/store/sync-store'
 import { collectAttention, syncNeedsAttention } from './attention'
 
-const issue = (id: string, overrides: Partial<Issue> = {}): Issue =>
-  ({
-    id,
-    title: 't',
-    status: 'open',
-    priority: 2,
-    issue_type: 'task',
-    created_at: '2026-01-01T00:00:00Z',
-    ...overrides,
-  }) as unknown as Issue
+const issue = (id: string, overrides: Partial<IssueRow> = {}): IssueRow =>
+  issueRow({ id, title: 't', created_at: '2026-01-01T00:00:00Z', ...overrides })
 
 const record = (outcome: SyncRunRecord['outcome']): SyncRunRecord => ({
   action: 'sync',
@@ -32,7 +26,15 @@ describe('attention', () => {
 
   it('puts sync and open gates before Rust’s stale issues, in its order', () => {
     const gate = (id: string, isClosed: boolean): GateEntry => ({
-      issue: issue(id, { issue_type: 'gate' as Issue['issue_type'] }),
+      // `bd gate list` sends full issues, not rows.
+      issue: {
+        id,
+        title: 't',
+        status: 'open',
+        priority: 2,
+        issue_type: 'gate',
+        created_at: '2026-01-01T00:00:00Z',
+      },
       isClosed,
     })
     const items = collectAttention({

@@ -11,21 +11,24 @@
  *     Native-01 D04) with the same rules as the Agents view.
  */
 import type { AttentionIssue, GateEntry, Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import type { SyncRunRecord } from '@/store/sync-store'
 
 export const STALE_BLOCKED_DAYS = 7
 
 export type AttentionItem =
+  // A gate comes from `bd gate list`, which sends full issues; the
+  // other kinds point at rows of the list.
   | { kind: 'gate'; issue: Issue }
   | { kind: 'sync'; record: SyncRunRecord }
-  | { kind: 'overdue'; issue: Issue; days: number }
-  | { kind: 'blocked'; issue: Issue; days: number }
-  | { kind: 'orphaned'; issue: Issue; hours: number }
+  | { kind: 'overdue'; issue: IssueRow; days: number }
+  | { kind: 'blocked'; issue: IssueRow; days: number }
+  | { kind: 'orphaned'; issue: IssueRow; hours: number }
 
 export interface AttentionInput {
   /** Rust's overdue, long-blocked and orphaned issues, in its order. */
   stale: readonly AttentionIssue[]
-  issues: readonly Issue[]
+  issues: readonly IssueRow[]
   gates: readonly GateEntry[]
   sync: SyncRunRecord | undefined
 }

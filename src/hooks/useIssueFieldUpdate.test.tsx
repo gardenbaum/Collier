@@ -9,15 +9,16 @@
  *   - onMutate: cancels every `['beads', 'list', cwd]` variant
  *     + the `['beads', 'show', cwd, issueId]` slot, snapshots
  *     this issue's row in them, and applies
- *     `applyToIssue(issue, value)` across both. Returns
+ *     `applyToRow(row, value)` to the list rows and
+ *     `applyToIssue(issue, value)` to the detail. Returns
  *     `{ patched }` (per slot: row before and after) so onError
  *     can revert.
  *   - onError: puts back this issue's row where the optimistic
  *     row is still cached (other rows untouched), calls
  *     `logger.error(errorLogMessage, ...)`, and toasts
  *     `formatError(err, errorFallback)`.
- *   - onSuccess: sets the freshly-returned issue into both
- *     slots.
+ *   - onSuccess: sets the freshly-returned issue into the show
+ *     slot and its row (`toIssueRow`) into the lists.
  *   - Cache miss on the show slot (drawer never mounted) is
  *     handled without crashing onMutate.
  */
@@ -28,6 +29,8 @@ import type { ReactNode } from 'react'
 import { useIssueFieldUpdate } from './useIssueFieldUpdate'
 import { deferRow, resetWritesForTests } from '@/lib/issue-revisions'
 import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { toIssueRow } from '@/lib/issue-row'
 
 const { mockBdUpdate, mockWatcherConfirm } = vi.hoisted(() => ({
   mockBdUpdate: vi.fn(),
@@ -73,7 +76,8 @@ vi.mock('sonner', () => ({
   toast: mockToast,
 }))
 
-function makeIssue(id: string, overrides: Partial<Issue> = {}): Issue {
+/** A list row, as `bd_list` and the watcher send it. */
+function makeRow(id: string, overrides: Partial<IssueRow> = {}): IssueRow {
   return {
     id,
     title: `Issue ${id}`,
@@ -83,17 +87,30 @@ function makeIssue(id: string, overrides: Partial<Issue> = {}): Issue {
     created_at: '2026-07-04T00:00:00Z',
     updated_at: null,
     closed_at: null,
-    description: null,
     owner: null,
+    assignee: null,
     labels: [],
-    dependencies: [],
-    dependents: [],
     dependency_count: 0,
     dependent_count: 0,
     comment_count: 0,
     parent: null,
-    acceptance_criteria: null,
     external_ref: null,
+    due_at: null,
+    defer_until: null,
+    lease_expires_at: null,
+    heartbeat_at: null,
+    ...overrides,
+  }
+}
+
+/** A detail, as `bd_show` and `bd update` answer it. */
+function makeIssue(id: string, overrides: Partial<Issue> = {}): Issue {
+  return {
+    ...makeRow(id),
+    description: null,
+    dependencies: [],
+    dependents: [],
+    acceptance_criteria: null,
     ...overrides,
   }
 }
@@ -120,13 +137,14 @@ function makeWrapper() {
 // the contract tests so the test reads as the hook, not the
 // caller. The InlineIssueEdit / InlineDescriptionEdit suites
 // pin the per-field shape.
-const descriptionBuildInput = (value: string | null) => ({ description: value })
-const descriptionApplyToIssue = (
-  issue: Issue,
-  value: string | null
-): Issue => ({
+const assigneeBuildInput = (value: string | null) => ({ assignee: value })
+const assigneeApplyToRow = (row: IssueRow, value: string | null): IssueRow => ({
+  ...row,
+  assignee: value,
+})
+const assigneeApplyToIssue = (issue: Issue, value: string | null): Issue => ({
   ...issue,
-  description: value,
+  assignee: value,
 })
 
 describe('useIssueFieldUpdate — mutationFn', () => {
@@ -135,7 +153,7 @@ describe('useIssueFieldUpdate — mutationFn', () => {
   })
 
   it('forwards buildInput(value) to commands.bdUpdate(cwd, issueId, input)', async () => {
-    const updated = makeIssue('task-1', { description: 'new' })
+    const updated = makeIssue('task-1', { assignee: 'new' })
     mockBdUpdate.mockResolvedValue({ status: 'ok', data: updated })
     const { Wrapper } = makeWrapper()
     const { result } = renderHook(
@@ -143,8 +161,9 @@ describe('useIssueFieldUpdate — mutationFn', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -155,7 +174,7 @@ describe('useIssueFieldUpdate — mutationFn', () => {
 
     expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     expect(mockBdUpdate).toHaveBeenCalledWith('/fake', 'task-1', {
-      description: 'new',
+      assignee: 'new',
     })
   })
 
@@ -168,8 +187,9 @@ describe('useIssueFieldUpdate — mutationFn', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -197,16 +217,17 @@ describe('useIssueFieldUpdate — onMutate optimistic patch', () => {
     // the user has toggled sidebar filters; the hook must
     // patch every variant, not just the bare 3-segment key.
     const issueA = makeIssue('task-1')
-    const issueB = makeIssue('task-2', { owner: 'alice' })
+    const rowA = makeRow('task-1')
+    const rowB = makeRow('task-2', { owner: 'alice' })
 
     const { Wrapper, client } = makeWrapper()
     client.setQueryData(
       ['beads', 'list', '/fake', { status: 'open' }],
-      [issueA, issueB]
+      [rowA, rowB]
     )
     client.setQueryData(
       ['beads', 'list', '/fake', { status: 'closed' }],
-      [issueB]
+      [rowB]
     )
     client.setQueryData(['beads', 'show', '/fake', 'task-1'], issueA)
 
@@ -225,42 +246,41 @@ describe('useIssueFieldUpdate — onMutate optimistic patch', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
 
     act(() => {
-      result.current.mutate('new description')
+      result.current.mutate('new assignee')
     })
 
     await waitFor(() => {
       // The list variants are patched immediately, before the
       // bd call resolves.
-      const openVariant = client.getQueryData<Issue[]>([
+      const openVariant = client.getQueryData<IssueRow[]>([
         'beads',
         'list',
         '/fake',
         { status: 'open' },
       ])
-      expect(openVariant?.find(i => i.id === 'task-1')?.description).toBe(
-        'new description'
+      expect(openVariant?.find(i => i.id === 'task-1')?.assignee).toBe(
+        'new assignee'
       )
-      const closedVariant = client.getQueryData<Issue[]>([
+      const closedVariant = client.getQueryData<IssueRow[]>([
         'beads',
         'list',
         '/fake',
         { status: 'closed' },
       ])
       expect(
-        closedVariant?.find(i => i.id === 'task-1')?.description
+        closedVariant?.find(i => i.id === 'task-1')?.assignee
       ).toBeUndefined() // task-1 was never in the closed list
       // task-2 is untouched in both lists
-      expect(openVariant?.find(i => i.id === 'task-2')?.description).toBeNull()
-      expect(
-        closedVariant?.find(i => i.id === 'task-2')?.description
-      ).toBeNull()
+      expect(openVariant?.find(i => i.id === 'task-2')?.assignee).toBeNull()
+      expect(closedVariant?.find(i => i.id === 'task-2')?.assignee).toBeNull()
       // The show slot is patched too.
       const show = client.getQueryData<Issue>([
         'beads',
@@ -268,13 +288,13 @@ describe('useIssueFieldUpdate — onMutate optimistic patch', () => {
         '/fake',
         'task-1',
       ])
-      expect(show?.description).toBe('new description')
+      expect(show?.assignee).toBe('new assignee')
     })
 
     // Resolve the pending bd call so the test's afterEach (if
     // any) doesn't hang on an outstanding promise.
     await act(async () => {
-      resolveUpdate({ status: 'ok', data: { ...issueA, description: 'new' } })
+      resolveUpdate({ status: 'ok', data: { ...issueA, assignee: 'new' } })
       // Let the onSuccess handler settle.
       await Promise.resolve()
     })
@@ -282,12 +302,10 @@ describe('useIssueFieldUpdate — onMutate optimistic patch', () => {
 
   it('handles a missing show slot (detail drawer never mounted) without crashing', async () => {
     const issueA = makeIssue('task-1')
+    const rowA = makeRow('task-1')
     const { Wrapper, client } = makeWrapper()
     // Only seed the list cache; the show slot is empty.
-    client.setQueryData(
-      ['beads', 'list', '/fake', { status: 'open' }],
-      [issueA]
-    )
+    client.setQueryData(['beads', 'list', '/fake', { status: 'open' }], [rowA])
 
     let resolveUpdate!: (v: { status: 'ok'; data: Issue }) => void
     mockBdUpdate.mockImplementation(
@@ -302,8 +320,9 @@ describe('useIssueFieldUpdate — onMutate optimistic patch', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -318,27 +337,27 @@ describe('useIssueFieldUpdate — onMutate optimistic patch', () => {
 
     // List variant is patched.
     await waitFor(() => {
-      const openVariant = client.getQueryData<Issue[]>([
+      const openVariant = client.getQueryData<IssueRow[]>([
         'beads',
         'list',
         '/fake',
         { status: 'open' },
       ])
-      expect(openVariant?.find(i => i.id === 'task-1')?.description).toBe('new')
+      expect(openVariant?.find(i => i.id === 'task-1')?.assignee).toBe('new')
     })
 
     await act(async () => {
-      resolveUpdate({ status: 'ok', data: { ...issueA, description: 'new' } })
+      resolveUpdate({ status: 'ok', data: { ...issueA, assignee: 'new' } })
       await Promise.resolve()
     })
   })
 
   it('skips list variants that have no data or do not hold the issue', async () => {
-    const issueB = makeIssue('task-2')
+    const rowB = makeRow('task-2')
     const { Wrapper, client } = makeWrapper()
     const otherKey = ['beads', 'list', '/fake', { status: 'closed' }]
     const pendingKey = ['beads', 'list', '/fake', { status: 'blocked' }]
-    client.setQueryData(otherKey, [issueB])
+    client.setQueryData(otherKey, [rowB])
     client.getQueryCache().build(client, { queryKey: pendingKey })
     mockBdUpdate.mockResolvedValue({ status: 'ok', data: makeIssue('task-1') })
 
@@ -347,14 +366,15 @@ describe('useIssueFieldUpdate — onMutate optimistic patch', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
     await act(() => result.current.mutateAsync('new'))
 
-    expect(client.getQueryData(otherKey)).toEqual([issueB])
+    expect(client.getQueryData(otherKey)).toEqual([rowB])
     expect(client.getQueryData(pendingKey)).toBeUndefined()
   })
 })
@@ -366,7 +386,8 @@ describe('useIssueFieldUpdate — onError revert', () => {
 
   it('reverts both the list variants and the show slot, logs, and toasts formatError', async () => {
     const issueA = makeIssue('task-1')
-    const originalList: Issue[] = [issueA]
+    const rowA = makeRow('task-1')
+    const originalList: IssueRow[] = [rowA]
     const { Wrapper, client } = makeWrapper()
     client.setQueryData(
       ['beads', 'list', '/fake', { status: 'open' }],
@@ -381,10 +402,11 @@ describe('useIssueFieldUpdate — onError revert', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
-          errorLogMessage: 'description update failed',
-          errorFallback: 'Failed to update description.',
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
+          errorLogMessage: 'assignee update failed',
+          errorFallback: 'Failed to update assignee.',
         }),
       { wrapper: Wrapper }
     )
@@ -398,7 +420,7 @@ describe('useIssueFieldUpdate — onError revert', () => {
     })
 
     // Both cache slots reverted to the pre-update values.
-    const listAfter = client.getQueryData<Issue[]>([
+    const listAfter = client.getQueryData<IssueRow[]>([
       'beads',
       'list',
       '/fake',
@@ -412,11 +434,11 @@ describe('useIssueFieldUpdate — onError revert', () => {
       'task-1',
     ])
     expect(showAfter).toEqual(issueA)
-    expect(showAfter?.description).toBeNull()
+    expect(showAfter?.assignee).toBeNull()
 
     // logger.error uses the caller's diagnostic message.
     expect(mockLogger.error).toHaveBeenCalledWith(
-      'description update failed',
+      'assignee update failed',
       expect.objectContaining({ err: expect.anything() })
     )
 
@@ -430,11 +452,9 @@ describe('useIssueFieldUpdate — onError revert', () => {
 
   it('falls back to errorFallback when the error has no extractable message', async () => {
     const issueA = makeIssue('task-1')
+    const rowA = makeRow('task-1')
     const { Wrapper, client } = makeWrapper()
-    client.setQueryData(
-      ['beads', 'list', '/fake', { status: 'open' }],
-      [issueA]
-    )
+    client.setQueryData(['beads', 'list', '/fake', { status: 'open' }], [rowA])
     client.setQueryData(['beads', 'show', '/fake', 'task-1'], issueA)
 
     mockBdUpdate.mockRejectedValue(undefined)
@@ -444,8 +464,9 @@ describe('useIssueFieldUpdate — onError revert', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
           errorFallback: 'Could not save.',
         }),
       { wrapper: Wrapper }
@@ -470,10 +491,11 @@ describe('useIssueFieldUpdate — onError revert', () => {
     // false side of `context?.patched` without relying on an
     // impossible public mutation path that skips onMutate.
     const issueA = makeIssue('task-1')
+    const rowA = makeRow('task-1')
     const { Wrapper, client } = makeWrapper()
     const listKey = ['beads', 'list', '/fake', { status: 'open' }]
     const showKey = ['beads', 'show', '/fake', 'task-1']
-    client.setQueryData(listKey, [issueA])
+    client.setQueryData(listKey, [rowA])
     client.setQueryData(showKey, issueA)
 
     const mutationCache = client.getMutationCache()
@@ -494,8 +516,9 @@ describe('useIssueFieldUpdate — onError revert', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -507,7 +530,7 @@ describe('useIssueFieldUpdate — onError revert', () => {
       expect(result.current.isError).toBe(true)
     })
 
-    expect(client.getQueryData<Issue[]>(listKey)).toEqual([issueA])
+    expect(client.getQueryData<IssueRow[]>(listKey)).toEqual([rowA])
     expect(client.getQueryData<Issue>(showKey)).toEqual(issueA)
     expect(mockLogger.error).toHaveBeenCalledWith(
       'issue field update failed',
@@ -533,8 +556,9 @@ describe('useIssueFieldUpdate — per-issue rollback', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId,
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -543,7 +567,7 @@ describe('useIssueFieldUpdate — per-issue rollback', () => {
   it('keeps a parallel edit of another issue when one edit fails', async () => {
     const { Wrapper, client } = makeWrapper()
     const listKey = ['beads', 'list', '/fake', {}]
-    client.setQueryData(listKey, [makeIssue('task-1'), makeIssue('task-2')])
+    client.setQueryData(listKey, [makeRow('task-1'), makeRow('task-2')])
 
     let rejectFirst!: (e: unknown) => void
     mockBdUpdate.mockImplementation((_cwd: string, id: string) =>
@@ -553,7 +577,7 @@ describe('useIssueFieldUpdate — per-issue rollback', () => {
           })
         : Promise.resolve({
             status: 'ok',
-            data: makeIssue('task-2', { description: 'saved' }),
+            data: makeIssue('task-2', { assignee: 'saved' }),
           })
     )
 
@@ -571,16 +595,16 @@ describe('useIssueFieldUpdate — per-issue rollback', () => {
       await failed
     })
 
-    const list = client.getQueryData<Issue[]>(listKey)
-    expect(list?.find(i => i.id === 'task-1')?.description).toBeNull()
-    expect(list?.find(i => i.id === 'task-2')?.description).toBe('saved')
+    const list = client.getQueryData<IssueRow[]>(listKey)
+    expect(list?.find(i => i.id === 'task-1')?.assignee).toBeNull()
+    expect(list?.find(i => i.id === 'task-2')?.assignee).toBe('saved')
   })
 
   it('does not clobber a newer row that replaced the optimistic one', async () => {
     const { Wrapper, client } = makeWrapper()
     const listKey = ['beads', 'list', '/fake', {}]
     const showKey = ['beads', 'show', '/fake', 'task-1']
-    client.setQueryData(listKey, [makeIssue('task-1')])
+    client.setQueryData(listKey, [makeRow('task-1')])
     client.setQueryData(showKey, makeIssue('task-1'))
 
     let reject!: (e: unknown) => void
@@ -598,12 +622,12 @@ describe('useIssueFieldUpdate — per-issue rollback', () => {
       await Promise.resolve()
     })
     await waitFor(() =>
-      expect(client.getQueryData<Issue>(showKey)?.description).toBe('mine')
+      expect(client.getQueryData<Issue>(showKey)?.assignee).toBe('mine')
     )
 
     // A watcher event lands with someone else's write.
-    const theirs = makeIssue('task-1', { description: 'theirs' })
-    client.setQueryData(listKey, [theirs])
+    const theirs = makeIssue('task-1', { assignee: 'theirs' })
+    client.setQueryData(listKey, [makeRow('task-1', { assignee: 'theirs' })])
     client.setQueryData(showKey, theirs)
 
     await act(async () => {
@@ -611,16 +635,16 @@ describe('useIssueFieldUpdate — per-issue rollback', () => {
       await failed
     })
 
-    expect(client.getQueryData<Issue[]>(listKey)?.[0]?.description).toBe(
+    expect(client.getQueryData<IssueRow[]>(listKey)?.[0]?.assignee).toBe(
       'theirs'
     )
-    expect(client.getQueryData<Issue>(showKey)?.description).toBe('theirs')
+    expect(client.getQueryData<Issue>(showKey)?.assignee).toBe('theirs')
   })
 
   it('rolls back into a list that was emptied meanwhile without crashing', async () => {
     const { Wrapper, client } = makeWrapper()
     const listKey = ['beads', 'list', '/fake', {}]
-    client.setQueryData(listKey, [makeIssue('task-1')])
+    client.setQueryData(listKey, [makeRow('task-1')])
     let reject!: (e: unknown) => void
     mockBdUpdate.mockImplementation(
       () =>
@@ -635,7 +659,7 @@ describe('useIssueFieldUpdate — per-issue rollback', () => {
       await Promise.resolve()
     })
     await waitFor(() =>
-      expect(client.getQueryData<Issue[]>(listKey)?.[0]?.description).toBe(
+      expect(client.getQueryData<IssueRow[]>(listKey)?.[0]?.assignee).toBe(
         'mine'
       )
     )
@@ -679,12 +703,10 @@ describe('useIssueFieldUpdate — onSuccess reconcile', () => {
 
   it('writes the freshly-returned issue into both list variants and the show slot', async () => {
     const issueA = makeIssue('task-1')
-    const updated = makeIssue('task-1', { description: 'from server' })
+    const rowA = makeRow('task-1')
+    const updated = makeIssue('task-1', { assignee: 'from server' })
     const { Wrapper, client } = makeWrapper()
-    client.setQueryData(
-      ['beads', 'list', '/fake', { status: 'open' }],
-      [issueA]
-    )
+    client.setQueryData(['beads', 'list', '/fake', { status: 'open' }], [rowA])
     client.setQueryData(['beads', 'show', '/fake', 'task-1'], issueA)
 
     mockBdUpdate.mockResolvedValue({ status: 'ok', data: updated })
@@ -694,8 +716,9 @@ describe('useIssueFieldUpdate — onSuccess reconcile', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -707,13 +730,13 @@ describe('useIssueFieldUpdate — onSuccess reconcile', () => {
     // The freshly-returned issue (not the optimistic value)
     // is what lands in the cache, matching the InlineIssueEdit
     // contract that the watcher tick is belt-and-braces.
-    const listAfter = client.getQueryData<Issue[]>([
+    const listAfter = client.getQueryData<IssueRow[]>([
       'beads',
       'list',
       '/fake',
       { status: 'open' },
     ])
-    expect(listAfter?.find(i => i.id === 'task-1')?.description).toBe(
+    expect(listAfter?.find(i => i.id === 'task-1')?.assignee).toBe(
       'from server'
     )
     const showAfter = client.getQueryData<Issue>([
@@ -722,14 +745,96 @@ describe('useIssueFieldUpdate — onSuccess reconcile', () => {
       '/fake',
       'task-1',
     ])
-    expect(showAfter?.description).toBe('from server')
+    expect(showAfter?.assignee).toBe('from server')
+  })
+
+  it('puts the row of the answer into the lists, not the detail', async () => {
+    const updated = makeIssue('task-1', {
+      assignee: 'from server',
+      description: 'Long text',
+      dependencies: [{ dependency_id: 'task-9', dependency_type: 'blocks' }],
+    })
+    const { Wrapper, client } = makeWrapper()
+    const listKey = ['beads', 'list', '/fake', {}]
+    client.setQueryData(listKey, [makeRow('task-1'), makeRow('task-2')])
+    mockBdUpdate.mockResolvedValue({ status: 'ok', data: updated })
+
+    const { result } = renderHook(
+      () =>
+        useIssueFieldUpdate({
+          cwd: '/fake',
+          issueId: 'task-1',
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
+        }),
+      { wrapper: Wrapper }
+    )
+    await act(() => result.current.mutateAsync('from server'))
+
+    const list = client.getQueryData<IssueRow[]>(listKey)
+    expect(list).toEqual([toIssueRow(updated), makeRow('task-2')])
+    expect(list?.[0]).not.toHaveProperty('description')
+    expect(list?.[0]).not.toHaveProperty('dependencies')
+    expect(
+      client.getQueryData<Issue>(['beads', 'show', '/fake', 'task-1'])
+    ).toEqual(updated)
+  })
+
+  it('leaves the lists unpatched while a detail-only field is written', async () => {
+    // A long text is no row field: without `applyToRow` only the show
+    // slot gets the optimistic value; the lists take the answer's row.
+    const rowA = makeRow('task-1')
+    const { Wrapper, client } = makeWrapper()
+    const listKey = ['beads', 'list', '/fake', {}]
+    const showKey = ['beads', 'show', '/fake', 'task-1']
+    client.setQueryData(listKey, [rowA])
+    client.setQueryData(showKey, makeIssue('task-1'))
+    let finish!: (v: { status: 'ok'; data: Issue }) => void
+    mockBdUpdate.mockImplementation(
+      () => new Promise(resolve => (finish = resolve))
+    )
+
+    const { result } = renderHook(
+      () =>
+        useIssueFieldUpdate<string>({
+          cwd: '/fake',
+          issueId: 'task-1',
+          buildInput: value => ({ description: value }),
+          applyToIssue: (issue, value) => ({ ...issue, description: value }),
+        }),
+      { wrapper: Wrapper }
+    )
+    let pending: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      pending = result.current.mutateAsync('Long text')
+      await Promise.resolve()
+    })
+    await waitFor(() =>
+      expect(client.getQueryData<Issue>(showKey)?.description).toBe('Long text')
+    )
+    expect(client.getQueryData<IssueRow[]>(listKey)).toEqual([rowA])
+
+    await act(async () => {
+      finish({
+        status: 'ok',
+        data: makeIssue('task-1', {
+          description: 'Long text',
+          updated_at: '2026-07-05T00:00:00Z',
+        }),
+      })
+      await pending
+    })
+    const row = client.getQueryData<IssueRow[]>(listKey)?.[0]
+    expect(row?.updated_at).toBe('2026-07-05T00:00:00Z')
+    expect(row).not.toHaveProperty('description')
   })
 
   it('keeps an undefined list value unchanged while reconciling a successful update', async () => {
     // ponytail: as with onMutate, setQueriesData has no callback
     // invocation for a missing query. Call the captured onSuccess
     // updater with undefined to cover its false-side ternary.
-    const updated = makeIssue('task-1', { description: 'from server' })
+    const updated = makeIssue('task-1', { assignee: 'from server' })
     const { Wrapper, client } = makeWrapper()
     const setQueriesData = vi.spyOn(client, 'setQueriesData')
     mockBdUpdate.mockResolvedValue({ status: 'ok', data: updated })
@@ -739,8 +844,9 @@ describe('useIssueFieldUpdate — onSuccess reconcile', () => {
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -753,8 +859,8 @@ describe('useIssueFieldUpdate — onSuccess reconcile', () => {
       expect(setQueriesData).toHaveBeenCalledTimes(1)
     })
     const updater = setQueriesData.mock.calls[0]?.[1] as (
-      previous: Issue[] | undefined
-    ) => Issue[] | undefined
+      previous: IssueRow[] | undefined
+    ) => IssueRow[] | undefined
     expect(updater(undefined)).toBeUndefined()
     expect(
       client.getQueryData<Issue>(['beads', 'show', '/fake', 'task-1'])
@@ -775,17 +881,18 @@ describe('useIssueFieldUpdate — late answers', () => {
       )
       .mockResolvedValueOnce({
         status: 'ok',
-        data: makeIssue('task-1', { description: 'second' }),
+        data: makeIssue('task-1', { assignee: 'second' }),
       })
     const { Wrapper, client } = makeWrapper()
-    client.setQueryData(['beads', 'list', '/fake', {}], [makeIssue('task-1')])
+    client.setQueryData(['beads', 'list', '/fake', {}], [makeRow('task-1')])
     const { result } = renderHook(
       () =>
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -798,16 +905,15 @@ describe('useIssueFieldUpdate — late answers', () => {
     await act(async () => {
       finishFirst({
         status: 'ok',
-        data: makeIssue('task-1', { description: 'first' }),
+        data: makeIssue('task-1', { assignee: 'first' }),
       })
       await first
     })
 
-    const list = client.getQueryData<Issue[]>(['beads', 'list', '/fake', {}])
-    expect(list?.[0]?.description).toBe('second')
+    const list = client.getQueryData<IssueRow[]>(['beads', 'list', '/fake', {}])
+    expect(list?.[0]?.assignee).toBe('second')
     expect(
-      client.getQueryData<Issue>(['beads', 'show', '/fake', 'task-1'])
-        ?.description
+      client.getQueryData<Issue>(['beads', 'show', '/fake', 'task-1'])?.assignee
     ).toBe('second')
   })
 
@@ -821,18 +927,19 @@ describe('useIssueFieldUpdate — late answers', () => {
       data: {
         session: 1,
         revision: 3,
-        issues: [makeIssue('task-1', { description: 'confirmed' })],
+        issues: [makeRow('task-1', { assignee: 'confirmed' })],
       },
     })
     const { Wrapper, client } = makeWrapper()
-    client.setQueryData(['beads', 'list', '/fake', {}], [makeIssue('task-1')])
+    client.setQueryData(['beads', 'list', '/fake', {}], [makeRow('task-1')])
     const { result } = renderHook(
       () =>
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -846,14 +953,14 @@ describe('useIssueFieldUpdate — late answers', () => {
     await act(async () => {
       finish({
         status: 'ok',
-        data: makeIssue('task-1', { description: 'mine' }),
+        data: makeIssue('task-1', { assignee: 'mine' }),
       })
       await pending
     })
     expect(mockWatcherConfirm).toHaveBeenCalledWith('/fake', ['task-1'])
     expect(
-      client.getQueryData<Issue[]>(['beads', 'list', '/fake', {}])?.[0]
-        ?.description
+      client.getQueryData<IssueRow[]>(['beads', 'list', '/fake', {}])?.[0]
+        ?.assignee
     ).toBe('confirmed')
   })
 
@@ -864,18 +971,19 @@ describe('useIssueFieldUpdate — late answers', () => {
       data: {
         session: 1,
         revision: 2,
-        issues: [makeIssue('task-1', { description: 'committed' })],
+        issues: [makeRow('task-1', { assignee: 'committed' })],
       },
     })
     const { Wrapper, client } = makeWrapper()
-    client.setQueryData(['beads', 'list', '/fake', {}], [makeIssue('task-1')])
+    client.setQueryData(['beads', 'list', '/fake', {}], [makeRow('task-1')])
     const { result } = renderHook(
       () =>
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -884,8 +992,8 @@ describe('useIssueFieldUpdate — late answers', () => {
     })
     expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     expect(
-      client.getQueryData<Issue[]>(['beads', 'list', '/fake', {}])?.[0]
-        ?.description
+      client.getQueryData<IssueRow[]>(['beads', 'list', '/fake', {}])?.[0]
+        ?.assignee
     ).toBe('committed')
   })
   it('keeps the optimistic row and its own toast quiet on an unclear write', async () => {
@@ -896,14 +1004,15 @@ describe('useIssueFieldUpdate — late answers', () => {
     })
     const { Wrapper, client } = makeWrapper()
     const listKey = ['beads', 'list', '/fake', {}]
-    client.setQueryData(listKey, [makeIssue('task-1')])
+    client.setQueryData(listKey, [makeRow('task-1')])
     const { result } = renderHook(
       () =>
         useIssueFieldUpdate({
           cwd: '/fake',
           issueId: 'task-1',
-          buildInput: descriptionBuildInput,
-          applyToIssue: descriptionApplyToIssue,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
         }),
       { wrapper: Wrapper }
     )
@@ -911,7 +1020,7 @@ describe('useIssueFieldUpdate — late answers', () => {
       await result.current.mutateAsync('maybe').catch(() => undefined)
     })
     expect(mockBdUpdate).toHaveBeenCalledTimes(1)
-    expect(client.getQueryData<Issue[]>(listKey)?.[0]?.description).toBe(
+    expect(client.getQueryData<IssueRow[]>(listKey)?.[0]?.assignee).toBe(
       'maybe'
     )
     expect(mockToast.error).not.toHaveBeenCalled()

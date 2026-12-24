@@ -17,6 +17,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useUIStore } from '@/store/ui-store'
@@ -50,7 +51,7 @@ function makeEpic(
     status: 'open' | 'in_progress' | 'blocked' | 'closed' | 'deferred'
     priority: 0 | 1 | 2 | 3 | 4
   }>
-) {
+): IssueRow {
   return {
     id: 'epic-1',
     title: 'Auth epic',
@@ -60,29 +61,25 @@ function makeEpic(
     created_at: '2026-06-16T00:00:00Z',
     updated_at: null,
     closed_at: null,
-    description: null,
     owner: null,
     labels: [],
-    dependencies: [],
     dependency_count: 0,
     dependent_count: 0,
     comment_count: 0,
     parent: null,
-    acceptance_criteria: null,
     external_ref: null,
     ...overrides,
   }
 }
 
 function makeChild(
-  overrides: Partial<{
-    id: string
+  overrides: { id: string } & Partial<{
     title: string
     status: 'open' | 'in_progress' | 'blocked' | 'closed' | 'deferred'
     parent: string | null
     priority: 0 | 1 | 2 | 3 | 4
   }>
-) {
+): IssueRow {
   return {
     title: 'Login form',
     status: 'closed' as const,
@@ -91,15 +88,12 @@ function makeChild(
     created_at: '2026-06-16T00:00:00Z',
     updated_at: null,
     closed_at: null,
-    description: null,
     owner: null,
     labels: [],
-    dependencies: [],
     dependency_count: 0,
     dependent_count: 0,
     comment_count: 0,
     parent: 'epic-1',
-    acceptance_criteria: null,
     external_ref: null,
     ...overrides,
   }
@@ -168,7 +162,7 @@ describe('EpicView', () => {
   })
 
   it('treats an epic without a `parent` key as top-level', async () => {
-    // `Issue.parent` is `parent?: string | null`; objects built in the
+    // `IssueRow.parent` is `parent?: string | null`; objects built in the
     // frontend omit the key instead of sending `null`.
     const { parent: _parent, ...epic } = makeEpic({ id: 'epic-auth' })
     mockBdList.mockResolvedValue({

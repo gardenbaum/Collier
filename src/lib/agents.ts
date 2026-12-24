@@ -8,10 +8,11 @@
  * with issue ids; this module resolves them against the issue dataset
  * the frontend already holds, for display.
  */
-import type { AgentInsights, Issue, LeaseState } from '@/lib/bindings'
+import type { AgentInsights, LeaseState } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 
 export interface AgentWork {
-  issue: Issue
+  issue: IssueRow
   /** Whole hours since the last write. */
   hours: number
   orphaned: boolean
@@ -27,7 +28,7 @@ export interface AgentSummary {
   lastChange: number | null
   orphanedCount: number
   /** Ready issues already assigned to this assignee, not started. */
-  next: Issue[]
+  next: IssueRow[]
 }
 
 export interface ParallelGroup {
@@ -35,7 +36,7 @@ export interface ParallelGroup {
   epic: string
   /** Epic title when the epic is in the dataset. */
   title: string | null
-  issues: Issue[]
+  issues: IssueRow[]
 }
 
 export interface AgentOverview {
@@ -47,8 +48,8 @@ export const EMPTY_OVERVIEW: AgentOverview = { agents: [], parallel: [] }
 
 /** Ids → issues; an id the dataset doesn't hold (yet) is skipped. */
 export function issueLookup(
-  issues: readonly Issue[]
-): (ids: readonly string[]) => Issue[] {
+  issues: readonly IssueRow[]
+): (ids: readonly string[]) => IssueRow[] {
   const byId = new Map(issues.map(issue => [issue.id, issue]))
   return ids =>
     ids.flatMap(id => {
@@ -60,7 +61,7 @@ export function issueLookup(
 /** The Rust evaluation with its ids resolved to issues. */
 export function resolveOverview(
   insights: AgentInsights,
-  issues: readonly Issue[]
+  issues: readonly IssueRow[]
 ): AgentOverview {
   const resolve = issueLookup(issues)
   const byId = new Map(issues.map(issue => [issue.id, issue]))

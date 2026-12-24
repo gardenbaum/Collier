@@ -18,7 +18,8 @@ import {
   SectionLabel,
   VirtualRows,
 } from '@/components/atoms'
-import type { Issue, LeaseState } from '@/lib/bindings'
+import type { LeaseState } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import type { AgentSummary, AgentWork, ParallelGroup } from '@/lib/agents'
 import { formatBdError } from '@/lib/error-format'
 import { formatUntouched } from '@/lib/untouched-format'
@@ -37,9 +38,9 @@ type Row =
   | { kind: 'agent'; agent: AgentSummary }
   | { kind: 'work'; agent: AgentSummary; work: AgentWork }
   | { kind: 'nextLabel'; agent: AgentSummary }
-  | { kind: 'next'; agent: AgentSummary; issue: Issue }
+  | { kind: 'next'; agent: AgentSummary; issue: IssueRow }
   | { kind: 'group'; group: ParallelGroup }
-  | { kind: 'ready'; group: ParallelGroup; issue: Issue }
+  | { kind: 'ready'; group: ParallelGroup; issue: IssueRow }
 
 function toRows(
   agents: readonly AgentSummary[],
@@ -309,7 +310,7 @@ interface IssueLineProps {
   agent?: string
   /** The parallel group (epic id or "none") the line belongs to. */
   group?: string
-  issue: Issue
+  issue: IssueRow
   /** bd 1.4 claim lease, for work in progress. */
   lease?: LeaseState
   /** Shown in red after the title (orphaned claims). */

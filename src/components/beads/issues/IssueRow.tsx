@@ -5,7 +5,7 @@
 import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { statusLabel, typeLabel } from '@/lib/issue-labels'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow as IssueRowData } from '@/lib/tauri-bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import { TypeIcon } from './badges/TypeIcon'
 import { LabelChip } from './badges/LabelChip'
@@ -19,7 +19,7 @@ import {
 import type { ColumnId } from '@/lib/table-columns'
 
 export interface IssueRowProps {
-  issue: Issue
+  issue: IssueRowData
   onClick: () => void
   /** Bulk selection checkbox state (Collier-qht). */
   isChecked: boolean
@@ -149,7 +149,7 @@ export function IssueRow({
 interface CellProps {
   column: ColumnId
   colIndex: number
-  issue: Issue
+  issue: IssueRowData
   cwd: string
   isChecked: boolean
   onToggleChecked: () => void
@@ -190,19 +190,18 @@ function Cell({
       return (
         <div {...common} style={titleCellStyle}>
           <span style={titleTextStyle}>{issue.title}</span>
-          {(issue.labels ?? []).length > 0 ? (
+          {issue.labels.length > 0 ? (
             <span style={labelsStyle}>
-              {(issue.labels ?? []).map(l => (
+              {issue.labels.map(l => (
                 <LabelChip key={l.name} label={l.name} />
               ))}
             </span>
           ) : null}
-          {(issue.dependency_count ?? 0) > 0 ||
-          (issue.dependent_count ?? 0) > 0 ? (
+          {issue.dependency_count > 0 || issue.dependent_count > 0 ? (
             <span style={depBadgeSlotStyle}>
               <DependencyBadge
-                blockedBy={issue.dependency_count ?? 0}
-                blocks={issue.dependent_count ?? 0}
+                blockedBy={issue.dependency_count}
+                blocks={issue.dependent_count}
               />
             </span>
           ) : null}

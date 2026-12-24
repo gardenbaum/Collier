@@ -31,6 +31,7 @@ import { formatBdError } from '@/lib/error-format'
 import { cacheStats, WORKSPACE_CACHE_LIMIT } from '@/lib/workspace-cache'
 import { useUIStore } from '@/store/ui-store'
 import { visibleLatencyStats } from '@/lib/visible-latency'
+import { batchStageStats } from '@/lib/batch-stages'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { StoreMaintenance } from './StoreMaintenance'
 
@@ -54,11 +55,13 @@ function DiagnosticsContent() {
   const repoPath = useWorkspaceStore(s => s.repoPath)
   const [cache, setCache] = useState(() => cacheStats(client))
   const [visible, setVisible] = useState(visibleLatencyStats)
+  const [stages, setStages] = useState(batchStageStats)
   const stats = useQuery({
     queryKey: ['diagnostics', 'bd'],
     queryFn: async () => {
       setCache(cacheStats(client))
       setVisible(visibleLatencyStats())
+      setStages(batchStageStats())
       return commands.bdDiagnostics()
     },
     refetchInterval: REFRESH_MS,
@@ -217,6 +220,15 @@ function DiagnosticsContent() {
             p50: visible.p50Ms,
             p95: visible.p95Ms,
             count: visible.count,
+          })}
+        />
+        <Metric
+          id="stages"
+          label={t('diagnostics.stages')}
+          value={t('diagnostics.stagesValue', {
+            ...stages.p50Ms,
+            p95: stages.p95Ms.total,
+            count: stages.count,
           })}
         />
       </dl>

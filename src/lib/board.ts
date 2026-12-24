@@ -4,13 +4,13 @@
  * into lanes by assignee or parent (epic). Pure, so the board view
  * only renders what this returns.
  */
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 
 export type BoardGroup = 'none' | 'assignee' | 'parent'
 
 export interface BoardColumn {
   status: string
-  issues: Issue[]
+  issues: IssueRow[]
 }
 
 export interface BoardLane {
@@ -21,12 +21,12 @@ export interface BoardLane {
 }
 
 /** Highest priority first, then by id, so the order is stable. */
-function compareCards(a: Issue, b: Issue): number {
+function compareCards(a: IssueRow, b: IssueRow): number {
   const byPriority = a.priority - b.priority
   return byPriority !== 0 ? byPriority : a.id.localeCompare(b.id)
 }
 
-function laneKey(issue: Issue, group: BoardGroup): string {
+function laneKey(issue: IssueRow, group: BoardGroup): string {
   if (group === 'assignee') return issue.assignee ?? ''
   if (group === 'parent') return issue.parent ?? ''
   return ''
@@ -38,7 +38,7 @@ function laneKey(issue: Issue, group: BoardGroup): string {
  * the end. Lanes are sorted by name with the "none" lane last.
  */
 export function buildBoard(
-  issues: readonly Issue[],
+  issues: readonly IssueRow[],
   statusNames: readonly string[],
   group: BoardGroup
 ): BoardLane[] {
@@ -46,7 +46,7 @@ export function buildBoard(
   for (const issue of issues) {
     if (!statuses.includes(issue.status)) statuses.push(issue.status)
   }
-  const lanes = new Map<string, Issue[]>()
+  const lanes = new Map<string, IssueRow[]>()
   for (const issue of issues) {
     const key = laneKey(issue, group)
     const lane = lanes.get(key)

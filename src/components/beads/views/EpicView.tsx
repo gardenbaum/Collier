@@ -38,7 +38,7 @@ import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ChevronDown, ChevronRight, Layers, Plus } from 'lucide-react'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { executeCommand, useCommandContext } from '@/lib/commands'
@@ -281,7 +281,7 @@ const skeletonBarStyle: CSSProperties = {
 }
 
 /** Progress fraction for an epic: closed children / total children. */
-function computeProgress(children: Issue[]): {
+function computeProgress(children: IssueRow[]): {
   closed: number
   total: number
   percent: number
@@ -312,7 +312,7 @@ export function EpicView({
       .filter(i => i.issue_type === 'epic' && i.parent == null)
       // Stable order: highest priority first, then by id for determinism.
       .sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id))
-    const childrenByParent = new Map<string, Issue[]>()
+    const childrenByParent = new Map<string, IssueRow[]>()
     for (const issue of issues) {
       const parentId: string | null = issue.parent ?? null
       if (parentId === null) continue
@@ -523,8 +523,8 @@ export function EpicView({
 }
 
 interface EpicTreeRowProps {
-  epic: Issue
-  epicChildren: Issue[]
+  epic: IssueRow
+  epicChildren: IssueRow[]
   isExpanded: boolean
   /**
    * M5 keyboard navigation: highlights the active epic so the user
@@ -720,7 +720,7 @@ function EpicTreeRow({
 }
 
 interface ChildrenListProps {
-  epicChildren: Issue[]
+  epicChildren: IssueRow[]
   /** M5 keyboard navigation: highlight the row matching this id. */
   selectedRowId: string | null
   onOpenIssue: (id: string) => void

@@ -5,7 +5,7 @@
 //! `ListFilters` struct. The envelope JSON parsing is folded into
 //! `run_bd_issues`, so `bd_list` only owns argv construction.
 
-use crate::beads::{runner, BdResult, Issue};
+use crate::beads::{runner, BdResult, Issue, IssueRow};
 use crate::bindings::types::ListFilters;
 
 /// argv of a complete issue list: every status (`--all`) and no row
@@ -58,7 +58,7 @@ pub async fn bd_list(
     state: tauri::State<'_, crate::beads::watcher::WatcherState>,
     cwd: String,
     filters: ListFilters,
-) -> BdResult<Vec<Issue>> {
+) -> BdResult<Vec<IssueRow>> {
     if filters.is_unfiltered() {
         if let Some(snapshot) = state.current(&cwd).await {
             return Ok(snapshot.owned_rows());

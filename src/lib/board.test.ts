@@ -1,17 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import { buildBoard, neighbourStatus } from './board'
 
-function issue(id: string, overrides: Partial<Issue> = {}): Issue {
-  return {
-    id,
-    title: id,
-    status: 'open',
-    priority: 2,
-    issue_type: 'task',
-    created_at: '2026-12-01T00:00:00Z',
-    ...overrides,
-  }
+function issue(id: string, overrides: Partial<IssueRow> = {}): IssueRow {
+  return issueRow({ id, title: id, ...overrides })
 }
 
 const STATUSES = ['open', 'in_progress', 'closed']

@@ -56,7 +56,7 @@ use notify_debouncer_mini::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::beads::{remote_poll, stats, storage, watch_batch, BdError, Issue};
+use crate::beads::{remote_poll, stats, storage, watch_batch, BdError, Issue, IssueRow};
 
 mod poll;
 mod refresher;
@@ -216,6 +216,12 @@ impl WatcherState {
         self.refresher_for(repo_path)?
             .current_read(Duration::from_secs(15))
             .await
+    }
+
+    /// The active watcher's snapshot of `repo_path` if it is current
+    /// right now, without waiting (see [`Refresher::current_now`]).
+    pub fn current_now(&self, repo_path: &str) -> Option<Arc<watch_batch::Snapshot>> {
+        self.refresher_for(repo_path)?.current_now()
     }
 
     fn refresher_for(&self, repo_path: &str) -> Option<Refresher<AppHandle>> {
@@ -443,7 +449,7 @@ pub struct ConfirmedRows {
     pub session: u32,
     pub revision: u32,
     /// One entry per requested id: the row, or `null` if it is gone.
-    pub issues: Vec<Option<Issue>>,
+    pub issues: Vec<Option<IssueRow>>,
 }
 
 /// Tauri command: wait for a watcher read that starts after this
@@ -468,7 +474,7 @@ pub async fn watcher_confirm(
         revision: snapshot.revision,
         issues: ids
             .iter()
-            .map(|id| snapshot.get(id).map(|issue| (**issue).clone()))
+            .map(|id| snapshot.get(id).map(|issue| issue.row()))
             .collect(),
     })
 }
@@ -1224,6 +1230,31 @@ mod tests {
         (read, reads, gate)
     }
 
+    /// I1: a batch says when its read was asked for, started and
+    /// answered, and when it left Rust, in that order.
+    #[test]
+    fn a_batch_carries_the_stages_of_its_read() {
+        let open = vec![make_issue("beads-1", "Keep", ISSUE_STATUS_OPEN.to_string())];
+        let (read, _reads, _gate) = counting_read(open, |_| false, |_| false);
+        let (refresher, sink) = recording_refresher_with(Path::new("/repo-timing"), read);
+        refresher.request(ChangeSignal::Touched);
+        assert!(wait_until(Duration::from_secs(5), || !refresher
+            .inner
+            .lock_queue()
+            .running));
+        let events = sink.take();
+        assert_eq!(events.len(), 1, "{events:?}");
+        let timing = &events[0].1["timing"];
+        let at = |stage: &str| timing[stage].as_u64().unwrap_or_default();
+        assert!(at("requestedAt") > 1_700_000_000_000, "{timing}");
+        assert!(at("requestedAt") <= at("readStartedAt"), "{timing}");
+        assert!(at("readStartedAt") <= at("readFinishedAt"), "{timing}");
+        assert!(at("readFinishedAt") <= at("sentAt"), "{timing}");
+        // A resync sends the snapshot again: no read stands behind it.
+        assert!(refresher.resync());
+        assert!(sink.take()[0].1["timing"].is_null());
+    }
+
     /// B1: a snapshot read at the current generation answers at once.
     #[test]
     fn current_read_answers_from_a_current_snapshot_without_a_read() {
@@ -1282,6 +1313,24 @@ mod tests {
         let snapshot = tauri::async_runtime::block_on(waiter).expect("join");
         assert_eq!(snapshot.expect("snapshot of the running read").len(), 1);
         assert_eq!(reads.load(Ordering::SeqCst), 1, "no second read");
+    }
+
+    /// B3: the snapshot answers at once while it is current, and
+    /// not at all after a write, until the next read.
+    #[test]
+    fn current_now_never_waits_and_never_answers_behind_a_write() {
+        let open = vec![make_issue("beads-1", "Keep", ISSUE_STATUS_OPEN.to_string())];
+        let path = Path::new("/repo-current-5");
+        let (read, reads, _gate) = counting_read(open, |_| false, |_| false);
+        let (refresher, _sink) = recording_refresher_with(path, read);
+        assert!(refresher.current_now().is_none(), "no read yet");
+        refresher.request(ChangeSignal::Touched);
+        assert!(wait_until(Duration::from_secs(5), || refresher
+            .current_now()
+            .is_some()));
+        crate::beads::read_share::bump_generation(path);
+        assert!(refresher.current_now().is_none(), "a write came since");
+        assert_eq!(reads.load(Ordering::SeqCst), 1, "it asks for no read");
     }
 
     /// B1: a failed read answers `None`; the caller reads by itself.

@@ -11,7 +11,8 @@
  *   - `dependentQueryFilter` says which other queries a batch makes
  *     stale, by the kind of change Rust reports (B06).
  */
-import type { ChangeCategories, Issue, WatcherBatch } from '@/lib/bindings'
+import type { ChangeCategories, WatcherBatch } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 
 /** The event the Rust watcher sends (`WATCHER_BATCH_EVENT`). */
 export const WATCHER_BATCH_EVENT = 'beads-watcher-batch'
@@ -53,14 +54,14 @@ export function classifyBatch(
  * every untouched row object.
  */
 export function applyRows(
-  list: readonly Issue[],
-  upserts: ReadonlyMap<string, Issue>,
+  list: readonly IssueRow[],
+  upserts: ReadonlyMap<string, IssueRow>,
   deleted: ReadonlySet<string>,
   order?: readonly string[] | null
-): Issue[] {
+): IssueRow[] {
   let changed = false
   const seen = new Set<string>()
-  const next: Issue[] = []
+  const next: IssueRow[] = []
   for (const row of list) {
     if (deleted.has(row.id)) {
       changed = true
@@ -81,16 +82,19 @@ export function applyRows(
       next.push(issue)
     }
   }
-  if (order == null) return changed ? next : (list as Issue[])
+  if (order == null) return changed ? next : (list as IssueRow[])
   const ordered = inOrder(next, order)
   const same = !changed && ordered.every((row, index) => row === list[index])
-  return same ? (list as Issue[]) : ordered
+  return same ? (list as IssueRow[]) : ordered
 }
 
 /** `rows` in the order of `ids`; rows `ids` doesn't name come last. */
-function inOrder(rows: readonly Issue[], ids: readonly string[]): Issue[] {
+function inOrder(
+  rows: readonly IssueRow[],
+  ids: readonly string[]
+): IssueRow[] {
   const byId = new Map(rows.map(row => [row.id, row]))
-  const ordered: Issue[] = []
+  const ordered: IssueRow[] = []
   for (const id of ids) {
     const row = byId.get(id)
     if (row !== undefined) {
@@ -111,10 +115,10 @@ function inOrder(rows: readonly Issue[], ids: readonly string[]): Issue[] {
  * (issues with a write in flight) as the cache holds them.
  */
 export function applyBaseline(
-  list: readonly Issue[] | undefined,
-  rows: readonly Issue[],
+  list: readonly IssueRow[] | undefined,
+  rows: readonly IssueRow[],
   keep: (id: string) => boolean
-): Issue[] {
+): IssueRow[] {
   const cached = new Map((list ?? []).map(row => [row.id, row]))
   return rows.map(row => {
     const old = cached.get(row.id)

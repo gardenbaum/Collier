@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '@/store/workspace-store'
 import { useActivityStore } from '@/store/activity-store'
 import { facetsOf } from '@/test/facets'
 import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 
 vi.mock('@/lib/logger', () => ({
   logger: {
@@ -43,7 +44,7 @@ const unlistenFns = new Set<Unlisten>()
 
 const mockedListen = vi.mocked(listen)
 
-function makeIssue(overrides: Partial<Issue> = {}): Issue {
+function makeIssue(overrides: Partial<IssueRow> = {}): IssueRow {
   return {
     id: 'beads-1',
     title: 'Sample',
@@ -53,16 +54,12 @@ function makeIssue(overrides: Partial<Issue> = {}): Issue {
     created_at: '2026-01-01T00:00:00Z',
     updated_at: null,
     closed_at: null,
-    description: null,
     owner: null,
     labels: [],
-    dependencies: [],
-    dependents: [],
     dependency_count: 0,
     dependent_count: 0,
     comment_count: 0,
     parent: null,
-    acceptance_criteria: null,
     external_ref: null,
     ...overrides,
   }
@@ -146,7 +143,7 @@ const NONE: ChangeCategories = {
 }
 
 function baseline(
-  issues: Issue[],
+  issues: IssueRow[],
   revision = 1,
   session = SESSION
 ): WatcherBatch {
@@ -215,7 +212,7 @@ async function send(batch: WatcherBatch) {
 }
 
 const LIST = ['beads', 'list', REPO, {}]
-const list = (qc: QueryClient) => qc.getQueryData<Issue[]>(LIST)
+const list = (qc: QueryClient) => qc.getQueryData<IssueRow[]>(LIST)
 
 describe('useBeadsRealtimeSync', () => {
   it('listens to the one batch event and stops on unmount', async () => {
@@ -291,7 +288,12 @@ describe('useBeadsRealtimeSync', () => {
     const filtered = ['beads', 'list', REPO, { status: ['open'] }]
     qc.setQueryData(LIST, [makeIssue({ id: 'a' }), makeIssue({ id: 'b' })])
     qc.setQueryData(filtered, [makeIssue({ id: 'b' })])
-    qc.setQueryData(['beads', 'show', REPO, 'b'], makeIssue({ id: 'b' }))
+    // The drawer's detail of `b`: an `Issue`, not a list row.
+    qc.setQueryData<Issue>(['beads', 'show', REPO, 'b'], {
+      ...makeIssue({ id: 'b' }),
+      description: 'Long text',
+      dependencies: [],
+    })
     await mount(qc)
     await send(baseline(list(qc) ?? []))
 
@@ -417,12 +419,12 @@ describe('useBeadsRealtimeSync', () => {
     qc.setQueryData(LIST, [old])
     await mount(qc)
     await send(baseline([old]))
-    let resolveStale: (issues: Issue[]) => void = () => undefined
+    let resolveStale: (issues: IssueRow[]) => void = () => undefined
     void qc
       .fetchQuery({
         queryKey: LIST,
         staleTime: 0,
-        queryFn: () => new Promise<Issue[]>(r => (resolveStale = r)),
+        queryFn: () => new Promise<IssueRow[]>(r => (resolveStale = r)),
       })
       .catch(() => undefined)
 
@@ -440,11 +442,11 @@ describe('useBeadsRealtimeSync', () => {
     const qc = makeQueryClient()
     const stale = makeIssue({ id: 'a', status: 'open' })
     const fresh = makeIssue({ id: 'a', status: 'closed' })
-    let resolveStale: (issues: Issue[]) => void = () => undefined
+    let resolveStale: (issues: IssueRow[]) => void = () => undefined
     void qc
       .fetchQuery({
         queryKey: LIST,
-        queryFn: () => new Promise<Issue[]>(r => (resolveStale = r)),
+        queryFn: () => new Promise<IssueRow[]>(r => (resolveStale = r)),
       })
       .catch(() => undefined)
     await mount(qc)
@@ -570,7 +572,7 @@ describe('useBeadsRealtimeSync', () => {
       await mount(qc)
       await send(baseline(list(qc) ?? []))
       beginWrite(REPO, 'a')
-      qc.setQueryData<Issue[]>(LIST, prev =>
+      qc.setQueryData<IssueRow[]>(LIST, prev =>
         prev?.map(i => (i.id === 'a' ? optimistic : i))
       )
 

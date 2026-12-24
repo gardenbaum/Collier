@@ -33,7 +33,7 @@ in a terminal.
    snapshot. The diff gives one updated issue. The fold computes the activity
    (`proj-42: status open → closed`), updates the facet counts incrementally, and bumps
    the revision. Activity uses the full issues; the batch carries list rows
-   (`Issue::row`) without long texts.
+   (`IssueRow`) without long texts.
 4. **Publish.** One `beads-watcher-batch` event leaves Rust:
    `{ kind: "delta", session, revision: n+1, upserts: [proj-42], activity, categories: { rows: true }, facets }`.
    It only carries facets when the counts changed.

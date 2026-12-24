@@ -4,8 +4,11 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { toIssueRow } from '@/lib/issue-row'
 import { issueCommands, registerCommands } from '@/lib/commands'
 import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
@@ -149,6 +152,45 @@ describe('IssueActions', () => {
     })
     await waitFor(() => {
       expect(screen.queryByTestId('issue-close-form')).toBeNull()
+    })
+  })
+
+  it('puts the row of the answer into the lists and merges it into the detail', async () => {
+    const detail: Issue = {
+      ...openIssue,
+      description: 'Long text',
+      dependencies: [{ dependency_id: 'beads-7', dependency_type: 'blocks' }],
+    }
+    // `bd close` answers the bare issue, without the dependency arrays.
+    const { dependencies: _dependencies, ...bare } = detail
+    const answer: Issue = { ...bare, status: 'closed' }
+    mockBdClose.mockResolvedValue({ status: 'ok', data: answer })
+    const qc = new QueryClient()
+    const listKey = ['beads', 'list', '/repo', {}]
+    const showKey = ['beads', 'show', '/repo', 'beads-42']
+    qc.setQueryData<IssueRow[]>(listKey, [toIssueRow(detail)])
+    qc.setQueryData<Issue>(showKey, detail)
+    const { IssueActions } = await importSut()
+    render(
+      <QueryClientProvider client={qc}>
+        <IssueActions cwd="/repo" issue={detail} onDeleted={vi.fn()} />
+      </QueryClientProvider>
+    )
+
+    fireEvent.click(screen.getByTestId('issue-action-close'))
+    fireEvent.click(screen.getByTestId('issue-close-confirm'))
+
+    await waitFor(() => {
+      expect(qc.getQueryData<IssueRow[]>(listKey)).toEqual([
+        { ...toIssueRow(detail), status: 'closed' },
+      ])
+    })
+    expect(qc.getQueryData<IssueRow[]>(listKey)?.[0]).not.toHaveProperty(
+      'description'
+    )
+    expect(qc.getQueryData<Issue>(showKey)).toEqual({
+      ...detail,
+      status: 'closed',
     })
   })
 

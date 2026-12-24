@@ -53,6 +53,10 @@ function ScheduleField({
     cwd,
     issueId: issue.id,
     buildInput: value => ({ [field]: value }),
+    applyToRow: (row, value) => ({
+      ...row,
+      [cfg.issueKey]: value === '' ? null : value,
+    }),
     applyToIssue: (cached, value) => ({
       ...cached,
       [cfg.issueKey]: value === '' ? null : value,

@@ -872,6 +872,8 @@
   "diagnostics.batchValue": "p95 {{p95}} · max {{max}}",
   "diagnostics.visible": "Event bis Listenzeilen",
   "diagnostics.visibleValue": "p50 {{p50}} ms · p95 {{p95}} ms ({{count}})",
+  "diagnostics.stages": "Signal bis Bildschirm (p50)",
+  "diagnostics.stagesValue": "wartet {{queued}} · lesen {{read}} · Diff {{diff}} · Übergabe {{transit}} · anwenden {{apply}} · Frame {{frame}} = {{total}} ms · p95 {{p95}} ms ({{count}})",
   "diagnostics.copyReport": "Bericht kopieren",
   "diagnostics.reportCopied": "Diagnosebericht kopiert",
   "diagnostics.reportCopyFailed": "Bericht konnte nicht kopiert werden",

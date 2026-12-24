@@ -4,6 +4,7 @@
 import { expect, it } from 'vitest'
 import type {
   Issue,
+  IssueRow,
   ListFilters,
   UpdateInput,
   WatcherBatch,
@@ -68,7 +69,6 @@ const issueRow = {
   "created_at": "2026-01-01T00:00:00Z",
   "updated_at": "2026-01-02T08:30:00Z",
   "closed_at": "2026-01-03T08:30:00Z",
-  "description": null,
   "owner": "ada@example.com",
   "assignee": "ada",
   "labels": [
@@ -81,21 +81,16 @@ const issueRow = {
       "color": null
     }
   ],
-  "dependencies": [],
-  "dependents": [],
   "dependency_count": 1,
   "dependent_count": 1,
   "comment_count": 2,
   "parent": "c-epic",
-  "acceptance_criteria": null,
-  "notes": null,
-  "design": null,
   "external_ref": "gh-1",
   "due_at": "2026-01-04T08:30:00Z",
   "defer_until": "2026-01-05T08:30:00Z",
   "lease_expires_at": "2026-01-06T08:30:00Z",
   "heartbeat_at": "2026-01-07T08:30:00Z"
-} satisfies Issue
+} satisfies IssueRow
 
 const batchBaseline = {
   "repoPath": "/repo",
@@ -112,7 +107,6 @@ const batchBaseline = {
       "created_at": "2026-01-01T00:00:00Z",
       "updated_at": "2026-01-02T08:30:00Z",
       "closed_at": "2026-01-03T08:30:00Z",
-      "description": null,
       "owner": "ada@example.com",
       "assignee": "ada",
       "labels": [
@@ -125,15 +119,10 @@ const batchBaseline = {
           "color": null
         }
       ],
-      "dependencies": [],
-      "dependents": [],
       "dependency_count": 1,
       "dependent_count": 1,
       "comment_count": 2,
       "parent": "c-epic",
-      "acceptance_criteria": null,
-      "notes": null,
-      "design": null,
       "external_ref": "gh-1",
       "due_at": "2026-01-04T08:30:00Z",
       "defer_until": "2026-01-05T08:30:00Z",
@@ -149,7 +138,6 @@ const batchBaseline = {
       "created_at": "2026-01-01T00:00:00Z",
       "updated_at": "2026-01-02T08:30:00Z",
       "closed_at": "2026-01-03T08:30:00Z",
-      "description": null,
       "owner": "ada@example.com",
       "assignee": "ada",
       "labels": [
@@ -162,15 +150,10 @@ const batchBaseline = {
           "color": null
         }
       ],
-      "dependencies": [],
-      "dependents": [],
       "dependency_count": 1,
       "dependent_count": 1,
       "comment_count": 2,
       "parent": "c-epic",
-      "acceptance_criteria": null,
-      "notes": null,
-      "design": null,
       "external_ref": "gh-1",
       "due_at": "2026-01-04T08:30:00Z",
       "defer_until": "2026-01-05T08:30:00Z",
@@ -181,6 +164,7 @@ const batchBaseline = {
   "created": [],
   "deleted": [],
   "order": null,
+  "timing": null,
   "activity": [],
   "categories": {
     "rows": true,
@@ -241,7 +225,6 @@ const batchDelta = {
       "created_at": "2026-01-01T00:00:00Z",
       "updated_at": "2026-01-02T08:30:00Z",
       "closed_at": "2026-01-03T08:30:00Z",
-      "description": null,
       "owner": "ada@example.com",
       "assignee": "ada",
       "labels": [
@@ -254,15 +237,10 @@ const batchDelta = {
           "color": null
         }
       ],
-      "dependencies": [],
-      "dependents": [],
       "dependency_count": 1,
       "dependent_count": 1,
       "comment_count": 2,
       "parent": "c-epic",
-      "acceptance_criteria": null,
-      "notes": null,
-      "design": null,
       "external_ref": "gh-1",
       "due_at": "2026-01-04T08:30:00Z",
       "defer_until": "2026-01-05T08:30:00Z",
@@ -278,7 +256,6 @@ const batchDelta = {
       "created_at": "2026-01-01T00:00:00Z",
       "updated_at": "2026-01-02T08:30:00Z",
       "closed_at": "2026-01-03T08:30:00Z",
-      "description": null,
       "owner": "ada@example.com",
       "assignee": null,
       "labels": [
@@ -291,15 +268,10 @@ const batchDelta = {
           "color": null
         }
       ],
-      "dependencies": [],
-      "dependents": [],
       "dependency_count": 1,
       "dependent_count": 1,
       "comment_count": 2,
       "parent": "c-epic",
-      "acceptance_criteria": null,
-      "notes": null,
-      "design": null,
       "external_ref": "gh-1",
       "due_at": "2026-01-04T08:30:00Z",
       "defer_until": "2026-01-05T08:30:00Z",
@@ -317,6 +289,12 @@ const batchDelta = {
     "c-3",
     "c-1"
   ],
+  "timing": {
+    "requestedAt": 1780000000000,
+    "readStartedAt": 1780000000010,
+    "readFinishedAt": 1780000000410,
+    "sentAt": 1780000000415
+  },
   "activity": [
     {
       "issueId": "c-3",
@@ -401,6 +379,7 @@ const batchStore = {
   "created": [],
   "deleted": [],
   "order": null,
+  "timing": null,
   "activity": [],
   "categories": {
     "rows": false,

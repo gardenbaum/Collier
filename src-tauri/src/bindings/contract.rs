@@ -132,7 +132,16 @@ fn batches() -> [watch_batch::WatcherBatch; 3] {
         vec![full_issue("c-3"), changed],
         true,
     );
-    [first, second, third].map(|folded| folded.batch.expect("every fold sends a batch"))
+    let [baseline, mut delta, store] =
+        [first, second, third].map(|folded| folded.batch.expect("every fold sends a batch"));
+    // A batch behind which a read stands says when its stages happened.
+    delta.timing = Some(watch_batch::BatchTiming {
+        requested_at: 1_780_000_000_000,
+        read_started_at: 1_780_000_000_010,
+        read_finished_at: 1_780_000_000_410,
+        sent_at: 1_780_000_000_415,
+    });
+    [baseline, delta, store]
 }
 
 fn sample<T: Serialize>(name: &str, ty: &str, value: &T) -> String {
@@ -149,10 +158,10 @@ pub fn samples_ts() -> String {
          // Do not edit. What serde sends for the IPC types; `tsc` checks each\n\
          // sample against the generated bindings.\n\
          import { expect, it } from 'vitest'\n\
-         import type {\n  Issue,\n  ListFilters,\n  UpdateInput,\n  WatcherBatch,\n} from './bindings'\n\n",
+         import type {\n  Issue,\n  IssueRow,\n  ListFilters,\n  UpdateInput,\n  WatcherBatch,\n} from './bindings'\n\n",
     );
     out += &sample("issueDetail", "Issue", &issue);
-    out += &sample("issueRow", "Issue", &issue.row());
+    out += &sample("issueRow", "IssueRow", &issue.row());
     out += &sample("batchBaseline", "WatcherBatch", &baseline);
     out += &sample("batchDelta", "WatcherBatch", &delta);
     out += &sample("batchStore", "WatcherBatch", &store);
@@ -187,6 +196,7 @@ mod tests {
         assert!(delta.order.is_some(), "a created row that sorts first");
         assert!(!delta.activity.is_empty());
         assert!(delta.facets.is_some());
+        assert!(delta.timing.is_some());
     }
 
     /// What the frontend may send is what Rust reads.

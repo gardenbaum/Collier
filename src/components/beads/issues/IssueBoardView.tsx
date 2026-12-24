@@ -24,7 +24,8 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { measureOr, observeRectWithFallback } from '@/lib/virtual'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import type { Issue, UpdateInput } from '@/lib/bindings'
+import type { UpdateInput } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import {
   buildBoard,
   neighbourStatus,
@@ -111,12 +112,13 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
     cwd,
     issueId: value => value.id,
     buildInput: (value): UpdateInput => ({ status: value.status }),
+    applyToRow: (row, value) => ({ ...row, status: value.status }),
     applyToIssue: (issue, value) => ({ ...issue, status: value.status }),
     errorLogMessage: 'board status move failed',
     errorFallback: t('beads.common.updateFailed'),
   })
 
-  const moveTo = (issue: Issue, status: string, keepFocus = false) => {
+  const moveTo = (issue: IssueRow, status: string, keepFocus = false) => {
     if (issue.status === status) return
     if (keepFocus) focusAfterMove.current = { id: issue.id, status }
     move.mutate(
@@ -267,7 +269,7 @@ interface ColumnProps {
   onDragLeave: () => void
   onDrop: (event: DragEvent) => void
   onOpenIssue: (id: string) => void
-  onStep: (issue: Issue, step: -1 | 1) => void
+  onStep: (issue: IssueRow, step: -1 | 1) => void
 }
 
 function Column({
@@ -373,9 +375,9 @@ function Column({
 }
 
 interface CardProps {
-  issue: Issue
+  issue: IssueRow
   onOpenIssue: (id: string) => void
-  onStep: (issue: Issue, step: -1 | 1) => void
+  onStep: (issue: IssueRow, step: -1 | 1) => void
 }
 
 function Card({ issue, onOpenIssue, onStep }: CardProps) {

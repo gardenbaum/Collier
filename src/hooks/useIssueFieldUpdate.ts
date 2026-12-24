@@ -34,7 +34,7 @@
  * watcher row, takes the issue from a confirmed watcher read
  * (`watcherConfirm`, Collier-Native-01 B05).
  *
- * Callers supply two functions so the generic hook stays
+ * Callers supply these functions so the generic hook stays
  * domain-agnostic:
  *
  *   - `buildInput(value)` — translate the typed payload into a
@@ -43,12 +43,16 @@
  *     history entry for every unchanged field.
  *
  *   - `applyToIssue(issue, value)` — translate the typed
- *     payload into the matching field on the `Issue` cache
- *     entry. The `Issue` and `UpdateInput` shapes are not
- *     symmetric (e.g. `assignee` on Input vs `owner` on Issue),
- *     so the caller owns the rename.
+ *     payload into the matching field on the cached detail
+ *     (`Issue`, the show slot). The `Issue` and `UpdateInput`
+ *     shapes are not symmetric, so the caller owns the rename.
  *
- * Both functions are passed fresh on every render. The React
+ *   - `applyToRow(row, value)` (optional) — the same for a cached
+ *     list row (`IssueRow`). A row has no long texts and no
+ *     dependency arrays, so a write to one of those leaves it out
+ *     and the lists get no optimistic patch.
+ *
+ * These functions are passed fresh on every render. The React
  * Compiler memoises the mutation hook for us, so callers don't
  * need to wrap them in `useCallback` / `useMemo`.
  *
@@ -59,8 +63,9 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { commands } from '@/lib/tauri-bindings'
+import { commands, type IssueRow } from '@/lib/tauri-bindings'
 import type { Issue, UpdateInput } from '@/lib/bindings'
+import { toIssueRow } from '@/lib/issue-row'
 import { logger } from '@/lib/logger'
 import { isUnclearWrite } from '@/lib/write-outcome'
 import { formatError } from '@/lib/error-format'
@@ -74,14 +79,23 @@ import {
 import { confirmIssues } from '@/hooks/useBeadsRealtimeSync'
 
 /**
- * One cache slot's row for this issue: what it held before the
- * optimistic patch and what the patch wrote.
+ * One cache slot's entry for this issue: what it held before the
+ * optimistic patch and what the patch wrote. A list slot holds the
+ * issue's row, the show slot its detail.
  */
-interface PatchedRow {
-  key: readonly unknown[]
-  before: Issue
-  optimistic: Issue
-}
+type Patched =
+  | {
+      slot: 'list'
+      key: readonly unknown[]
+      before: IssueRow
+      optimistic: IssueRow
+    }
+  | {
+      slot: 'show'
+      key: readonly unknown[]
+      before: Issue
+      optimistic: Issue
+    }
 
 /**
  * Returned from `onMutate` and replayed in `onError` to roll back
@@ -93,7 +107,7 @@ interface PatchedRow {
 export interface IssueFieldUpdateContext {
   /** Every list variant (and the show slot) that held the issue,
    *  with the row before and after the optimistic patch. */
-  patched: PatchedRow[]
+  patched: Patched[]
   /** Sequence number of this write (`issue-revisions`). */
   seq: number
 }
@@ -104,7 +118,7 @@ export interface IssueFieldUpdateContext {
  * tell whether the cache still holds our optimistic row. Issues are
  * plain JSON from bd, so comparing their serialised form is exact.
  */
-function sameIssue(a: Issue, b: Issue): boolean {
+function sameIssue<T extends IssueRow | Issue>(a: T, b: T): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
@@ -119,10 +133,15 @@ export interface UseIssueFieldUpdateArgs<V> {
    *  changed should be set; sending the full struct would
    *  trigger a no-op history entry per unchanged field. */
   buildInput: (value: V) => UpdateInput
+  /** Translate the typed payload into the matching field on a
+   *  cached list row (`IssueRow`). Leave it out when the write
+   *  changes nothing a row carries (the long texts): the list
+   *  caches then get no optimistic patch. */
+  applyToRow?: (row: IssueRow, value: V) => IssueRow
   /** Translate the typed payload into the matching field on
-   *  the cached `Issue`. Note the `Issue` and `UpdateInput`
-   *  shapes are not symmetric — e.g. assignee on Input maps to
-   *  `owner` on Issue — so the caller owns the rename. */
+   *  the cached detail (`Issue`, the show slot). Note the `Issue`
+   *  and `UpdateInput` shapes are not symmetric, so the caller
+   *  owns the rename. */
   applyToIssue: (issue: Issue, value: V) => Issue
   /** Optional override for the `logger.error` message on
    *  mutation error. Defaults to a generic phrase; callers
@@ -146,6 +165,7 @@ export function useIssueFieldUpdate<V>({
   cwd,
   issueId,
   buildInput,
+  applyToRow,
   applyToIssue,
   errorLogMessage = 'issue field update failed',
   errorFallback = i18n.t('beads.common.updateFailed'),
@@ -179,21 +199,23 @@ export function useIssueFieldUpdate<V>({
         queryKey: ['beads', 'show', cwd, id],
       })
 
-      const patched: PatchedRow[] = []
+      const patched: Patched[] = []
       // ponytail: the filter payloads differ across list variants
       // (status, priority, type, label, assignee), so every variant
       // that holds the issue gets the patch.
-      for (const [key, list] of queryClient.getQueriesData<Issue[]>({
-        queryKey: ['beads', 'list', cwd],
-      })) {
-        const before = list?.find(i => i.id === id)
-        if (!list || !before) continue
-        const optimistic = applyToIssue(before, value)
-        queryClient.setQueryData<Issue[]>(
-          key,
-          list.map(i => (i === before ? optimistic : i))
-        )
-        patched.push({ key, before, optimistic })
+      if (applyToRow) {
+        for (const [key, list] of queryClient.getQueriesData<IssueRow[]>({
+          queryKey: ['beads', 'list', cwd],
+        })) {
+          const before = list?.find(i => i.id === id)
+          if (!list || !before) continue
+          const optimistic = applyToRow(before, value)
+          queryClient.setQueryData<IssueRow[]>(
+            key,
+            list.map(i => (i === before ? optimistic : i))
+          )
+          patched.push({ slot: 'list', key, before, optimistic })
+        }
       }
 
       const showKey = ['beads', 'show', cwd, id]
@@ -201,7 +223,7 @@ export function useIssueFieldUpdate<V>({
       if (before) {
         const optimistic = applyToIssue(before, value)
         queryClient.setQueryData<Issue>(showKey, optimistic)
-        patched.push({ key: showKey, before, optimistic })
+        patched.push({ slot: 'show', key: showKey, before, optimistic })
       }
 
       return { patched, seq }
@@ -218,15 +240,16 @@ export function useIssueFieldUpdate<V>({
       // the cache still holds our optimistic row. If a watcher event,
       // a refetch or a later edit replaced it meanwhile, that newer
       // value wins and stays.
-      for (const { key, before, optimistic } of context?.patched ?? []) {
-        if (key[1] === 'show') {
-          const current = queryClient.getQueryData<Issue>(key)
-          if (current && sameIssue(current, optimistic)) {
-            queryClient.setQueryData(key, before)
+      for (const entry of context?.patched ?? []) {
+        if (entry.slot === 'show') {
+          const current = queryClient.getQueryData<Issue>(entry.key)
+          if (current && sameIssue(current, entry.optimistic)) {
+            queryClient.setQueryData<Issue>(entry.key, entry.before)
           }
           continue
         }
-        queryClient.setQueryData<Issue[]>(key, list =>
+        const { before, optimistic } = entry
+        queryClient.setQueryData<IssueRow[]>(entry.key, list =>
           list?.map(i => (sameIssue(i, optimistic) ? before : i))
         )
       }
@@ -241,10 +264,11 @@ export function useIssueFieldUpdate<V>({
       // during the edit are settled by a confirmed read afterwards.
       if (!isLatestWrite(cwd, updated.id, context.seq)) return
       if (wasDeleted(cwd, updated.id)) return
-      queryClient.setQueriesData<Issue[]>(
+      // The answer is a detail; a list takes its row.
+      const row = toIssueRow(updated)
+      queryClient.setQueriesData<IssueRow[]>(
         { queryKey: ['beads', 'list', cwd] },
-        prev =>
-          prev ? prev.map(i => (i.id === updated.id ? updated : i)) : prev
+        prev => (prev ? prev.map(i => (i.id === row.id ? row : i)) : prev)
       )
       queryClient.setQueryData<Issue>(
         ['beads', 'show', cwd, updated.id],

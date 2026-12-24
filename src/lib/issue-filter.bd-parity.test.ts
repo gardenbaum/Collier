@@ -13,7 +13,7 @@
 import { execFileSync } from 'node:child_process'
 import { describe, it, expect } from 'vitest'
 import * as fc from 'fast-check'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { filterIssues, type IssueFilterSelection } from './issue-filter'
 import { selectionArb } from '@/test/issue-arbitraries'
 
@@ -29,11 +29,11 @@ describe.runIf(required)('bd parity prerequisites', () => {
   })
 })
 
-type RawIssue = Omit<Issue, 'labels'> & {
+type RawIssue = Omit<IssueRow, 'labels'> & {
   labels?: (string | { name: string })[]
 }
 
-function bdList(args: string[]): Issue[] {
+function bdList(args: string[]): IssueRow[] {
   const out = execFileSync('bd', ['list', '--all', ...args, '--json'], {
     cwd: workspace,
     encoding: 'utf8',
@@ -66,16 +66,16 @@ function toArgs(sel: IssueFilterSelection, status?: string): string[] {
  * and united: bd 1.4 ORs repeated `--status` flags, but bd 1.3.4 keeps
  * only the last one.
  */
-function bdFiltered(sel: IssueFilterSelection): Issue[] {
+function bdFiltered(sel: IssueFilterSelection): IssueRow[] {
   if (sel.status.length === 0) return bdList(toArgs(sel))
-  const byId = new Map<string, Issue>()
+  const byId = new Map<string, IssueRow>()
   for (const status of sel.status) {
     for (const issue of bdList(toArgs(sel, status))) byId.set(issue.id, issue)
   }
   return [...byId.values()]
 }
 
-const ids = (issues: Issue[]) => issues.map(i => i.id).sort()
+const ids = (issues: IssueRow[]) => issues.map(i => i.id).sort()
 
 describe.skipIf(workspace === undefined)('local filter vs. bd', () => {
   it('returns what bd returns for the same filters', () => {
@@ -87,7 +87,7 @@ describe.skipIf(workspace === undefined)('local filter vs. bd', () => {
       statuses: [...new Set(all.map(i => i.status))],
       // `bd list --all` leaves gates out; the app loads them apart.
       types: [...new Set(all.map(i => i.issue_type))].filter(t => t !== 'gate'),
-      labels: [...new Set(all.flatMap(i => (i.labels ?? []).map(l => l.name)))],
+      labels: [...new Set(all.flatMap(i => i.labels.map(l => l.name)))],
       assignees: [
         ...new Set(all.flatMap(i => (i.assignee ? [i.assignee] : []))),
       ],

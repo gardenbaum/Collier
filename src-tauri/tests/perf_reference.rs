@@ -16,7 +16,10 @@
 //!   `COLLIER_PERF_RUNS` (default 30) warm reads, median and p95;
 //! - the watcher's diff for 0, 1 and 500 changed issues, in memory;
 //! - a real external write of 1 and 500 issues (`bd update`,
-//!   `bd import`) followed by the read + diff that picks it up.
+//!   `bd import`) followed by the read + diff that picks it up;
+//! - what the views cost with and without the watcher's snapshot
+//!   (Native-02): the unfiltered list, a detail and the blocked set,
+//!   each answered by bd and from the snapshot.
 //!
 //! The JSON report (`COLLIER_PERF_OUT`, default
 //! `target/perf-reference.json`) records commit, platform, bd
@@ -29,7 +32,10 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use serde_json::{json, Value};
-use tauri_app_lib::beads_export_for_tests::{diff_snapshot, Issue, WatcherSnapshot};
+use tauri_app_lib::beads_export_for_tests::ready_blocked::{blocked_among, blocked_via_bd};
+use tauri_app_lib::beads_export_for_tests::{
+    diff_snapshot, show_via_bd, watch_batch, Issue, WatcherSnapshot,
+};
 use tempfile::TempDir;
 
 mod common;
@@ -119,6 +125,43 @@ async fn reference_run() {
         .map(|n| diff_cost(&issues, n, runs))
         .collect();
 
+    // Native-02: the same answers from the watcher's snapshot. The
+    // list without a snapshot is the warm read above.
+    let cwd = dir.to_string_lossy().into_owned();
+    let snapshot = watch_batch::fold(None, 1, &cwd, issues.clone(), false).snapshot;
+    let few = runs.min(10);
+    let mut list_snapshot = Vec::with_capacity(runs);
+    let mut detail_snapshot = Vec::with_capacity(runs);
+    for round in 0..runs {
+        let started = Instant::now();
+        let sent = serde_json::to_string(&snapshot.owned_rows()).expect("json");
+        list_snapshot.push(ms_since(started));
+        assert_eq!(sent.len(), row_bytes);
+        let id = &issues[round % count].id;
+        let started = Instant::now();
+        let sent = serde_json::to_string(&snapshot.detail(id)).expect("json");
+        detail_snapshot.push(ms_since(started));
+        assert!(sent.len() > 2, "the snapshot holds {id}");
+    }
+    let mut detail_bd = Vec::with_capacity(few);
+    let mut blocked_bd = Vec::with_capacity(few);
+    let mut blocked_snapshot = Vec::with_capacity(few);
+    for round in 0..few {
+        let started = Instant::now();
+        show_via_bd(&cwd, &issues[round % count].id)
+            .await
+            .expect("bd show");
+        detail_bd.push(ms_since(started));
+        let started = Instant::now();
+        let via_bd = blocked_via_bd(cwd.clone()).await.expect("blocked via bd");
+        blocked_bd.push(ms_since(started));
+        let started = Instant::now();
+        let rows = snapshot.rows().iter().map(|issue| &**issue);
+        let among = blocked_among(rows, &dir).await.expect("blocked among");
+        blocked_snapshot.push(ms_since(started));
+        assert_eq!(among.len(), via_bd.len(), "both ways find the same set");
+    }
+
     // Real external writes picked up by a read + diff.
     let baseline = WatcherSnapshot::new();
     diff_snapshot(&baseline, &issues);
@@ -179,8 +222,13 @@ async fn reference_run() {
         "list_bytes": bytes,
         "ipc_bytes": { "issues": issue_bytes, "rows": row_bytes },
         "cold": { "read_ms": cold_ms },
-        "warm": { "read": summary(warm), "store_mb": warm_store_mb },
+        "warm": { "read": summary(warm.clone()), "store_mb": warm_store_mb },
         "diff": diffs,
+        "views": {
+            "list": { "bd": summary(warm.clone()), "snapshot": summary(list_snapshot) },
+            "detail": { "bd": summary(detail_bd), "snapshot": summary(detail_snapshot) },
+            "blocked": { "bd": summary(blocked_bd), "snapshot": summary(blocked_snapshot) },
+        },
         "external": {
             "one": { "batch": one_batch, "read_and_diff_ms": one_ms },
             "bulk": { "changes": bulk, "batch": bulk_batch, "read_and_diff_ms": bulk_ms },

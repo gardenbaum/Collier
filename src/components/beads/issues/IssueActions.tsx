@@ -32,8 +32,9 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { commands } from '@/lib/tauri-bindings'
+import { commands, type IssueRow } from '@/lib/tauri-bindings'
 import type { Issue } from '@/lib/bindings'
+import { toIssueRow } from '@/lib/issue-row'
 import { palette, space, type } from '@/lib/design-tokens'
 import {
   errorBoxStyle,
@@ -81,9 +82,10 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
    * link while the write ran, and the drawer now shows another issue.
    */
   const applyUpdated = (at: ActionTarget, updated: Issue) => {
-    queryClient.setQueriesData<Issue[]>(
+    const row = toIssueRow(updated)
+    queryClient.setQueriesData<IssueRow[]>(
       { queryKey: ['beads', 'list', at.cwd] },
-      prev => (prev ? prev.map(i => (i.id === updated.id ? updated : i)) : prev)
+      prev => (prev ? prev.map(i => (i.id === row.id ? row : i)) : prev)
     )
     queryClient.setQueryData<Issue>(['beads', 'show', at.cwd, at.id], prev =>
       // Keep the drawer's dependency arrays: close/reopen return the
@@ -148,7 +150,7 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
       throw result.error
     },
     onSuccess: (_data, input) => {
-      queryClient.setQueriesData<Issue[]>(
+      queryClient.setQueriesData<IssueRow[]>(
         { queryKey: ['beads', 'list', input.cwd] },
         prev => (prev ? prev.filter(i => i.id !== input.id) : prev)
       )

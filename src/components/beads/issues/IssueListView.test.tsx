@@ -5,7 +5,7 @@
  * (`commands.bdList(cwd, {})` via `useBeadList`), filters it locally,
  * shows a loading state while the query is pending,
  * shows an error state when the Result is `error`, renders one
- * filtered row per `Issue` on success, surfaces the active filters as
+ * filtered row per `IssueRow` on success, surfaces the active filters as
  * chips at the top, fires `onOpenIssue` on row click, and uses
  * manual windowing so 1000 issues only mount ~15 rows.
  */
@@ -21,12 +21,13 @@ import { render } from '@/test/test-utils'
 import i18n from '@/i18n/config'
 import { useIssueSortStore } from '@/store/issue-sort-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
-import type { Issue, ListFilters } from '@/lib/bindings'
+import type { ListFilters } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { palette } from '@/lib/design-tokens'
 import type * as ReactVirtual from '@tanstack/react-virtual'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fn.
-// bdList returns a `Result<Issue[], BdError>`; the component unwraps
+// bdList returns a `Result<IssueRow[], BdError>`; the component unwraps
 // it in the queryFn and throws on `error` so the error branch fires
 // through TanStack Query's normal failure path.
 const { mockBdList } = vi.hoisted(() => ({
@@ -114,7 +115,7 @@ vi.mock('@tanstack/react-virtual', async () => {
 
 const importSut = () => import('./IssueListView')
 
-const makeIssue = (overrides: Partial<Issue> = {}): Issue => ({
+const makeIssue = (overrides: Partial<IssueRow> = {}): IssueRow => ({
   id: 'beads-1',
   title: 'Ship T15b',
   status: 'open',
@@ -123,15 +124,12 @@ const makeIssue = (overrides: Partial<Issue> = {}): Issue => ({
   created_at: '2026-06-17T00:00:00Z',
   updated_at: null,
   closed_at: null,
-  description: null,
   owner: null,
   labels: [],
-  dependencies: [],
   dependency_count: 0,
   dependent_count: 0,
   comment_count: 0,
   parent: null,
-  acceptance_criteria: null,
   external_ref: null,
   ...overrides,
 })
@@ -834,7 +832,7 @@ describe('IssueListView', () => {
   })
 
   it('labels a row without an `assignee` key as unassigned', async () => {
-    // `Issue.assignee` is `assignee?: string | null`; a missing key must read
+    // `IssueRow.assignee` is `assignee?: string | null`; a missing key must read
     // like `null`, not "assigned to undefined".
     const { assignee: _assignee, ...issue } = makeIssue({ id: 'beads-1' })
     mockBdList.mockResolvedValue({ status: 'ok', data: [issue] })
@@ -1758,7 +1756,7 @@ describe('IssueListView coverage follow-up', () => {
             ? [
                 makeIssue({
                   id: 'beads-gate',
-                  issue_type: 'gate' as Issue['issue_type'],
+                  issue_type: 'gate' as IssueRow['issue_type'],
                 }),
               ]
             : [makeIssue({ id: 'beads-task', issue_type: 'task' })],
@@ -2246,108 +2244,6 @@ describe('IssueListView coverage follow-up', () => {
       row.focus()
       fireEvent.keyDown(row, { key: 'ArrowUp' })
       expect(onOpenIssue).not.toHaveBeenCalled()
-    })
-
-    it('renders the dep badge when dependent_count is null and dependency_count > 0 (line 856 fallback)', async () => {
-      // ponytail: the row's title cell wraps
-      // `issue.dependent_count` with `?? 0` (line 856) — the
-      // `??` right-hand side only runs when the count is null
-      // or undefined. The "Bare issue" test above covers the
-      // `dependency_count ?? 0` branch (line 855) but keeps
-      // `dependent_count` positive, so line 856's right side
-      // stays at 0 coverage. Swapping the two counts here
-      // exercises line 856's right side: dependency_count > 0
-      // keeps the badge visible so we can assert on its
-      // data-blocked-by attribute (= "1" because
-      // dependency_count was positive), and dependent_count =
-      // null triggers the `?? 0` fallback on line 856 (the
-      // data-blocks attribute stays absent because
-      // DependencyBadge only sets it when the count is > 0).
-      const issues = [
-        makeIssue({
-          id: 'beads-1',
-          title: 'Inverted counts',
-          dependency_count: 1,
-          dependent_count: null as unknown as number,
-        }),
-      ]
-      mockBdList.mockResolvedValue({ status: 'ok', data: issues })
-
-      const { IssueListView } = await importSut()
-      render(
-        <IssueListView
-          cwd="/fake"
-          onOpenIssue={vi.fn()}
-          containerHeight={200}
-        />
-      )
-
-      await waitFor(() => {
-        expect(screen.getByTestId('issue-row')).toBeInTheDocument()
-      })
-
-      const badge = screen.getByTestId('dep-badge')
-      // Line 855's left side (no ??) — dependency_count = 1.
-      expect(badge.getAttribute('data-blocked-by')).toBe('1')
-      // Line 856's right side (?? 0) — dependent_count = null
-      // was coerced to 0, so the badge has no data-blocks.
-      expect(badge.getAttribute('data-blocks')).toBeNull()
-    })
-
-    it('renders an issue with null labels and counts using the ?? defaults', async () => {
-      // ponytail: the row's title cell wraps `issue.labels`
-      // with `?? []` (line 847, 849) and wraps
-      // `dependency_count` / `dependent_count` with `?? 0`
-      // (lines 855-856). The existing `makeIssue` helper
-      // defaults all of these, so the `??` right-hand sides
-      // (the `[]` and the `0`) never ran. One it() with
-      // every optional set to `null` exercises all three
-      // fallbacks in a single render — labels: null proves
-      // the `?? []` branch on lines 847 & 849, and a mix of
-      // null and a positive value proves the `?? 0` defaults
-      // on lines 855-856 (the badge still renders because
-      // one count is non-zero, so we can assert on the
-      // data attributes).
-      const issues = [
-        makeIssue({
-          id: 'beads-1',
-          title: 'Bare issue',
-          labels: null as unknown as never,
-          // One count null, one positive — the badge renders
-          // (DependencyBadge returns null only when BOTH are 0),
-          // so we can read the data attributes to confirm the
-          // `?? 0` fallbacks produced the right wire values.
-          dependency_count: null as unknown as number,
-          dependent_count: 1,
-        }),
-      ]
-      mockBdList.mockResolvedValue({ status: 'ok', data: issues })
-
-      const { IssueListView } = await importSut()
-      render(
-        <IssueListView
-          cwd="/fake"
-          onOpenIssue={vi.fn()}
-          containerHeight={200}
-        />
-      )
-
-      await waitFor(() => {
-        expect(screen.getByTestId('issue-row')).toBeInTheDocument()
-      })
-
-      // No LabelChip rendered (the `[]` fallback won the
-      // ternary, so the map never ran).
-      expect(screen.queryByTestId('label-chip')).not.toBeInTheDocument()
-      // The dep badge still renders because the positive
-      // `dependent_count: 1` keeps DependencyBadge from
-      // returning null. The null `dependency_count` was
-      // coerced to `0` by the `??` on line 855, so the
-      // badge reports `data-blocked-by` as null/undefined
-      // (DependencyBadge only sets it when > 0).
-      const badge = screen.getByTestId('dep-badge')
-      expect(badge.getAttribute('data-blocked-by')).toBeNull()
-      expect(badge.getAttribute('data-blocks')).toBe('1')
     })
   })
 

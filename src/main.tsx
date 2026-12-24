@@ -4,8 +4,13 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { i18n } from './i18n/config'
 import './i18n'
 import App from './App'
-import { commands, type IssuePriority } from './lib/tauri-bindings'
+import {
+  commands,
+  type IssuePriority,
+  type IssueRow,
+} from './lib/tauri-bindings'
 import type { Issue, UpdateInput } from './lib/bindings'
+import { toIssueRow } from './lib/issue-row'
 import { queryClient } from './lib/query-client'
 import { installQueryClient, useWorkspaceStore } from './store/workspace-store'
 import { installWorkspacePruning } from './lib/workspace-cache'
@@ -179,9 +184,10 @@ if (import.meta.env.VITE_E2E === '1') {
     // consistent with the disk state so the test's `waitUntil`
     // matches on the first poll instead of waiting for the
     // watcher to fire.
-    queryClient.setQueriesData<Issue[]>(
+    const row = toIssueRow(updated)
+    queryClient.setQueriesData<IssueRow[]>(
       { queryKey: ['beads', 'list', cwd] },
-      prev => (prev ? prev.map(i => (i.id === issueId ? updated : i)) : prev)
+      prev => (prev ? prev.map(i => (i.id === issueId ? row : i)) : prev)
     )
     queryClient.setQueryData<Issue>(['beads', 'show', cwd, issueId], updated)
     return updated

@@ -8,7 +8,7 @@
  * (a query with observers, e.g. in «All projects»).
  */
 import type { QueryClient } from '@tanstack/react-query'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { trackedWrites } from '@/lib/issue-revisions'
 
 export const WORKSPACE_CACHE_LIMIT = 6
@@ -133,7 +133,7 @@ export function cacheStats(client: QueryClient): CacheStats {
     const [root, kind] = query.queryKey
     const data = query.state.data
     if (root === 'beads' && kind === 'list' && Array.isArray(data)) {
-      issuesInMemory += (data as Issue[]).length
+      issuesInMemory += (data as IssueRow[]).length
     }
   }
   return {

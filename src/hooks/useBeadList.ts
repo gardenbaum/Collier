@@ -39,8 +39,7 @@
  * so a workspace costs one `bd list` per refresh, not one per view.
  */
 import { useQuery } from '@tanstack/react-query'
-import { commands } from '@/lib/tauri-bindings'
-import type { Issue } from '@/lib/bindings'
+import { commands, type IssueRow } from '@/lib/tauri-bindings'
 
 /**
  * Return shape of [`useBeadList`]. Kept flat — the hook is a thin
@@ -51,7 +50,7 @@ import type { Issue } from '@/lib/bindings'
  */
 export interface BeadListState {
   /** Full issue list — `undefined` while loading or on error. */
-  data: Issue[] | undefined
+  data: IssueRow[] | undefined
   /** True only on the initial fetch. */
   isLoading: boolean
   /** True when the last fetch failed. */

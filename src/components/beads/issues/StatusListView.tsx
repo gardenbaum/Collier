@@ -42,8 +42,7 @@ import { measureOr, observeRectWithFallback } from '@/lib/virtual'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { formatError } from '@/lib/error-format'
 import { EmptyState } from '@/components/atoms'
-import type { Issue } from '@/lib/bindings'
-import type { Result } from '@/lib/tauri-bindings'
+import type { IssueRow, Result } from '@/lib/tauri-bindings'
 import { IssueSummaryRow } from './IssueSummaryRow'
 import { IssueSummarySkeleton } from './IssueSummarySkeleton'
 import {
@@ -52,7 +51,7 @@ import {
   errorStyle,
 } from './issue-summary-styles'
 
-const NO_ISSUES: readonly Issue[] = []
+const NO_ISSUES: readonly IssueRow[] = []
 
 /** Estimated row height in px before a row is measured. */
 const ROW_ESTIMATE_PX = 44
@@ -76,7 +75,7 @@ export interface StatusListViewProps {
    * throws on `result.status === 'error'` so the error surfaces
    * through TanStack Query's `error` channel.
    */
-  queryFn: (cwd: string) => Promise<Result<Issue[], unknown>>
+  queryFn: (cwd: string) => Promise<Result<IssueRow[], unknown>>
   /** Heading copy (e.g. `"Blocked"`, `"Ready"`). */
   heading: string
   /**

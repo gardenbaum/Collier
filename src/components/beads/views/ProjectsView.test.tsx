@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '@/test/test-utils'
+import { issueRow } from '@/test/issue-rows'
 import { ProjectsView } from './ProjectsView'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useWorkspacePrefsStore } from '@/store/workspace-prefs-store'
@@ -61,7 +62,11 @@ beforeEach(() => {
   // The active workspace: its issue dataset.
   mockBdList.mockResolvedValue({
     status: 'ok',
-    data: [{ status: 'open' }, { status: 'blocked' }, { status: 'closed' }],
+    data: [
+      issueRow({ id: 'a', status: 'open' }),
+      issueRow({ id: 'b', status: 'blocked' }),
+      issueRow({ id: 'c', status: 'closed' }),
+    ],
   })
   mockSummary.mockImplementation((cwd: string) =>
     Promise.resolve(

@@ -74,6 +74,9 @@ pub(super) struct RefreshQueue {
     pub(super) pending: bool,
     /// A store write was signalled since the last read started.
     pub(super) store_write: bool,
+    /// When the oldest request not yet read for arrived (ms since the
+    /// Unix epoch), for [`watch_batch::BatchTiming`].
+    pub(super) requested_at: Option<u64>,
 }
 
 impl<S: EventSink> Refresher<S> {
@@ -157,6 +160,7 @@ impl<S: EventSink> Refresher<S> {
         crate::beads::read_share::bump_generation(&self.inner.repo_path);
         let mut queue = self.inner.lock_queue();
         queue.store_write |= signal == ChangeSignal::StoreWrite;
+        queue.requested_at.get_or_insert_with(unix_ms);
         if queue.running {
             queue.pending = true;
             return;
@@ -194,6 +198,22 @@ impl<S: EventSink> Refresher<S> {
             return None;
         }
         inner.snapshot.current()
+    }
+
+    /// The snapshot if it is current right now (see
+    /// [`Refresher::current_read`]), without waiting or reading.
+    /// For answers a single cheap bd call gives as well: when a write
+    /// or change signal came since the snapshot's read, the caller
+    /// asks bd instead of waiting for the next full read.
+    pub(super) fn current_now(&self) -> Option<Arc<watch_batch::Snapshot>> {
+        let inner = &self.inner;
+        let want = crate::beads::read_share::current_generation(&inner.repo_path);
+        let current = inner.last_success.load(Ordering::SeqCst) > 0
+            && inner.snapshot_generation.load(Ordering::SeqCst) >= want;
+        if !current {
+            return None;
+        }
+        self.view()
     }
 
     /// The snapshot, once it is current: read at the workspace
@@ -274,7 +294,14 @@ impl<S: EventSink> RefresherInner<S> {
         loop {
             // Taken before the read, so a write signalled during it is
             // reported by the read it queues.
-            let store_write = std::mem::take(&mut self.lock_queue().store_write);
+            let (store_write, requested_at) = {
+                let mut queue = self.lock_queue();
+                (
+                    std::mem::take(&mut queue.store_write),
+                    queue.requested_at.take(),
+                )
+            };
+            let read_started_at = unix_ms();
             let seq = stats::next_reconcile_seq();
             let number = self.reads_started.fetch_add(1, Ordering::SeqCst) + 1;
             let generation = self.running_generation.load(Ordering::SeqCst);
@@ -297,7 +324,12 @@ impl<S: EventSink> RefresherInner<S> {
                 let folded = match issues {
                     Some(issues) => {
                         self.failures.store(0, Ordering::SeqCst);
-                        let folded = self.fold(issues, store_write);
+                        let timing = ReadTiming {
+                            requested_at: requested_at.unwrap_or(read_started_at),
+                            read_started_at,
+                            read_finished_at: unix_ms(),
+                        };
+                        let folded = self.fold_timed(issues, store_write, Some(timing));
                         self.snapshot_generation.store(generation, Ordering::SeqCst);
                         self.last_success.store(number, Ordering::SeqCst);
                         folded
@@ -307,7 +339,12 @@ impl<S: EventSink> RefresherInner<S> {
                         // issue was deleted": keep the baseline and
                         // its revision, keep the store-write reason
                         // for the retry (C04), and retry with backoff.
-                        self.lock_queue().store_write |= store_write;
+                        {
+                            let mut queue = self.lock_queue();
+                            queue.store_write |= store_write;
+                            // The retry still answers the first request.
+                            queue.requested_at = requested_at.or(queue.requested_at);
+                        }
                         self.schedule_retry();
                         Folded::failed()
                     }
@@ -361,15 +398,27 @@ impl<S: EventSink> RefresherInner<S> {
         });
     }
 
-    /// Fold one full read into the baseline and send the batch it
-    /// produced, if any. Reports what it did, for the diagnostics.
+    /// [`Self::fold_timed`] without timed stages.
+    #[cfg(test)]
     pub(super) fn fold(&self, issues: Vec<Issue>, store_write: bool) -> Folded {
+        self.fold_timed(issues, store_write, None)
+    }
+
+    /// Fold one full read into the baseline and send the batch it
+    /// produced, if any, with the read's timed stages (I1). Reports
+    /// what it did, for the diagnostics.
+    fn fold_timed(
+        &self,
+        issues: Vec<Issue>,
+        store_write: bool,
+        timing: Option<ReadTiming>,
+    ) -> Folded {
         let repo_path = &self.repo_path_str;
         let count = u32::try_from(issues.len()).unwrap_or(u32::MAX);
         let diff_started = Instant::now();
         let folded = self.snapshot.fold(repo_path, issues, store_write);
         let diff_ms = elapsed_ms(diff_started);
-        let Some(batch) = folded.batch else {
+        let Some(mut batch) = folded.batch else {
             log::debug!("beads watcher read for {repo_path}: no change against the baseline");
             return Folded {
                 outcome: stats::ReconcileOutcome::Unchanged,
@@ -389,6 +438,12 @@ impl<S: EventSink> RefresherInner<S> {
             batch.revision,
             folded.changes
         );
+        batch.timing = timing.map(|read| watch_batch::BatchTiming {
+            requested_at: read.requested_at,
+            read_started_at: read.read_started_at,
+            read_finished_at: read.read_finished_at,
+            sent_at: unix_ms(),
+        });
         self.send_batch(batch);
         Folded {
             outcome,
@@ -410,6 +465,23 @@ impl<S: EventSink> RefresherInner<S> {
         stats::record_watcher_event(&format!("batch:{kind}"));
         self.sink.send(WATCHER_BATCH_EVENT, batch);
     }
+}
+
+/// The timed stages of one read, before its batch exists.
+#[derive(Debug, Clone, Copy)]
+struct ReadTiming {
+    requested_at: u64,
+    read_started_at: u64,
+    read_finished_at: u64,
+}
+
+/// Now, in milliseconds since the Unix epoch.
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 /// The one event a watcher sends per reconciliation.

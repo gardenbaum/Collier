@@ -8,7 +8,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import { useFilteredIssues } from './useFilteredIssues'
 import {
   resetIssueFilterStoreForTests,
@@ -21,15 +22,8 @@ vi.mock('@/lib/tauri-bindings', () => ({
   commands: { bdList: mockBdList },
 }))
 
-function issue(id: string, issueType: string): Issue {
-  return {
-    id,
-    title: id,
-    status: 'open',
-    priority: 2,
-    issue_type: issueType,
-    labels: [],
-  } as unknown as Issue
+function issue(id: string, issueType: string): IssueRow {
+  return issueRow({ id, title: id, issue_type: issueType })
 }
 
 const NORMAL = [issue('c-1', 'task'), issue('c-2', 'bug')]
@@ -49,7 +43,7 @@ function wrapper(client: QueryClient) {
   }
 }
 
-const ids = (issues: Issue[]) => issues.map(i => i.id).sort()
+const ids = (issues: IssueRow[]) => issues.map(i => i.id).sort()
 
 describe('useFilteredIssues with the Gate filter', () => {
   let client: QueryClient
@@ -87,7 +81,7 @@ describe('useFilteredIssues with the Gate filter', () => {
   })
 
   it('ignores a gate answer that arrives after the filter was reset', async () => {
-    const late = deferred<{ status: 'ok'; data: Issue[] }>()
+    const late = deferred<{ status: 'ok'; data: IssueRow[] }>()
     mockBdList.mockImplementation(
       (_cwd: string, filters: { issueType?: string[] }) =>
         filters.issueType?.includes('gate')

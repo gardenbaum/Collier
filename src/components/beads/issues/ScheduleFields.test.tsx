@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { toIssueRow } from '@/lib/issue-row'
 import { fromDateInput } from '@/lib/schedule'
 import { ScheduleFields } from './ScheduleFields'
 
@@ -60,6 +63,29 @@ describe('ScheduleFields', () => {
     await waitFor(() =>
       expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'c-1', { due: '' })
     )
+  })
+
+  it('patches the list row and the detail before bd answers', async () => {
+    mockBdUpdate.mockImplementation(() => new Promise(() => undefined))
+    const qc = new QueryClient()
+    const listKey = ['beads', 'list', '/repo', {}]
+    const showKey = ['beads', 'show', '/repo', 'c-1']
+    qc.setQueryData<IssueRow[]>(listKey, [toIssueRow(issue)])
+    qc.setQueryData<Issue>(showKey, issue)
+    render(
+      <QueryClientProvider client={qc}>
+        <ScheduleFields cwd="/repo" issue={issue} />
+      </QueryClientProvider>
+    )
+    fireEvent.click(screen.getByTestId('schedule-due-clear'))
+
+    await waitFor(() =>
+      expect(qc.getQueryData<IssueRow[]>(listKey)?.[0]?.due_at).toBeNull()
+    )
+    expect(qc.getQueryData<IssueRow[]>(listKey)).toEqual([
+      { ...toIssueRow(issue), due_at: null },
+    ])
+    expect(qc.getQueryData<Issue>(showKey)?.due_at).toBeNull()
   })
 
   it('skips the write when the date did not change', () => {

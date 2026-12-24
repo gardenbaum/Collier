@@ -40,7 +40,7 @@ import { useMemo } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BarChart3 } from 'lucide-react'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { formatError } from '@/lib/error-format'
 import { statusLabel } from '@/lib/issue-labels'
@@ -222,7 +222,7 @@ interface StatusCard {
  * issues still render so the user sees the full status universe
  * and can click into empty buckets. */
 function computeCards(
-  issues: Issue[],
+  issues: IssueRow[],
   labelForStatus: (status: string) => string
 ): StatusCard[] {
   const total = issues.length

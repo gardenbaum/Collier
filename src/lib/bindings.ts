@@ -286,7 +286,7 @@ export const commands = {
 	 */
 	listWorkspaces: (current: string | null, options?: InvokeOptions) => typedError<WorkspaceEntry[], string>(__TAURI_INVOKE("list_workspaces", { current }, options)),
 	/** Run `bd ready --json` in `cwd` and return the list of ready issues. */
-	bdReady: (cwd: string, options?: InvokeOptions) => typedError<Issue[], BdError>(__TAURI_INVOKE("bd_ready", { cwd }, options)),
+	bdReady: (cwd: string, options?: InvokeOptions) => typedError<IssueRow[], BdError>(__TAURI_INVOKE("bd_ready", { cwd }, options)),
 	/**
 	 * Every not-closed issue that is blocked, once each, in bd's list
 	 * order (Collier-9zi). Two different things make an issue blocked:
@@ -303,12 +303,16 @@ export const commands = {
 	 * `bd blocked --json` omits `dependency_count` / `dependent_count`
 	 * and the rows' dependency badges need them. Both reads must
 	 * succeed: an error is reported, never an empty list.
+	 * 
+	 * **Native-02 B2:** with an active watcher the rows are its
+	 * snapshot's (current as of this call), so only the small
+	 * `bd blocked` runs. Without one, [`blocked_via_bd`] reads both.
 	 */
-	bdBlocked: (cwd: string, options?: InvokeOptions) => typedError<Issue[], BdError>(__TAURI_INVOKE("bd_blocked", { cwd }, options)),
+	bdBlocked: (cwd: string, options?: InvokeOptions) => typedError<IssueRow[], BdError>(__TAURI_INVOKE("bd_blocked", { cwd }, options)),
 	/** Run `bd search <query> --json` in `cwd` and return matching issues. */
-	bdSearch: (cwd: string, query: string, options?: InvokeOptions) => typedError<Issue[], BdError>(__TAURI_INVOKE("bd_search", { cwd, query }, options)),
+	bdSearch: (cwd: string, query: string, options?: InvokeOptions) => typedError<IssueRow[], BdError>(__TAURI_INVOKE("bd_search", { cwd, query }, options)),
 	/** Run `bd query <query> --json` in `cwd` and return matching issues. */
-	bdQuery: (cwd: string, query: string, options?: InvokeOptions) => typedError<Issue[], BdError>(__TAURI_INVOKE("bd_query", { cwd, query }, options)),
+	bdQuery: (cwd: string, query: string, options?: InvokeOptions) => typedError<IssueRow[], BdError>(__TAURI_INVOKE("bd_query", { cwd, query }, options)),
 	/**
 	 * Run `bd list <filters> --json` in `cwd` and return the matching issues.
 	 * 
@@ -323,7 +327,7 @@ export const commands = {
 	 * read. Without a watcher for `cwd`, or when that read fails, bd is
 	 * asked as for any filtered list.
 	 */
-	bdList: (cwd: string, filters: ListFilters, options?: InvokeOptions) => typedError<Issue[], BdError>(__TAURI_INVOKE("bd_list", { cwd, filters }, options)),
+	bdList: (cwd: string, filters: ListFilters, options?: InvokeOptions) => typedError<IssueRow[], BdError>(__TAURI_INVOKE("bd_list", { cwd, filters }, options)),
 	/**
 	 * Read the complete issue list (`list::FULL_LIST_ARGV`) in `cwd` and return a `Graph` with
 	 * one node per issue and one edge per `Dependency` row.
@@ -659,6 +663,13 @@ export const commands = {
 	 * excluding `parent-child` edges to mirror the count semantics
 	 * `bd list --json` already applies (parent-child is structural,
 	 * not blocking).
+	 * 
+	 * **Native-02 B3:** the active watcher's snapshot holds the same
+	 * issue from its full list read. While that snapshot is current (no
+	 * write or change signal since its read) the detail comes from
+	 * there, without a bd process. After a write, or for an id the list
+	 * doesn't hold (a gate), bd is asked. `tests/detail_parity.rs` holds
+	 * the two answers against each other for every fixture issue.
 	 */
 	bdShow: (cwd: string, id: string, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_show", { cwd, id }, options)),
 	/**
@@ -1057,6 +1068,26 @@ export type BatchKind =
 "store";
 
 /**
+ *  When the stages behind a batch happened, in milliseconds since the
+ *  Unix epoch (Native-02 I1). The frontend adds its own stages
+ *  (received, written, on screen), so one change can be followed from
+ *  the signal to the row.
+ */
+export type BatchTiming = {
+	/**
+	 *  The read was asked for: a file signal, the server poll, or a
+	 *  caller (start, focus, an edit's confirmation).
+	 */
+	requestedAt: number,
+	/**  bd was started. */
+	readStartedAt: number,
+	/**  bd answered and the answer is parsed. */
+	readFinishedAt: number,
+	/**  The diff is done and the batch leaves Rust. */
+	sentAt: number,
+};
+
+/**
  *  Snapshot for the diagnostics window. Rates count every call of the
  *  last 60 s;
  *  percentiles cover the last [`CALL_WINDOW`] calls.
@@ -1206,7 +1237,7 @@ export type ConfirmedRows = {
 	session: number,
 	revision: number,
 	/**  One entry per requested id: the row, or `null` if it is gone. */
-	issues: (Issue | null)[],
+	issues: (IssueRow | null)[],
 };
 
 /**
@@ -1731,6 +1762,42 @@ export type IssueDiff = {
 	title?: string | null,
 	/**  Title, status and priority changes; bd's diff carries no more. */
 	changes: FieldChange[],
+};
+
+/**
+ *  What a list shows of an issue (Native-02 A8): every field of
+ *  [`Issue`] but the long texts (`description`, `acceptance_criteria`,
+ *  `notes`, `design`) and the dependency arrays. Lists, watcher
+ *  batches and search results carry rows; only the detail (`bd_show`)
+ *  and the answers of writes carry an [`Issue`]. A row has no place
+ *  for a text, so "not sent" can't be read as "empty". Rust only
+ *  ever sends rows (no `Deserialize`), so every field is always there:
+ *  in TypeScript an [`Issue`], whose fields may be missing, is not a
+ *  row, and a list cache can't take a detail by accident.
+ */
+export type IssueRow = {
+	id: string,
+	title: string,
+	status: string,
+	priority: 0 | 1 | 2 | 3 | 4,
+	issue_type: IssueType,
+	created_at: string,
+	updated_at?: string | null,
+	closed_at?: string | null,
+	owner?: string | null,
+	assignee?: string | null,
+	labels: Label[],
+	/**  Blocking dependencies of this issue (bd's count). */
+	dependency_count: number,
+	/**  Issues this one blocks (bd's count). */
+	dependent_count: number,
+	comment_count: number,
+	parent?: string | null,
+	external_ref?: string | null,
+	due_at?: string | null,
+	defer_until?: string | null,
+	lease_expires_at?: string | null,
+	heartbeat_at?: string | null,
 };
 
 export type IssueType = "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "gate" | "spike" | "story" | "milestone" | 
@@ -2476,7 +2543,7 @@ export type WatcherBatch = {
 	 *  List rows ([`Issue::row`]): no long texts, no dependency
 	 *  arrays; activity is computed from the full issues first.
 	 */
-	upserts: Issue[],
+	upserts: IssueRow[],
 	/**  Ids among `upserts` that are new (delta only). */
 	created: string[],
 	/**  Ids that vanished (delta only). */
@@ -2488,6 +2555,11 @@ export type WatcherBatch = {
 	 *  order. `None` when that already yields bd's order.
 	 */
 	order?: string[] | null,
+	/**
+	 *  When the stages behind this batch happened (I1). `None` for
+	 *  a batch no read stands behind (a resync).
+	 */
+	timing?: BatchTiming | null,
 	activity: ActivityRecord[],
 	categories: ChangeCategories,
 	/**

@@ -20,8 +20,7 @@
  *
  * An empty dimension does not filter. Dimensions combine with AND.
  */
-import type { Issue } from '@/lib/bindings'
-import type { IssuePriority } from '@/lib/tauri-bindings'
+import type { IssuePriority, IssueRow } from '@/lib/tauri-bindings'
 import { matchesSchedule, type ScheduleFilter } from '@/lib/schedule'
 
 export interface IssueFilterSelection {
@@ -50,7 +49,7 @@ export function isEmptySelection(sel: IssueFilterSelection): boolean {
 
 /** Does `issue` pass every set dimension of `sel`? */
 export function matchesFilters(
-  issue: Issue,
+  issue: IssueRow,
   sel: IssueFilterSelection
 ): boolean {
   if (sel.status.length > 0 && !sel.status.includes(issue.status)) {
@@ -63,7 +62,7 @@ export function matchesFilters(
     return false
   }
   if (sel.labels.length > 0) {
-    const names = new Set((issue.labels ?? []).map(l => l.name))
+    const names = new Set(issue.labels.map(l => l.name))
     if (!sel.labels.every(l => names.has(l))) return false
   }
   if (sel.assignees.length > 0) {
@@ -84,9 +83,9 @@ export function matchesFilters(
  * its reference (and memoized consumers don't recompute).
  */
 export function filterIssues(
-  issues: Issue[],
+  issues: IssueRow[],
   sel: IssueFilterSelection
-): Issue[] {
+): IssueRow[] {
   if (isEmptySelection(sel)) return issues
   return issues.filter(issue => matchesFilters(issue, sel))
 }

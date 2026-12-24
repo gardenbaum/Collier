@@ -131,9 +131,31 @@ fn backfill_dependency_counts(issue: &mut Issue) {
 /// excluding `parent-child` edges to mirror the count semantics
 /// `bd list --json` already applies (parent-child is structural,
 /// not blocking).
+///
+/// **Native-02 B3:** the active watcher's snapshot holds the same
+/// issue from its full list read. While that snapshot is current (no
+/// write or change signal since its read) the detail comes from
+/// there, without a bd process. After a write, or for an id the list
+/// doesn't hold (a gate), bd is asked. `tests/detail_parity.rs` holds
+/// the two answers against each other for every fixture issue.
 #[tauri::command]
-pub async fn bd_show(cwd: String, id: String) -> BdResult<Issue> {
-    let value = run_bd_json_value(&["show", &id, "--json"], &cwd).await?;
+pub async fn bd_show(
+    state: tauri::State<'_, crate::beads::watcher::WatcherState>,
+    cwd: String,
+    id: String,
+) -> BdResult<Issue> {
+    if let Some(issue) = state
+        .current_now(&cwd)
+        .and_then(|snapshot| snapshot.detail(&id))
+    {
+        return Ok(issue);
+    }
+    show_via_bd(&cwd, &id).await
+}
+
+/// `bd show <id> --json`, parsed (see [`bd_show`]).
+pub async fn show_via_bd(cwd: &str, id: &str) -> BdResult<Issue> {
+    let value = run_bd_json_value(&["show", id, "--json"], cwd).await?;
     // ponytail: bd show returns a 1-element array, not a bare object.
     // Reusing the search_query helper would force us to take `.first()`
     // on a typed `Vec<Issue>` and lose the helpful empty-array error.

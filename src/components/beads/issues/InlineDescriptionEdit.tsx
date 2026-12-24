@@ -55,9 +55,8 @@ export interface InlineDescriptionEditProps {
   cwd: string
   /** The issue whose description is being edited. The current
    *  description is read from this prop; the optimistic patch
-   *  writes back into the TanStack Query cache so every consumer
-   *  (the list, the detail drawer, anything else) sees the change
-   *  immediately. */
+   *  writes back into the detail's TanStack Query cache so the
+   *  drawer sees the change immediately. */
   issue: Issue
 }
 
@@ -73,18 +72,16 @@ export interface InlineDescriptionEditProps {
  * fields), and `applyToIssue` patches the matching field on
  * the cached `Issue`.
  *
- * ponytail: optimistic-update strategy. We patch the two caches
- * the user might be looking at:
- *   - `['beads', 'list', cwd]` — the issue list. Patching this
- *     keeps the rendered rows in sync immediately.
- *   - `['beads', 'show', cwd, issueId]` — the detail drawer.
- *     Patching this keeps the description we are editing from
- *     snapping back to the server value while the mutation is
- *     in flight.
+ * ponytail: optimistic-update strategy. We patch the detail
+ * drawer's cache, `['beads', 'show', cwd, issueId]`, so the text we
+ * are editing doesn't snap back to the server value while the
+ * mutation is in flight. The list caches get no optimistic patch:
+ * a list row (`IssueRow`) carries none of the long texts. On
+ * success the hook writes the answer's row fields (`updated_at`)
+ * into the lists.
  *
  * The watcher tick (which always fires after a successful bd
- * write) will refetch both caches and confirm the optimistic
- * value. On mutation error, the hook reverts the patch and
+ * write) confirms the value. On mutation error, the hook reverts the patch and
  * toasts `formatError(err)`.
  */
 /**
@@ -212,6 +209,7 @@ export function InlineTextFieldEdit({
     // the flag, leaving `bd update` with nothing to do (Collier-mnx).
     // The empty string is the explicit "clear" value.
     buildInput: value => ({ [cfg.inputKey]: value ?? '' }),
+    // No `applyToRow`: a list row carries none of the long texts.
     applyToIssue: (cached, value) => ({ ...cached, [cfg.issueKey]: value }),
     errorLogMessage: `${field} update failed`,
     errorFallback: k('saveFailed'),

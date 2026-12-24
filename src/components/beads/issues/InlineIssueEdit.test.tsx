@@ -15,6 +15,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { toIssueRow } from '@/lib/issue-row'
 
 const { mockBdUpdate, mockBdAssigneeListAll, mockBdListFacets } = vi.hoisted(
   () => ({
@@ -79,6 +81,9 @@ const baseIssue: Issue = {
   acceptance_criteria: null,
   external_ref: null,
 }
+
+/** The list's row of `baseIssue`. */
+const baseRow: IssueRow = toIssueRow(baseIssue)
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -432,7 +437,7 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
         mutations: { retry: false },
       },
     })
-    const issueList: Issue[] = [baseIssue]
+    const issueList: IssueRow[] = [baseRow]
     qc.setQueryData(['beads', 'list', '/fake'], issueList)
     // pending=true so the React state stays "in flight" long enough
     // to observe the patched cache; we resolve manually.
@@ -458,7 +463,7 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
     // While the mutation is pending, the cache should already
     // reflect the optimistic patch (status=in_progress).
     await waitFor(() => {
-      const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
+      const cached = qc.getQueryData<IssueRow[]>(['beads', 'list', '/fake'])
       expect(cached?.[0]?.status).toBe('in_progress')
     })
     // Resolve the mutation; the success path should preserve the
@@ -469,7 +474,7 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
         data: { ...baseIssue, status: 'in_progress' },
       })
     })
-    const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
+    const cached = qc.getQueryData<IssueRow[]>(['beads', 'list', '/fake'])
     expect(cached?.[0]?.status).toBe('in_progress')
   })
 
@@ -483,7 +488,7 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/fake'], [baseIssue])
+    qc.setQueryData(['beads', 'list', '/fake'], [baseRow])
     mockBdUpdate.mockRejectedValue({ type: 'NonZeroExit', stderr: 'denied' })
     render(
       <QueryClientProvider client={qc}>
@@ -502,7 +507,7 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
     // After the error, the cache is reverted to the original
     // status — the user's optimistic change didn't persist.
     await waitFor(() => {
-      const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
+      const cached = qc.getQueryData<IssueRow[]>(['beads', 'list', '/fake'])
       expect(cached?.[0]?.status).toBe('open')
     })
   })
@@ -831,7 +836,7 @@ describe('InlineIssueEdit — no-op guards', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/fake'], [baseIssue])
+    qc.setQueryData(['beads', 'list', '/fake'], [baseRow])
     let resolveUpdate: (v: { status: 'ok'; data: Issue }) => void = () =>
       undefined
     mockBdUpdate.mockImplementation(
@@ -854,7 +859,7 @@ describe('InlineIssueEdit — no-op guards', () => {
     // While the mutation is pending, the cache should already
     // reflect the optimistic priority patch (priority=0).
     await waitFor(() => {
-      const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
+      const cached = qc.getQueryData<IssueRow[]>(['beads', 'list', '/fake'])
       expect(cached?.[0]?.priority).toBe(0)
     })
     resolveUpdate({
@@ -873,7 +878,7 @@ describe('InlineIssueEdit — no-op guards', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/fake'], [baseIssue])
+    qc.setQueryData(['beads', 'list', '/fake'], [baseRow])
     let resolveUpdate: (v: { status: 'ok'; data: Issue }) => void = () =>
       undefined
     mockBdUpdate.mockImplementation(
@@ -899,7 +904,7 @@ describe('InlineIssueEdit — no-op guards', () => {
     // While the mutation is pending, the cache should already
     // reflect the optimistic assignee patch (owner='bob').
     await waitFor(() => {
-      const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
+      const cached = qc.getQueryData<IssueRow[]>(['beads', 'list', '/fake'])
       expect(cached?.[0]?.assignee).toBe('bob')
     })
     resolveUpdate({ status: 'ok', data: { ...baseIssue, assignee: 'bob' } })

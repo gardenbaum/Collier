@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import {
   filterIssues,
   isEmptySelection,
@@ -7,15 +8,8 @@ import {
   type IssueFilterSelection,
 } from './issue-filter'
 
-const issue = (overrides: Partial<Issue>): Issue =>
-  ({
-    id: 'c-1',
-    title: 't',
-    status: 'open',
-    priority: 2,
-    issue_type: 'task',
-    ...overrides,
-  }) as unknown as Issue
+const issue = (overrides: Partial<IssueRow>): IssueRow =>
+  issueRow({ id: 'c-1', title: 't', ...overrides })
 
 const none: IssueFilterSelection = {
   status: [],
@@ -63,7 +57,7 @@ describe('filterIssues', () => {
 
   it('never matches unassigned issues against an assignee filter', () => {
     expect(
-      matchesFilters(issues[1] as Issue, { ...none, assignees: ['x'] })
+      matchesFilters(issues[1] as IssueRow, { ...none, assignees: ['x'] })
     ).toBe(false)
   })
 
@@ -91,8 +85,8 @@ describe('schedule filter', () => {
 
   it('evaluates at the current time without `now`', () => {
     const sel = { ...none, schedule: ['overdue' as const] }
-    expect(matchesFilters(issues[0] as Issue, sel)).toBe(true)
-    expect(matchesFilters(issues[2] as Issue, sel)).toBe(false)
+    expect(matchesFilters(issues[0] as IssueRow, sel)).toBe(true)
+    expect(matchesFilters(issues[2] as IssueRow, sel)).toBe(false)
   })
 
   it('ignores an empty schedule selection', () => {

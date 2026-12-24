@@ -161,6 +161,16 @@ app_builder = app_builder
 | String formatting | `format!("{variable}")` not `format!("{}", variable)`         |
 | App handle        | Pass `AppHandle` not `Window` when possible                   |
 
+## The Core Runs Without Tauri
+
+`src-tauri/src/beads/` is the application's core: reading bd, the watcher's snapshot, diffs, graph, reports. It must run and be tested without a Tauri app (Native-02 D2):
+
+- A Tauri type (`tauri::State`, `AppHandle`, `Window`) appears in `beads/` only in the signature of a `#[tauri::command]` function. That function is a thin shell: it takes what it needs out of the state and calls a plain function.
+- The work is in plain functions that take values (`&Path`, a `&Snapshot`, a `Vec<Issue>`): `show_via_bd`, `blocked_among`, `Snapshot::detail`, `graph::build`. Tests and benchmarks call those.
+- The watcher is the one place that pushes to the frontend. It does so through the `EventSink` trait (`watcher/refresher.rs`); `AppHandle` implements it, tests use a recorder.
+
+`tests/architecture.rs` enforces the first point: it fails when a Tauri state or handle shows up in `beads/` outside a command signature or the `EventSink` implementation.
+
 ## Writes to a Workspace
 
 Every `bd` call that may write takes the per-workspace `WriteLock` (`beads/lock.rs`), keyed by the canonical repo path: edits through `runner::run_bd_locked` (2 s wait), sync and setup in `beads/sync.rs` for the whole exchange (30 s wait), raw commands unless `is_read_only_command` knows them as reads. A new write command takes `write_lock: tauri::State<'_, WriteLock>` and goes through `run_bd_locked`. Agents outside the app don't see this lock; bd's own locking and the watcher cover them.

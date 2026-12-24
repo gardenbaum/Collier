@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       issues:
-        description: Issue counts to measure (JSON array)
+        description: 'Issue counts to measure (JSON array). 50000 is a measuring point, not a target: seeding it takes hours.'
         default: '[1200, 10000]'
         required: false
   schedule:
@@ -36,7 +36,9 @@ jobs:
   reference:
     name: reference (${{ matrix.issues }} issues)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # 50000 issues seed for about two hours; the weekly sizes need
+    # a fraction of that.
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
@@ -96,4 +98,56 @@ jobs:
         with:
           name: perf-reference-${{ matrix.issues }}
           path: ${{ runner.temp }}/perf-reference-${{ matrix.issues }}.json
+          if-no-files-found: warn
+
+  benchmarks:
+    # Native-02 H1: the core without bd (parse, fold, snapshot
+    # projection) for 1200 and 10000 issues, see src-tauri/benches.
+    name: core benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: perf-reference
+          save-if: false
+
+      - name: Install Linux Tauri v2 dependencies
+        uses: ./.github/actions/setup-linux-deps
+
+      - name: Run benchmarks
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo bench --bench core | tee "$RUNNER_TEMP/core-benchmarks.txt"
+
+      - name: Summary
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/core-benchmarks.txt"
+          if [ -f "$f" ]; then
+            {
+              echo "### Core benchmarks"
+              echo '```'
+              cat "$f"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No benchmark output." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload benchmarks
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-benchmarks
+          path: ${{ runner.temp }}/core-benchmarks.txt
           if-no-files-found: warn

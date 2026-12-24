@@ -14,7 +14,6 @@
 import type { CSSProperties } from 'react'
 import { CalendarClock, Moon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { Issue } from '@/lib/bindings'
 import { useMinuteClock } from '@/hooks/useClock'
 import { palette, space } from '@/lib/design-tokens'
 import { pillBase } from './pill'
@@ -23,10 +22,12 @@ import {
   isDeferred,
   overdueText,
   type DueState,
+  type Scheduled,
 } from '@/lib/schedule'
 
 export interface ScheduleBadgeProps {
-  issue: Issue
+  /** A list row or a detail: only the schedule fields are read. */
+  issue: Scheduled
   /** Evaluation time; defaults to the shared minute clock. */
   now?: number
   variant?: 'row' | 'header'

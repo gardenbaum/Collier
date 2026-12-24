@@ -30,7 +30,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::beads::facets::{FacetCounts, Facets};
-use crate::beads::{Issue, IssuePriority};
+use crate::beads::{Issue, IssuePriority, IssueRow};
 
 /// Upper bound for rows in a delta batch; beyond it a baseline is
 /// cheaper for both sides than patching row by row.
@@ -106,10 +106,34 @@ impl Snapshot {
     }
 
     /// The list rows sent to the UI ([`Issue::row`], E04).
+    /// The whole issue `id` as the full list read gave it: long
+    /// texts and dependencies included (a row has neither).
+    pub fn detail(&self, id: &str) -> Option<Issue> {
+        self.get(id).map(|issue| (**issue).clone())
+    }
+
     /// The list rows ([`Issue::row`]) in bd's order.
-    pub fn owned_rows(&self) -> Vec<Issue> {
+    pub fn owned_rows(&self) -> Vec<IssueRow> {
         self.rows.iter().map(|issue| issue.row()).collect()
     }
+}
+
+/// When the stages behind a batch happened, in milliseconds since the
+/// Unix epoch (Native-02 I1). The frontend adds its own stages
+/// (received, written, on screen), so one change can be followed from
+/// the signal to the row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchTiming {
+    /// The read was asked for: a file signal, the server poll, or a
+    /// caller (start, focus, an edit's confirmation).
+    pub requested_at: u64,
+    /// bd was started.
+    pub read_started_at: u64,
+    /// bd answered and the answer is parsed.
+    pub read_finished_at: u64,
+    /// The diff is done and the batch leaves Rust.
+    pub sent_at: u64,
 }
 
 /// Whether a batch replaces the frontend's list or patches it.
@@ -245,7 +269,7 @@ pub struct WatcherBatch {
     /// Baseline: every issue. Delta: created and updated issues.
     /// List rows ([`Issue::row`]): no long texts, no dependency
     /// arrays; activity is computed from the full issues first.
-    pub upserts: Vec<Issue>,
+    pub upserts: Vec<IssueRow>,
     /// Ids among `upserts` that are new (delta only).
     pub created: Vec<String>,
     /// Ids that vanished (delta only).
@@ -255,6 +279,9 @@ pub struct WatcherBatch {
     /// are, drops deleted ones and appends created ones in `upserts`
     /// order. `None` when that already yields bd's order.
     pub order: Option<Vec<String>>,
+    /// When the stages behind this batch happened (I1). `None` for
+    /// a batch no read stands behind (a resync).
+    pub timing: Option<BatchTiming>,
     pub activity: Vec<ActivityRecord>,
     pub categories: ChangeCategories,
     /// Facets of this revision (E05): set on a baseline and whenever a
@@ -293,7 +320,7 @@ pub fn fold(
         };
     };
 
-    let mut upserts: Vec<Issue> = Vec::new();
+    let mut upserts: Vec<IssueRow> = Vec::new();
     let mut created: Vec<String> = Vec::new();
     let mut activity: Vec<ActivityRecord> = Vec::new();
     let mut categories = ChangeCategories::default();
@@ -372,6 +399,7 @@ pub fn fold(
                 created: Vec::new(),
                 deleted: Vec::new(),
                 order: None,
+                timing: None,
                 activity: Vec::new(),
                 categories: ChangeCategories {
                     store: true,
@@ -414,6 +442,7 @@ pub fn fold(
             kind: BatchKind::Delta,
             upserts,
             order: delta_order(prev, &snapshot, &created),
+            timing: None,
             created,
             deleted,
             activity,
@@ -459,6 +488,7 @@ pub fn baseline_batch(snapshot: &Snapshot, repo_path: &str) -> WatcherBatch {
         created: Vec::new(),
         deleted: Vec::new(),
         order: None,
+        timing: None,
         activity: Vec::new(),
         categories: ChangeCategories::everything(),
         facets: Some(snapshot.facets.to_wire(Some(snapshot.revision))),
@@ -758,7 +788,7 @@ mod tests {
         let batch = fold(Some(&prev), 7, "/r", after.clone(), false)
             .batch
             .expect("delta");
-        let mut applied: Vec<Issue> = before
+        let mut applied: Vec<IssueRow> = before
             .into_iter()
             .filter(|i| !batch.deleted.contains(&i.id))
             .map(|i| {
@@ -767,7 +797,7 @@ mod tests {
                     .iter()
                     .find(|u| u.id == i.id)
                     .cloned()
-                    .unwrap_or(i)
+                    .unwrap_or_else(|| i.into_row())
             })
             .collect();
         for id in &batch.created {
@@ -780,6 +810,7 @@ mod tests {
                     .expect("row"),
             );
         }
+        let after: Vec<IssueRow> = after.into_iter().map(Issue::into_row).collect();
         assert_eq!(applied, after);
     }
 
@@ -860,12 +891,19 @@ mod tests {
         next.description = Some("rewritten".into());
         let folded = fold(Some(&prev), 7, "/r", vec![next], false);
         let batch = folded.batch.expect("delta");
+        // A row has no field for a long text or a dependency list.
         let row = &batch.upserts[0];
-        assert_eq!(row.description, None);
-        assert_eq!(row.acceptance_criteria, None);
-        assert_eq!(row.notes, None);
-        assert_eq!(row.design, None);
-        assert!(row.dependencies.is_empty());
+        let sent = serde_json::to_value(row).expect("json");
+        for field in [
+            "description",
+            "acceptance_criteria",
+            "notes",
+            "design",
+            "dependencies",
+            "dependents",
+        ] {
+            assert!(sent.get(field).is_none(), "{field} is sent in a row");
+        }
         // The full issue stays in the snapshot for Rust consumers.
         let kept = folded.snapshot.get("a").expect("row");
         assert_eq!(kept.description.as_deref(), Some("rewritten"));
@@ -874,8 +912,7 @@ mod tests {
         assert_eq!(json[0]["changes"][0]["names"][0], "description");
 
         let baseline = baseline_batch(&folded.snapshot, "/r");
-        assert_eq!(baseline.upserts[0].description, None);
-        assert_eq!(baseline.upserts[0].row(), *row);
+        assert_eq!(baseline.upserts[0], *row);
     }
 
     #[test]
@@ -883,7 +920,7 @@ mod tests {
         let full: Vec<Issue> = (0..1200)
             .map(|i| with_texts(&format!("i{i}"), "A title of usual length", 2_000))
             .collect();
-        let rows: Vec<Issue> = full.iter().map(Issue::row).collect();
+        let rows: Vec<IssueRow> = full.iter().map(Issue::row).collect();
         let full_bytes = serde_json::to_string(&full).expect("json").len();
         let row_bytes = serde_json::to_string(&rows).expect("json").len();
         println!(

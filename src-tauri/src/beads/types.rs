@@ -631,8 +631,8 @@ impl Issue {
     /// text in a row never reads as "empty". Rust keeps the full
     /// issue in its snapshot: activity, graph and insights are
     /// computed before this projection.
-    pub fn row(&self) -> Issue {
-        Issue {
+    pub fn row(&self) -> IssueRow {
+        IssueRow {
             id: self.id.clone(),
             title: self.title.clone(),
             status: self.status.clone(),
@@ -641,19 +641,13 @@ impl Issue {
             created_at: self.created_at,
             updated_at: self.updated_at,
             closed_at: self.closed_at,
-            description: None,
             owner: self.owner.clone(),
             assignee: self.assignee.clone(),
             labels: self.labels.clone(),
-            dependencies: Vec::new(),
-            dependents: Vec::new(),
             dependency_count: self.dependency_count,
             dependent_count: self.dependent_count,
             comment_count: self.comment_count,
             parent: self.parent.clone(),
-            acceptance_criteria: None,
-            notes: None,
-            design: None,
             external_ref: self.external_ref.clone(),
             due_at: self.due_at,
             defer_until: self.defer_until,
@@ -663,15 +657,65 @@ impl Issue {
     }
 
     /// [`Issue::row`] for an owned issue, without copying.
-    pub fn into_row(mut self) -> Issue {
-        self.description = None;
-        self.acceptance_criteria = None;
-        self.notes = None;
-        self.design = None;
-        self.dependencies = Vec::new();
-        self.dependents = Vec::new();
-        self
+    pub fn into_row(self) -> IssueRow {
+        IssueRow {
+            id: self.id,
+            title: self.title,
+            status: self.status,
+            priority: self.priority,
+            issue_type: self.issue_type,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            closed_at: self.closed_at,
+            owner: self.owner,
+            assignee: self.assignee,
+            labels: self.labels,
+            dependency_count: self.dependency_count,
+            dependent_count: self.dependent_count,
+            comment_count: self.comment_count,
+            parent: self.parent,
+            external_ref: self.external_ref,
+            due_at: self.due_at,
+            defer_until: self.defer_until,
+            lease_expires_at: self.lease_expires_at,
+            heartbeat_at: self.heartbeat_at,
+        }
     }
+}
+
+/// What a list shows of an issue (Native-02 A8): every field of
+/// [`Issue`] but the long texts (`description`, `acceptance_criteria`,
+/// `notes`, `design`) and the dependency arrays. Lists, watcher
+/// batches and search results carry rows; only the detail (`bd_show`)
+/// and the answers of writes carry an [`Issue`]. A row has no place
+/// for a text, so "not sent" can't be read as "empty". Rust only
+/// ever sends rows (no `Deserialize`), so every field is always there:
+/// in TypeScript an [`Issue`], whose fields may be missing, is not a
+/// row, and a list cache can't take a detail by accident.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+pub struct IssueRow {
+    pub id: String,
+    pub title: String,
+    pub status: IssueStatus,
+    pub priority: IssuePriority,
+    pub issue_type: IssueType,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: Option<DateTime<Utc>>,
+    pub closed_at: Option<DateTime<Utc>>,
+    pub owner: Option<String>,
+    pub assignee: Option<String>,
+    pub labels: Vec<Label>,
+    /// Blocking dependencies of this issue (bd's count).
+    pub dependency_count: u32,
+    /// Issues this one blocks (bd's count).
+    pub dependent_count: u32,
+    pub comment_count: u32,
+    pub parent: Option<String>,
+    pub external_ref: Option<String>,
+    pub due_at: Option<DateTime<Utc>>,
+    pub defer_until: Option<DateTime<Utc>>,
+    pub lease_expires_at: Option<DateTime<Utc>>,
+    pub heartbeat_at: Option<DateTime<Utc>>,
 }
 
 #[cfg(test)]

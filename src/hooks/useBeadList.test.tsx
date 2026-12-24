@@ -23,7 +23,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useBeadList } from './useBeadList'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 
 const { mockBdList } = vi.hoisted(() => ({
   mockBdList: vi.fn(),
@@ -35,11 +35,11 @@ vi.mock('@/lib/tauri-bindings', () => ({
   },
 }))
 
-/** Minimal Issue fixture — only the fields the hook reads are
+/** Minimal list-row fixture — only the fields the hook reads are
  * populated. The hook treats the result as opaque, but the
  * contract test pins `id` so an accidental filter side-effect
  * would surface. */
-function makeIssue(id: string, overrides: Partial<Issue> = {}): Issue {
+function makeIssue(id: string, overrides: Partial<IssueRow> = {}): IssueRow {
   return {
     id,
     title: `Issue ${id}`,
@@ -49,16 +49,12 @@ function makeIssue(id: string, overrides: Partial<Issue> = {}): Issue {
     created_at: '2026-06-16T00:00:00Z',
     updated_at: null,
     closed_at: null,
-    description: null,
     owner: null,
     labels: [],
-    dependencies: [],
-    dependents: [],
     dependency_count: 0,
     dependent_count: 0,
     comment_count: 0,
     parent: null,
-    acceptance_criteria: null,
     external_ref: null,
     ...overrides,
   }

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { Issue } from '@/lib/bindings'
+import { issueRow } from '@/test/issue-rows'
 import { facetsOf } from '@/test/facets'
 import { render as renderRaw } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
@@ -33,7 +33,7 @@ vi.mock('@/lib/workspace-actions', () => ({
 }))
 
 const issue = (status: string) =>
-  ({ id: status, title: status, status }) as unknown as Issue
+  issueRow({ id: status, title: status, status })
 
 const entry = (path: string, source = 'recent', exists = true) => ({
   path,

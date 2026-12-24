@@ -5,7 +5,8 @@ import { IssuesArea } from './IssuesArea'
 import { COLUMN_VIEWPORT_PX } from './IssueBoardView'
 import { useIssueLayoutStore } from '@/store/issue-layout-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 
 const { mockBdList, mockBdUpdate, mockBdStatuses } = vi.hoisted(() => ({
   mockBdList: vi.fn(),
@@ -23,16 +24,8 @@ vi.mock('@/lib/tauri-bindings', () => ({
 
 const REPO = '/repo'
 
-function issue(id: string, overrides: Partial<Issue> = {}): Issue {
-  return {
-    id,
-    title: `Title ${id}`,
-    status: 'open',
-    priority: 2,
-    issue_type: 'task',
-    created_at: '2026-12-01T00:00:00Z',
-    ...overrides,
-  }
+function issue(id: string, overrides: Partial<IssueRow> = {}): IssueRow {
+  return issueRow({ id, title: `Title ${id}`, ...overrides })
 }
 
 function dataTransfer() {

@@ -67,7 +67,7 @@ dominates; the diff is negligible. Desktop numbers are open.
 ## List rows without long texts (Native-01 E04)
 
 The list, the watcher batches and Ready/Blocked send list rows
-(`Issue::row`): every field the list, board, facets, filters and epic
+(`IssueRow`, built by `Issue::row`): every field the list, board, facets, filters and epic
 progress use, without `description`, `acceptance_criteria`, `notes`,
 `design` and the dependency arrays. The detail drawer reads those with
 `bd show`; the Rust snapshot keeps the full issues, so activity, graph

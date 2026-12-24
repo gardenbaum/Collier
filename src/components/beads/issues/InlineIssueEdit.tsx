@@ -51,8 +51,8 @@ import { useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { useAssigneeFacets } from '@/hooks/useIssueFacets'
-import type { Issue, UpdateInput } from '@/lib/bindings'
-import type { IssuePriority } from '@/lib/tauri-bindings'
+import type { UpdateInput } from '@/lib/bindings'
+import type { IssuePriority, IssueRow } from '@/lib/tauri-bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useIssueFieldUpdate } from '@/hooks/useIssueFieldUpdate'
 import { palette, radius, space, type } from '@/lib/design-tokens'
@@ -67,14 +67,18 @@ import { priorityToLabel } from './priority-label'
 // built-ins here would silently drop any custom status a
 // workspace has configured (`bd config set status.custom`).
 
+/** The fields the three cells show and patch. */
+type EditableFields = Pick<IssueRow, 'id' | 'status' | 'priority' | 'assignee'>
+
 /** Common base shape for the three inline-editable cells. */
 interface InlineCellBaseProps {
   /** Repository root — passed to `commands.bdUpdate`. */
   cwd: string
   /** The issue being edited. The current cell value is read from
    *  this prop; the optimistic patch writes back into the
-   *  TanStack Query cache so all consumers see the change. */
-  issue: Issue
+   *  TanStack Query cache so all consumers see the change. A list
+   *  row or the drawer's detail: the cells read only these fields. */
+  issue: EditableFields
   /**
    * When true, swallow click / mousedown / keydown events on the
    * inline control so they don't bubble up to a parent
@@ -94,7 +98,7 @@ interface InlineCellBaseProps {
  *
  *   1. which `UpdateInput` key they set (`status` / `priority` /
  *      `assignee`) and
- *   2. which `Issue` key they patch in the cache (`status` /
+ *   2. which key they patch on the cached row and detail (`status` /
  *      `priority` / `assignee`).
  *
  * The `Field` discriminated union below is the typed payload
@@ -158,11 +162,14 @@ function buildFieldInput(field: Field): UpdateInput {
 
 /**
  * Translate a `Field` into the matching field on the cached
- * `Issue`. Note the rename: `assignee` on the Input side maps
+ * list row or detail. Note the rename: `assignee` on the Input side maps
  * to `assignee` on the Issue side (Collier-385: `owner` is the
  * creator, not the assignee).
  */
-function applyFieldToIssue(issue: Issue, field: Field): Issue {
+function applyFieldToIssue<T extends EditableFields>(
+  issue: T,
+  field: Field
+): T {
   switch (field.kind) {
     case 'status':
       return { ...issue, status: field.value }
@@ -187,6 +194,7 @@ function useInlineFieldMutation(cwd: string, issueId: string) {
     cwd,
     issueId,
     buildInput: buildFieldInput,
+    applyToRow: applyFieldToIssue,
     applyToIssue: applyFieldToIssue,
     errorLogMessage: 'inline issue edit failed',
     errorFallback: t('beads.common.updateFailed'),

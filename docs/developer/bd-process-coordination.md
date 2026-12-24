@@ -67,6 +67,21 @@ poll don't start a process each.
   without a watcher, ask bd. In server mode a remote change is known
   only after the hash poll saw it, so the list can trail the remote by
   one poll interval, as the watcher batches do.
+- `WatcherState::current_now(repo_path)` is `current` without waiting:
+  the snapshot if it is current right now, else `None`. For answers one
+  cheap bd call gives as well.
+- `bd_show(cwd, id)` returns the snapshot's issue (`Snapshot::detail`:
+  long texts and dependencies included) while the snapshot is current,
+  so browsing details starts no bd process (Native-02 B3). After a write
+  or change signal, and for an id the list doesn't hold (a gate), it runs
+  `bd show`. `tests/detail_parity.rs` compares both answers for every
+  fixture issue; they may differ only in `dependents` and
+  `dependent_count`, which the detail view doesn't read from there.
+- `bd_blocked(cwd)` takes its rows from `current` and asks bd only for
+  the dependency-blocked ids (`bd blocked`), one small call instead of a
+  second full list (Native-02 B2). `tests/blocked.rs` reads the set both
+  ways and requires them to agree. `bd_ready` stays with bd: readiness
+  is bd's own rule.
 - `bd_workspace_summary(cwd)` returns status counts only
   (`WorkspaceSummary`). Sources: the watcher view (no bd call), else
   `bd count --by-status --exclude-type gate --json` (gates are excluded

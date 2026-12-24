@@ -33,7 +33,8 @@ export function measureUntilVisible(
   frame(() => recordVisibleLatency(now() - started))
 }
 
-function nearestRank(sorted: readonly number[], pct: number): number {
+/** The nearest-rank percentile `pct` of ascending `sorted`; 0 if empty. */
+export function nearestRank(sorted: readonly number[], pct: number): number {
   if (sorted.length === 0) return 0
   const rank = Math.max(1, Math.ceil((sorted.length * pct) / 100))
   return sorted[Math.min(rank, sorted.length) - 1] ?? 0

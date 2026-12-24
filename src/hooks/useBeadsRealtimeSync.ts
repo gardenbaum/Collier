@@ -27,11 +27,12 @@
 import { useEffect } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { listen } from '@tauri-apps/api/event'
-import type { ChangeCategories, Issue, WatcherBatch } from '@/lib/bindings'
-import { commands } from '@/lib/tauri-bindings'
+import type { ChangeCategories, WatcherBatch } from '@/lib/bindings'
+import { commands, type IssueRow } from '@/lib/tauri-bindings'
 import { logger } from '@/lib/logger'
 import { activityFromRecord } from '@/lib/activity'
 import { useActivityStore } from '@/store/activity-store'
+import { measureBatchStages } from '@/lib/batch-stages'
 import { measureUntilVisible } from '@/lib/visible-latency'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import {
@@ -123,14 +124,14 @@ async function applyToCaches(
     // A list fetch still in flight may have read before the
     // baseline; its result must not overwrite it.
     await queryClient.cancelQueries(unfilteredLists(cwd))
-    queryClient.setQueriesData<Issue[]>(unfilteredLists(cwd), prev =>
+    queryClient.setQueriesData<IssueRow[]>(unfilteredLists(cwd), prev =>
       applyBaseline(prev, batch.upserts, id => hasWriteInFlight(cwd, id))
     )
     return changed
   }
   if (batch.kind === 'store') return changed
 
-  const upserts = new Map<string, Issue>()
+  const upserts = new Map<string, IssueRow>()
   for (const row of batch.upserts) {
     changed.add(row.id)
     if (hasWriteInFlight(cwd, row.id)) {
@@ -144,12 +145,12 @@ async function applyToCaches(
     changed.add(id)
     markDeleted(cwd, id)
   }
-  queryClient.setQueriesData<Issue[]>(unfilteredLists(cwd), prev =>
+  queryClient.setQueriesData<IssueRow[]>(unfilteredLists(cwd), prev =>
     prev === undefined ? prev : applyRows(prev, upserts, deleted, batch.order)
   )
   if (deleted.size > 0) {
     // Filtered variants refetch, but a deleted row must vanish now.
-    queryClient.setQueriesData<Issue[]>(
+    queryClient.setQueriesData<IssueRow[]>(
       {
         queryKey: ['beads', 'list', cwd],
         predicate: query => !isUnfilteredList(query.queryKey),
@@ -192,7 +193,7 @@ export async function confirmIssues(
   ) {
     return true
   }
-  const upserts = new Map<string, Issue>()
+  const upserts = new Map<string, IssueRow>()
   const deleted = new Set<string>()
   ids.forEach((id, index) => {
     // A newer edit of this issue started while the read ran: the row
@@ -206,7 +207,7 @@ export async function confirmIssues(
     else upserts.set(id, row)
   })
   // Only rows that are cached already: a confirmation is no creation.
-  queryClient.setQueriesData<Issue[]>(unfilteredLists(cwd), prev => {
+  queryClient.setQueriesData<IssueRow[]>(unfilteredLists(cwd), prev => {
     if (prev === undefined) return prev
     const known = new Map(
       [...upserts].filter(([id]) => prev.some(row => row.id === id))
@@ -267,7 +268,11 @@ export function useBeadsRealtimeSync(): void {
       if (d !== undefined && by > 0) d[key] = (d[key] ?? 0) + by
     }
 
-    const apply = async (batch: WatcherBatch, receivedAt: number) => {
+    const apply = async (
+      batch: WatcherBatch,
+      receivedAt: number,
+      receivedWall: number
+    ) => {
       const cwd = batch.repoPath
       if (batch.kind === 'baseline') bump('dataReset')
       if (batch.kind === 'store') bump('storeChanged')
@@ -285,6 +290,7 @@ export function useBeadsRealtimeSync(): void {
       if (batch.kind !== 'baseline' || batch.activity.length > 0) {
         measureUntilVisible(undefined, undefined, receivedAt)
       }
+      measureBatchStages(batch.timing, receivedWall)
       scheduleDependentViews(cwd, batch.categories, ids)
     }
 
@@ -296,8 +302,9 @@ export function useBeadsRealtimeSync(): void {
         return
       }
       const receivedAt = performance.now()
+      const receivedWall = Date.now()
       void receiveBatch(batch, {
-        apply: next => apply(next, receivedAt),
+        apply: next => apply(next, receivedAt, receivedWall),
         resync: target => {
           bump('resync')
           return resyncWatcher(target)

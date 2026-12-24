@@ -13,6 +13,8 @@ import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { toIssueRow } from '@/lib/issue-row'
 
 const { mockBdUpdate } = vi.hoisted(() => ({
   mockBdUpdate: vi.fn(),
@@ -68,6 +70,9 @@ const baseIssue: Issue = {
   acceptance_criteria: null,
   external_ref: null,
 }
+
+/** The list's row of `baseIssue`: no long texts. */
+const baseRow: IssueRow = toIssueRow(baseIssue)
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -334,7 +339,7 @@ describe('InlineDescriptionEdit — edit flow', () => {
 })
 
 describe('InlineDescriptionEdit — optimistic cache patch', () => {
-  it('patches the list and show caches optimistically on mutate', async () => {
+  it('patches the show cache optimistically and leaves the list row alone', async () => {
     const { InlineDescriptionEdit } = await importSut()
     const qc = new QueryClient({
       defaultOptions: {
@@ -342,7 +347,7 @@ describe('InlineDescriptionEdit — optimistic cache patch', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/repo'], [baseIssue])
+    qc.setQueryData(['beads', 'list', '/repo'], [baseRow])
     qc.setQueryData(['beads', 'show', '/repo', 'beads-42'], baseIssue)
 
     // Pending promise so the React state stays "in flight" long
@@ -368,30 +373,44 @@ describe('InlineDescriptionEdit — optimistic cache patch', () => {
     })
     fireEvent.click(screen.getByTestId('inline-description-save'))
 
-    // While the mutation is pending, the cache should already
-    // reflect the optimistic patch.
+    // While the mutation is pending, the detail should already
+    // reflect the optimistic patch. A list row has no description,
+    // so the list keeps its row as it was.
     await waitFor(() => {
-      const cachedList = qc.getQueryData<Issue[]>(['beads', 'list', '/repo'])
       const cachedShow = qc.getQueryData<Issue>([
         'beads',
         'show',
         '/repo',
         'beads-42',
       ])
-      expect(cachedList?.[0]?.description).toBe('optimistic value')
       expect(cachedShow?.description).toBe('optimistic value')
     })
+    expect(qc.getQueryData<IssueRow[]>(['beads', 'list', '/repo'])).toEqual([
+      baseRow,
+    ])
 
     // Resolve the mutation; the success path keeps the optimistic
-    // value (now authoritative from the server response).
+    // value (now authoritative from the server response). The list
+    // takes the answer's row, still without the text.
     await act(async () => {
       resolveUpdate({
         status: 'ok',
-        data: { ...baseIssue, description: 'optimistic value' },
+        data: {
+          ...baseIssue,
+          description: 'optimistic value',
+          updated_at: '2026-06-18T00:00:00Z',
+        },
       })
     })
-    const cachedList = qc.getQueryData<Issue[]>(['beads', 'list', '/repo'])
-    expect(cachedList?.[0]?.description).toBe('optimistic value')
+    const cachedList = qc.getQueryData<IssueRow[]>(['beads', 'list', '/repo'])
+    expect(cachedList).toEqual([
+      { ...baseRow, updated_at: '2026-06-18T00:00:00Z' },
+    ])
+    expect(cachedList?.[0]).not.toHaveProperty('description')
+    expect(
+      qc.getQueryData<Issue>(['beads', 'show', '/repo', 'beads-42'])
+        ?.description
+    ).toBe('optimistic value')
   })
 
   it('reverts the cache patch on mutation error', async () => {
@@ -402,7 +421,7 @@ describe('InlineDescriptionEdit — optimistic cache patch', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/repo'], [baseIssue])
+    qc.setQueryData(['beads', 'list', '/repo'], [baseRow])
     qc.setQueryData(['beads', 'show', '/repo', 'beads-42'], baseIssue)
 
     mockBdUpdate.mockRejectedValue({
@@ -425,18 +444,17 @@ describe('InlineDescriptionEdit — optimistic cache patch', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalled()
     })
-    // After the error, the cache reverts to the original description.
+    // After the error, the detail reverts to the original
+    // description; the list row was never patched.
     await waitFor(() => {
-      const cachedList = qc.getQueryData<Issue[]>(['beads', 'list', '/repo'])
+      const cachedList = qc.getQueryData<IssueRow[]>(['beads', 'list', '/repo'])
       const cachedShow = qc.getQueryData<Issue>([
         'beads',
         'show',
         '/repo',
         'beads-42',
       ])
-      expect(cachedList?.[0]?.description).toBe(
-        'The widget is on fire. Please put it out.'
-      )
+      expect(cachedList).toEqual([baseRow])
       expect(cachedShow?.description).toBe(
         'The widget is on fire. Please put it out.'
       )

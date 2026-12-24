@@ -5,7 +5,7 @@
  * persisted state lives in `issue-table-store`, and saved views carry
  * a copy.
  */
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 
 export type ColumnId =
   | 'id'
@@ -163,9 +163,9 @@ export function moveColumn(
 
 export type TableRow =
   | { kind: 'group'; key: string; count: number; collapsed: boolean }
-  | { kind: 'issue'; issue: Issue }
+  | { kind: 'issue'; issue: IssueRow }
 
-function groupKey(issue: Issue, groupBy: TableGroup): string {
+function groupKey(issue: IssueRow, groupBy: TableGroup): string {
   switch (groupBy) {
     case 'status':
       return issue.status
@@ -174,7 +174,7 @@ function groupKey(issue: Issue, groupBy: TableGroup): string {
     case 'epic':
       return issue.parent ?? ''
     case 'label': {
-      const names = (issue.labels ?? []).map(l => l.name).sort()
+      const names = issue.labels.map(l => l.name).sort()
       return names[0] ?? ''
     }
     default:
@@ -192,7 +192,7 @@ function groupKey(issue: Issue, groupBy: TableGroup): string {
  * issue appears exactly once.
  */
 export function groupRows(
-  issues: readonly Issue[],
+  issues: readonly IssueRow[],
   groupBy: TableGroup,
   collapsed: ReadonlySet<string>,
   statusOrder: readonly string[] = []
@@ -200,7 +200,7 @@ export function groupRows(
   if (groupBy === 'none') {
     return issues.map(issue => ({ kind: 'issue', issue }))
   }
-  const groups = new Map<string, Issue[]>()
+  const groups = new Map<string, IssueRow[]>()
   for (const issue of issues) {
     const key = groupKey(issue, groupBy)
     const group = groups.get(key)

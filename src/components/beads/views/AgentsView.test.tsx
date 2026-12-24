@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { fireEvent, screen } from '@testing-library/react'
 import { render } from '@/test/test-utils'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import { AgentsView } from './AgentsView'
 import { useAgentPrefsStore } from '@/store/agent-prefs-store'
 
@@ -29,15 +31,13 @@ const REPO = '/repo'
 const hoursAgo = (n: number) =>
   new Date(Date.now() - n * 3_600_000).toISOString()
 
-const issue = (overrides: Record<string, unknown>) => ({
-  id: 'c-1',
-  title: 'Task',
-  status: 'open',
-  priority: 2,
-  issue_type: 'task',
-  created_at: hoursAgo(100),
-  ...overrides,
-})
+const issue = (overrides: Partial<IssueRow>) =>
+  issueRow({
+    id: 'c-1',
+    title: 'Task',
+    created_at: hoursAgo(100),
+    ...overrides,
+  })
 
 beforeEach(() => {
   useAgentPrefsStore.setState({ orphanHours: 24 })
