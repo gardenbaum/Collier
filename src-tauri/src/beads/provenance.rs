@@ -18,7 +18,6 @@ use crate::beads::{runner, BdError, BdResult};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 /// Collier's `--source` for events it records.
 const SOURCE: &str = "collier";
@@ -172,22 +171,9 @@ async fn resolve_sha(cwd: &Path, short: &str) -> Option<String> {
         None => which::which("git").ok()?,
     };
     let spec = format!("{short}^{{commit}}");
-    let output = tokio::time::timeout(
-        Duration::from_secs(5),
-        tokio::process::Command::new(git)
-            .args(["rev-parse", "--verify", "--quiet", &spec])
-            .current_dir(cwd)
-            .stdin(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let sha = String::from_utf8(output.stdout).ok()?.trim().to_lowercase();
+    let sha = runner::tool_stdout(git, &["rev-parse", "--verify", "--quiet", &spec], Some(cwd))
+        .await?
+        .to_lowercase();
     is_full_sha(&sha).then_some(sha)
 }
 
