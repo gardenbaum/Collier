@@ -14,6 +14,7 @@ pub mod lock;
 pub mod maintenance;
 pub mod memories;
 pub mod mutations;
+pub mod provenance;
 pub mod read_share;
 pub mod ready_blocked;
 pub mod remote_poll;

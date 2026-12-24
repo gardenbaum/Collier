@@ -5,7 +5,7 @@ pub mod types;
 pub fn generate_bindings() -> Builder<tauri::Wry> {
     use crate::beads::{
         detect, duplicates, facets, gates, github, graph, hygiene, insights, journal, jsonl, list,
-        maintenance, memories, mutations, ready_blocked, runner, safety, search_query,
+        maintenance, memories, mutations, provenance, ready_blocked, runner, safety, search_query,
         show_history, stats, statuses, summary, swarm, sync, templates, watcher, worktree,
     };
     use crate::commands::{
@@ -47,6 +47,9 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             github::bd_github_status,
             github::bd_github_set_repository,
             github::bd_github_sync,
+            provenance::bd_provenance_log,
+            provenance::bd_provenance_by_ref,
+            provenance::bd_provenance_record,
             journal::bd_journal,
             journal::bd_journal_enable,
             templates::bd_formulas,

@@ -53,8 +53,9 @@ import { IssueRenameId } from './IssueRenameId'
 import { IssueLintHint } from './IssueLintHint'
 import { IssueLabelsEdit } from './IssueLabelsEdit'
 import { ExternalRef } from './ExternalRef'
+import { ProvenanceTab } from './ProvenanceTab'
 
-type Tab = 'description' | 'deps' | 'comments' | 'history'
+type Tab = 'description' | 'deps' | 'comments' | 'history' | 'origin'
 
 const TABS: { id: Tab; labelKey: string; testId: string }[] = [
   {
@@ -72,6 +73,11 @@ const TABS: { id: Tab; labelKey: string; testId: string }[] = [
     id: 'history',
     labelKey: 'beads.issueDetail.tabs.history',
     testId: 'tab-history',
+  },
+  {
+    id: 'origin',
+    labelKey: 'beads.issueDetail.tabs.origin',
+    testId: 'tab-origin',
   },
 ]
 
@@ -305,6 +311,9 @@ export function IssueDetailView({
             <CommentsTab query={commentsQuery} mutation={addCommentMutation} />
           ) : null}
           {activeTab === 'history' ? <HistoryTab query={historyQuery} /> : null}
+          {activeTab === 'origin' ? (
+            <ProvenanceTab cwd={cwd} issueId={issueId} />
+          ) : null}
         </section>
       </div>
     </div>

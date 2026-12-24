@@ -285,6 +285,15 @@ first and lists what would be created or updated; **Sync now** is
 available only after a preview with the same settings. Synced issues
 show their GitHub issue as a link (`owner/repo#12`) in the detail.
 
+The **Origin** tab of an issue lists the commits, pull requests and
+branches linked to it (`bd provenance`). Pick what happened (commit,
+landed, used, handed over), paste a commit hash, a PR URL or a branch
+and click **Link**; Collier detects the type, or choose it yourself. A
+short commit hash is completed from the workspace's git repository.
+Linking the same reference twice changes nothing. Under
+**Connections**, **Find by commit or PR** answers the other way round:
+which issue a commit, pull request or branch belongs to.
+
 **Backup and health** (workspace menu or command palette):
 
 - **Backup** copies the whole beads database of the workspace, Dolt

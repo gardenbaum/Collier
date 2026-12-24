@@ -47,6 +47,7 @@ const KEYS = [
   ['beads', 'sync-status', REPO],
   ['beads', 'worktrees', REPO],
   ['beads', 'gates', REPO, false],
+  ['beads', 'provenance', REPO, 'a'],
   ['beads', 'list', '/other', {}],
 ]
 
@@ -71,6 +72,7 @@ describe('useBeadsInvalidation', () => {
     )
     expect(stale(qc, ['beads', 'worktrees', REPO])).toBe(true)
     expect(stale(qc, ['beads', 'gates', REPO, false])).toBe(true)
+    expect(stale(qc, ['beads', 'provenance', REPO, 'a'])).toBe(true)
     expect(stale(qc, ['beads', 'list', REPO, { issueType: ['gate'] }])).toBe(
       true
     )

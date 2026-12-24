@@ -7,10 +7,18 @@ import { isGateList } from '@/lib/watcher-batch'
 
 /**
  * Views that change outside what the watcher reads: remotes and sync
- * state, worktrees, gates (`bd list --all` hides them) and swarm
- * status. Window focus rereads them for the active workspace.
+ * state, worktrees, gates (`bd list --all` hides them), swarm status
+ * and provenance links (their own table, which neither the watcher nor
+ * the server poll reads). Window focus rereads them for the active
+ * workspace.
  */
-const OUTSIDE_WATCHER = new Set(['sync-status', 'worktrees', 'gates', 'swarms'])
+const OUTSIDE_WATCHER = new Set([
+  'sync-status',
+  'worktrees',
+  'gates',
+  'swarms',
+  'provenance',
+])
 
 /**
  * Window-focus safety net (Collier-Native-01 B06).

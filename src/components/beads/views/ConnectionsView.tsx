@@ -25,6 +25,7 @@ import type {
   TokenSource,
 } from '@/lib/bindings'
 import { formatBdError } from '@/lib/error-format'
+import { useProvenanceByRef, shortRef } from '@/hooks/useProvenance'
 import {
   parseIssueIds,
   useGithubSetRepository,
@@ -72,7 +73,13 @@ function ErrorLine({ error, id }: { error: unknown; id: string }) {
   )
 }
 
-export function ConnectionsView({ cwd }: { cwd: string }) {
+export function ConnectionsView({
+  cwd,
+  onOpenIssue,
+}: {
+  cwd: string
+  onOpenIssue: (id: string) => void
+}) {
   const { t } = useTranslation()
   const status = useGithubStatus(cwd)
   return (
@@ -107,7 +114,91 @@ export function ConnectionsView({ cwd }: { cwd: string }) {
           </>
         ) : null}
       </section>
+      <OriginLookup cwd={cwd} onOpenIssue={onOpenIssue} />
     </div>
+  )
+}
+
+/** «Which issue is this commit or PR about?» (`bd provenance by-ref`). */
+function OriginLookup({
+  cwd,
+  onOpenIssue,
+}: {
+  cwd: string
+  onOpenIssue: (id: string) => void
+}) {
+  const { t } = useTranslation()
+  const [reference, setReference] = useState('')
+  const lookup = useProvenanceByRef(cwd)
+  return (
+    <section
+      data-testid="connections-origin"
+      className="flex flex-col gap-2 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
+    >
+      <h2 className="text-[13px] font-semibold">
+        {t('beads.views.connections.origin.title')}
+      </h2>
+      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+        {t('beads.views.connections.origin.hint')}
+      </p>
+      <form
+        className="flex gap-2"
+        onSubmit={event => {
+          event.preventDefault()
+          if (reference.trim()) lookup.mutate(reference)
+        }}
+      >
+        <input
+          aria-label={t('beads.views.connections.origin.title')}
+          data-testid="connections-origin-ref"
+          className={inputClass}
+          placeholder={t('beads.provenance.refPlaceholder')}
+          value={reference}
+          onChange={event => setReference(event.target.value)}
+        />
+        <Button
+          size="sm"
+          type="submit"
+          data-testid="connections-origin-find"
+          disabled={!reference.trim() || lookup.isPending}
+        >
+          {t('beads.views.connections.origin.find')}
+        </Button>
+      </form>
+      <ErrorLine error={lookup.error} id="origin" />
+      {lookup.data && lookup.data.length === 0 ? (
+        <p data-testid="connections-origin-none" className="text-[12px]">
+          {t('beads.views.connections.origin.none')}
+        </p>
+      ) : null}
+      {lookup.data && lookup.data.length > 0 ? (
+        <ul
+          data-testid="connections-origin-list"
+          className="flex flex-col gap-1"
+        >
+          {lookup.data.map(event => (
+            <li key={event.id} className="flex gap-2 text-[12px]">
+              <button
+                type="button"
+                className="font-mono underline"
+                data-testid="connections-origin-issue"
+                onClick={() => onOpenIssue(event.issueId)}
+              >
+                {event.issueId}
+              </button>
+              <span>
+                {t(`beads.provenance.kind.${event.kind}`, {
+                  defaultValue: event.kind,
+                })}
+              </span>
+              {event.reference ? (
+                <code>{shortRef(event.reference, event.refKind)}</code>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   )
 }
 

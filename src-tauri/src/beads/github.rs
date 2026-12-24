@@ -242,22 +242,7 @@ fn has_env_token() -> bool {
 /// The GitHub CLI's token, if `gh` is installed and signed in.
 async fn gh_token() -> Option<String> {
     let gh = runner::find_tool("gh").await?;
-    let output = tokio::time::timeout(
-        Duration::from_secs(5),
-        tokio::process::Command::new(gh)
-            .args(["auth", "token"])
-            .stdin(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let token = String::from_utf8(output.stdout).ok()?.trim().to_owned();
-    (!token.is_empty()).then_some(token)
+    runner::tool_stdout(gh, &["auth", "token"], None).await
 }
 
 /// The token to hand to bd for this call, and where it came from

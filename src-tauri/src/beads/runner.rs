@@ -303,6 +303,28 @@ fn build_bd_command(bd: &Path, args: &[&str], cwd: &Path) -> Command {
     cmd
 }
 
+/// Trimmed stdout of a short helper tool (`git`, `gh`), or `None` when
+/// it fails, prints nothing or takes longer than five seconds.
+pub async fn tool_stdout(tool: PathBuf, args: &[&str], cwd: Option<&Path>) -> Option<String> {
+    let mut command = Command::new(tool);
+    command
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true);
+    if let Some(cwd) = cwd {
+        command.current_dir(cwd);
+    }
+    let output = timeout(Duration::from_secs(5), command.output())
+        .await
+        .ok()?
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(output.stdout).ok()?.trim().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
 /// Find another CLI `bd` works with (`dolt`, `git`) on the same PATH
 /// the `bd` child gets, so a GUI launch finds Homebrew installs too.
 pub(crate) async fn find_tool(name: &str) -> Option<PathBuf> {
