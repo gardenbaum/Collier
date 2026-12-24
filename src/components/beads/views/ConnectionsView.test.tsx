@@ -178,6 +178,26 @@ describe('ConnectionsView — sync', () => {
     expect(screen.getByTestId('connections-run')).toBeDisabled()
   })
 
+  it('drops the preview when another repository is linked', async () => {
+    cmd.bdGithubSync.mockResolvedValue({ status: 'ok', data: preview })
+    cmd.bdGithubSetRepository.mockResolvedValue({
+      status: 'ok',
+      data: { ...ready, repository: 'gardenbaum/other' },
+    })
+    render(<ConnectionsView cwd="/r" />)
+    fireEvent.click(await screen.findByTestId('connections-preview'))
+    await screen.findByTestId('connections-plan')
+    expect(screen.getByTestId('connections-run')).toBeEnabled()
+    fireEvent.change(screen.getByTestId('connections-repository'), {
+      target: { value: 'gardenbaum/other' },
+    })
+    fireEvent.click(screen.getByTestId('connections-repository-save'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('connections-plan')).toBeNull()
+    )
+    expect(screen.getByTestId('connections-run')).toBeDisabled()
+  })
+
   it('passes direction and issue ids', async () => {
     cmd.bdGithubSync.mockResolvedValue({
       status: 'ok',

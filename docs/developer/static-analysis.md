@@ -138,9 +138,11 @@ Use the `/cleanup` command for guided analysis and cleanup of both knip and jscp
 
 `bun run build:analyze` builds the frontend with the bundle visualizer
 (`dist/stats.json`) and runs `scripts/check-bundle-size.js`, which fails when
-a gzipped budget is exceeded: initial payload 425 KB, total 450 KB, single
-chunk 300 KB. The budgets sit about 25 % above the v0.2.0 baseline
-(340 / 341 / 223 KB). Raise them deliberately, in the PR that causes the
+a gzipped budget is exceeded: initial payload 425 KB, total 500 KB, single
+chunk 300 KB. The budgets started about 25 % above the v0.2.0 baseline
+(340 / 341 / 223 KB); the total went from 450 to 500 KB with v0.5.0
+(453 KB), and new tool views load lazily so the initial payload stays
+under 425 KB. Raise them deliberately, in the PR that causes the
 growth, and say why.
 
 `bun run quality` runs both knip modes, both jscpd runs and the bundle check in one go. Locally, `BUNDLE_BASELINE=path/to/bundle-size.json bun run build:analyze` compares against a saved build.

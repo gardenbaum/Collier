@@ -99,7 +99,11 @@ export function ConnectionsView({ cwd }: { cwd: string }) {
               status={status.data}
             />
             <TokenLine source={status.data.tokenSource} />
-            {status.data.ready ? <SyncPanel cwd={cwd} /> : null}
+            {status.data.ready ? (
+              // Keyed by repository: a preview made for another
+              // repository must not unlock «Sync now» (Codex, #351).
+              <SyncPanel key={status.data.repository ?? ''} cwd={cwd} />
+            ) : null}
           </>
         ) : null}
       </section>
