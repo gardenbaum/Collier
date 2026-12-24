@@ -299,6 +299,7 @@ describe('Sidebar — filter chips per dimension', () => {
       'chore',
       'decision',
       'gate',
+      'event',
     ]) {
       expect(
         screen.getByTestId(`sidebar-filter-type-chip-${type}`)
