@@ -549,8 +549,22 @@ pub(crate) const BD_NETWORK_TIMEOUT_SECS: u64 = 900;
 /// [`run_bd`] with the longer [`BD_NETWORK_TIMEOUT_SECS`].
 /// Never shared: sync moves data, so it also bumps the generation.
 pub async fn run_bd_network(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
+    run_bd_network_with_env(args, cwd, &[]).await
+}
+
+/// [`run_bd_network`] with extra environment variables for the child
+/// only, e.g. a `GITHUB_TOKEN` borrowed from the GitHub CLI. Values
+/// never reach the log: only the args are recorded.
+pub async fn run_bd_network_with_env(
+    args: &[&str],
+    cwd: &Path,
+    env: &[(&str, &str)],
+) -> BdResult<BdOutput> {
     let bd = bd_binary().await?;
     let mut cmd = build_bd_command(&bd, args, cwd);
+    for (key, value) in env {
+        cmd.env(key, value);
+    }
     read_share::bump_generation(cwd);
     let result = timed(
         args,

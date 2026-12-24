@@ -3,6 +3,7 @@ pub mod duplicates;
 pub mod envelope;
 pub mod facets;
 pub mod gates;
+pub mod github;
 pub mod graph;
 pub mod hygiene;
 pub mod insights;

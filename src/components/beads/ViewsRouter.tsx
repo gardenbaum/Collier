@@ -7,6 +7,7 @@
  * view component for the active tab; data fetching and shell styling
  * stay encapsulated inside each view.
  */
+import { lazy, Suspense } from 'react'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { IssuesArea } from './issues/IssuesArea'
 import { ReadyView } from './issues/ReadyView'
@@ -28,6 +29,12 @@ import { DuplicatesView } from './views/DuplicatesView'
 import { MemoriesView } from './views/MemoriesView'
 import { SafetyView } from './views/SafetyView'
 import { TemplatesView } from './views/TemplatesView'
+
+// Tool views of the wave «Collier verbindet» load on first use, so
+// they stay out of the initial bundle.
+const ConnectionsView = lazy(() =>
+  import('./views/ConnectionsView').then(m => ({ default: m.ConnectionsView }))
+)
 
 export interface ViewsRouterProps {
   /** Active workspace repository root. */
@@ -80,6 +87,12 @@ export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
       return <SafetyView key={cwd} cwd={cwd} />
     case 'templates':
       return <TemplatesView key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
+    case 'connections':
+      return (
+        <Suspense fallback={null}>
+          <ConnectionsView key={cwd} cwd={cwd} />
+        </Suspense>
+      )
     default:
       return null
   }

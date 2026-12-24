@@ -62,8 +62,13 @@ const GROWTH_WARN_PERCENT = 5
 // regression trips the Quality workflow long before it hurts, while
 // ordinary feature work still fits. Raise them deliberately, in the
 // same PR as the growth, with the reason in the commit message.
+//
+// 24.12.2026 (v0.5.0, PR 351): total 450 → 500 KB. The total reached
+// 453 KB with the GitHub bridge; the wave «Collier verbindet» adds
+// five more tool views. Those load lazily, so the initial payload
+// budget stays at 425 KB.
 const INITIAL_PAYLOAD_BUDGET_KB = 425
-const TOTAL_BUNDLE_BUDGET_KB = 450
+const TOTAL_BUNDLE_BUDGET_KB = 500
 const SINGLE_CHUNK_BUDGET_KB = 300
 // Web Worker chunks (`*.worker-<hash>.js`) start only when their
 // feature runs — today the dependency-graph layout worker, which

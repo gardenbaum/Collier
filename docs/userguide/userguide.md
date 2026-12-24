@@ -150,7 +150,7 @@ The sidebar shows the main areas: **Overview**, **Needs you**,
 **Graph** and **Activity**.
 The tool views moved out of the sidebar:
 
-- **Sync**, **Worktrees**, **Duplicates**, **Project knowledge**, **Templates** and **Backup and health**:
+- **Sync**, **Worktrees**, **Duplicates**, **Project knowledge**, **Templates**, **Connections** and **Backup and health**:
   workspace menu in the title bar (Sync also runs from the Sync button in the page header).
 - **Swarms** and **Raw command**: command palette (Cmd+K), like every
   other view ("Go to …" / "Open …").
@@ -270,6 +270,20 @@ title and an assignee, and click **Create issues** (`bd mol pour`).
 Collier opens the new epic. **Save an epic as template** writes an
 existing epic and its children as a new template (`bd mol distill`);
 an existing template name is not overwritten.
+
+**Connections** (workspace menu or command palette) syncs issues with
+a GitHub repository (`bd github`). Enter the repository as
+`owner/repo` and click **Link** (bd stores it in
+`.beads/config.yaml`). The token comes from `GITHUB_TOKEN`, from bd's
+user config (`github.token`), or from the GitHub CLI: when you are
+signed in with `gh auth login`, Collier borrows its token for each
+sync. Collier never stores a token. Choose the direction (both ways,
+only from or only to GitHub), what wins on a conflict (the newer
+change, the local version or GitHub's), and optionally the issue IDs
+to sync. A sync can overwrite local edits, so **Preview** always runs
+first and lists what would be created or updated; **Sync now** is
+available only after a preview with the same settings. Synced issues
+show their GitHub issue as a link (`owner/repo#12`) in the detail.
 
 **Backup and health** (workspace menu or command palette):
 

@@ -52,6 +52,7 @@ import { CopyIssueLink } from './CopyIssueLink'
 import { IssueRenameId } from './IssueRenameId'
 import { IssueLintHint } from './IssueLintHint'
 import { IssueLabelsEdit } from './IssueLabelsEdit'
+import { ExternalRef } from './ExternalRef'
 
 type Tab = 'description' | 'deps' | 'comments' | 'history'
 
@@ -425,7 +426,9 @@ function DescriptionTab({
             <dt style={descriptionMetaLabelStyle}>
               {t('beads.issueDetail.fields.externalRef')}
             </dt>
-            <dd style={descriptionMetaValueStyle}>{issue.external_ref}</dd>
+            <dd style={descriptionMetaValueStyle}>
+              <ExternalRef value={issue.external_ref} />
+            </dd>
           </>
         ) : null}
       </dl>
