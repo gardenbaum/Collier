@@ -427,6 +427,13 @@ export async function getCachedIssue(
         }
       | undefined
     if (!client) return null
+    // The list is the workspace rows store (`src/lib/workspace-rows`),
+    // exposed as `__collierRows__` for E2E builds.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rows = (globalThis as any).__collierRows__ as
+      (() => CachedIssueLike[]) | undefined
+    const row = rows?.().find(i => i.id === id)
+    if (row) return row
     const queries = client.getQueryCache().getAll()
     for (const q of queries) {
       const key = q.queryKey

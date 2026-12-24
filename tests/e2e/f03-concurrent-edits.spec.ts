@@ -91,19 +91,26 @@ async function listCaches(cwd: string): Promise<[unknown, BdIssue[]][]> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const client = (globalThis as any).__collierQueryClient__
     if (!client) return []
-    return client
-      .getQueryCache()
-      .getAll()
-      .filter(
-        (q: { queryKey: unknown[] }) =>
-          q.queryKey[0] === 'beads' &&
-          q.queryKey[1] === 'list' &&
-          q.queryKey[2] === repo
-      )
-      .map((q: { queryKey: unknown[]; state: { data: unknown } }) => [
-        q.queryKey[3] ?? null,
-        Array.isArray(q.state.data) ? q.state.data : [],
-      ])
+    // The unfiltered list is the workspace rows store; filtered
+    // variants (if any) are query cache entries.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rows = (globalThis as any).__collierRows__
+    const store = rows === undefined ? [] : [[{}, rows(repo)]]
+    return store.concat(
+      client
+        .getQueryCache()
+        .getAll()
+        .filter(
+          (q: { queryKey: unknown[] }) =>
+            q.queryKey[0] === 'beads' &&
+            q.queryKey[1] === 'list' &&
+            q.queryKey[2] === repo
+        )
+        .map((q: { queryKey: unknown[]; state: { data: unknown } }) => [
+          q.queryKey[3] ?? null,
+          Array.isArray(q.state.data) ? q.state.data : [],
+        ])
+    )
   }, cwd) as Promise<[unknown, BdIssue[]][]>
 }
 
