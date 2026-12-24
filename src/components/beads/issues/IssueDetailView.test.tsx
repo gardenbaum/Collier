@@ -5,7 +5,7 @@
  * (Description, Deps, Comments, History). It calls
  *   - `commands.bdShow(cwd, id)` on mount (shared header + Description tab)
  *   - `commands.bdComments(cwd, id)` when the Comments tab is opened
- *   - `commands.bdHistory(cwd, id)` when the History tab is opened
+ *   - `commands.bdHistorySteps(cwd, id)` when the History tab is opened
  *   - `commands.bdAddComment(cwd, id, body)` on form submit
  *
  * The Deps tab mounts DependencyListView, whose dep-list cache is
@@ -49,7 +49,7 @@ vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     bdShow: mockBdShow,
     bdComments: mockBdComments,
-    bdHistory: mockBdHistory,
+    bdHistorySteps: mockBdHistory,
     bdAddComment: mockBdAddComment,
     bdDepList: mockBdDepList,
     bdDepDependents: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
@@ -123,20 +123,18 @@ const commentsFixture = [
 
 const historyFixture = [
   {
-    id: 'commit-1',
-    issueId: 'beads-42',
-    timestamp: '2026-01-01T00:00:00Z',
-    action: 'status: open',
-    actor: 'alice',
-    details: 'Fix the thing',
+    commit: 'commit-2',
+    at: '2026-01-02T00:00:00Z',
+    committer: 'bob',
+    created: false,
+    changes: [{ field: 'priority', old: '2', new: '1' }],
   },
   {
-    id: 'commit-2',
-    issueId: 'beads-42',
-    timestamp: '2026-01-02T00:00:00Z',
-    action: 'priority: P1',
-    actor: 'bob',
-    details: 'Fix the thing (P1)',
+    commit: 'commit-1',
+    at: '2026-01-01T00:00:00Z',
+    committer: 'alice',
+    created: true,
+    changes: [],
   },
 ]
 
@@ -422,12 +420,11 @@ describe('IssueDetailView', () => {
     })
 
     const rows = screen.getAllByTestId('history-row')
-    expect(rows[0]?.getAttribute('data-history-id')).toBe('commit-1')
-    expect(rows[0]?.textContent).toContain('status: open')
-    expect(rows[0]?.textContent).toContain('alice')
-    expect(rows[1]?.getAttribute('data-history-id')).toBe('commit-2')
-    expect(rows[1]?.textContent).toContain('priority: P1')
-    expect(rows[1]?.textContent).toContain('bob')
+    expect(rows[0]?.getAttribute('data-history-id')).toBe('commit-2')
+    expect(rows[0]?.textContent).toContain('P2 → P1')
+    expect(rows[0]?.textContent).toContain('bob')
+    expect(rows[1]?.getAttribute('data-history-id')).toBe('commit-1')
+    expect(rows[1]?.textContent).toContain('alice')
   })
 
   // Collier-0zf: `bd comments add` from a shell reaches the app as a
@@ -510,15 +507,14 @@ describe('IssueDetailView', () => {
       mockBdHistory.mockResolvedValue({
         status: 'ok',
         data: [
-          ...historyFixture,
           {
-            id: 'commit-3',
-            issueId: 'beads-42',
-            timestamp: '2026-01-03T00:00:00Z',
-            action: 'status: closed',
-            actor: 'carol',
-            details: 'Fix the thing',
+            commit: 'commit-3',
+            at: '2026-01-03T00:00:00Z',
+            committer: 'carol',
+            created: false,
+            changes: [{ field: 'status', old: 'open', new: 'closed' }],
           },
+          ...historyFixture,
         ],
       })
       emitUpdated({ ...issueFixture, status: 'closed' })
@@ -1367,17 +1363,16 @@ describe('IssueDetailView', () => {
       expect(screen.queryByTestId('history-list')).toBeNull()
     })
 
-    it('omits the actor span and the details paragraph when those fields are null', async () => {
+    it('omits the committer and the change list when a step has neither', async () => {
       mockBdHistory.mockResolvedValue({
         status: 'ok',
         data: [
           {
-            id: 'commit-bare',
-            issueId: 'beads-42',
-            timestamp: '2026-01-01T00:00:00Z',
-            action: 'created',
-            actor: null,
-            details: null,
+            commit: 'commit-bare',
+            at: '2026-01-01T00:00:00Z',
+            committer: null,
+            created: false,
+            changes: [],
           },
         ],
       })
@@ -1392,17 +1387,10 @@ describe('IssueDetailView', () => {
       })
 
       const row = screen.getByTestId('history-row')
-      // The row rendered with the bare action text but without
-      // the actor span or the details paragraph.
-      expect(row.textContent).toContain('created')
-      // The header is a `<div>` (not `<header>`), and exactly
-      // TWO spans render — timestamp + action — the missing
-      // actor span IS the assertion that the `e.actor ? ... :
-      // null` branch took the null path.
-      const headerSpans = row.querySelectorAll('div span')
-      expect(headerSpans).toHaveLength(2)
-      // No <p> element rendered for the missing details field.
-      expect(row.querySelector('p')).toBeNull()
+      // Only the timestamp renders: no «Created», no committer and
+      // no change list.
+      expect(row.querySelectorAll('div span')).toHaveLength(1)
+      expect(row.querySelector('ul')).toBeNull()
     })
   })
 

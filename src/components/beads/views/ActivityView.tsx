@@ -11,7 +11,9 @@
  *
  * The «History» tab (wave «Sicherheitsnetz und Vorlagen», package 2)
  * reads bd's events journal instead: earlier sessions too, with the
- * actor (`JournalActivity`).
+ * actor (`JournalActivity`). «Since last visit» (wave «Collier
+ * verbindet», package 3) diffs the workspace against a bookmark
+ * (`SinceActivity`).
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,18 +30,19 @@ import {
 import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { useActivity, useActivityStore } from '@/store/activity-store'
 import { JournalActivity } from './JournalActivity'
+import { SinceActivity } from './SinceActivity'
 
 export interface ActivityViewProps {
   cwd: string
   onOpenIssue: (id: string) => void
 }
 
-type ActivityTab = 'session' | 'journal'
+type ActivityTab = 'session' | 'journal' | 'since'
 
 export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<ActivityTab>('session')
-  const tabs: ActivityTab[] = ['session', 'journal']
+  const tabs: ActivityTab[] = ['session', 'journal', 'since']
 
   return (
     <section
@@ -62,8 +65,10 @@ export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
       </div>
       {tab === 'session' ? (
         <SessionActivity cwd={cwd} onOpenIssue={onOpenIssue} />
-      ) : (
+      ) : tab === 'journal' ? (
         <JournalActivity cwd={cwd} onOpenIssue={onOpenIssue} />
+      ) : (
+        <SinceActivity key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
       )}
     </section>
   )
