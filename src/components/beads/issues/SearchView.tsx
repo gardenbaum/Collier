@@ -21,8 +21,7 @@ import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
-import { commands } from '@/lib/tauri-bindings'
-import type { Issue } from '@/lib/bindings'
+import { commands, type IssueRow } from '@/lib/tauri-bindings'
 import { palette, space, type } from '@/lib/design-tokens'
 import { buttonStyle } from '@/lib/form-styles'
 import { useWorkspaceStore } from '@/store/workspace-store'
@@ -316,7 +315,7 @@ function SearchRow({
   onClick,
   isKeyboardSelected,
 }: {
-  issue: Issue
+  issue: IssueRow
   onClick: () => void
   /**
    * M5 keyboard navigation: when true, the row gets the same
@@ -361,8 +360,8 @@ function SearchRow({
         <StatusPill status={issue.status} />
         <span style={titleStyle}>{issue.title}</span>
         <DependencyBadge
-          blockedBy={issue.dependency_count ?? 0}
-          blocks={issue.dependent_count ?? 0}
+          blockedBy={issue.dependency_count}
+          blocks={issue.dependent_count}
         />
       </button>
       <span style={idStyle}>{issue.id}</span>

@@ -1,8 +1,8 @@
 import { PriorityBadge } from '@/components/atoms'
-import type { IssuePriority } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 
 export interface PriorityDotProps {
-  /** P0..P4 — P0 is the only priority rendered in danger colour. */
+  /** 0..4 — P0 is the only priority rendered in danger colour. */
   priority: IssuePriority
 }
 

@@ -18,6 +18,7 @@ vite.config.ts
 package-lock.json
 .git/
 src/lib/bindings.ts
+src/lib/ipc-contract.generated.test.ts
 
 # Logs
 *.log

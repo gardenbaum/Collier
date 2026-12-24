@@ -39,7 +39,7 @@ const issue: Issue = {
   id: 'beads-42',
   title: 'Original title',
   status: 'open',
-  priority: 'P2',
+  priority: 2,
   issue_type: 'task',
   created_at: '2026-06-17T00:00:00Z',
   updated_at: null,

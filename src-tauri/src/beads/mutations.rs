@@ -36,6 +36,7 @@
 
 use std::path::PathBuf;
 
+use crate::beads::IssueRow;
 use crate::beads::{
     envelope, runner, AssigneeWithCount, BdError, BdResult, Dependency, DependencyType, Issue,
     LabelWithCount, PropagationReport,
@@ -80,7 +81,22 @@ pub async fn bd_update(
     cwd: String,
     id: String,
     input: UpdateInput,
+    optimistic: Option<IssueRow>,
     write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+    watcher: tauri::State<'_, crate::beads::watcher::WatcherState>,
+) -> BdResult<Issue> {
+    let ticket = watcher.write(&cwd, &id, optimistic);
+    let result = update_via_bd(&cwd, &id, &input, &write_lock).await;
+    ticket.finish(&result);
+    result
+}
+
+/// `bd update <id> <flags> --json` under the write lock.
+async fn update_via_bd(
+    cwd: &str,
+    id: &str,
+    input: &UpdateInput,
+    write_lock: &crate::beads::lock::WriteLock,
 ) -> BdResult<Issue> {
     let mut owned_args: Vec<String> = input.to_args();
     if owned_args.is_empty() {
@@ -89,14 +105,14 @@ pub async fn bd_update(
         // JSON envelope, which surfaced as a parse error
         // (Collier-mnx). Treat it as a no-op and return the current
         // issue so callers can reconcile their cache.
-        return crate::beads::show_history::bd_show(cwd, id).await;
+        return crate::beads::show_history::show_via_bd(cwd, id).await;
     }
-    let path = PathBuf::from(&cwd);
+    let path = PathBuf::from(cwd);
     owned_args.push("--json".to_string());
     let arg_refs: Vec<&str> = owned_args.iter().map(String::as_str).collect();
-    let mut argv: Vec<&str> = vec!["update", &id];
+    let mut argv: Vec<&str> = vec!["update", id];
     argv.extend(arg_refs.iter().copied());
-    let output = runner::run_bd_locked(&write_lock, &argv, &path).await?;
+    let output = runner::run_bd_locked(write_lock, &argv, &path).await?;
     runner::settle_write(
         &path,
         parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd update")),
@@ -115,15 +131,22 @@ pub async fn bd_close(
     id: String,
     reason: Option<String>,
     write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+    watcher: tauri::State<'_, crate::beads::watcher::WatcherState>,
 ) -> BdResult<Issue> {
-    let path = PathBuf::from(&cwd);
-    let argv = close_argv(&id, reason.as_deref());
-    let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let output = runner::run_bd_locked(&write_lock, &arg_refs, &path).await?;
-    runner::settle_write(
-        &path,
-        parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd close")),
-    )
+    let ticket = watcher.write(&cwd, &id, None);
+    let result = async {
+        let path = PathBuf::from(&cwd);
+        let argv = close_argv(&id, reason.as_deref());
+        let arg_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+        let output = runner::run_bd_locked(&write_lock, &arg_refs, &path).await?;
+        runner::settle_write(
+            &path,
+            parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd close")),
+        )
+    }
+    .await;
+    ticket.finish(&result);
+    result
 }
 
 /// `bd close <id> [--reason <reason>] --json`. A blank reason is left
@@ -149,13 +172,20 @@ pub async fn bd_reopen(
     cwd: String,
     id: String,
     write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+    watcher: tauri::State<'_, crate::beads::watcher::WatcherState>,
 ) -> BdResult<Issue> {
-    let path = PathBuf::from(&cwd);
-    let output = runner::run_bd_locked(&write_lock, &["reopen", &id, "--json"], &path).await?;
-    runner::settle_write(
-        &path,
-        parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd reopen")),
-    )
+    let ticket = watcher.write(&cwd, &id, None);
+    let result = async {
+        let path = PathBuf::from(&cwd);
+        let output = runner::run_bd_locked(&write_lock, &["reopen", &id, "--json"], &path).await?;
+        runner::settle_write(
+            &path,
+            parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd reopen")),
+        )
+    }
+    .await;
+    ticket.finish(&result);
+    result
 }
 
 /// Release a claim: `bd unclaim <id> --force [--if-assignee <a>]
@@ -172,15 +202,22 @@ pub async fn bd_unclaim(
     id: String,
     assignee: Option<String>,
     write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+    watcher: tauri::State<'_, crate::beads::watcher::WatcherState>,
 ) -> BdResult<Issue> {
-    let path = PathBuf::from(&cwd);
-    let argv = unclaim_args(&id, assignee.as_deref());
-    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let output = runner::run_bd_locked(&write_lock, &argv, &path).await?;
-    runner::settle_write(
-        &path,
-        parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd unclaim")),
-    )
+    let ticket = watcher.write(&cwd, &id, None);
+    let result = async {
+        let path = PathBuf::from(&cwd);
+        let argv = unclaim_args(&id, assignee.as_deref());
+        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+        let output = runner::run_bd_locked(&write_lock, &argv, &path).await?;
+        runner::settle_write(
+            &path,
+            parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd unclaim")),
+        )
+    }
+    .await;
+    ticket.finish(&result);
+    result
 }
 
 fn unclaim_args(id: &str, assignee: Option<&str>) -> Vec<String> {
@@ -292,6 +329,7 @@ pub async fn bd_delete(
     cwd: String,
     id: String,
     write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+    watcher: tauri::State<'_, crate::beads::watcher::WatcherState>,
 ) -> BdResult<()> {
     let path = PathBuf::from(&cwd);
     // ponytail: any non-zero exit from `bd delete` propagates as a
@@ -302,6 +340,7 @@ pub async fn bd_delete(
     // is gone.
     let _output =
         runner::run_bd_locked(&write_lock, &["delete", &id, "--force", "--json"], &path).await?;
+    watcher.note_deleted(&cwd, &id);
     Ok(())
 }
 

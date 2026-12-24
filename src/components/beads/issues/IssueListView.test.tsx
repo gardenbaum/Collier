@@ -5,28 +5,27 @@
  * (`commands.bdList(cwd, {})` via `useBeadList`), filters it locally,
  * shows a loading state while the query is pending,
  * shows an error state when the Result is `error`, renders one
- * filtered row per `Issue` on success, surfaces the active filters as
+ * filtered row per `IssueRow` on success, surfaces the active filters as
  * chips at the top, fires `onOpenIssue` on row click, and uses
  * manual windowing so 1000 issues only mount ~15 rows.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
-import { useEffect, type CSSProperties } from 'react'
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQueryClient,
-} from '@tanstack/react-query'
+import type { CSSProperties } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import i18n from '@/i18n/config'
 import { useIssueSortStore } from '@/store/issue-sort-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
-import type { Issue, ListFilters } from '@/lib/bindings'
+import type { ListFilters } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { applyBatchToRows } from '@/lib/workspace-rows'
+import { watcherBatch } from '@/test/workspace-rows'
 import { palette } from '@/lib/design-tokens'
 import type * as ReactVirtual from '@tanstack/react-virtual'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fn.
-// bdList returns a `Result<Issue[], BdError>`; the component unwraps
+// bdList returns a `Result<IssueRow[], BdError>`; the component unwraps
 // it in the queryFn and throws on `error` so the error branch fires
 // through TanStack Query's normal failure path.
 const { mockBdList } = vi.hoisted(() => ({
@@ -114,35 +113,21 @@ vi.mock('@tanstack/react-virtual', async () => {
 
 const importSut = () => import('./IssueListView')
 
-// ponytail: the generated `Issue` type advertises priority as
-// `"P0"|"P1"|...|"P4"` (the specta name), but `bd list --json`
-// emits the bare integer 0..4 on the wire (Rust `Serialize_repr`).
-// The component sorts by `Number(issue.priority)`, so a test that
-// uses the variant-name strings silently sorts by NaN — which is
-// why this file's history shows a buggy comparator slipping
-// through CI. `p` is the integer-shape helper so callers stay
-// honest about the wire data while satisfying the structural
-// type system.
-const p = (n: number): Issue['priority'] => n as unknown as Issue['priority']
-
-const makeIssue = (overrides: Partial<Issue> = {}): Issue => ({
+const makeIssue = (overrides: Partial<IssueRow> = {}): IssueRow => ({
   id: 'beads-1',
   title: 'Ship T15b',
   status: 'open',
-  priority: p(1),
+  priority: 1,
   issue_type: 'task',
   created_at: '2026-06-17T00:00:00Z',
   updated_at: null,
   closed_at: null,
-  description: null,
   owner: null,
   labels: [],
-  dependencies: [],
   dependency_count: 0,
   dependent_count: 0,
   comment_count: 0,
   parent: null,
-  acceptance_criteria: null,
   external_ref: null,
   ...overrides,
 })
@@ -325,7 +310,7 @@ describe('IssueListView', () => {
     // Toggle two statuses and one priority to populate the chips.
     useIssueFilterStore.getState().toggleStatus('open')
     useIssueFilterStore.getState().toggleStatus('closed')
-    useIssueFilterStore.getState().togglePriority('P0')
+    useIssueFilterStore.getState().togglePriority(0)
 
     const { IssueListView } = await importSut()
     render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
@@ -354,7 +339,7 @@ describe('IssueListView', () => {
     // Two statuses + one priority + one type + one label.
     useIssueFilterStore.getState().toggleStatus('open')
     useIssueFilterStore.getState().toggleStatus('in_progress')
-    useIssueFilterStore.getState().togglePriority('P0')
+    useIssueFilterStore.getState().togglePriority(0)
     useIssueFilterStore.getState().toggleType('bug')
     useIssueFilterStore.getState().toggleLabel('urgent')
 
@@ -383,7 +368,7 @@ describe('IssueListView', () => {
     mockBdList.mockResolvedValue({ status: 'ok', data: [] })
 
     useIssueFilterStore.getState().toggleStatus('open')
-    useIssueFilterStore.getState().togglePriority('P0')
+    useIssueFilterStore.getState().togglePriority(0)
     useIssueFilterStore.getState().toggleType('bug')
     useIssueFilterStore.getState().toggleLabel('urgent')
     useIssueFilterStore.getState().toggleAssignee('alice')
@@ -435,7 +420,7 @@ describe('IssueListView', () => {
       makeIssue({
         id: 'beads-hit',
         status: 'in_progress',
-        priority: p(0),
+        priority: 0,
         issue_type: 'bug',
         labels: [{ name: 'urgent', color: null }],
         assignee: 'alice',
@@ -443,7 +428,7 @@ describe('IssueListView', () => {
       makeIssue({
         id: 'beads-wrong-owner',
         status: 'open',
-        priority: p(0),
+        priority: 0,
         issue_type: 'bug',
         labels: [{ name: 'urgent', color: null }],
         assignee: 'bob',
@@ -451,14 +436,14 @@ describe('IssueListView', () => {
       makeIssue({
         id: 'beads-no-label',
         status: 'open',
-        priority: p(0),
+        priority: 0,
         issue_type: 'bug',
         assignee: 'alice',
       }),
       makeIssue({
         id: 'beads-low',
         status: 'open',
-        priority: p(3),
+        priority: 3,
         issue_type: 'bug',
         labels: [{ name: 'urgent', color: null }],
         assignee: 'alice',
@@ -468,7 +453,7 @@ describe('IssueListView', () => {
 
     useIssueFilterStore.getState().toggleStatus('open')
     useIssueFilterStore.getState().toggleStatus('in_progress')
-    useIssueFilterStore.getState().togglePriority('P0')
+    useIssueFilterStore.getState().togglePriority(0)
     useIssueFilterStore.getState().toggleType('bug')
     useIssueFilterStore.getState().toggleLabel('urgent')
     useIssueFilterStore.getState().toggleAssignee('alice')
@@ -486,14 +471,14 @@ describe('IssueListView', () => {
 
   it('only ever fetches the unfiltered dataset and filters locally', async () => {
     const issues = [
-      makeIssue({ id: 'beads-open', status: 'open', priority: p(1) }),
-      makeIssue({ id: 'beads-closed', status: 'closed', priority: p(1) }),
-      makeIssue({ id: 'beads-p2', status: 'open', priority: p(2) }),
+      makeIssue({ id: 'beads-open', status: 'open', priority: 1 }),
+      makeIssue({ id: 'beads-closed', status: 'closed', priority: 1 }),
+      makeIssue({ id: 'beads-p2', status: 'open', priority: 2 }),
     ]
     mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
     useIssueFilterStore.getState().toggleStatus('open')
-    useIssueFilterStore.getState().togglePriority('P1')
+    useIssueFilterStore.getState().togglePriority(1)
 
     const { IssueListView } = await importSut()
     render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
@@ -503,7 +488,7 @@ describe('IssueListView', () => {
     })
     // Changing the filter narrows the same cache.
     act(() => {
-      useIssueFilterStore.getState().togglePriority('P2')
+      useIssueFilterStore.getState().togglePriority(2)
     })
     await waitFor(() => {
       expect(screen.getAllByTestId('issue-row')).toHaveLength(2)
@@ -531,9 +516,9 @@ describe('IssueListView', () => {
     mockBdList.mockResolvedValue({
       status: 'ok',
       data: [
-        makeIssue({ id: 'beads-a', priority: p(0), issue_type: 'bug' }),
-        makeIssue({ id: 'beads-b', priority: p(2), labels: [] }),
-        makeIssue({ id: 'beads-c', status: 'closed', priority: p(1) }),
+        makeIssue({ id: 'beads-a', priority: 0, issue_type: 'bug' }),
+        makeIssue({ id: 'beads-b', priority: 2, labels: [] }),
+        makeIssue({ id: 'beads-c', status: 'closed', priority: 1 }),
       ],
     })
 
@@ -550,8 +535,8 @@ describe('IssueListView', () => {
 
     act(() => {
       const f = useIssueFilterStore.getState()
-      f.togglePriority('P0')
-      f.togglePriority('P2')
+      f.togglePriority(0)
+      f.togglePriority(2)
       f.toggleStatus('open')
       f.toggleType('bug')
     })
@@ -644,14 +629,14 @@ describe('IssueListView', () => {
     expect((inner as HTMLElement).style.height).toBe('40000px')
   })
 
-  it('watcher tick (query refetch) does not re-render the full 1000-row list', async () => {
+  it('watcher tick (a new baseline) does not re-render the full 1000-row list', async () => {
     // ponytail: the watcher's payload is a fresh array from
     // `bd list --json` — every issue is a new object reference. The
     // virtualizer only mounts viewport rows, so even when ALL 1000
     // references change, only the windowed slice re-renders. We assert
-    // this end-to-end by: (1) rendering 1000 issues, (2) refetching
-    // with a wholly new 1000-issue payload (simulating a watcher tick
-    // re-invalidating the query), and (3) confirming the DOM still
+    // this end-to-end by: (1) rendering 1000 issues, (2) applying a
+    // baseline with a wholly new 1000-issue payload (a watcher
+    // tick), and (3) confirming the DOM still
     // carries < 100 rows after the swap — proving the windowing math
     // + reference identity together keep render scope bounded.
     const initial = Array.from({ length: 1000 }, (_, i) =>
@@ -663,33 +648,19 @@ describe('IssueListView', () => {
         title: `Updated ${i}`,
         // Mutate a visible field too so a hypothetical full re-render
         // would have to repaint every row.
-        priority: i % 2 === 0 ? p(0) : p(1),
+        priority: i % 2 === 0 ? 0 : 1,
       })
     )
     mockBdList.mockResolvedValueOnce({ status: 'ok', data: initial })
-    mockBdList.mockResolvedValueOnce({ status: 'ok', data: updated })
 
     const { IssueListView } = await importSut()
     const onOpenIssue = vi.fn()
-    let client: QueryClient | null = null
-    const Probe = ({ onClient }: { onClient: (qc: QueryClient) => void }) => {
-      const qc = useQueryClient()
-      useEffect(() => onClient(qc), [qc, onClient])
-      return null
-    }
     render(
-      <>
-        <Probe
-          onClient={qc => {
-            client = qc
-          }}
-        />
-        <IssueListView
-          cwd="/fake"
-          onOpenIssue={onOpenIssue}
-          containerHeight={200}
-        />
-      </>
+      <IssueListView
+        cwd="/fake"
+        onOpenIssue={onOpenIssue}
+        containerHeight={200}
+      />
     )
 
     // First mount: query resolves to `initial`.
@@ -702,15 +673,13 @@ describe('IssueListView', () => {
       '1000 issues'
     )
 
-    // Simulate a watcher tick: re-key the query by toggling a filter
-    // checkbox. `useBeadsInvalidation` calls
-    // `queryClient.invalidateQueries({ queryKey: ['beads'] })` in
-    // production; toggling a filter achieves the same re-key/re-fetch
-    // for this test without dragging the full Tauri event bus into
-    // the test setup. The new payload is `updated` — completely fresh
-    // issue references.
-    await act(async () => {
-      await client?.invalidateQueries({ queryKey: ['beads', 'list'] })
+    // A watcher tick: the baseline carries `updated`, completely
+    // fresh issue references, and goes into the rows store the way
+    // the watcher sync writes it.
+    act(() => {
+      applyBatchToRows(
+        watcherBatch('/fake', { kind: 'baseline', upserts: updated })
+      )
     })
 
     // After refetch, the windowed rows still show new data (proves
@@ -736,9 +705,7 @@ describe('IssueListView', () => {
   })
 
   it('renders a column header row with the spec R1 columns', async () => {
-    const issues = [
-      makeIssue({ id: 'beads-1', status: 'open', priority: p(1) }),
-    ]
+    const issues = [makeIssue({ id: 'beads-1', status: 'open', priority: 1 })]
     mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
     const { IssueListView } = await importSut()
@@ -771,7 +738,7 @@ describe('IssueListView', () => {
         id: 'beads-1',
         title: 'Hello world',
         status: 'in_progress',
-        priority: p(2),
+        priority: 2,
         issue_type: 'bug',
         assignee: 'alice',
       }),
@@ -847,7 +814,7 @@ describe('IssueListView', () => {
   })
 
   it('labels a row without an `assignee` key as unassigned', async () => {
-    // `Issue.assignee` is `assignee?: string | null`; a missing key must read
+    // `IssueRow.assignee` is `assignee?: string | null`; a missing key must read
     // like `null`, not "assigned to undefined".
     const { assignee: _assignee, ...issue } = makeIssue({ id: 'beads-1' })
     mockBdList.mockResolvedValue({ status: 'ok', data: [issue] })
@@ -869,10 +836,10 @@ describe('IssueListView', () => {
     // header, the row order must match the P0..P3 rank, NOT the
     // original id order.
     const issues = [
-      makeIssue({ id: 'beads-1', priority: p(3) }),
-      makeIssue({ id: 'beads-2', priority: p(0) }),
-      makeIssue({ id: 'beads-3', priority: p(2) }),
-      makeIssue({ id: 'beads-4', priority: p(1) }),
+      makeIssue({ id: 'beads-1', priority: 3 }),
+      makeIssue({ id: 'beads-2', priority: 0 }),
+      makeIssue({ id: 'beads-3', priority: 2 }),
+      makeIssue({ id: 'beads-4', priority: 1 }),
     ]
     mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
@@ -905,8 +872,8 @@ describe('IssueListView', () => {
 
   it('clicking the active sort header again toggles to desc', async () => {
     const issues = [
-      makeIssue({ id: 'beads-1', priority: p(3) }),
-      makeIssue({ id: 'beads-2', priority: p(0) }),
+      makeIssue({ id: 'beads-1', priority: 3 }),
+      makeIssue({ id: 'beads-2', priority: 0 }),
     ]
     mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
@@ -941,8 +908,8 @@ describe('IssueListView', () => {
 
   it('clicking a different sort header resets direction to asc', async () => {
     const issues = [
-      makeIssue({ id: 'beads-1', status: 'closed', priority: p(0) }),
-      makeIssue({ id: 'beads-2', status: 'open', priority: p(3) }),
+      makeIssue({ id: 'beads-1', status: 'closed', priority: 0 }),
+      makeIssue({ id: 'beads-2', status: 'open', priority: 3 }),
     ]
     mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
@@ -1093,8 +1060,8 @@ describe('IssueListView', () => {
     // order than the user expects. We assert by snapshotting the
     // input array reference and confirming it survives the sort.
     const issues = [
-      makeIssue({ id: 'beads-1', priority: p(3) }),
-      makeIssue({ id: 'beads-2', priority: p(0) }),
+      makeIssue({ id: 'beads-1', priority: 3 }),
+      makeIssue({ id: 'beads-2', priority: 0 }),
     ]
     const snapshot = [...issues]
     mockBdList.mockResolvedValue({ status: 'ok', data: issues })
@@ -1123,8 +1090,8 @@ describe('IssueListView', () => {
     // the assertion: the LIST VIEW itself never paints the colour on
     // a non-P0 element.
     const issues = [
-      makeIssue({ id: 'beads-1', priority: p(1) }),
-      makeIssue({ id: 'beads-2', priority: p(2) }),
+      makeIssue({ id: 'beads-1', priority: 1 }),
+      makeIssue({ id: 'beads-2', priority: 2 }),
     ]
     mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
@@ -1546,8 +1513,8 @@ describe('IssueListView coverage follow-up', () => {
       mockBdList.mockResolvedValue({ status: 'ok', data: [] })
 
       useIssueFilterStore.getState().toggleStatus('open')
-      useIssueFilterStore.getState().togglePriority('P0')
-      useIssueFilterStore.getState().togglePriority('P1')
+      useIssueFilterStore.getState().togglePriority(0)
+      useIssueFilterStore.getState().togglePriority(1)
       useIssueFilterStore.getState().toggleType('bug')
       useIssueFilterStore.getState().toggleLabel('urgent')
       useIssueFilterStore.getState().toggleAssignee('alice')
@@ -1579,7 +1546,7 @@ describe('IssueListView coverage follow-up', () => {
       mockBdList.mockResolvedValue({ status: 'ok', data: [] })
 
       useIssueFilterStore.getState().toggleStatus('open')
-      useIssueFilterStore.getState().togglePriority('P0')
+      useIssueFilterStore.getState().togglePriority(0)
       useIssueFilterStore.getState().toggleType('bug')
       useIssueFilterStore.getState().toggleType('feature')
       useIssueFilterStore.getState().toggleLabel('urgent')
@@ -1609,7 +1576,7 @@ describe('IssueListView coverage follow-up', () => {
       mockBdList.mockResolvedValue({ status: 'ok', data: [] })
 
       useIssueFilterStore.getState().toggleStatus('open')
-      useIssueFilterStore.getState().togglePriority('P0')
+      useIssueFilterStore.getState().togglePriority(0)
       useIssueFilterStore.getState().toggleType('bug')
       useIssueFilterStore.getState().toggleLabel('urgent')
       useIssueFilterStore.getState().toggleLabel('frontend')
@@ -1639,7 +1606,7 @@ describe('IssueListView coverage follow-up', () => {
       mockBdList.mockResolvedValue({ status: 'ok', data: [] })
 
       useIssueFilterStore.getState().toggleStatus('open')
-      useIssueFilterStore.getState().togglePriority('P0')
+      useIssueFilterStore.getState().togglePriority(0)
       useIssueFilterStore.getState().toggleType('bug')
       useIssueFilterStore.getState().toggleLabel('urgent')
       useIssueFilterStore.getState().toggleAssignee('alice')
@@ -1771,7 +1738,7 @@ describe('IssueListView coverage follow-up', () => {
             ? [
                 makeIssue({
                   id: 'beads-gate',
-                  issue_type: 'gate' as Issue['issue_type'],
+                  issue_type: 'gate' as IssueRow['issue_type'],
                 }),
               ]
             : [makeIssue({ id: 'beads-task', issue_type: 'task' })],
@@ -1788,50 +1755,6 @@ describe('IssueListView coverage follow-up', () => {
     expect(screen.getByTestId('issue-row').getAttribute('data-issue-id')).toBe(
       'beads-gate'
     )
-  })
-
-  describe('priority filter shapes', () => {
-    // The store types priorities as "P0".."P4", but bd emits the
-    // bare integer and a value may already be numeric; both match.
-    it('matches a numeric priority in the store', async () => {
-      mockBdList.mockResolvedValue({
-        status: 'ok',
-        data: [
-          makeIssue({ id: 'beads-p2', priority: p(2) }),
-          makeIssue({ id: 'beads-p1', priority: p(1) }),
-        ],
-      })
-      useIssueFilterStore.setState({
-        priority: [2] as unknown as Issue['priority'][],
-      })
-
-      const { IssueListView } = await importSut()
-      render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
-
-      await waitFor(() => {
-        expect(screen.getAllByTestId('issue-row')).toHaveLength(1)
-      })
-      expect(
-        screen.getByTestId('issue-row').getAttribute('data-issue-id')
-      ).toBe('beads-p2')
-    })
-
-    it('matches nothing for an unparseable priority', async () => {
-      mockBdList.mockResolvedValue({
-        status: 'ok',
-        data: [makeIssue({ id: 'beads-p1', priority: p(1) })],
-      })
-      useIssueFilterStore.setState({
-        priority: ['xyz'] as unknown as Issue['priority'][],
-      })
-
-      const { IssueListView } = await importSut()
-      render(<IssueListView cwd="/fake" onOpenIssue={vi.fn()} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('list-empty')).toBeInTheDocument()
-      })
-    })
   })
 
   describe('compareIssues tiebreakers + status default', () => {
@@ -1855,8 +1778,8 @@ describe('IssueListView coverage follow-up', () => {
       // beads-1 in the mock so a stable sort + id tiebreaker is
       // the only thing that re-orders them to ['beads-1', 'beads-2'].
       const issues = [
-        makeIssue({ id: 'beads-2', priority: p(1) }),
-        makeIssue({ id: 'beads-1', priority: p(1) }),
+        makeIssue({ id: 'beads-2', priority: 1 }),
+        makeIssue({ id: 'beads-1', priority: 1 }),
       ]
       mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
@@ -2208,8 +2131,8 @@ describe('IssueListView coverage follow-up', () => {
       // A third click on the same header flips desc → asc and
       // exercises the ': asc' branch.
       const issues = [
-        makeIssue({ id: 'beads-1', priority: p(2) }),
-        makeIssue({ id: 'beads-2', priority: p(0) }),
+        makeIssue({ id: 'beads-1', priority: 2 }),
+        makeIssue({ id: 'beads-2', priority: 0 }),
       ]
       mockBdList.mockResolvedValue({ status: 'ok', data: issues })
 
@@ -2244,95 +2167,6 @@ describe('IssueListView coverage follow-up', () => {
         .getAllByTestId('issue-row')
         .map(r => r.getAttribute('data-issue-id'))
       expect(ids).toEqual(['beads-2', 'beads-1'])
-    })
-
-    it('sinks an out-of-range priority to the bottom of the priority sort', async () => {
-      // ponytail: priorityRank is the lookup `0..4 → 0..4`. The
-      // comparator wraps it with `?? Number.MAX_SAFE_INTEGER`
-      // (line 172-173) so a priority value that doesn't map to
-      // a known bucket (e.g. 99 — bd never emits this, but the
-      // comparator must remain deterministic) sinks to the
-      // bottom of the asc sort. The `p(99)` helper cast is the
-      // same shape used in the existing priority-tiebreaker
-      // test; we just push the value to 99 to miss the rank
-      // table.
-      const issues = [
-        makeIssue({ id: 'beads-1', priority: p(99) }),
-        makeIssue({ id: 'beads-2', priority: p(0) }),
-        makeIssue({ id: 'beads-3', priority: p(1) }),
-      ]
-      mockBdList.mockResolvedValue({ status: 'ok', data: issues })
-
-      const { IssueListView } = await importSut()
-      render(
-        <IssueListView
-          cwd="/fake"
-          onOpenIssue={vi.fn()}
-          containerHeight={400}
-        />
-      )
-
-      await waitFor(() => {
-        expect(screen.getAllByTestId('issue-row')).toHaveLength(3)
-      })
-
-      act(() => {
-        screen.getByTestId('sort-header-priority').click()
-      })
-
-      const ids = screen
-        .getAllByTestId('issue-row')
-        .map(r => r.getAttribute('data-issue-id'))
-      // asc: P0 (beads-2), P1 (beads-3), then the unknown
-      // priority (beads-1) at the bottom via the
-      // MAX_SAFE_INTEGER fallback.
-      expect(ids).toEqual(['beads-2', 'beads-3', 'beads-1'])
-    })
-
-    it('sinks two out-of-range priorities (line 172 pa fallback)', async () => {
-      // ponytail: the `pa ?? Number.MAX_SAFE_INTEGER` branch
-      // on line 172 is only hit when `a.priority` resolves to
-      // a value outside the 0..4 rank table. The single-99
-      // test above seeds the bdList with one out-of-range
-      // issue; depending on the sort algorithm's first
-      // comparison, `a` may never be the out-of-range row
-      // (TimSort picks `a` from the first run, which is
-      // influenced by the input order). This test seeds the
-      // list with TWO out-of-range priorities (plus one
-      // in-range anchor) so the comparator is guaranteed to
-      // run with `a` as the out-of-range row on at least one
-      // comparison — closing the line-172 branch-1 gap.
-      const issues = [
-        makeIssue({ id: 'beads-a', priority: p(99) }),
-        makeIssue({ id: 'beads-b', priority: p(99) }),
-        makeIssue({ id: 'beads-c', priority: p(0) }),
-      ]
-      mockBdList.mockResolvedValue({ status: 'ok', data: issues })
-
-      const { IssueListView } = await importSut()
-      render(
-        <IssueListView
-          cwd="/fake"
-          onOpenIssue={vi.fn()}
-          containerHeight={400}
-        />
-      )
-
-      await waitFor(() => {
-        expect(screen.getAllByTestId('issue-row')).toHaveLength(3)
-      })
-
-      act(() => {
-        screen.getByTestId('sort-header-priority').click()
-      })
-
-      const ids = screen
-        .getAllByTestId('issue-row')
-        .map(r => r.getAttribute('data-issue-id'))
-      // Both out-of-range rows share MAX_SAFE_INTEGER; the
-      // id tiebreaker sorts them alphabetically. The
-      // in-range P0 row comes first.
-      expect(ids).toEqual(['beads-c', 'beads-a', 'beads-b'])
     })
 
     it('activates a row on Space key (line 809 second branch)', async () => {
@@ -2392,108 +2226,6 @@ describe('IssueListView coverage follow-up', () => {
       row.focus()
       fireEvent.keyDown(row, { key: 'ArrowUp' })
       expect(onOpenIssue).not.toHaveBeenCalled()
-    })
-
-    it('renders the dep badge when dependent_count is null and dependency_count > 0 (line 856 fallback)', async () => {
-      // ponytail: the row's title cell wraps
-      // `issue.dependent_count` with `?? 0` (line 856) — the
-      // `??` right-hand side only runs when the count is null
-      // or undefined. The "Bare issue" test above covers the
-      // `dependency_count ?? 0` branch (line 855) but keeps
-      // `dependent_count` positive, so line 856's right side
-      // stays at 0 coverage. Swapping the two counts here
-      // exercises line 856's right side: dependency_count > 0
-      // keeps the badge visible so we can assert on its
-      // data-blocked-by attribute (= "1" because
-      // dependency_count was positive), and dependent_count =
-      // null triggers the `?? 0` fallback on line 856 (the
-      // data-blocks attribute stays absent because
-      // DependencyBadge only sets it when the count is > 0).
-      const issues = [
-        makeIssue({
-          id: 'beads-1',
-          title: 'Inverted counts',
-          dependency_count: 1,
-          dependent_count: null as unknown as number,
-        }),
-      ]
-      mockBdList.mockResolvedValue({ status: 'ok', data: issues })
-
-      const { IssueListView } = await importSut()
-      render(
-        <IssueListView
-          cwd="/fake"
-          onOpenIssue={vi.fn()}
-          containerHeight={200}
-        />
-      )
-
-      await waitFor(() => {
-        expect(screen.getByTestId('issue-row')).toBeInTheDocument()
-      })
-
-      const badge = screen.getByTestId('dep-badge')
-      // Line 855's left side (no ??) — dependency_count = 1.
-      expect(badge.getAttribute('data-blocked-by')).toBe('1')
-      // Line 856's right side (?? 0) — dependent_count = null
-      // was coerced to 0, so the badge has no data-blocks.
-      expect(badge.getAttribute('data-blocks')).toBeNull()
-    })
-
-    it('renders an issue with null labels and counts using the ?? defaults', async () => {
-      // ponytail: the row's title cell wraps `issue.labels`
-      // with `?? []` (line 847, 849) and wraps
-      // `dependency_count` / `dependent_count` with `?? 0`
-      // (lines 855-856). The existing `makeIssue` helper
-      // defaults all of these, so the `??` right-hand sides
-      // (the `[]` and the `0`) never ran. One it() with
-      // every optional set to `null` exercises all three
-      // fallbacks in a single render — labels: null proves
-      // the `?? []` branch on lines 847 & 849, and a mix of
-      // null and a positive value proves the `?? 0` defaults
-      // on lines 855-856 (the badge still renders because
-      // one count is non-zero, so we can assert on the
-      // data attributes).
-      const issues = [
-        makeIssue({
-          id: 'beads-1',
-          title: 'Bare issue',
-          labels: null as unknown as never,
-          // One count null, one positive — the badge renders
-          // (DependencyBadge returns null only when BOTH are 0),
-          // so we can read the data attributes to confirm the
-          // `?? 0` fallbacks produced the right wire values.
-          dependency_count: null as unknown as number,
-          dependent_count: 1,
-        }),
-      ]
-      mockBdList.mockResolvedValue({ status: 'ok', data: issues })
-
-      const { IssueListView } = await importSut()
-      render(
-        <IssueListView
-          cwd="/fake"
-          onOpenIssue={vi.fn()}
-          containerHeight={200}
-        />
-      )
-
-      await waitFor(() => {
-        expect(screen.getByTestId('issue-row')).toBeInTheDocument()
-      })
-
-      // No LabelChip rendered (the `[]` fallback won the
-      // ternary, so the map never ran).
-      expect(screen.queryByTestId('label-chip')).not.toBeInTheDocument()
-      // The dep badge still renders because the positive
-      // `dependent_count: 1` keeps DependencyBadge from
-      // returning null. The null `dependency_count` was
-      // coerced to `0` by the `??` on line 855, so the
-      // badge reports `data-blocked-by` as null/undefined
-      // (DependencyBadge only sets it when > 0).
-      const badge = screen.getByTestId('dep-badge')
-      expect(badge.getAttribute('data-blocked-by')).toBeNull()
-      expect(badge.getAttribute('data-blocks')).toBe('1')
     })
   })
 

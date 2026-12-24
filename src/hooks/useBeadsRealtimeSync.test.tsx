@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '@/store/workspace-store'
 import { useActivityStore } from '@/store/activity-store'
 import { facetsOf } from '@/test/facets'
 import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 
 vi.mock('@/lib/logger', () => ({
   logger: {
@@ -19,12 +20,13 @@ vi.mock('@/lib/logger', () => ({
 import { commands } from '@/lib/tauri-bindings'
 import type { ChangeCategories, Facets, WatcherBatch } from '@/lib/bindings'
 import {
-  beginWrite,
-  endWrite,
-  resetWritesForTests,
-} from '@/lib/issue-revisions'
+  dropWorkspaceRows,
+  getWorkspaceRows,
+  rowsLoaderKey,
+  useWorkspaceRows,
+} from '@/lib/workspace-rows'
+import { seedWorkspaceRows } from '@/test/workspace-rows'
 import {
-  confirmIssues,
   DEPENDENT_VIEWS_DELAY_MS,
   resetWatcherPositionsForTests,
   useBeadsRealtimeSync,
@@ -43,26 +45,22 @@ const unlistenFns = new Set<Unlisten>()
 
 const mockedListen = vi.mocked(listen)
 
-function makeIssue(overrides: Partial<Issue> = {}): Issue {
+function makeIssue(overrides: Partial<IssueRow> = {}): IssueRow {
   return {
     id: 'beads-1',
     title: 'Sample',
     status: 'open',
-    priority: 'P2',
+    priority: 2,
     issue_type: 'task',
     created_at: '2026-01-01T00:00:00Z',
     updated_at: null,
     closed_at: null,
-    description: null,
     owner: null,
     labels: [],
-    dependencies: [],
-    dependents: [],
     dependency_count: 0,
     dependent_count: 0,
     comment_count: 0,
     parent: null,
-    acceptance_criteria: null,
     external_ref: null,
     ...overrides,
   }
@@ -96,7 +94,6 @@ function renderWithClient(qc: QueryClient) {
 beforeEach(() => {
   vi.clearAllMocks()
   resetWatcherPositionsForTests()
-  resetWritesForTests()
   useActivityStore.setState({ byRepo: {} })
   listeners.clear()
   unlistenFns.clear()
@@ -146,7 +143,7 @@ const NONE: ChangeCategories = {
 }
 
 function baseline(
-  issues: Issue[],
+  issues: IssueRow[],
   revision = 1,
   session = SESSION
 ): WatcherBatch {
@@ -158,6 +155,7 @@ function baseline(
     upserts: issues,
     created: [],
     deleted: [],
+    pending: [],
     activity: [],
     categories: ALL,
   }
@@ -171,6 +169,8 @@ function delta(
     deleted = [],
     categories = { ...NONE, rows: true },
     activity = [],
+    order = null,
+    pending = [],
     repoPath = REPO,
     session = SESSION,
   }: Partial<WatcherBatch> = {}
@@ -183,6 +183,8 @@ function delta(
     upserts,
     created,
     deleted,
+    order,
+    pending,
     activity,
     categories,
   }
@@ -212,8 +214,9 @@ async function send(batch: WatcherBatch) {
   })
 }
 
-const LIST = ['beads', 'list', REPO, {}]
-const list = (qc: QueryClient) => qc.getQueryData<Issue[]>(LIST)
+/** The rows the views read (the workspace rows store). */
+const list = () => getWorkspaceRows(REPO)
+const seed = (rows: IssueRow[]) => seedWorkspaceRows(REPO, rows)
 
 describe('useBeadsRealtimeSync', () => {
   it('listens to the one batch event and stops on unmount', async () => {
@@ -239,59 +242,59 @@ describe('useBeadsRealtimeSync', () => {
     expect(late).toHaveBeenCalledOnce()
   })
 
-  it('writes a baseline into the unfiltered list and keeps unchanged rows', async () => {
+  it('writes a baseline into the rows store and keeps unchanged rows', async () => {
     const qc = makeQueryClient()
     const same = makeIssue({ id: 'a' })
-    qc.setQueryData(LIST, [same, makeIssue({ id: 'b', title: 'old' })])
+    seed([same, makeIssue({ id: 'b', title: 'old' })])
     await mount(qc)
 
     await send(
       baseline([makeIssue({ id: 'a' }), makeIssue({ id: 'b', title: 'new' })])
     )
-    await vi.waitFor(() => expect(list(qc)?.[1]?.title).toBe('new'))
-    expect(list(qc)?.[0]).toBe(same)
+    await vi.waitFor(() => expect(list()?.[1]?.title).toBe('new'))
+    expect(list()?.[0]).toBe(same)
   })
 
-  it('applies a 500-row delta to 10,000 rows with one list update', async () => {
+  it('applies a 500-row delta to 10,000 rows with one update of the views', async () => {
     const qc = makeQueryClient()
     const rows = Array.from({ length: 10_000 }, (_, i) =>
       makeIssue({ id: `c-${i}` })
     )
-    qc.setQueryData(LIST, rows)
+    seed(rows)
     await mount(qc)
     await send(baseline(rows))
-    const before = list(qc) ?? []
+    const before = list() ?? []
 
-    let updates = 0
-    const unsubscribe = qc.getQueryCache().subscribe(event => {
-      if (
-        event.type === 'updated' &&
-        event.query.queryHash === JSON.stringify(LIST)
-      ) {
-        updates += 1
-      }
+    let renders = 0
+    const view = renderHook(() => {
+      renders += 1
+      return useWorkspaceRows(REPO)
     })
+    const rendered = renders
     const changed = rows
       .slice(0, 500)
       .map(row => ({ ...row, status: 'closed' }))
     await send(delta(2, { upserts: changed }))
-    unsubscribe()
+    view.unmount()
 
-    expect(updates).toBe(1)
-    const after = list(qc) ?? []
+    expect(renders).toBe(rendered + 1)
+    const after = list() ?? []
     expect(after).toHaveLength(10_000)
     expect(after[0]?.status).toBe('closed')
     expect(after[500]).toBe(before[500])
   })
 
-  it('patches, appends and removes rows, also deleting from filtered lists', async () => {
+  it('patches, appends and removes rows, and forgets the detail of a deleted issue', async () => {
     const qc = makeQueryClient()
-    const filtered = ['beads', 'list', REPO, { status: ['open'] }]
-    qc.setQueryData(LIST, [makeIssue({ id: 'a' }), makeIssue({ id: 'b' })])
-    qc.setQueryData(filtered, [makeIssue({ id: 'b' })])
-    qc.setQueryData(['beads', 'show', REPO, 'b'], makeIssue({ id: 'b' }))
+    seed([makeIssue({ id: 'a' }), makeIssue({ id: 'b' })])
+    // The drawer's detail of `b`: an `Issue`, not a list row.
+    qc.setQueryData<Issue>(['beads', 'show', REPO, 'b'], {
+      ...makeIssue({ id: 'b' }),
+      description: 'Long text',
+      dependencies: [],
+    })
     await mount(qc)
-    await send(baseline(list(qc) ?? []))
+    await send(baseline(list() ?? []))
 
     await send(
       delta(2, {
@@ -300,17 +303,55 @@ describe('useBeadsRealtimeSync', () => {
         deleted: ['b'],
       })
     )
-    expect(list(qc)?.map(i => [i.id, i.title])).toEqual([
+    expect(list()?.map(i => [i.id, i.title])).toEqual([
       ['a', 'A2'],
       ['c', 'Sample'],
     ])
-    expect(qc.getQueryData(filtered)).toEqual([])
     expect(qc.getQueryData(['beads', 'show', REPO, 'b'])).toBeUndefined()
+  })
+
+  it('places a created row where the delta says bd lists it (A3)', async () => {
+    const qc = makeQueryClient()
+    seed([])
+    await mount(qc)
+    await send(baseline([makeIssue({ id: 'a' }), makeIssue({ id: 'b' })]))
+
+    await send(
+      delta(2, {
+        upserts: [makeIssue({ id: 'x' })],
+        created: ['x'],
+        order: ['x', 'a', 'b'],
+      })
+    )
+    await vi.waitFor(() =>
+      expect(list()?.map(i => i.id)).toEqual(['x', 'a', 'b'])
+    )
+  })
+
+  it('applies batches that arrive together in their order (A4)', async () => {
+    const qc = makeQueryClient()
+    seed([])
+    await mount(qc)
+    // The baseline waits on the cache (facets, in-flight fetches);
+    // the deltas behind it must not be written first.
+    await act(async () => {
+      emit(EVENT, {
+        ...baseline([makeIssue({ id: 'a', title: 'one' })]),
+        facets: facetsOf([makeIssue({ id: 'a' })]),
+      })
+      emit(EVENT, delta(2, { upserts: [makeIssue({ id: 'a', title: 'two' })] }))
+      emit(
+        EVENT,
+        delta(3, { upserts: [makeIssue({ id: 'a', title: 'three' })] })
+      )
+      await Promise.resolve()
+    })
+    await vi.waitFor(() => expect(list()?.map(i => i.title)).toEqual(['three']))
   })
 
   it('ignores replays, older sessions and other workspaces, in any order', async () => {
     const qc = makeQueryClient()
-    qc.setQueryData(LIST, [makeIssue({ id: 'a' })])
+    seed([makeIssue({ id: 'a' })])
     await mount(qc)
     await send(baseline([makeIssue({ id: 'a' })], 1))
     await send(delta(2, { upserts: [makeIssue({ id: 'a', title: 'two' })] }))
@@ -333,13 +374,13 @@ describe('useBeadsRealtimeSync', () => {
         upserts: [makeIssue({ id: 'a', title: 'x' })],
       })
     )
-    expect(list(qc)?.[0]?.title).toBe('two')
+    expect(list()?.[0]?.title).toBe('two')
     expect(commands.watcherResync).not.toHaveBeenCalled()
   })
 
   it('asks for one resync on a gap and applies the baseline that follows', async () => {
     const qc = makeQueryClient()
-    qc.setQueryData(LIST, [makeIssue({ id: 'a' })])
+    seed([makeIssue({ id: 'a' })])
     await mount(qc)
     await send(baseline([makeIssue({ id: 'a' })], 1))
 
@@ -351,13 +392,13 @@ describe('useBeadsRealtimeSync', () => {
     await send(delta(4, { upserts: [makeIssue({ id: 'a', title: 'four' })] }))
     expect(commands.watcherResync).toHaveBeenCalledOnce()
     expect(commands.watcherResync).toHaveBeenCalledWith(REPO)
-    expect(list(qc)?.[0]?.title).toBe('Sample')
+    expect(list()?.[0]?.title).toBe('Sample')
 
     await send(baseline([makeIssue({ id: 'a', title: 'four' })], 4))
     await act(async () => finish(true))
-    await vi.waitFor(() => expect(list(qc)?.[0]?.title).toBe('four'))
+    await vi.waitFor(() => expect(list()?.[0]?.title).toBe('four'))
     await send(delta(5, { upserts: [makeIssue({ id: 'a', title: 'five' })] }))
-    expect(list(qc)?.[0]?.title).toBe('five')
+    expect(list()?.[0]?.title).toBe('five')
   })
 
   it('treats a delta of a new session as a gap (missed baseline)', async () => {
@@ -367,52 +408,46 @@ describe('useBeadsRealtimeSync', () => {
     expect(commands.watcherResync).toHaveBeenCalledOnce()
   })
 
-  it('does not let an in-flight list fetch undo a delta', async () => {
+  it('asks for a baseline when a delta finds no rows to build on', async () => {
     const qc = makeQueryClient()
-    const old = makeIssue({ id: 'a', status: 'open' })
-    const fresh = makeIssue({ id: 'a', status: 'closed' })
-    qc.setQueryData(LIST, [old])
     await mount(qc)
-    await send(baseline([old]))
-    let resolveStale: (issues: Issue[]) => void = () => undefined
-    void qc
-      .fetchQuery({
-        queryKey: LIST,
-        staleTime: 0,
-        queryFn: () => new Promise<Issue[]>(r => (resolveStale = r)),
-      })
-      .catch(() => undefined)
-
-    await send(delta(2, { upserts: [fresh] }))
-    expect(list(qc)).toEqual([fresh])
-    await act(async () => {
-      resolveStale([old])
-      await Promise.resolve()
+    await send(baseline([makeIssue({ id: 'a' })], 1))
+    // The workspace was closed long enough for its rows to be dropped.
+    expect(dropWorkspaceRows(REPO)).toBe(true)
+    const facets = facetsOf([makeIssue({ id: 'a' })])
+    await send({
+      ...delta(2, { upserts: [makeIssue({ id: 'a', title: 'two' })] }),
+      facets,
     })
-    expect(list(qc)).toEqual([fresh])
-    expect(qc.getQueryState(LIST)?.isInvalidated).toBe(true)
+    await vi.waitFor(() =>
+      expect(commands.watcherResync).toHaveBeenCalledWith(REPO)
+    )
+    // Nothing of the refused batch was written.
+    expect(list()).toBeUndefined()
+    expect(qc.getQueryData(['beads', 'facets', REPO])).toBeUndefined()
+    await send(baseline([makeIssue({ id: 'a', title: 'two' })], 2))
+    await vi.waitFor(() => expect(list()?.[0]?.title).toBe('two'))
   })
 
-  it('does not let an in-flight list fetch overwrite the baseline', async () => {
+  it('settles a first load that failed once the baseline brings the rows', async () => {
     const qc = makeQueryClient()
-    const stale = makeIssue({ id: 'a', status: 'open' })
-    const fresh = makeIssue({ id: 'a', status: 'closed' })
-    let resolveStale: (issues: Issue[]) => void = () => undefined
-    void qc
+    const loader = rowsLoaderKey(REPO)
+    await qc
       .fetchQuery({
-        queryKey: LIST,
-        queryFn: () => new Promise<Issue[]>(r => (resolveStale = r)),
+        queryKey: loader,
+        queryFn: () => Promise.reject(new Error('bd timed out')),
       })
       .catch(() => undefined)
+    expect(qc.getQueryState(loader)?.status).toBe('error')
     await mount(qc)
-
-    await send(baseline([fresh]))
-    await vi.waitFor(() => expect(list(qc)).toEqual([fresh]))
-    await act(async () => {
-      resolveStale([stale])
-      await Promise.resolve()
-    })
-    expect(list(qc)).toEqual([fresh])
+    await send(baseline([makeIssue({ id: 'a' })]))
+    await vi.waitFor(() =>
+      expect(qc.getQueryState(loader)?.isInvalidated).toBe(true)
+    )
+    // A loader that succeeded is left alone.
+    qc.setQueryData(loader, 1)
+    await send(baseline([makeIssue({ id: 'a' })], 2))
+    expect(qc.getQueryState(loader)?.isInvalidated).toBe(false)
   })
 
   it('keeps the Rust facets of each batch, with stable references (E05)', async () => {
@@ -519,119 +554,97 @@ describe('useBeadsRealtimeSync', () => {
     })
   })
 
-  describe('edits in flight (B05)', () => {
-    it('holds back the watcher row of an issue being edited and confirms it afterwards', async () => {
-      const qc = makeQueryClient()
-      const optimistic = makeIssue({ id: 'a', title: 'mine' })
-      qc.setQueryData(LIST, [makeIssue({ id: 'a' }), makeIssue({ id: 'b' })])
-      await mount(qc)
-      await send(baseline(list(qc) ?? []))
-      beginWrite(REPO, 'a')
-      qc.setQueryData<Issue[]>(LIST, prev =>
-        prev?.map(i => (i.id === 'a' ? optimistic : i))
-      )
+  describe('edits (C3)', () => {
+    const VIEW = { categories: NONE }
 
-      // The watcher read started before the commit: old title.
+    it('shows the optimistic row, then the answer, as Rust sends them', async () => {
+      const qc = makeQueryClient()
+      await mount(qc)
+      await send(baseline([makeIssue({ id: 'a' }), makeIssue({ id: 'b' })]))
+      const other = list()?.[1]
+      const view = renderHook(() => useWorkspaceRows(REPO))
+
+      // The edit starts: the row the user typed, write in flight.
       await send(
         delta(2, {
-          upserts: [
-            makeIssue({ id: 'a', title: 'before' }),
-            makeIssue({ id: 'b', title: 'other' }),
-          ],
+          ...VIEW,
+          upserts: [makeIssue({ id: 'a', title: 'mine' })],
+          pending: ['a'],
         })
       )
-      expect(list(qc)?.map(i => i.title)).toEqual(['mine', 'other'])
+      expect(list()?.map(i => i.title)).toEqual(['mine', 'Sample'])
+      expect([...view.result.current.pending]).toEqual(['a'])
 
-      expect(endWrite(REPO, 'a', false)).toBe(true)
-      vi.mocked(commands.watcherConfirm).mockResolvedValueOnce({
-        status: 'ok',
-        data: {
-          session: SESSION,
-          revision: 3,
-          issues: [makeIssue({ id: 'a', title: 'mine (bd)' })],
-        },
-      })
-      await act(async () => {
-        expect(await confirmIssues(qc, REPO, ['a'])).toBe(true)
-      })
-      expect(list(qc)?.map(i => i.title)).toEqual(['mine (bd)', 'other'])
-    })
-
-    it('holds a confirmation row back while a newer edit runs', async () => {
-      const qc = makeQueryClient()
-      qc.setQueryData(LIST, [makeIssue({ id: 'a', title: 'second' })])
-      await mount(qc)
-      await send(baseline(list(qc) ?? []))
-      // The first edit settled; a second one started before the
-      // confirmation read came back.
-      beginWrite(REPO, 'a')
-      vi.mocked(commands.watcherConfirm).mockResolvedValueOnce({
-        status: 'ok',
-        data: {
-          session: SESSION,
-          revision: 2,
-          issues: [makeIssue({ id: 'a', title: 'first' })],
-        },
-      })
-      await act(async () => {
-        expect(await confirmIssues(qc, REPO, ['a'])).toBe(true)
-      })
-      expect(list(qc)?.map(i => i.title)).toEqual(['second'])
-      // The second edit's settle asks for its own confirmation.
-      expect(endWrite(REPO, 'a', false)).toBe(true)
-    })
-
-    it('keeps a deleted issue deleted, also when an edit was running', async () => {
-      const qc = makeQueryClient()
-      qc.setQueryData(LIST, [makeIssue({ id: 'a' })])
-      await mount(qc)
-      await send(baseline(list(qc) ?? []))
-      beginWrite(REPO, 'a')
-      await send(delta(2, { deleted: ['a'] }))
-      expect(list(qc)).toEqual([])
-      // The edit's settle must not bring it back.
-      expect(endWrite(REPO, 'a', true)).toBe(false)
-      vi.mocked(commands.watcherConfirm).mockResolvedValueOnce({
-        status: 'ok',
-        data: {
-          session: SESSION,
-          revision: 2,
-          issues: [makeIssue({ id: 'a' })],
-        },
-      })
-      await act(async () => {
-        await confirmIssues(qc, REPO, ['a'])
-      })
-      expect(list(qc)).toEqual([])
-    })
-
-    it('ignores a confirmation older than the last applied batch', async () => {
-      const qc = makeQueryClient()
-      qc.setQueryData(LIST, [makeIssue({ id: 'a' })])
-      await mount(qc)
-      await send(baseline(list(qc) ?? []))
+      // A read that started before the commit: Rust already laid
+      // the optimistic row over it, the other row is news.
       await send(
-        delta(2, { upserts: [makeIssue({ id: 'a', title: 'newer' })] })
+        delta(3, {
+          upserts: [
+            makeIssue({ id: 'a', title: 'mine' }),
+            makeIssue({ id: 'b', title: 'other' }),
+          ],
+          pending: ['a'],
+        })
       )
-      vi.mocked(commands.watcherConfirm).mockResolvedValueOnce({
-        status: 'ok',
-        data: {
-          session: SESSION,
-          revision: 1,
-          issues: [makeIssue({ id: 'a', title: 'old' })],
-        },
-      })
-      await act(async () => {
-        await confirmIssues(qc, REPO, ['a'])
-      })
-      expect(list(qc)?.[0]?.title).toBe('newer')
+      expect(list()?.map(i => i.title)).toEqual(['mine', 'other'])
+
+      // bd answered.
+      await send(
+        delta(4, {
+          ...VIEW,
+          upserts: [makeIssue({ id: 'a', title: 'mine (bd)' })],
+        })
+      )
+      expect(list()?.map(i => i.title)).toEqual(['mine (bd)', 'other'])
+      expect(view.result.current.pending.size).toBe(0)
+      expect(list()?.[1]).not.toBe(other)
+      view.unmount()
     })
 
-    it('reports a missing watcher so the caller can refetch', async () => {
+    it('shows the confirmed row again when bd refused the write', async () => {
       const qc = makeQueryClient()
-      await act(async () => {
-        expect(await confirmIssues(qc, REPO, ['a'])).toBe(false)
-      })
+      await mount(qc)
+      await send(baseline([makeIssue({ id: 'a', title: 'confirmed' })]))
+      await send(
+        delta(2, {
+          ...VIEW,
+          upserts: [makeIssue({ id: 'a', title: 'mine' })],
+          pending: ['a'],
+        })
+      )
+      expect(list()?.[0]?.title).toBe('mine')
+      await send(
+        delta(3, {
+          ...VIEW,
+          upserts: [makeIssue({ id: 'a', title: 'confirmed' })],
+        })
+      )
+      expect(list()?.[0]?.title).toBe('confirmed')
+    })
+
+    it('keeps a deleted issue deleted', async () => {
+      const qc = makeQueryClient()
+      qc.setQueryData(['beads', 'show', REPO, 'a'], makeIssue({ id: 'a' }))
+      await mount(qc)
+      await send(baseline([makeIssue({ id: 'a' })]))
+      await send(delta(2, { deleted: ['a'] }))
+      expect(list()).toEqual([])
+      expect(qc.getQueryData(['beads', 'show', REPO, 'a'])).toBeUndefined()
+    })
+
+    it('counts view-only batches apart from what a read saw', async () => {
+      const diag: Record<string, number> = {}
+      ;(
+        globalThis as { __collierDiag__?: Record<string, number> }
+      ).__collierDiag__ = diag
+      const qc = makeQueryClient()
+      await mount(qc)
+      await send(baseline([makeIssue({ id: 'a' })]))
+      await send(
+        delta(2, { ...VIEW, upserts: [makeIssue({ id: 'a', title: 'mine' })] })
+      )
+      expect(diag).toMatchObject({ batches: 2, viewUpdated: 1 })
+      expect(diag.issueUpdated).toBeUndefined()
     })
   })
 
@@ -647,6 +660,8 @@ describe('useBeadsRealtimeSync', () => {
       showB: ['beads', 'show', REPO, 'b'],
       commentsA: ['beads', 'comments', REPO, 'a'],
       commentsB: ['beads', 'comments', REPO, 'b'],
+      historyA: ['beads', 'history', REPO, 'a'],
+      rows: ['beads', 'rows', REPO],
       otherRepo: ['beads', 'ready', '/other'],
     }
 
@@ -654,9 +669,9 @@ describe('useBeadsRealtimeSync', () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       const qc = makeQueryClient()
       for (const key of Object.values(KEYS)) qc.setQueryData(key, [])
-      qc.setQueryData(LIST, [makeIssue({ id: 'a' }), makeIssue({ id: 'b' })])
+      seed([makeIssue({ id: 'a' }), makeIssue({ id: 'b' })])
       await mount(qc)
-      await send(baseline(list(qc) ?? []))
+      await send(baseline(list() ?? []))
       await act(async () => {
         vi.advanceTimersByTime(DEPENDENT_VIEWS_DELAY_MS + 1)
       })
@@ -677,7 +692,20 @@ describe('useBeadsRealtimeSync', () => {
       const stale = await staleAfter(
         delta(2, { upserts: [makeIssue({ id: 'a', title: 'renamed' })] })
       )
-      expect(stale).toEqual(['filtered', 'ready', 'showA'])
+      expect(stale).toEqual(['filtered', 'historyA', 'ready', 'showA'])
+    })
+
+    it('a batch that only moves the view marks nothing stale', async () => {
+      // The optimistic row of an edit, bd's answer or a rollback: bd
+      // holds nothing new, and the edit rereads its own detail.
+      const stale = await staleAfter(
+        delta(2, {
+          upserts: [makeIssue({ id: 'a', title: 'mine' })],
+          categories: NONE,
+          pending: ['a'],
+        })
+      )
+      expect(stale).toEqual([])
     })
 
     it('a comment reaches the comment view of that issue', async () => {
@@ -711,6 +739,7 @@ describe('useBeadsRealtimeSync', () => {
           'filtered',
           'gateList',
           'gates',
+          'historyA',
           'ready',
           'showA',
           'showB',

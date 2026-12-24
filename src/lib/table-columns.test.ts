@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import {
   clampWidth,
   DEFAULT_TABLE,
@@ -14,16 +15,8 @@ import {
   type TableConfig,
 } from './table-columns'
 
-const issue = (id: string, overrides: Partial<Issue> = {}): Issue =>
-  ({
-    id,
-    title: id,
-    status: 'open',
-    priority: 2,
-    issue_type: 'task',
-    created_at: '2026-12-01T00:00:00Z',
-    ...overrides,
-  }) as unknown as Issue
+const issue = (id: string, overrides: Partial<IssueRow> = {}): IssueRow =>
+  issueRow({ id, title: id, ...overrides })
 
 describe('table columns', () => {
   it('keeps the old six columns and width by default', () => {

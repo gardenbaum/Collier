@@ -14,29 +14,54 @@ import { ReadyView } from './issues/ReadyView'
 import { BlockedView } from './issues/BlockedView'
 import { SearchView } from './issues/SearchView'
 import { EpicView } from './views/EpicView'
-import { DepGraphView } from './views/DepGraphView'
-import { GatesView } from './views/GatesView'
-import { SwarmView } from './views/SwarmView'
-import { SyncStatusView } from './views/SyncStatusView'
-import { WorktreeListView } from './views/WorktreeListView'
 import { StatusOverviewView } from './views/StatusOverviewView'
-import { RawCommandPanel } from './raw/RawCommandPanel'
 import { AttentionView } from './views/AttentionView'
-import { ProjectsView } from './views/ProjectsView'
 import { ActivityView } from './views/ActivityView'
 import { AgentsView } from './views/AgentsView'
-import { DuplicatesView } from './views/DuplicatesView'
-import { MemoriesView } from './views/MemoriesView'
-import { SafetyView } from './views/SafetyView'
-import { TemplatesView } from './views/TemplatesView'
 
-// Tool views of the wave «Collier verbindet» load on first use, so
-// they stay out of the initial bundle.
+// The views a session usually opens (list, ready, blocked, search,
+// epics, status, attention, activity, agents) are in the main bundle.
+// The others load on first use (Native-02 B13).
 const ConnectionsView = lazy(() =>
   import('./views/ConnectionsView').then(m => ({ default: m.ConnectionsView }))
 )
 const ReportsView = lazy(() =>
   import('./views/ReportsView').then(m => ({ default: m.ReportsView }))
+)
+const DepGraphView = lazy(() =>
+  import('./views/DepGraphView').then(m => ({ default: m.DepGraphView }))
+)
+const GatesView = lazy(() =>
+  import('./views/GatesView').then(m => ({ default: m.GatesView }))
+)
+const SwarmView = lazy(() =>
+  import('./views/SwarmView').then(m => ({ default: m.SwarmView }))
+)
+const SyncStatusView = lazy(() =>
+  import('./views/SyncStatusView').then(m => ({ default: m.SyncStatusView }))
+)
+const WorktreeListView = lazy(() =>
+  import('./views/WorktreeListView').then(m => ({
+    default: m.WorktreeListView,
+  }))
+)
+const ProjectsView = lazy(() =>
+  import('./views/ProjectsView').then(m => ({ default: m.ProjectsView }))
+)
+const DuplicatesView = lazy(() =>
+  import('./views/DuplicatesView').then(m => ({ default: m.DuplicatesView }))
+)
+const MemoriesView = lazy(() =>
+  import('./views/MemoriesView').then(m => ({ default: m.MemoriesView }))
+)
+const SafetyView = lazy(() =>
+  import('./views/SafetyView').then(m => ({ default: m.SafetyView }))
+)
+const TemplatesView = lazy(() =>
+  import('./views/TemplatesView').then(m => ({ default: m.TemplatesView }))
+)
+const RawCommandPanel = lazy(() =>
+  import('./raw/RawCommandPanel').then(m => ({ default: m.RawCommandPanel }))
 )
 
 export interface ViewsRouterProps {
@@ -46,7 +71,17 @@ export interface ViewsRouterProps {
   onOpenIssue: (id: string) => void
 }
 
-export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
+export function ViewsRouter(props: ViewsRouterProps) {
+  // One boundary for every view: a view that loads on first use shows
+  // nothing for the moment its chunk takes.
+  return (
+    <Suspense fallback={null}>
+      <ActiveView {...props} />
+    </Suspense>
+  )
+}
+
+function ActiveView({ cwd, onOpenIssue }: ViewsRouterProps) {
   const activeView = useWorkspaceStore(s => s.activeView)
 
   switch (activeView) {
@@ -91,17 +126,9 @@ export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
     case 'templates':
       return <TemplatesView key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
     case 'connections':
-      return (
-        <Suspense fallback={null}>
-          <ConnectionsView key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
-        </Suspense>
-      )
+      return <ConnectionsView key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
     case 'reports':
-      return (
-        <Suspense fallback={null}>
-          <ReportsView key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
-        </Suspense>
-      )
+      return <ReportsView key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
     default:
       return null
   }

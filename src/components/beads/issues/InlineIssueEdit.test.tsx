@@ -3,18 +3,22 @@
  *
  * Contract: each inline cell renders the existing badge plus a
  * native `<select>` overlay; selecting a new value fires
- * `commands.bdUpdate(cwd, id, input)` with the minimal-diff
- * UpdateInput (only the changed field). The TanStack Query cache
- * for `['beads', 'list', cwd]` is patched optimistically (so the
- * UI updates instantly) and the watcher tick reconciles the value
- * via `useBeadsInvalidation`. On mutation error, the cache is
- * reverted and an error toast fires.
+ * `commands.bdUpdate(cwd, id, input, optimisticRow)` with the
+ * minimal-diff UpdateInput (only the changed field) and the list
+ * row the user should see meanwhile. Rust sends that row back as a
+ * watcher batch and takes it back when bd refuses the write; the
+ * cells never write list rows. On mutation error an error toast
+ * fires.
  */
 import { issuesFromFacetMocks } from '@/test/facet-fixtures'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { toIssueRow } from '@/test/issue-rows'
+import { getWorkspaceRows } from '@/lib/workspace-rows'
+import { seedWorkspaceRows } from '@/test/workspace-rows'
 
 const { mockBdUpdate, mockBdAssigneeListAll, mockBdListFacets } = vi.hoisted(
   () => ({
@@ -56,15 +60,6 @@ vi.mock('sonner', () => ({
 }))
 
 const importSut = () => import('./InlineIssueEdit')
-// `priorityToLabel` is `@internal` and lives in the sibling file
-// `./priority-label` (kept separate so `InlineIssueEdit.tsx` stays
-// components-only for `react-refresh/only-export-components`). Production
-// code only feeds it values from `ALL_PRIORITIES` (string form) or
-// `issue.priority` (bare integer form, via `priorityToValue`), so the
-// numeric + P-prefix edge-case branches are dead in the integration
-// tests above. Importing it directly lets us cover the defensive
-// fallbacks without spying on String.prototype or hacking through the
-// JSX.
 const importPriorityToLabel = () =>
   import('./priority-label').then(m => m.priorityToLabel)
 
@@ -72,7 +67,7 @@ const baseIssue: Issue = {
   id: 'beads-42',
   title: 'Original title',
   status: 'open',
-  priority: 'P2',
+  priority: 2,
   issue_type: 'task',
   created_at: '2026-06-17T00:00:00Z',
   updated_at: null,
@@ -88,6 +83,9 @@ const baseIssue: Issue = {
   acceptance_criteria: null,
   external_ref: null,
 }
+
+/** The list's row of `baseIssue`. */
+const baseRow: IssueRow = toIssueRow(baseIssue)
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -164,9 +162,14 @@ describe('InlineStatusEdit', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     })
-    expect(mockBdUpdate).toHaveBeenCalledWith('/fake', 'beads-42', {
-      status: 'in_progress',
-    })
+    expect(mockBdUpdate).toHaveBeenCalledWith(
+      '/fake',
+      'beads-42',
+      {
+        status: 'in_progress',
+      },
+      null
+    )
   })
 
   it('does NOT fire bdUpdate when the selected value equals the current value', async () => {
@@ -203,11 +206,7 @@ describe('InlinePriorityEdit', () => {
     const select = screen.getByTestId(
       'inline-priority-select'
     ) as HTMLSelectElement
-    // ponytail: option values are the bare integer 0..4 strings
-    // (matching the Rust wire format) and labels are the
-    // human-friendly "P0".."P4" form. The mutation handler reads
-    // `select.value` (the integer string) and the user sees
-    // `P1` in the dropdown label.
+    // Option values are the priority 0..4; labels read "P0".."P4".
     const values = Array.from(select.options).map(o => o.value)
     expect(values).toEqual(['0', '1', '2', '3', '4'])
     const labels = Array.from(select.options).map(o => o.textContent)
@@ -216,16 +215,7 @@ describe('InlinePriorityEdit', () => {
 
   it('fires bdUpdate with only the changed priority field on change', async () => {
     const { InlinePriorityEdit } = await importSut()
-    // ponytail: the <option value="..."> is the bare integer
-    // string 0..4 (matching the Rust wire format) — see the
-    // InlineIssueEdit component for the same convention. The
-    // mutation passes the wire shape straight through to
-    // `bd update`, and the deserialiser accepts both shapes, so
-    // the assertion below matches the actual call payload.
-    const updated: Issue = {
-      ...baseIssue,
-      priority: 0 as unknown as Issue['priority'],
-    }
+    const updated: Issue = { ...baseIssue, priority: 0 }
     mockBdUpdate.mockResolvedValue({ status: 'ok', data: updated })
     render(<InlinePriorityEdit cwd="/fake" issue={baseIssue} />)
     const select = screen.getByTestId(
@@ -237,9 +227,14 @@ describe('InlinePriorityEdit', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     })
-    expect(mockBdUpdate).toHaveBeenCalledWith('/fake', 'beads-42', {
-      priority: 0,
-    })
+    expect(mockBdUpdate).toHaveBeenCalledWith(
+      '/fake',
+      'beads-42',
+      {
+        priority: 0,
+      },
+      null
+    )
   })
 })
 
@@ -305,9 +300,14 @@ describe('InlineAssigneeEdit', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     })
-    expect(mockBdUpdate).toHaveBeenCalledWith('/fake', 'beads-42', {
-      assignee: 'bob',
-    })
+    expect(mockBdUpdate).toHaveBeenCalledWith(
+      '/fake',
+      'beads-42',
+      {
+        assignee: 'bob',
+      },
+      null
+    )
   })
 
   it('maps the (unassigned) sentinel to an empty assignee string', async () => {
@@ -330,9 +330,14 @@ describe('InlineAssigneeEdit', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalledTimes(1)
     })
-    expect(mockBdUpdate).toHaveBeenCalledWith('/fake', 'beads-42', {
-      assignee: '',
-    })
+    expect(mockBdUpdate).toHaveBeenCalledWith(
+      '/fake',
+      'beads-42',
+      {
+        assignee: '',
+      },
+      null
+    )
   })
 
   it('keeps an owner missing from the assignee catalog selected, so a no-op save does not unassign', async () => {
@@ -444,7 +449,7 @@ describe('InlineAssigneeEdit', () => {
 })
 
 describe('InlineIssueEdit — optimistic cache patch', () => {
-  it('patches the list cache optimistically on status change', async () => {
+  it('sends the optimistic list row with a status change', async () => {
     const { InlineStatusEdit } = await importSut()
     const { QueryClient, QueryClientProvider } =
       await import('@tanstack/react-query')
@@ -454,8 +459,8 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
         mutations: { retry: false },
       },
     })
-    const issueList: Issue[] = [baseIssue]
-    qc.setQueryData(['beads', 'list', '/fake'], issueList)
+    const issueList: IssueRow[] = [baseRow]
+    seedWorkspaceRows('/fake', issueList)
     // pending=true so the React state stays "in flight" long enough
     // to observe the patched cache; we resolve manually.
     let resolveUpdate: (v: { status: 'ok'; data: Issue }) => void = () =>
@@ -477,25 +482,25 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
     act(() => {
       setNativeSelect(select, 'in_progress')
     })
-    // While the mutation is pending, the cache should already
-    // reflect the optimistic patch (status=in_progress).
+    // The row the user should see goes to Rust with the write;
+    // Rust sends it back as a watcher batch (status=in_progress).
     await waitFor(() => {
-      const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
-      expect(cached?.[0]?.status).toBe('in_progress')
+      expect(mockBdUpdate.mock.calls[0]?.[3]).toEqual({
+        ...baseRow,
+        status: 'in_progress',
+      })
     })
-    // Resolve the mutation; the success path should preserve the
-    // optimistic value (now authoritative from the server response).
     await act(async () => {
       resolveUpdate({
         status: 'ok',
         data: { ...baseIssue, status: 'in_progress' },
       })
     })
-    const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
-    expect(cached?.[0]?.status).toBe('in_progress')
+    // The component itself never writes the list row.
+    expect(getWorkspaceRows('/fake')).toEqual([baseRow])
   })
 
-  it('reverts the cache patch on mutation error', async () => {
+  it('leaves the list row to Rust when the write fails', async () => {
     const { InlineStatusEdit } = await importSut()
     const { QueryClient, QueryClientProvider } =
       await import('@tanstack/react-query')
@@ -505,7 +510,7 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/fake'], [baseIssue])
+    seedWorkspaceRows('/fake', [baseRow])
     mockBdUpdate.mockRejectedValue({ type: 'NonZeroExit', stderr: 'denied' })
     render(
       <QueryClientProvider client={qc}>
@@ -521,12 +526,15 @@ describe('InlineIssueEdit — optimistic cache patch', () => {
     await waitFor(() => {
       expect(mockBdUpdate).toHaveBeenCalled()
     })
-    // After the error, the cache is reverted to the original
-    // status — the user's optimistic change didn't persist.
-    await waitFor(() => {
-      const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
-      expect(cached?.[0]?.status).toBe('open')
+    // Rust gives the confirmed row back when bd refuses the write;
+    // the list row was never changed here.
+    expect(mockBdUpdate.mock.calls[0]?.[3]).toEqual({
+      ...baseRow,
+      status: 'closed',
     })
+    const { toast } = await import('sonner')
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(getWorkspaceRows('/fake')?.[0]?.status).toBe('open')
   })
 })
 
@@ -768,29 +776,15 @@ describe('InlineIssueEdit — no-op guards', () => {
   // has. The status guard (L260) is already covered by the
   // 'does NOT fire bdUpdate when the selected value equals the
   // current value' test above. The priority guard (L347) and
-  // assignee guard (L442) live in the same shape but were not
-  // exercised — the priority guard uses `String(next) ===
-  // String(issue.priority)` so the test must pick a value whose
-  // string form matches the issue's current priority.
+  // assignee guard (L442) live in the same shape.
   it('InlinePriorityEdit does NOT fire bdUpdate when the selected value equals the current priority', async () => {
     const { InlinePriorityEdit } = await importSut()
-    // ponytail: the source compares `String(next) === String(issue.priority)`.
-    // The default baseIssue has `priority: 'P2'` so the wire value
-    // (priorityToValue('P2')) is '2' and the same-as-current
-    // comparison is `'2' === 'P2'` → false. Bump the issue to
-    // a numeric-string priority ('2') so the guard actually trips.
-    const issueP2AsWire: Issue = {
-      ...baseIssue,
-      priority: '2' as unknown as Issue['priority'],
-    }
-    mockBdUpdate.mockResolvedValue({ status: 'ok', data: issueP2AsWire })
-    render(<InlinePriorityEdit cwd="/fake" issue={issueP2AsWire} />)
+    mockBdUpdate.mockResolvedValue({ status: 'ok', data: baseIssue })
+    render(<InlinePriorityEdit cwd="/fake" issue={baseIssue} />)
     const select = screen.getByTestId(
       'inline-priority-select'
     ) as HTMLSelectElement
-    // The select's value (priorityToValue('2')) is '2' — same as
-    // the current priority. The guard should fire and skip the
-    // mutation.
+    // Selecting the current priority (2) skips the mutation.
     expect(select.value).toBe('2')
     act(() => {
       setNativeSelect(select, '2')
@@ -857,7 +851,7 @@ describe('InlineIssueEdit — no-op guards', () => {
   // patched with the matching field. Keeps the test surface
   // identical to the existing 'patches the list cache
   // optimistically on status change' test.
-  it('applyFieldToIssue priority arm patches the list cache optimistically', async () => {
+  it('applyFieldToIssue priority arm builds the optimistic list row', async () => {
     const { InlinePriorityEdit } = await importSut()
     const { QueryClient, QueryClientProvider } =
       await import('@tanstack/react-query')
@@ -867,7 +861,7 @@ describe('InlineIssueEdit — no-op guards', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/fake'], [baseIssue])
+    seedWorkspaceRows('/fake', [baseRow])
     let resolveUpdate: (v: { status: 'ok'; data: Issue }) => void = () =>
       undefined
     mockBdUpdate.mockImplementation(
@@ -887,19 +881,20 @@ describe('InlineIssueEdit — no-op guards', () => {
     act(() => {
       setNativeSelect(select, '0')
     })
-    // While the mutation is pending, the cache should already
-    // reflect the optimistic priority patch (priority=0).
+    // The optimistic row carries the new priority (priority=0).
     await waitFor(() => {
-      const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
-      expect(cached?.[0]?.priority).toBe(0)
+      expect(mockBdUpdate.mock.calls[0]?.[3]).toEqual({
+        ...baseRow,
+        priority: 0,
+      })
     })
     resolveUpdate({
       status: 'ok',
-      data: { ...baseIssue, priority: 0 as unknown as Issue['priority'] },
+      data: { ...baseIssue, priority: 0 },
     })
   })
 
-  it('applyFieldToIssue assignee arm patches the list cache optimistically', async () => {
+  it('applyFieldToIssue assignee arm builds the optimistic list row', async () => {
     const { InlineAssigneeEdit } = await importSut()
     const { QueryClient, QueryClientProvider } =
       await import('@tanstack/react-query')
@@ -909,7 +904,7 @@ describe('InlineIssueEdit — no-op guards', () => {
         mutations: { retry: false },
       },
     })
-    qc.setQueryData(['beads', 'list', '/fake'], [baseIssue])
+    seedWorkspaceRows('/fake', [baseRow])
     let resolveUpdate: (v: { status: 'ok'; data: Issue }) => void = () =>
       undefined
     mockBdUpdate.mockImplementation(
@@ -932,42 +927,14 @@ describe('InlineIssueEdit — no-op guards', () => {
     act(() => {
       setNativeSelect(select, 'bob')
     })
-    // While the mutation is pending, the cache should already
-    // reflect the optimistic assignee patch (owner='bob').
+    // The optimistic row carries the new assignee.
     await waitFor(() => {
-      const cached = qc.getQueryData<Issue[]>(['beads', 'list', '/fake'])
-      expect(cached?.[0]?.assignee).toBe('bob')
+      expect(mockBdUpdate.mock.calls[0]?.[3]).toMatchObject({
+        id: 'beads-42',
+        assignee: 'bob',
+      })
     })
     resolveUpdate({ status: 'ok', data: { ...baseIssue, assignee: 'bob' } })
-  })
-})
-
-describe('InlineIssueEdit — priority wire-format coverage', () => {
-  // ponytail: `priorityToValue` falls back to `String(p)` when the
-  // input is NOT a P-prefixed string (numeric priority, the
-  // serialized Rust wire-format). The default fixture uses the
-  // specta-style 'P2' string and so the fallback branch at L96
-  // was never reached. Render with a numeric priority so the
-  // fallback is exercised on both the select value and the
-  // data-priority attribute.
-  it('InlinePriorityEdit renders a numeric priority as the wire-format integer string', async () => {
-    const { InlinePriorityEdit } = await importSut()
-    const numericIssue: Issue = {
-      ...baseIssue,
-      priority: 2 as unknown as Issue['priority'],
-    }
-    render(<InlinePriorityEdit cwd="/fake" issue={numericIssue} />)
-    const select = screen.getByTestId(
-      'inline-priority-select'
-    ) as HTMLSelectElement
-    // The select control is controlled by priorityToValue(priority);
-    // for a numeric input priorityToValue returns String(p) — the
-    // wire-format integer. The matching DOM option has the value
-    // '2', so the React controlled select finds it.
-    expect(select.value).toBe('2')
-    // The data-priority attribute mirrors issue.priority directly
-    // (React stringifies the value into the DOM attribute).
-    expect(select.getAttribute('data-priority')).toBe('2')
   })
 })
 
@@ -1009,79 +976,11 @@ describe('InlineAssigneeEdit — assignees query error path', () => {
   })
 })
 
-// ponytail: `priorityToLabel` is the helper that bridges the two wire
-// shapes Rust's `#[repr(u8)] Serialize_repr` and specta's variant-name
-// string union produce. The component's integration tests above only
-// exercise the happy paths (string form via `ALL_PRIORITIES`, numeric
-// form via `priorityToValue`). The defensive fallbacks below cover
-// everything else: out-of-range integers, NaN/Infinity, non-P-prefixed
-// strings, and P-prefixed strings whose suffix isn't a valid integer.
-describe('priorityToLabel — direct unit tests (defensive fallbacks)', () => {
-  it('maps a bare integer 0..4 to the P-form (production wire format)', async () => {
-    // This is the path `priorityToValue(issue.priority)` would also
-    // take if `priorityToLabel` were ever called with the integer form
-    // directly (e.g. via the `PriorityDot` fallback). The numeric
-    // branch (`const n = Number(p)`) and its `in-range` arm must both
-    // fire to return `P2`.
+describe('priorityToLabel', () => {
+  it('renders 0..4 as "P0".."P4"', async () => {
     const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel(0 as unknown as Issue['priority'])).toBe('P0')
-    expect(priorityToLabel(2 as unknown as Issue['priority'])).toBe('P2')
-    expect(priorityToLabel(4 as unknown as Issue['priority'])).toBe('P4')
-  })
-
-  it('falls back to String(p) when the integer is out of range', async () => {
-    // 99 is finite and ≥0 but > 4, so the `Number.isFinite(n) && n >= 0 && n <= 4`
-    // guard fails and we hit `return String(p)` at the bottom of the
-    // function. The component never produces this shape, but if a
-    // future deserializer change widens the Rust enum and a stale
-    // frontend sees a value > 4, we still render *something* instead
-    // of crashing the `<option>` map.
-    const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel(99 as unknown as Issue['priority'])).toBe('99')
-    expect(priorityToLabel(-1 as unknown as Issue['priority'])).toBe('-1')
-  })
-
-  it('falls back to String(p) when the input is NaN or non-finite', async () => {
-    // `Number.isFinite(NaN)` is false → out-of-range branch → `String(NaN)`
-    // is `'NaN'`. Defensive: real data should never carry NaN, but the
-    // helper is the last line of defense before the DOM render.
-    const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel(Number.NaN as unknown as Issue['priority'])).toBe(
-      'NaN'
-    )
-    expect(
-      priorityToLabel(Number.POSITIVE_INFINITY as unknown as Issue['priority'])
-    ).toBe('Infinity')
-  })
-
-  it('returns the input unchanged when a P-prefixed string is out of range', async () => {
-    // The string branch fires (typeof p === 'string' && p.startsWith('P')),
-    // the parsed integer is finite but > 4, so the `n <= 4` arm fails
-    // and we hit `return p` (the defensive fallback). Same shape that
-    // a future specta bump might emit if the Rust enum gains a new
-    // variant the frontend hasn't picked up yet.
-    const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel('P9' as unknown as Issue['priority'])).toBe('P9')
-    expect(priorityToLabel('P42' as unknown as Issue['priority'])).toBe('P42')
-  })
-
-  it('returns the input unchanged when a P-prefixed string has a non-numeric suffix', async () => {
-    // `Number.parseInt('foo', 10)` is NaN → `Number.isFinite` is false
-    // → falls to `return p`. Same defensive shape as the out-of-range
-    // integer case above; covered separately so the failure mode is
-    // unambiguous if one branch regresses.
-    const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel('Pfoo' as unknown as Issue['priority'])).toBe('Pfoo')
-    expect(priorityToLabel('P-1' as unknown as Issue['priority'])).toBe('P-1')
-  })
-
-  it('falls back to String(p) when the input is not P-prefixed and not numeric', async () => {
-    // The outer `typeof p === 'string' && p.startsWith('P')` guard fails
-    // (no P prefix), so we drop into the numeric branch. `Number('foo')`
-    // is NaN → `Number.isFinite` is false → `return String(p)` returns
-    // the original input verbatim. Same shape as a future migration
-    // that renames the variant prefix.
-    const priorityToLabel = await importPriorityToLabel()
-    expect(priorityToLabel('foo' as unknown as Issue['priority'])).toBe('foo')
+    expect(priorityToLabel(0)).toBe('P0')
+    expect(priorityToLabel(2)).toBe('P2')
+    expect(priorityToLabel(4)).toBe('P4')
   })
 })

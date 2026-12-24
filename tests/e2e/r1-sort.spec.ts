@@ -17,7 +17,7 @@
  *
  * The "deterministic" assertion is satisfied by checking that:
  *   1. After clicking the priority header (asc), the FIRST row's
- *      `data-issue-priority` is `P0` — the highest-priority issue
+ *      `data-issue-priority` is the lowest number — the most urgent issue
  *      always sorts first ascending.
  *   2. After clicking it again (desc), the FIRST row's priority
  *      changes to one of the lower-priority buckets.
@@ -61,11 +61,9 @@ describe('Collier M1 R1 sortable columns', () => {
     // Read the priorities of the rendered (windowed) slice BEFORE
     // and AFTER the click. The fixture (scripts/make-fixture.sh)
     // ships 25 issues with priorities in {1,2,3,4} (P1..P4 — no P0)
-    // so the most-urgent bucket in this dataset is P1 (the `IssuePriority`
-    // enum serialises as the bare integer 1..4 via `#[repr(u8)]
-    // Serialize_repr`, so the `data-issue-priority` attribute is
-    // "1" not "P1"). Ascending sort must therefore put "1" at the
-    // top of the rendered slice.
+    // so the most-urgent bucket in this dataset is P1. The
+    // `data-issue-priority` attribute is the number ("1"), so an
+    // ascending sort must put "1" at the top of the rendered slice.
     const topPrioritiesAsc = await readRenderedPriorities(15)
     console.log(
       `[e2e:r1] top priorities after asc: ${topPrioritiesAsc.join(',')}`
@@ -153,20 +151,8 @@ async function readRenderedPriorities(n: number): Promise<string[]> {
   return out
 }
 
-/** Numeric rank for a priority string — mirrors the component's sort. */
+/** Numeric rank of a `data-issue-priority` value ("0".."4"). */
 function priorityRank(p: string): number {
-  switch (p) {
-    case 'P0':
-      return 0
-    case 'P1':
-      return 1
-    case 'P2':
-      return 2
-    case 'P3':
-      return 3
-    case 'P4':
-      return 4
-    default:
-      return Number.MAX_SAFE_INTEGER
-  }
+  const n = Number(p)
+  return Number.isInteger(n) && n >= 0 && n <= 4 ? n : Number.MAX_SAFE_INTEGER
 }

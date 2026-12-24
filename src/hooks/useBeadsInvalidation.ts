@@ -4,6 +4,17 @@ import { commands } from '@/lib/tauri-bindings'
 import { logger } from '@/lib/logger'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { isGateList } from '@/lib/watcher-batch'
+import { reconcilePosition } from '@/lib/watcher-sync'
+import { resyncWatcher } from '@/hooks/useBeadsRealtimeSync'
+
+/**
+ * How long a difference between the watcher's position and the last
+ * applied batch may be a batch still on its way.
+ */
+export const POSITION_SETTLE_MS = 300
+
+const sleep = (ms: number) =>
+  new Promise<void>(resolve => setTimeout(resolve, ms))
 
 /**
  * Views that change outside what the watcher reads: remotes and sync
@@ -52,6 +63,20 @@ export function useBeadsInvalidation(): void {
       })
       if (cwd === null) return
       const watched = await commands.watcherRefresh(cwd).catch(() => false)
+      if (watched) {
+        // A lost last batch has no successor to reveal the gap:
+        // compare with where the watcher stands (no bd call).
+        void commands
+          .watcherPosition(cwd)
+          .then(position =>
+            reconcilePosition(cwd, position, { resync: resyncWatcher }, () =>
+              sleep(POSITION_SETTLE_MS)
+            )
+          )
+          .catch((error: unknown) =>
+            logger.debug('watcher position unavailable', { error })
+          )
+      }
       void queryClient.invalidateQueries({
         queryKey: ['beads'],
         predicate: ({ queryKey }) =>

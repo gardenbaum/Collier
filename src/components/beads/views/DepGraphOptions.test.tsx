@@ -25,7 +25,7 @@ const node = (id: string, status = 'open'): GraphNode => ({
   id,
   title: `Issue ${id}`,
   status,
-  priority: 'P2',
+  priority: 2,
   issueType: 'task',
 })
 const dep = (source: string, target: string): GraphEdge => ({

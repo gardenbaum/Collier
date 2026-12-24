@@ -5,7 +5,7 @@
  * through `filterIssues`; the board must hold exactly the list's ids.
  */
 import { describe, expect, it } from 'vitest'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { buildBoard } from '@/lib/board'
 import { filterIssues, type IssueFilterSelection } from '@/lib/issue-filter'
 import fixture from '@/test/fixtures/filter-parity.json'
@@ -18,7 +18,7 @@ const EMPTY: IssueFilterSelection = {
   assignees: [],
 }
 
-const issues = fixture.issues as unknown as Issue[]
+const issues = fixture.issues as unknown as IssueRow[]
 const STATUSES = ['open', 'in_progress', 'blocked', 'closed']
 
 describe('filter parity (shared fixture)', () => {
@@ -40,7 +40,7 @@ describe('filter parity (shared fixture)', () => {
 })
 
 /** Deterministic 10,000-issue workspace. */
-function workspace(count: number): Issue[] {
+function workspace(count: number): IssueRow[] {
   let seed = 42
   const next = (n: number) => {
     seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648
@@ -54,14 +54,17 @@ function workspace(count: number): Issue[] {
     id: `w-${i}`,
     title: `Issue ${i}`,
     status: statuses[next(5)] ?? 'open',
-    priority: `P${next(5)}` as Issue['priority'],
-    issue_type: types[next(5)] as Issue['issue_type'],
+    priority: next(5) as IssueRow['priority'],
+    issue_type: types[next(5)] as IssueRow['issue_type'],
     created_at: '2026-12-01T00:00:00Z',
     assignee: people[next(5)],
     labels: Array.from({ length: next(3) }, () => ({
       name: labels[next(6)] ?? 'ui',
       color: null,
     })),
+    dependency_count: 0,
+    dependent_count: 0,
+    comment_count: 0,
   }))
 }
 
@@ -78,12 +81,12 @@ describe('filter cost at 10,000 issues', () => {
     const data = workspace(10_000)
     const selections: IssueFilterSelection[] = [
       { ...EMPTY, status: ['open'] },
-      { ...EMPTY, priority: ['P0', 'P1'] },
+      { ...EMPTY, priority: [0, 1] },
       { ...EMPTY, labels: ['ui', 'urgent'] },
       { ...EMPTY, assignees: ['ada', 'bob'], type: ['bug', 'feature'] },
       {
         status: ['open', 'in_progress', 'blocked'],
-        priority: ['P0', 'P2'],
+        priority: [0, 2],
         type: ['bug', 'task'],
         labels: ['ui'],
         assignees: ['ada'],

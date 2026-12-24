@@ -274,12 +274,7 @@ describe('Collier M4 R10 targeted real-time sync', () => {
     expect(mutatedRowId).toBeTruthy()
     const initial = await getCachedIssue(mutatedRowId)
     expect(initial).not.toBeNull()
-    // ponytail: the cache stores `priority` as a numeric 0..4
-    // (Rust `IssuePriority` is `#[repr(u8)] Serialize_repr` so the
-    // wire format is the bare integer, not "P0".."P4"). Coerce
-    // to `Number` BEFORE comparing so a future change that makes
-    // the bridge serialise as a string ("P0") still passes this
-    // assertion without a rework.
+    // The cache stores `priority` as the number 0..4.
     const originalPriority = Number(initial?.priority ?? NaN)
     expect(Number.isFinite(originalPriority)).toBe(true)
     expect(originalPriority).toBeGreaterThanOrEqual(0)

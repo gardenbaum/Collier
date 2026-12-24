@@ -193,22 +193,10 @@ describe('Collier M4 R9 multi-workspace switcher', () => {
     const alphaRow = await browser.waitUntil(
       async () => {
         const queries = await browser.execute(() => {
+          // The list is the workspace rows store, exposed for E2E.
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const client = (globalThis as any).__collierQueryClient__
-          if (!client) return []
-          return client
-            .getQueryCache()
-            .getAll()
-            .filter(
-              (q: { queryKey: readonly unknown[] }) =>
-                Array.isArray(q.queryKey) &&
-                q.queryKey[0] === 'beads' &&
-                q.queryKey[1] === 'list'
-            )
-            .flatMap((q: { state: { data: unknown } }) => {
-              const data = q.state.data
-              return Array.isArray(data) ? (data as { title?: string }[]) : []
-            })
+          const rows = (globalThis as any).__collierRows__
+          return rows === undefined ? [] : (rows() as { title?: string }[])
         })
         const match = queries.find((q: { title?: string }) =>
           (q.title ?? '').toLowerCase().includes('second workspace alpha')

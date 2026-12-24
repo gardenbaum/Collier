@@ -4,8 +4,9 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { i18n } from './i18n/config'
 import './i18n'
 import App from './App'
-import { commands } from './lib/tauri-bindings'
+import { commands, type IssuePriority } from './lib/tauri-bindings'
 import type { Issue, UpdateInput } from './lib/bindings'
+import { getWorkspaceRows, workspaceRowsStats } from './lib/workspace-rows'
 import { queryClient } from './lib/query-client'
 import { installQueryClient, useWorkspaceStore } from './store/workspace-store'
 import { installWorkspacePruning } from './lib/workspace-cache'
@@ -53,6 +54,14 @@ installWorkspacePruning(queryClient)
 if (import.meta.env.VITE_E2E === '1') {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).__collierQueryClient__ = queryClient
+  // The list rows are not in the query cache but in the rows store
+  // (`lib/workspace-rows`): the rows of `cwd`, or of every workspace
+  // kept when no path is given.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ;(globalThis as any).__collierRows__ = (cwd?: string) =>
+    (cwd === undefined ? workspaceRowsStats().workspaces : [cwd]).flatMap(
+      path => getWorkspaceRows(path) ?? []
+    )
   // ponytail: diag surface — track every watcher batch the React
   // side processes. `useBeadsRealtimeSync` increments these
   // counters per batch (and per created/updated/deleted row) so an E2E failure points at the layer
@@ -67,6 +76,7 @@ if (import.meta.env.VITE_E2E === '1') {
     droppedStale: 0,
     resync: 0,
     issueUpdated: 0,
+    viewUpdated: 0,
     issueCreated: 0,
     issueDeleted: 0,
     dataReset: 0,
@@ -129,9 +139,9 @@ if (import.meta.env.VITE_E2E === '1') {
   //      original fixture.
   //
   // This helper bypasses both: one `bd update` for status +
-  // priority (single lock acquisition, single watcher tick), and
-  // a synchronous cache patch so the React Query state matches
-  // the fixture the moment `revertIssue` resolves. The mutation
+  // priority (single lock acquisition, single watcher tick). The
+  // list row follows as a watcher batch with bd's answer, the
+  // cached detail is patched when `revertIssue` resolves. The mutation
   // flow itself is still covered by tests 1 / 2 / 3 — this
   // helper is the test-isolation contract, not a coverage gap.
   //
@@ -142,7 +152,7 @@ if (import.meta.env.VITE_E2E === '1') {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).__collierRevertIssue__ = async (
     issueId: string,
-    fields: { status?: string; priority?: number }
+    fields: { status?: string; priority?: IssuePriority }
   ): Promise<Issue> => {
     const cwd = useWorkspaceStore.getState().repoPath
     if (cwd === null) {
@@ -150,17 +160,11 @@ if (import.meta.env.VITE_E2E === '1') {
     }
     const input: UpdateInput = {}
     if (fields.status != null) input.status = fields.status
-    if (fields.priority != null) {
-      // IssuePriority is the specta string union "P0".."P4", but
-      // bd reads a bare integer 0..4 off the wire. The same dance
-      // `useIssueFieldUpdate` does in applyToIssue — see the
-      // ponytail in InlineIssueEdit.tsx for the full story.
-      input.priority = fields.priority as unknown as UpdateInput['priority']
-    }
+    if (fields.priority != null) input.priority = fields.priority
     // The spec's own inline edits may still hold the write lock when its
     // cleanup runs (the lock times out after 2 s). This is test
     // isolation, not the edit flow under test, so wait the lock out.
-    let result = await commands.bdUpdate(cwd, issueId, input)
+    let result = await commands.bdUpdate(cwd, issueId, input, null)
     for (
       let attempt = 1;
       attempt < 5 &&
@@ -169,7 +173,7 @@ if (import.meta.env.VITE_E2E === '1') {
       attempt++
     ) {
       await new Promise(resolve => setTimeout(resolve, 500))
-      result = await commands.bdUpdate(cwd, issueId, input)
+      result = await commands.bdUpdate(cwd, issueId, input, null)
     }
     if (result.status === 'error') {
       throw new Error(
@@ -177,18 +181,8 @@ if (import.meta.env.VITE_E2E === '1') {
       )
     }
     const updated = result.data
-    // ponytail: patch every cached list variant + the show slot
-    // in lockstep with `useIssueFieldUpdate.onSuccess`. The
-    // watcher's next batch will carry the same row within ~1s
-    // and patch again with the same value, which is a no-op —
-    // we just want the React Query state to be immediately
-    // consistent with the disk state so the test's `waitUntil`
-    // matches on the first poll instead of waiting for the
-    // watcher to fire.
-    queryClient.setQueriesData<Issue[]>(
-      { queryKey: ['beads', 'list', cwd] },
-      prev => (prev ? prev.map(i => (i.id === issueId ? updated : i)) : prev)
-    )
+    // The list row arrives as a watcher batch: Rust sends bd's
+    // answer right away. Only the detail is patched here.
     queryClient.setQueryData<Issue>(['beads', 'show', cwd, issueId], updated)
     return updated
   }

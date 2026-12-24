@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentInsights, Issue } from '@/lib/bindings'
+import type { AgentInsights } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import { issueLookup, resolveOverview } from './agents'
 
-const issue = (id: string): Issue =>
-  ({
-    id,
-    title: `T ${id}`,
-    status: 'open',
-    priority: 2,
-    issue_type: 'task',
-    created_at: '2026-01-01T00:00:00Z',
-  }) as unknown as Issue
+const issue = (id: string): IssueRow =>
+  issueRow({ id, title: `T ${id}`, created_at: '2026-01-01T00:00:00Z' })
 
 describe('agents', () => {
   it('resolves ids in order and skips unknown ones', () => {

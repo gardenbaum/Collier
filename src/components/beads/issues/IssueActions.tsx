@@ -18,9 +18,11 @@
  * forms and the pending/error state (Collier-0c0).
  *
  * State onion (per AGENTS.md): which form is open + drafts → `useState`;
- * the bd writes → TanStack Query `useMutation`. On success the list /
- * show caches are patched (close / reopen) or the issue is dropped
- * (delete), and every other `['beads', …]` view refetches.
+ * the bd writes → TanStack Query `useMutation`. On success the cached
+ * detail is patched (close / reopen / claim) or removed (delete), and
+ * every `['beads', …]` view refetches. The list rows come from the
+ * watcher: Rust sends the answered row as a batch right away, and a
+ * deleted issue leaves the list with the watcher's next read.
  */
 import {
   useEffect,
@@ -75,16 +77,12 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
   const target: ActionTarget = { cwd, id: issue.id }
 
   /**
-   * Patch the cached copies of the issue the write was started for,
+   * Patch the cached detail of the issue the write was started for,
    * then refetch the rest. The target comes from the mutation
    * variables, not the props: the user may have followed a dependency
    * link while the write ran, and the drawer now shows another issue.
    */
   const applyUpdated = (at: ActionTarget, updated: Issue) => {
-    queryClient.setQueriesData<Issue[]>(
-      { queryKey: ['beads', 'list', at.cwd] },
-      prev => (prev ? prev.map(i => (i.id === updated.id ? updated : i)) : prev)
-    )
     queryClient.setQueryData<Issue>(['beads', 'show', at.cwd, at.id], prev =>
       // Keep the drawer's dependency arrays: close/reopen return the
       // bare issue without them.
@@ -117,9 +115,13 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
   // write (Collier-3rb).
   const claimMutation = useMutation({
     mutationFn: async (input: ActionTarget) => {
-      const result = await commands.bdUpdate(input.cwd, input.id, {
-        claim: true,
-      })
+      // No optimistic row: who the claim assigns is bd's to say.
+      const result = await commands.bdUpdate(
+        input.cwd,
+        input.id,
+        { claim: true },
+        null
+      )
       if (result.status === 'ok') return result.data
       throw result.error
     },
@@ -148,10 +150,6 @@ export function IssueActions({ cwd, issue, onDeleted }: IssueActionsProps) {
       throw result.error
     },
     onSuccess: (_data, input) => {
-      queryClient.setQueriesData<Issue[]>(
-        { queryKey: ['beads', 'list', input.cwd] },
-        prev => (prev ? prev.filter(i => i.id !== input.id) : prev)
-      )
       queryClient.removeQueries({
         queryKey: ['beads', 'show', input.cwd, input.id],
       })

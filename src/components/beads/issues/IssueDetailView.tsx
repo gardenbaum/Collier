@@ -124,9 +124,9 @@ export function IssueDetailView({
   // the watcher's `bd list` and the baseline's `show` refetch for
   // seconds while the tab showed nothing but "Loading…" (Collier-40m).
   // Seeding happens only from a real `bd show` result: the `show`
-  // cache itself is also overwritten by list- and update-shaped
-  // issues (watcher patches, inline edits), whose dependency lists
-  // are not authoritative.
+  // cache itself is also overwritten by the answers of writes
+  // (inline edits, the drawer's actions), whose dependency lists
+  // are not authoritative. List rows (`IssueRow`) never go in here.
   const showQuery = useQuery({
     queryKey: ['beads', 'show', cwd, issueId],
     queryFn: async () => {

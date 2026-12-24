@@ -23,6 +23,8 @@ import {
   useBeadsRealtimeSync,
 } from '@/hooks/useBeadsRealtimeSync'
 import { useWorkspaceStore } from '@/store/workspace-store'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { toIssueRow } from '@/test/issue-rows'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fn.
 // `bdShow` is the only command that fires on mount; `bdComments` and
@@ -86,7 +88,7 @@ const issueFixture = {
   id: 'beads-42',
   title: 'Fix the thing',
   status: 'open' as const,
-  priority: 'P1' as const,
+  priority: 1 as const,
   issue_type: 'bug' as const,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: null,
@@ -103,6 +105,9 @@ const issueFixture = {
   acceptance_criteria: null,
   external_ref: null,
 }
+
+/** The list's row of `issueFixture`, as the watcher sends it. */
+const rowFixture: IssueRow = toIssueRow(issueFixture)
 
 const commentsFixture = [
   {
@@ -447,7 +452,8 @@ describe('IssueDetailView', () => {
       await waitFor(() => {
         expect(handlers.has('beads-watcher-batch')).toBe(true)
       })
-      const batch = (revision: number, kind: string, issue: object) => ({
+      // The watcher sends list rows, not details.
+      const batch = (revision: number, kind: string, issue: IssueRow) => ({
         payload: {
           repoPath: '/repo',
           session: 1,
@@ -456,6 +462,7 @@ describe('IssueDetailView', () => {
           upserts: [issue],
           created: [],
           deleted: [],
+          pending: [],
           activity: [],
           categories: {
             rows: true,
@@ -466,8 +473,8 @@ describe('IssueDetailView', () => {
           },
         },
       })
-      handlers.get('beads-watcher-batch')?.(batch(1, 'baseline', issueFixture))
-      return (issue: object) =>
+      handlers.get('beads-watcher-batch')?.(batch(1, 'baseline', rowFixture))
+      return (issue: IssueRow) =>
         handlers.get('beads-watcher-batch')?.(batch(2, 'delta', issue))
     }
 
@@ -489,7 +496,7 @@ describe('IssueDetailView', () => {
         status: 'ok',
         data: [...commentsFixture, external],
       })
-      emitUpdated({ ...issueFixture, comment_count: 3 })
+      emitUpdated({ ...rowFixture, comment_count: 3 })
 
       await waitFor(() => {
         expect(screen.getAllByTestId('comment-row')).toHaveLength(3)
@@ -517,7 +524,7 @@ describe('IssueDetailView', () => {
           ...historyFixture,
         ],
       })
-      emitUpdated({ ...issueFixture, status: 'closed' })
+      emitUpdated({ ...rowFixture, status: 'closed' })
 
       await waitFor(() => {
         expect(screen.getAllByTestId('history-row')).toHaveLength(3)
@@ -631,9 +638,14 @@ describe('IssueDetailView', () => {
       fireEvent.click(screen.getByTestId('inline-description-save'))
 
       await waitFor(() => {
-        expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-          description: 'A clearer description for the widget.',
-        })
+        expect(mockBdUpdate).toHaveBeenCalledWith(
+          '/repo',
+          'beads-42',
+          {
+            description: 'A clearer description for the widget.',
+          },
+          null
+        )
       })
     })
 

@@ -21,7 +21,8 @@
  */
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
-import type { IssuePriority, IssueType } from '@/lib/bindings'
+import type { IssueType } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 import type { ScheduleFilter } from '@/lib/schedule'
 
 export interface IssueFilter {
@@ -82,13 +83,25 @@ function complete(filter: IssueFilter): Required<IssueFilter> {
 }
 
 /**
- * Persisted shape. The `version` is bumped to 2 so an old v1 entry
- * (which serialised as a bare `IssueFilter`) is treated as an empty
- * map by Zustand's `migrate` step rather than silently feeding into
- * the new `byRepo` field.
+ * Persisted shape (version 3). v1 was a bare `IssueFilter` without
+ * per-repo scoping and is discarded; v2 held priorities as
+ * "P0".."P4" and is converted by `migrate`.
  */
 interface PersistedShape {
   byRepo: Record<string, IssueFilter>
+}
+
+/**
+ * A stored filter with its priorities as 0..4. Filters saved before
+ * the numeric form held "P0".."P4"; anything else is dropped.
+ */
+export function migrateStoredFilter(filter: IssueFilter): IssueFilter {
+  const stored: readonly unknown[] = filter.priority ?? []
+  const priority = stored.flatMap<IssuePriority>(p => {
+    const n = typeof p === 'string' ? Number(/^P?([0-4])$/.exec(p)?.[1]) : p
+    return n === 0 || n === 1 || n === 2 || n === 3 || n === 4 ? [n] : []
+  })
+  return { ...filter, priority }
 }
 
 export const useIssueFilterStore = create<IssueFilterState>()(
@@ -222,7 +235,7 @@ export const useIssueFilterStore = create<IssueFilterState>()(
       }),
       {
         name: 'collier-issue-filter',
-        version: 2,
+        version: 3,
         // Persist only the by-repo map; the in-memory fields are
         // derived from `_activeRepoPath` + the map on hydrate.
         partialize: state => ({
@@ -259,11 +272,20 @@ export const useIssueFilterStore = create<IssueFilterState>()(
           if (fromVersion < 2) {
             return { byRepo: {} }
           }
-          // Defensive default for unexpected versions — Zustand
-          // calls migrate before merge, so we always return the
-          // expected shape.
           const obj = persistedState as Partial<PersistedShape> | undefined
-          return { byRepo: obj?.byRepo ?? {} }
+          const byRepo = obj?.byRepo ?? {}
+          // Unexpected (newer) versions pass through; Zustand calls
+          // migrate before merge, so the shape is always returned.
+          if (fromVersion > 2) return { byRepo }
+          // v2 → v3: priorities were stored as "P0".."P4".
+          return {
+            byRepo: Object.fromEntries(
+              Object.entries(byRepo).map(([repo, filter]) => [
+                repo,
+                migrateStoredFilter(filter),
+              ])
+            ),
+          }
         },
       }
     ),

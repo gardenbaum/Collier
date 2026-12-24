@@ -20,18 +20,21 @@ export function recordVisibleLatency(ms: number): void {
 }
 
 /**
- * Measure from now until the frame after the caller's cache update.
- * `frame` is injectable for tests.
+ * Measure until the frame after the caller's cache update, from
+ * `started` (when the batch arrived; default: now). Call it once the
+ * cache holds the batch, so the frame measured is one that can show
+ * it. `now` and `frame` are injectable for tests.
  */
 export function measureUntilVisible(
   now: () => number = () => performance.now(),
-  frame: (cb: () => void) => void = cb => requestAnimationFrame(() => cb())
+  frame: (cb: () => void) => void = cb => requestAnimationFrame(() => cb()),
+  started: number = now()
 ): void {
-  const started = now()
   frame(() => recordVisibleLatency(now() - started))
 }
 
-function nearestRank(sorted: readonly number[], pct: number): number {
+/** The nearest-rank percentile `pct` of ascending `sorted`; 0 if empty. */
+export function nearestRank(sorted: readonly number[], pct: number): number {
   if (sorted.length === 0) return 0
   const rank = Math.max(1, Math.ceil((sorted.length * pct) / 100))
   return sorted[Math.min(rank, sorted.length) - 1] ?? 0

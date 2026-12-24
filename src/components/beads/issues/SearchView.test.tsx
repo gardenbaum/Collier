@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import { render } from '@/test/test-utils'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { hasQueryOperator } from './search-syntax'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fns.
@@ -36,45 +37,39 @@ vi.mock('@/lib/logger', () => ({
 
 const importSut = () => import('./SearchView')
 
-const issueA = {
+const issueA: IssueRow = {
   id: 'beads-1',
   title: 'Ship T19',
-  status: 'open' as const,
-  priority: 'P1' as const,
-  issue_type: 'task' as const,
+  status: 'open',
+  priority: 1,
+  issue_type: 'task',
   created_at: '2026-06-16T00:00:00Z',
   updated_at: null,
   closed_at: null,
-  description: null,
   owner: null,
   labels: [],
-  dependencies: [],
   dependency_count: 0,
   dependent_count: 0,
   comment_count: 0,
   parent: null,
-  acceptance_criteria: null,
   external_ref: null,
 }
 
-const issueB = {
+const issueB: IssueRow = {
   id: 'beads-2',
   title: 'Wire sidebar',
-  status: 'in_progress' as const,
-  priority: 'P0' as const,
-  issue_type: 'bug' as const,
+  status: 'in_progress',
+  priority: 0,
+  issue_type: 'bug',
   created_at: '2026-06-16T00:00:00Z',
   updated_at: null,
   closed_at: null,
-  description: null,
   owner: null,
   labels: [],
-  dependencies: [],
   dependency_count: 0,
   dependent_count: 0,
   comment_count: 0,
   parent: null,
-  acceptance_criteria: null,
   external_ref: null,
 }
 

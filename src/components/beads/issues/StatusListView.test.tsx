@@ -4,7 +4,7 @@
  * Contract: StatusListView delegates to `queryFn(cwd)` via TanStack
  * Query, shows a loading skeleton while the query is pending, shows
  * an error state when the Result is `error`, and renders one row
- * per `Issue` on success. The per-status copy (heading, empty-state
+ * per `IssueRow` on success. The per-status copy (heading, empty-state
  * icon / title / body, error fallback) and the testid prefix come
  * from props. The wrapper-specific tests for `BlockedView` /
  * `ReadyView` cover the per-status props; this suite exercises the
@@ -15,6 +15,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { Inbox } from 'lucide-react'
 import { render } from '@/test/test-utils'
+import type { IssueRow } from '@/lib/tauri-bindings'
 
 vi.mock('@/lib/logger', () => ({
   logger: {
@@ -27,51 +28,44 @@ vi.mock('@/lib/logger', () => ({
 
 const importSut = () => import('./StatusListView')
 
-const issueA = {
+const issueA: IssueRow = {
   id: 'beads-7',
   title: 'Waiting on review',
-  status: 'blocked' as const,
-  priority: 'P2' as const,
-  issue_type: 'task' as const,
+  status: 'blocked',
+  priority: 2,
+  issue_type: 'task',
   created_at: '2026-06-16T00:00:00Z',
   updated_at: null,
   closed_at: null,
-  description: null,
   owner: null,
   labels: [],
-  dependencies: [],
   dependency_count: 1,
   dependent_count: 0,
   comment_count: 0,
   parent: null,
-  acceptance_criteria: null,
   external_ref: null,
 }
 
-const issueB = {
+const issueB: IssueRow = {
   id: 'beads-8',
   title: 'Blocked by infra',
-  status: 'blocked' as const,
-  priority: 'P3' as const,
-  issue_type: 'chore' as const,
+  status: 'blocked',
+  priority: 3,
+  issue_type: 'chore',
   created_at: '2026-06-16T00:00:00Z',
   updated_at: null,
   closed_at: null,
-  description: null,
   owner: null,
   labels: [],
-  dependencies: [],
   dependency_count: 2,
   dependent_count: 0,
   comment_count: 0,
   parent: null,
-  acceptance_criteria: null,
   external_ref: null,
 }
 
-type IssueFixture = typeof issueA
 type FetchResult =
-  { status: 'ok'; data: IssueFixture[] } | { status: 'error'; error: unknown }
+  { status: 'ok'; data: IssueRow[] } | { status: 'error'; error: unknown }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -106,7 +100,7 @@ describe('StatusListView', () => {
   it('calls queryFn with the provided cwd', async () => {
     const queryFn = vi.fn(async () => ({
       status: 'ok' as const,
-      data: [] as (typeof issueA)[],
+      data: [] as IssueRow[],
     }))
 
     const { StatusListView } = await importSut()
@@ -179,7 +173,7 @@ describe('StatusListView', () => {
   it('renders the empty state when the result is an empty array', async () => {
     const queryFn = vi.fn(async () => ({
       status: 'ok' as const,
-      data: [] as (typeof issueA)[],
+      data: [] as IssueRow[],
     }))
 
     const { StatusListView } = await importSut()
@@ -208,7 +202,7 @@ describe('StatusListView', () => {
 
   it('renders the error state when queryFn returns an error result', async () => {
     const queryFn = vi.fn(async () => ({
-      status: 'error' as const,
+      status: 'error',
       error: { type: 'NotARepo', path: '/fake' },
     }))
 
@@ -315,7 +309,7 @@ describe('StatusListView', () => {
         title: `Issue ${i + 1}`,
       }))
 
-    async function renderList(data: () => IssueFixture[], cwd = '/fake') {
+    async function renderList(data: () => IssueRow[], cwd = '/fake') {
       const queryFn = vi.fn(async () => ({
         status: 'ok' as const,
         data: data(),

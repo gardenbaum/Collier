@@ -3,9 +3,8 @@
  * backed by `bd list --json`.
  *
  * Data: one unfiltered dataset per workspace (`useFilteredIssues` over
- * `useBeadList`, the
- * `['beads', 'list', cwd, {}]` cache that the watcher patches in
- * place). The sidebar's filter selection (`useIssueFilterStore`) and
+ * `useBeadList`, the workspace rows store that the watcher sync
+ * writes). The sidebar's filter selection (`useIssueFilterStore`) and
  * the column sort are applied locally (`src/lib/issue-filter.ts`,
  * `src/lib/issue-sort.ts`), so changing a filter never spawns bd.
  * The header row, the rows and the filter chips live in

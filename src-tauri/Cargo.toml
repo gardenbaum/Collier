@@ -110,6 +110,8 @@ libc = "0.2"
 tempfile = "3"
 
 # Optimize for smaller binary size in release builds
+divan = "0.1.21"
+
 [profile.release]
 codegen-units = 1        # Better LLVM optimization (slower build, smaller binary)
 lto = true               # Link-time optimizations
@@ -117,3 +119,6 @@ opt-level = "s"          # Optimize for size over speed
 panic = "abort"          # Don't include panic unwinding code
 strip = true             # Remove debug symbols
 
+[[bench]]
+name = "core"
+harness = false

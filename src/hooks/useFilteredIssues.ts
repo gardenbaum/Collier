@@ -17,14 +17,13 @@
  */
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { Issue } from '@/lib/bindings'
+import { commands, type IssueRow } from '@/lib/tauri-bindings'
 import { filterIssues } from '@/lib/issue-filter'
-import { commands } from '@/lib/tauri-bindings'
 import { useBeadList, type BeadListState } from '@/hooks/useBeadList'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
 import { useMinuteClock } from '@/hooks/useClock'
 
-const EMPTY_ISSUES: Issue[] = []
+const EMPTY_ISSUES: IssueRow[] = []
 
 function useGateIssues(cwd: string, enabled: boolean) {
   return useQuery({
@@ -43,14 +42,17 @@ function useGateIssues(cwd: string, enabled: boolean) {
  * child per change) are history, not work: the list hides them unless
  * the Type filter asks for events. The State tab of an issue shows them.
  */
-function withoutEvents(issues: Issue[]): Issue[] {
+function withoutEvents(issues: IssueRow[]): IssueRow[] {
   return issues.some(i => i.issue_type === 'event')
     ? issues.filter(i => i.issue_type !== 'event')
     : issues
 }
 
 /** Append gates the dataset doesn't already hold. */
-function withGates(issues: Issue[], gates: Issue[] | undefined): Issue[] {
+function withGates(
+  issues: IssueRow[],
+  gates: IssueRow[] | undefined
+): IssueRow[] {
   if (!gates || gates.length === 0) return issues
   const known = new Set(issues.map(i => i.id))
   const extra = gates.filter(g => !known.has(g.id))
@@ -70,7 +72,7 @@ export interface FilteredIssues {
   /** The gate query while the Gate type filter is active, else null. */
   gates: GateQueryState | null
   /** Issues matching the sidebar filters, in bd's order. */
-  issues: Issue[]
+  issues: IssueRow[]
 }
 
 export function useFilteredIssues(cwd: string): FilteredIssues {
@@ -84,7 +86,7 @@ export function useFilteredIssues(cwd: string): FilteredIssues {
   const gatesActive = type.includes('gate')
   const gates = useGateIssues(cwd, gatesActive)
   const gateData = gatesActive ? gates.data : undefined
-  const issues = useMemo<Issue[]>(
+  const issues = useMemo<IssueRow[]>(
     () =>
       filterIssues(
         withGates(

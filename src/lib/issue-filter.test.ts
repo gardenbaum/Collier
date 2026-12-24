@@ -1,24 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import {
   filterIssues,
   isEmptySelection,
   matchesFilters,
-  priorityNumber,
   type IssueFilterSelection,
 } from './issue-filter'
 
-const issue = (
-  overrides: Omit<Partial<Issue>, 'priority'> & { priority?: number }
-): Issue =>
-  ({
-    id: 'c-1',
-    title: 't',
-    status: 'open',
-    priority: 2,
-    issue_type: 'task',
-    ...overrides,
-  }) as unknown as Issue
+const issue = (overrides: Partial<IssueRow>): IssueRow =>
+  issueRow({ id: 'c-1', title: 't', ...overrides })
 
 const none: IssueFilterSelection = {
   status: [],
@@ -27,15 +18,6 @@ const none: IssueFilterSelection = {
   labels: [],
   assignees: [],
 }
-
-describe('priorityNumber', () => {
-  it('accepts the store, wire and plain string shapes', () => {
-    expect(priorityNumber('P3')).toBe(3)
-    expect(priorityNumber(1)).toBe(1)
-    expect(priorityNumber('4')).toBe(4)
-    expect(Number.isNaN(priorityNumber('xyz'))).toBe(true)
-  })
-})
 
 describe('filterIssues', () => {
   const issues = [
@@ -63,7 +45,7 @@ describe('filterIssues', () => {
 
   it('ORs values within status, priority, type and assignee', () => {
     expect(ids({ status: ['open', 'closed'] })).toEqual(['a', 'b', 'd'])
-    expect(ids({ priority: ['P0', 'P1'] })).toEqual(['a', 'b', 'c'])
+    expect(ids({ priority: [0, 1] })).toEqual(['a', 'b', 'c'])
     expect(ids({ type: ['bug', 'epic'] })).toEqual(['b'])
     expect(ids({ assignees: ['alice', 'bob'] })).toEqual(['a', 'c'])
   })
@@ -75,15 +57,15 @@ describe('filterIssues', () => {
 
   it('never matches unassigned issues against an assignee filter', () => {
     expect(
-      matchesFilters(issues[1] as Issue, { ...none, assignees: ['x'] })
+      matchesFilters(issues[1] as IssueRow, { ...none, assignees: ['x'] })
     ).toBe(false)
   })
 
   it('ANDs the dimensions', () => {
-    expect(ids({ priority: ['P1'], status: ['in_progress'] })).toEqual(['c'])
-    expect(
-      ids({ priority: ['P1'], labels: ['urgent'], type: ['bug'] })
-    ).toEqual([])
+    expect(ids({ priority: [1], status: ['in_progress'] })).toEqual(['c'])
+    expect(ids({ priority: [1], labels: ['urgent'], type: ['bug'] })).toEqual(
+      []
+    )
   })
 })
 
@@ -103,8 +85,8 @@ describe('schedule filter', () => {
 
   it('evaluates at the current time without `now`', () => {
     const sel = { ...none, schedule: ['overdue' as const] }
-    expect(matchesFilters(issues[0] as Issue, sel)).toBe(true)
-    expect(matchesFilters(issues[2] as Issue, sel)).toBe(false)
+    expect(matchesFilters(issues[0] as IssueRow, sel)).toBe(true)
+    expect(matchesFilters(issues[2] as IssueRow, sel)).toBe(false)
   })
 
   it('ignores an empty schedule selection', () => {

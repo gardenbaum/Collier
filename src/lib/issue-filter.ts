@@ -20,13 +20,12 @@
  *
  * An empty dimension does not filter. Dimensions combine with AND.
  */
-import type { Issue } from '@/lib/bindings'
+import type { IssuePriority, IssueRow } from '@/lib/tauri-bindings'
 import { matchesSchedule, type ScheduleFilter } from '@/lib/schedule'
 
 export interface IssueFilterSelection {
   status: readonly string[]
-  /** "P0".."P4" (store shape) or 0..4 (wire shape); both accepted. */
-  priority: readonly (string | number)[]
+  priority: readonly IssuePriority[]
   type: readonly string[]
   labels: readonly string[]
   assignees: readonly string[]
@@ -34,17 +33,6 @@ export interface IssueFilterSelection {
   schedule?: readonly ScheduleFilter[]
   /** Evaluation time for `schedule`, ms since epoch (default: now). */
   now?: number
-}
-
-/**
- * Normalise a priority to its integer form. `bd list --json` emits
- * the bare integer 0..4 at runtime even though the generated TS type
- * advertises "P0".."P4", and the filter store holds the string form.
- */
-export function priorityNumber(p: string | number): number {
-  if (typeof p === 'number') return p
-  if (p.startsWith('P')) return Number.parseInt(p.slice(1), 10)
-  return Number(p)
 }
 
 /** True when no dimension of `sel` is set. */
@@ -61,21 +49,20 @@ export function isEmptySelection(sel: IssueFilterSelection): boolean {
 
 /** Does `issue` pass every set dimension of `sel`? */
 export function matchesFilters(
-  issue: Issue,
+  issue: IssueRow,
   sel: IssueFilterSelection
 ): boolean {
   if (sel.status.length > 0 && !sel.status.includes(issue.status)) {
     return false
   }
-  if (sel.priority.length > 0) {
-    const p = priorityNumber(issue.priority)
-    if (!sel.priority.some(want => priorityNumber(want) === p)) return false
+  if (sel.priority.length > 0 && !sel.priority.includes(issue.priority)) {
+    return false
   }
   if (sel.type.length > 0 && !sel.type.includes(issue.issue_type)) {
     return false
   }
   if (sel.labels.length > 0) {
-    const names = new Set((issue.labels ?? []).map(l => l.name))
+    const names = new Set(issue.labels.map(l => l.name))
     if (!sel.labels.every(l => names.has(l))) return false
   }
   if (sel.assignees.length > 0) {
@@ -96,9 +83,9 @@ export function matchesFilters(
  * its reference (and memoized consumers don't recompute).
  */
 export function filterIssues(
-  issues: Issue[],
+  issues: IssueRow[],
   sel: IssueFilterSelection
-): Issue[] {
+): IssueRow[] {
   if (isEmptySelection(sel)) return issues
   return issues.filter(issue => matchesFilters(issue, sel))
 }

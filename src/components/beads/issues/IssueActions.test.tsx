@@ -4,8 +4,12 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/test-utils'
 import type { Issue } from '@/lib/bindings'
+import { toIssueRow } from '@/test/issue-rows'
+import { getWorkspaceRows } from '@/lib/workspace-rows'
+import { seedWorkspaceRows } from '@/test/workspace-rows'
 import { issueCommands, registerCommands } from '@/lib/commands'
 import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
@@ -38,7 +42,7 @@ const openIssue: Issue = {
   id: 'beads-42',
   title: 'Original title',
   status: 'open',
-  priority: 'P2',
+  priority: 2,
   issue_type: 'task',
   created_at: '2026-06-17T00:00:00Z',
   updated_at: null,
@@ -80,9 +84,14 @@ describe('IssueActions', () => {
     fireEvent.click(screen.getByTestId('issue-action-claim'))
 
     await waitFor(() => {
-      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        claim: true,
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        {
+          claim: true,
+        },
+        null
+      )
     })
   })
 
@@ -150,6 +159,40 @@ describe('IssueActions', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('issue-close-form')).toBeNull()
     })
+  })
+
+  it('merges the answer into the detail and leaves the list row to the watcher', async () => {
+    const detail: Issue = {
+      ...openIssue,
+      description: 'Long text',
+      dependencies: [{ dependency_id: 'beads-7', dependency_type: 'blocks' }],
+    }
+    // `bd close` answers the bare issue, without the dependency arrays.
+    const { dependencies: _dependencies, ...bare } = detail
+    const answer: Issue = { ...bare, status: 'closed' }
+    mockBdClose.mockResolvedValue({ status: 'ok', data: answer })
+    const qc = new QueryClient()
+    const showKey = ['beads', 'show', '/repo', 'beads-42']
+    seedWorkspaceRows('/repo', [toIssueRow(detail)])
+    qc.setQueryData<Issue>(showKey, detail)
+    const { IssueActions } = await importSut()
+    render(
+      <QueryClientProvider client={qc}>
+        <IssueActions cwd="/repo" issue={detail} onDeleted={vi.fn()} />
+      </QueryClientProvider>
+    )
+
+    fireEvent.click(screen.getByTestId('issue-action-close'))
+    fireEvent.click(screen.getByTestId('issue-close-confirm'))
+
+    await waitFor(() => {
+      expect(qc.getQueryData<Issue>(showKey)).toEqual({
+        ...detail,
+        status: 'closed',
+      })
+    })
+    // The list row is Rust's to send (the answer arrives as a batch).
+    expect(getWorkspaceRows('/repo')).toEqual([toIssueRow(detail)])
   })
 
   it('closes without a reason when the field stays empty', async () => {
@@ -285,9 +328,14 @@ describe('IssueActions', () => {
     })
 
     await waitFor(() => {
-      expect(mockBdUpdate).toHaveBeenCalledWith('/repo', 'beads-42', {
-        claim: true,
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        '/repo',
+        'beads-42',
+        {
+          claim: true,
+        },
+        null
+      )
     })
   })
 

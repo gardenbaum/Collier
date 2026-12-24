@@ -22,8 +22,8 @@
  * Each child row, when expanded, is a clickable button that opens
  * the issue detail via `onOpenIssue`.
  *
- * State onion: server state lives in TanStack Query
- * (`['beads', 'list', cwd, {}]` keyspace), expand/collapse state is a
+ * State onion: the issue rows come from `useBeadList` (the
+ * workspace rows store), expand/collapse state is a
  * local `useState<Set<string>>` of expanded epic ids. Default: all
  * epics expanded — the user can collapse the ones they don't care
  * about; collapsing on view change is the follow-up (persisted
@@ -38,7 +38,7 @@ import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ChevronDown, ChevronRight, Layers, Plus } from 'lucide-react'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { executeCommand, useCommandContext } from '@/lib/commands'
@@ -281,7 +281,7 @@ const skeletonBarStyle: CSSProperties = {
 }
 
 /** Progress fraction for an epic: closed children / total children. */
-function computeProgress(children: Issue[]): {
+function computeProgress(children: IssueRow[]): {
   closed: number
   total: number
   percent: number
@@ -290,22 +290,6 @@ function computeProgress(children: Issue[]): {
   const closed = children.filter(c => c.status === 'closed').length
   const percent = total === 0 ? 0 : Math.round((closed / total) * 100)
   return { closed, total, percent }
-}
-
-// ponytail: `IssuePriority` is `#[repr(u8)] Serialize_repr` on the Rust
-// side, so `bd list --json` emits priority as a bare integer 0..4
-// (not the P0..P4 string the generated TS type advertises). Calling
-// `localeCompare` on a number throws TypeError and crashes the app,
-// which the r5 e2e spec surfaces as the "Something went wrong"
-// fallback. Use a numeric lookup instead — same shape as the M1
-// IssueListView `priorityRank`, kept local so the dependency on
-// the runtime data shape is explicit at the call site.
-const priorityRank: Record<number, number> = {
-  0: 0, // P0
-  1: 1, // P1
-  2: 2, // P2
-  3: 3, // P3
-  4: 4, // P4
 }
 
 export function EpicView({
@@ -327,15 +311,8 @@ export function EpicView({
     const epics = issues
       .filter(i => i.issue_type === 'epic' && i.parent == null)
       // Stable order: highest priority first, then by id for determinism.
-      // Uses the numeric `priorityRank` lookup — see comment above
-      // for why the generated TS `IssuePriority` string type lies.
-      .sort((a, b) => {
-        const pa = priorityRank[Number(a.priority)] ?? Number.MAX_SAFE_INTEGER
-        const pb = priorityRank[Number(b.priority)] ?? Number.MAX_SAFE_INTEGER
-        if (pa !== pb) return pa - pb
-        return a.id.localeCompare(b.id)
-      })
-    const childrenByParent = new Map<string, Issue[]>()
+      .sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id))
+    const childrenByParent = new Map<string, IssueRow[]>()
     for (const issue of issues) {
       const parentId: string | null = issue.parent ?? null
       if (parentId === null) continue
@@ -546,8 +523,8 @@ export function EpicView({
 }
 
 interface EpicTreeRowProps {
-  epic: Issue
-  epicChildren: Issue[]
+  epic: IssueRow
+  epicChildren: IssueRow[]
   isExpanded: boolean
   /**
    * M5 keyboard navigation: highlights the active epic so the user
@@ -743,7 +720,7 @@ function EpicTreeRow({
 }
 
 interface ChildrenListProps {
-  epicChildren: Issue[]
+  epicChildren: IssueRow[]
   /** M5 keyboard navigation: highlight the row matching this id. */
   selectedRowId: string | null
   onOpenIssue: (id: string) => void

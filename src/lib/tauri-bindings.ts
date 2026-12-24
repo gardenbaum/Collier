@@ -18,7 +18,12 @@
  */
 
 export { commands } from './bindings'
-export type { AppPreferences, BdError, Value } from './bindings'
+export type { AppPreferences, BdError, IssueRow, Value } from './bindings'
+
+import type { Issue } from './bindings'
+
+/** Issue priority as it crosses the IPC bridge: 0 (highest) to 4. */
+export type IssuePriority = Issue['priority']
 
 /**
  * Resolved value of every fallible command. tauri-specta inlines this

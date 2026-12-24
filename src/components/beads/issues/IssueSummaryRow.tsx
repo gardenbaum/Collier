@@ -11,7 +11,7 @@
  * clone pair between the two views.
  *
  * This component factors out the row markup. The parent supplies the
- * `testidPrefix` and the `Issue`. The keyboard-selection visual is
+ * `testidPrefix` and the `IssueRow`. The keyboard-selection visual is
  * driven by the `isKeyboardSelected` boolean — the parent already
  * computes it from `useWorkspaceStore(s => s.selectedRowId)`.
  *
@@ -33,7 +33,7 @@
  * testid-prefix contract.
  */
 import type { CSSProperties, Ref } from 'react'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { PriorityDot } from './badges/PriorityDot'
 import { TypeIcon } from './badges/TypeIcon'
 import { StatusPill } from './badges/StatusPill'
@@ -43,7 +43,7 @@ import { KeyboardNavRow } from './KeyboardNavRow'
 
 export interface IssueSummaryRowProps {
   /** The issue to render. */
-  issue: Issue
+  issue: IssueRow
   /** M5 keyboard navigation: highlights the row matching the cursor. */
   isKeyboardSelected: boolean
   /**
@@ -82,8 +82,8 @@ export function IssueSummaryRow({
       <StatusPill status={issue.status} />
       <span style={titleStyle}>{issue.title}</span>
       <DependencyBadge
-        blockedBy={issue.dependency_count ?? 0}
-        blocks={issue.dependent_count ?? 0}
+        blockedBy={issue.dependency_count}
+        blocks={issue.dependent_count}
       />
       <span style={idStyle}>{issue.id}</span>
     </KeyboardNavRow>

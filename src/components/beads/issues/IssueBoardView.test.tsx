@@ -1,11 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import { IssuesArea } from './IssuesArea'
 import { COLUMN_VIEWPORT_PX } from './IssueBoardView'
 import { useIssueLayoutStore } from '@/store/issue-layout-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
+import { applyBatchToRows } from '@/lib/workspace-rows'
+import { watcherBatch } from '@/test/workspace-rows'
 
 const { mockBdList, mockBdUpdate, mockBdStatuses } = vi.hoisted(() => ({
   mockBdList: vi.fn(),
@@ -23,16 +26,27 @@ vi.mock('@/lib/tauri-bindings', () => ({
 
 const REPO = '/repo'
 
-function issue(id: string, overrides: Partial<Issue> = {}): Issue {
-  return {
-    id,
-    title: `Title ${id}`,
-    status: 'open',
-    priority: 2 as unknown as Issue['priority'],
-    issue_type: 'task',
-    created_at: '2026-12-01T00:00:00Z',
-    ...overrides,
-  }
+function issue(id: string, overrides: Partial<IssueRow> = {}): IssueRow {
+  return issueRow({ id, title: `Title ${id}`, ...overrides })
+}
+
+/**
+ * What Rust does when a write starts with an optimistic row: it
+ * sends the row as a watcher batch at once, so the card moves.
+ */
+function showAsRust(cwd: string, optimistic: IssueRow | null) {
+  if (optimistic === null) return
+  act(() => void applyBatchToRows(watcherBatch(cwd, { upserts: [optimistic] })))
+}
+
+/** `bd update` answers `data`, after Rust showed the optimistic row. */
+function bdUpdateAnswers(data: IssueRow) {
+  mockBdUpdate.mockImplementation(
+    (cwd: string, _id: string, _input, optimistic: IssueRow | null) => {
+      showAsRust(cwd, optimistic)
+      return Promise.resolve({ status: 'ok', data })
+    }
+  )
 }
 
 function dataTransfer() {
@@ -59,11 +73,14 @@ beforeEach(() => {
       issue('c-2', { status: 'in_progress', assignee: 'amy' }),
     ],
   })
-  mockBdUpdate.mockImplementation((_cwd: string, id: string, input) =>
-    Promise.resolve({
-      status: 'ok',
-      data: issue(id, { status: input.status as string }),
-    })
+  mockBdUpdate.mockImplementation(
+    (cwd: string, id: string, input, optimistic: IssueRow | null) => {
+      showAsRust(cwd, optimistic)
+      return Promise.resolve({
+        status: 'ok',
+        data: issue(id, { status: input.status as string }),
+      })
+    }
   )
 })
 
@@ -90,9 +107,14 @@ describe('IssueBoardView', () => {
     fireEvent.dragOver(target, { dataTransfer: transfer })
     fireEvent.drop(target, { dataTransfer: transfer })
     await waitFor(() =>
-      expect(mockBdUpdate).toHaveBeenCalledWith(REPO, 'c-1', {
-        status: 'closed',
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        REPO,
+        'c-1',
+        {
+          status: 'closed',
+        },
+        expect.objectContaining({ id: 'c-1', status: 'closed' })
+      )
     )
     await waitFor(() =>
       expect(
@@ -121,9 +143,14 @@ describe('IssueBoardView', () => {
     const card = await screen.findByTestId('board-card-c-2')
     fireEvent.keyDown(card, { key: 'ArrowLeft', altKey: true })
     await waitFor(() =>
-      expect(mockBdUpdate).toHaveBeenCalledWith(REPO, 'c-2', {
-        status: 'open',
-      })
+      expect(mockBdUpdate).toHaveBeenCalledWith(
+        REPO,
+        'c-2',
+        {
+          status: 'open',
+        },
+        expect.objectContaining({ id: 'c-2', status: 'open' })
+      )
     )
     fireEvent.keyDown(card, { key: 'ArrowLeft' })
     fireEvent.click(screen.getByTestId('board-card-c-1'))
@@ -131,10 +158,7 @@ describe('IssueBoardView', () => {
   })
 
   it('keeps the focus on a card moved with the keyboard', async () => {
-    mockBdUpdate.mockResolvedValue({
-      status: 'ok',
-      data: issue('c-2', { status: 'open', assignee: 'amy' }),
-    })
+    bdUpdateAnswers(issue('c-2', { status: 'open', assignee: 'amy' }))
     render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
     const card = await screen.findByTestId('board-card-c-2')
     card.focus()
@@ -271,10 +295,7 @@ describe('IssueBoardView', () => {
     it('moves the last card of a long column by keyboard and keeps focus', async () => {
       const data = many(501)
       mockBdList.mockResolvedValue({ status: 'ok', data })
-      mockBdUpdate.mockResolvedValue({
-        status: 'ok',
-        data: issue('c-501', { status: 'in_progress' }),
-      })
+      bdUpdateAnswers(issue('c-501', { status: 'in_progress' }))
       render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
       await screen.findByTestId('board-card-c-001')
       scrollColumn('open', 501 * 80)
@@ -282,9 +303,14 @@ describe('IssueBoardView', () => {
       last.focus()
       fireEvent.keyDown(last, { key: 'ArrowRight', altKey: true })
       await waitFor(() =>
-        expect(mockBdUpdate).toHaveBeenCalledWith(REPO, 'c-501', {
-          status: 'in_progress',
-        })
+        expect(mockBdUpdate).toHaveBeenCalledWith(
+          REPO,
+          'c-501',
+          {
+            status: 'in_progress',
+          },
+          expect.objectContaining({ id: 'c-501', status: 'in_progress' })
+        )
       )
       await waitFor(() => {
         const moved = within(
@@ -306,10 +332,7 @@ describe('IssueBoardView', () => {
           status: 'ok',
           data: [...many(300), issue('c-999', { status: 'in_progress' })],
         })
-        mockBdUpdate.mockResolvedValue({
-          status: 'ok',
-          data: issue('c-999', { status: 'open' }),
-        })
+        bdUpdateAnswers(issue('c-999', { status: 'open' }))
         render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
         const card = await screen.findByTestId('board-card-c-999')
         // jsdom has no layout: report the virtual height as scrollHeight

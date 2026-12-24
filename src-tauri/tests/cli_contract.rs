@@ -8,7 +8,7 @@ use std::process::Command;
 
 use serde_json::Value;
 use tauri_app_lib::beads_export_for_tests::{
-    envelope, ready_blocked, remote_poll, runner, show_history,
+    envelope, ready_blocked, remote_poll, runner, show_history, watch_batch, FULL_LIST_ARGV,
 };
 use tempfile::TempDir;
 
@@ -58,7 +58,7 @@ async fn blocked_set_parses_from_real_output() {
     }
     let tmp = TempDir::new().expect("tempdir");
     let dir = common::run_fixture(&tmp);
-    let blocked = ready_blocked::bd_blocked(dir.to_string_lossy().into_owned())
+    let blocked = ready_blocked::blocked_via_bd(dir.to_string_lossy().into_owned())
         .await
         .expect("bd blocked parses");
     assert!(
@@ -164,11 +164,24 @@ async fn detail_blocks_count_leaves_out_children_and_state_events() {
     .await
     .expect("bd set-state");
 
-    let shown = show_history::bd_show(cwd, epic)
+    let shown = show_history::show_via_bd(&cwd, &epic)
         .await
         .expect("bd show parses");
     assert_eq!(
         shown.dependent_count, 1,
         "only the blocks edge counts, not the child or the state event"
     );
+
+    // The detail drawer is answered from the watcher's snapshot when
+    // it is current (Native-02 B3): the full list must agree.
+    let read = match runner::run_bd(&FULL_LIST_ARGV, &dir)
+        .await
+        .expect("full list read")
+    {
+        runner::BdOutput::Json { value } => envelope::extract_issues(value).expect("issues"),
+        runner::BdOutput::Text { value } => panic!("expected JSON, got {value}"),
+    };
+    let snapshot = watch_batch::fold(None, 1, &cwd, read, false).snapshot;
+    let held = snapshot.detail(&epic).expect("the snapshot holds the epic");
+    assert_eq!(held.dependent_count, 1, "the snapshot's detail agrees");
 }

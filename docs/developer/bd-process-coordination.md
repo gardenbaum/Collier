@@ -43,8 +43,8 @@ poll don't start a process each.
   so it is never retried (`mutations.retry: 0`).
 - The global `MutationCache.onError` (`src/lib/write-outcome.ts`)
   reconciles the workspace (watcher read, else refetch) and shows a
-  warning with "Check now". Field edits keep their optimistic row
-  until the confirmed read settles it.
+  warning with "Check now". Rust keeps the optimistic row of a field
+  edit until the next read settles it.
 - A bulk command that fails after several ids shows that some issues
   may already have changed.
 
@@ -55,6 +55,33 @@ poll don't start a process each.
   revisions). Evaluations compute outside every lock; the old revision
   is freed when its last reader drops it. No view for another
   workspace, before the first read, after a stop or after a failed read.
+- `WatcherState::current(repo_path)` hands out the snapshot once it is
+  current (Native-02 B1): read at the workspace's read-share generation
+  of the call or later, so it holds every Collier write and change signal
+  known then. It answers at once when no write or signal came since the
+  snapshot's read, joins a read in flight or queued that covers the call,
+  and asks for one read otherwise. `None` without a watcher or when that
+  read fails.
+- `bd_list(cwd, filters)` with no filter and no limit is answered from
+  `current` (no bd process of its own); filtered lists, and workspaces
+  without a watcher, ask bd. In server mode a remote change is known
+  only after the hash poll saw it, so the list can trail the remote by
+  one poll interval, as the watcher batches do.
+- `WatcherState::current_now(repo_path)` is `current` without waiting:
+  the snapshot if it is current right now, else `None`. For answers one
+  cheap bd call gives as well.
+- `bd_show(cwd, id)` returns the snapshot's issue (`Snapshot::detail`:
+  long texts and dependencies included) while the snapshot is current,
+  so browsing details starts no bd process (Native-02 B3). After a write
+  or change signal, and for an id the list doesn't hold (a gate), it runs
+  `bd show`. `tests/detail_parity.rs` compares both answers for every
+  fixture issue; they may differ only in `dependents` and
+  `dependent_count`, which the detail view doesn't read from there.
+- `bd_blocked(cwd)` takes its rows from `current` and asks bd only for
+  the dependency-blocked ids (`bd blocked`), one small call instead of a
+  second full list (Native-02 B2). `tests/blocked.rs` reads the set both
+  ways and requires them to agree. `bd_ready` stays with bd: readiness
+  is bd's own rule.
 - `bd_workspace_summary(cwd)` returns status counts only
   (`WorkspaceSummary`). Sources: the watcher view (no bd call), else
   `bd count --by-status --exclude-type gate --json` (gates are excluded
@@ -70,9 +97,12 @@ poll don't start a process each.
 - `installWorkspacePruning` re-applies the six-workspace limit when a
   workspace query loses its last observer (e.g. after «All projects»
   closes). Summaries don't count and are never pruned.
-- `issue-revisions` forgets an issue once its writes settled; a late
-  answer of a settled write is never the latest. Diagnostics show the
-  number of tracked edits.
+- The rows store (`workspace-rows`) drops the rows of a workspace
+  beyond the limit together with its queries, unless a view reads them.
+  Diagnostics count the rows in the store and the ids with a write in
+  flight (the batches' `pending`).
+- `useIssueFieldUpdate` keeps its per-issue sequence only while a write
+  to the issue runs.
 - Activity feeds: 300 entries per workspace, 10 workspaces.
 
 ## Agent and attention rules, critical path (D04, D05)

@@ -61,7 +61,7 @@ function makeGateIssue(
     id: overrides.id,
     title: overrides.title ?? `Gate ${overrides.id}`,
     status: overrides.status,
-    priority: overrides.priority ?? 'P2',
+    priority: overrides.priority ?? 2,
     issue_type: 'gate',
     created_at: overrides.created_at ?? '2026-06-25T00:00:00Z',
     updated_at: null,

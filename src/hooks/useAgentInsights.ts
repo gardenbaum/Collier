@@ -11,8 +11,8 @@
  */
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import type { AgentInsights, Issue } from '@/lib/bindings'
-import { commands } from '@/lib/tauri-bindings'
+import type { AgentInsights } from '@/lib/bindings'
+import { commands, type IssueRow } from '@/lib/tauri-bindings'
 import { STALE_BLOCKED_DAYS } from '@/lib/attention'
 import { useAgentPrefsStore } from '@/store/agent-prefs-store'
 
@@ -53,8 +53,8 @@ export interface AgentInsightsState {
 
 export function useAgentInsights(
   cwd: string | null,
-  issues: readonly Issue[] | undefined,
-  ready: readonly Issue[] | null | undefined
+  issues: readonly IssueRow[] | undefined,
+  ready: readonly IssueRow[] | null | undefined
 ): AgentInsightsState {
   const orphanHours = useAgentPrefsStore(s => s.orphanHours)
   const now = useNow()

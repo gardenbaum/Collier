@@ -17,6 +17,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useUIStore } from '@/store/ui-store'
@@ -48,58 +49,51 @@ function makeEpic(
     id: string
     title: string
     status: 'open' | 'in_progress' | 'blocked' | 'closed' | 'deferred'
-    priority: 'P0' | 'P1' | 'P2' | 'P3' | 'P4'
+    priority: 0 | 1 | 2 | 3 | 4
   }>
-) {
+): IssueRow {
   return {
     id: 'epic-1',
     title: 'Auth epic',
     status: 'open' as const,
-    priority: 'P1' as const,
+    priority: 1 as const,
     issue_type: 'epic' as const,
     created_at: '2026-06-16T00:00:00Z',
     updated_at: null,
     closed_at: null,
-    description: null,
     owner: null,
     labels: [],
-    dependencies: [],
     dependency_count: 0,
     dependent_count: 0,
     comment_count: 0,
     parent: null,
-    acceptance_criteria: null,
     external_ref: null,
     ...overrides,
   }
 }
 
 function makeChild(
-  overrides: Partial<{
-    id: string
+  overrides: { id: string } & Partial<{
     title: string
     status: 'open' | 'in_progress' | 'blocked' | 'closed' | 'deferred'
     parent: string | null
-    priority: 'P0' | 'P1' | 'P2' | 'P3' | 'P4'
+    priority: 0 | 1 | 2 | 3 | 4
   }>
-) {
+): IssueRow {
   return {
     title: 'Login form',
     status: 'closed' as const,
-    priority: 'P2' as const,
+    priority: 2 as const,
     issue_type: 'task' as const,
     created_at: '2026-06-16T00:00:00Z',
     updated_at: null,
     closed_at: null,
-    description: null,
     owner: null,
     labels: [],
-    dependencies: [],
     dependency_count: 0,
     dependent_count: 0,
     comment_count: 0,
     parent: 'epic-1',
-    acceptance_criteria: null,
     external_ref: null,
     ...overrides,
   }
@@ -168,7 +162,7 @@ describe('EpicView', () => {
   })
 
   it('treats an epic without a `parent` key as top-level', async () => {
-    // `Issue.parent` is `parent?: string | null`; objects built in the
+    // `IssueRow.parent` is `parent?: string | null`; objects built in the
     // frontend omit the key instead of sending `null`.
     const { parent: _parent, ...epic } = makeEpic({ id: 'epic-auth' })
     mockBdList.mockResolvedValue({
@@ -189,12 +183,12 @@ describe('EpicView', () => {
     const authEpic = makeEpic({
       id: 'epic-auth',
       title: 'Auth epic',
-      priority: 'P1',
+      priority: 1,
     })
     const perfEpic = makeEpic({
       id: 'epic-perf',
       title: 'Perf epic',
-      priority: 'P2',
+      priority: 2,
     })
     mockBdList.mockResolvedValue({
       status: 'ok',
@@ -703,9 +697,9 @@ describe('EpicView', () => {
       mockBdList.mockResolvedValue({
         status: 'ok',
         data: [
-          makeEpic({ id: 'epic-auth', priority: 'P1' }),
-          makeEpic({ id: 'epic-perf', priority: 'P2' }),
-          makeEpic({ id: 'epic-release', priority: 'P3' }),
+          makeEpic({ id: 'epic-auth', priority: 1 }),
+          makeEpic({ id: 'epic-perf', priority: 2 }),
+          makeEpic({ id: 'epic-release', priority: 3 }),
         ],
       })
 
@@ -740,8 +734,7 @@ describe('EpicView', () => {
         makeEpic({
           id: `epic-${i}`,
           title: `Epic ${i}`,
-          priority: `P${(i % 5).toString()}` as
-            'P0' | 'P1' | 'P2' | 'P3' | 'P4',
+          priority: (i % 5) as 0 | 1 | 2 | 3 | 4,
           status: 'open',
         })
       )
@@ -789,8 +782,7 @@ describe('EpicView', () => {
         makeEpic({
           id: `epic-${i}`,
           title: `Epic ${i}`,
-          priority: `P${(i % 5).toString()}` as
-            'P0' | 'P1' | 'P2' | 'P3' | 'P4',
+          priority: (i % 5) as 0 | 1 | 2 | 3 | 4,
           status: 'open',
         })
       )

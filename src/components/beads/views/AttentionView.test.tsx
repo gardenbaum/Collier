@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { fireEvent, screen } from '@testing-library/react'
 import { render } from '@/test/test-utils'
+import { issueRow } from '@/test/issue-rows'
 import { AttentionView } from './AttentionView'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useSyncStore } from '@/store/sync-store'
@@ -46,15 +47,14 @@ describe('AttentionView', () => {
     mockBdList.mockResolvedValue({
       status: 'ok',
       data: [
-        {
+        issueRow({
           id: 'c-9',
           title: 'Stuck',
           status: 'blocked',
           priority: 1,
-          issue_type: 'task',
           created_at: longAgo,
           updated_at: longAgo,
-        },
+        }),
       ],
     })
     mockInsights.mockResolvedValue(
@@ -74,15 +74,14 @@ describe('AttentionView', () => {
     mockBdList.mockResolvedValue({
       status: 'ok',
       data: [
-        {
+        issueRow({
           id: 'c-5',
           title: 'Late',
           status: 'open',
           priority: 1,
-          issue_type: 'task',
           created_at: longAgo,
           due_at: longAgo,
-        },
+        }),
       ],
     })
     mockInsights.mockResolvedValue(
@@ -100,15 +99,14 @@ describe('AttentionView', () => {
     mockBdList.mockResolvedValue({
       status: 'ok',
       data: [
-        {
+        issueRow({
           id: 'c-7',
           title: 'Claimed and gone',
           status: 'in_progress',
           priority: 1,
-          issue_type: 'task',
           created_at: at,
           updated_at: at,
-        },
+        }),
       ],
     })
     mockInsights.mockResolvedValue(

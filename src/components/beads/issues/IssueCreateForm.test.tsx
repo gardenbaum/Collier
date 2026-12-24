@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { render } from '@/test/test-utils'
+import { issueRow } from '@/test/issue-rows'
 
 // ponytail: hoisted so the vi.mock factory can reference the mock fn.
 // Same pattern as ReadyView.test.tsx — global setup.ts mock doesn't
@@ -43,7 +44,7 @@ const newIssue = {
   id: 'beads-42',
   title: 'Test',
   status: 'open' as const,
-  priority: 'P1' as const,
+  priority: 1 as const,
   issue_type: 'bug' as const,
   created_at: '2026-06-17T00:00:00Z',
   updated_at: null,
@@ -182,7 +183,7 @@ describe('IssueCreateForm', () => {
       title: 'Test issue',
       description: 'Description body',
       issueType: 'bug',
-      priority: 'P1',
+      priority: 1,
       assignee: 'alice',
       labels: ['urgent'],
       externalRef: 'JIRA-1',
@@ -194,15 +195,14 @@ describe('IssueCreateForm', () => {
     mockBdList.mockResolvedValue({
       status: 'ok',
       data: [
-        { ...newIssue, id: 'beads-e1', title: 'Epic one', issue_type: 'epic' },
-        {
-          ...newIssue,
+        issueRow({ id: 'beads-e1', title: 'Epic one', issue_type: 'epic' }),
+        issueRow({
           id: 'beads-e2',
           title: 'Done epic',
           issue_type: 'epic',
           status: 'closed',
-        },
-        { ...newIssue, id: 'beads-t1', title: 'A task', issue_type: 'task' },
+        }),
+        issueRow({ id: 'beads-t1', title: 'A task', issue_type: 'task' }),
       ],
     })
     mockBdCreate.mockResolvedValue({ status: 'ok', data: newIssue })

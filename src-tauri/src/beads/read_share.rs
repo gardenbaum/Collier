@@ -79,6 +79,13 @@ fn generation(workspace: &Path) -> u64 {
         .unwrap_or(0)
 }
 
+/// The generation of `cwd` now. A read that started at this
+/// generation (or a later one) has seen every write and change
+/// signal known at the time of the call.
+pub fn current_generation(cwd: &Path) -> u64 {
+    generation(&canonical(cwd))
+}
+
 /// The workspace changed (a write started or finished, or the watcher
 /// saw a change): later reads must not join reads started before.
 pub fn bump_generation(cwd: &Path) {

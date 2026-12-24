@@ -70,7 +70,7 @@ describe('SidebarNavigation — saved views', () => {
       'Bugs',
       {
         status: [],
-        priority: ['P0'],
+        priority: [0],
         type: ['bug'],
         labels: [],
         assignees: [],
@@ -84,7 +84,7 @@ describe('SidebarNavigation — saved views', () => {
 
     expect(useWorkspaceStore.getState().activeView).toBe('list')
     expect(useIssueFilterStore.getState().type).toEqual(['bug'])
-    expect(useIssueFilterStore.getState().priority).toEqual(['P0'])
+    expect(useIssueFilterStore.getState().priority).toEqual([0])
     expect(useIssueSortStore.getState().sort).toEqual({
       key: 'id',
       direction: 'desc',

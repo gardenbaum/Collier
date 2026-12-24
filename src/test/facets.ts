@@ -3,16 +3,17 @@
  * Rust counts them (Native-01 E05), so component tests can keep
  * describing a workspace by its issues.
  */
-import type { Facets, Issue } from '@/lib/bindings'
+import type { Facets } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
 
-export function facetsOf(issues: readonly Issue[]): Facets {
+export function facetsOf(issues: readonly IssueRow[]): Facets {
   const labels = new Map<string, number>()
   const assignees = new Map<string, number>()
   const statuses = new Map<string, number>()
   const bump = (map: Map<string, number>, key: string) =>
     map.set(key, (map.get(key) ?? 0) + 1)
   for (const issue of issues) {
-    for (const name of new Set((issue.labels ?? []).map(l => l.name))) {
+    for (const name of new Set(issue.labels.map(l => l.name))) {
       bump(labels, name)
     }
     if (issue.assignee) bump(assignees, issue.assignee)
@@ -51,5 +52,5 @@ type ListMock = (
 export async function facetsVia(list: ListMock, cwd: string) {
   const result = await list(cwd, {})
   if (result.status !== 'ok') return result
-  return { status: 'ok' as const, data: facetsOf(result.data as Issue[]) }
+  return { status: 'ok' as const, data: facetsOf(result.data as IssueRow[]) }
 }

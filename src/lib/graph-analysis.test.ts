@@ -6,7 +6,7 @@ const node = (id: string, status = 'open'): GraphNode => ({
   id,
   title: id,
   status,
-  priority: 'P2',
+  priority: 2,
   issueType: 'task',
 })
 // `source` depends on `target` (bd wire orientation).

@@ -14,7 +14,13 @@
  * (`beads/insights.rs`), with the same overdue rule.
  */
 import type { TFunction } from 'i18next'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+
+/**
+ * What the schedule reads of an issue. A list row and a detail both
+ * have it.
+ */
+export type Scheduled = Pick<IssueRow, 'status' | 'due_at' | 'defer_until'>
 
 export const DUE_SOON_HOURS = 48
 
@@ -32,7 +38,7 @@ function timeOf(value: string | null | undefined): number | null {
 export type DueState = 'overdue' | 'dueSoon' | 'later'
 
 /** The due state of `issue` at `now`, or null without a due date. */
-export function dueState(issue: Issue, now: number): DueState | null {
+export function dueState(issue: Scheduled, now: number): DueState | null {
   const due = timeOf(issue.due_at)
   if (due === null) return null
   if (issue.status === 'closed') return 'later'
@@ -42,14 +48,14 @@ export function dueState(issue: Issue, now: number): DueState | null {
 }
 
 /** True while `defer_until` lies in the future. */
-export function isDeferred(issue: Issue, now: number): boolean {
+export function isDeferred(issue: Scheduled, now: number): boolean {
   const until = timeOf(issue.defer_until)
   return until !== null && until > now
 }
 
 /** Does `issue` match one of the selected schedule filters (OR)? */
 export function matchesSchedule(
-  issue: Issue,
+  issue: Scheduled,
   wanted: readonly ScheduleFilter[],
   now: number
 ): boolean {

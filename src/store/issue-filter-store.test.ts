@@ -52,11 +52,11 @@ describe('useIssueFilterStore', () => {
   describe('togglePriority', () => {
     it('adds and removes priorities', () => {
       const { togglePriority } = useIssueFilterStore.getState()
-      togglePriority('P0')
-      togglePriority('P1')
-      expect(useIssueFilterStore.getState().priority).toEqual(['P0', 'P1'])
-      togglePriority('P0')
-      expect(useIssueFilterStore.getState().priority).toEqual(['P1'])
+      togglePriority(0)
+      togglePriority(1)
+      expect(useIssueFilterStore.getState().priority).toEqual([0, 1])
+      togglePriority(0)
+      expect(useIssueFilterStore.getState().priority).toEqual([1])
     })
   })
 
@@ -142,7 +142,7 @@ describe('useIssueFilterStore', () => {
     it('empties every dimension in one call', () => {
       useIssueFilterStore.setState({
         status: ['open'],
-        priority: ['P0'],
+        priority: [0],
         type: ['bug'],
         labels: ['urgent'],
         assignees: ['alice'],
@@ -173,7 +173,7 @@ describe('useIssueFilterStore', () => {
       // path — the filter must come back.
       const wsA = bootWorkspace('/repo-a')
       useIssueFilterStore.getState().toggleStatus('open')
-      useIssueFilterStore.getState().togglePriority('P1')
+      useIssueFilterStore.getState().togglePriority(1)
       expect(useIssueFilterStore.getState().status).toEqual(['open'])
 
       // Switch to a different repo: filter clears.
@@ -184,7 +184,7 @@ describe('useIssueFilterStore', () => {
       // Switch back to A: filter restores.
       wsA.setRepoPath('/repo-a')
       expect(useIssueFilterStore.getState().status).toEqual(['open'])
-      expect(useIssueFilterStore.getState().priority).toEqual(['P1'])
+      expect(useIssueFilterStore.getState().priority).toEqual([1])
       expect(useIssueFilterStore.getState()._activeRepoPath).toBe('/repo-a')
     })
 
@@ -193,13 +193,13 @@ describe('useIssueFilterStore', () => {
       useIssueFilterStore.getState().toggleStatus('open')
       ws.setRepoPath('/repo-b')
       useIssueFilterStore.getState().toggleStatus('blocked')
-      useIssueFilterStore.getState().togglePriority('P0')
+      useIssueFilterStore.getState().togglePriority(0)
       ws.setRepoPath('/repo-a')
       expect(useIssueFilterStore.getState().status).toEqual(['open'])
       expect(useIssueFilterStore.getState().priority).toEqual([])
       ws.setRepoPath('/repo-b')
       expect(useIssueFilterStore.getState().status).toEqual(['blocked'])
-      expect(useIssueFilterStore.getState().priority).toEqual(['P0'])
+      expect(useIssueFilterStore.getState().priority).toEqual([0])
     })
 
     it('handles a switch to a fresh workspace (no saved filter)', () => {
@@ -236,11 +236,11 @@ describe('useIssueFilterStore', () => {
       // should fire.
       expect(useIssueFilterStore.getState()._activeRepoPath).toBe('/repo-b')
       // Toggle under /repo-b
-      useIssueFilterStore.getState().togglePriority('P2')
-      expect(useIssueFilterStore.getState().priority).toEqual(['P2'])
+      useIssueFilterStore.getState().togglePriority(2)
+      expect(useIssueFilterStore.getState().priority).toEqual([2])
       // Setting ws1 to a new path must not affect the store.
       ws1.setRepoPath('/repo-c')
-      expect(useIssueFilterStore.getState().priority).toEqual(['P2'])
+      expect(useIssueFilterStore.getState().priority).toEqual([2])
     })
 
     it('clearAll in workspace A does not affect workspace B', () => {
@@ -373,7 +373,7 @@ describe('useIssueFilterStore', () => {
       // was lost in the cast, and the undefined state didn't bleed
       // through to localStorage as the string "undefined".
       expect(parsed.state).toEqual({ byRepo: {} })
-      expect(parsed.version).toBe(2)
+      expect(parsed.version).toBe(3)
     })
 
     it('resetIssueFilterStoreForTests() works on a fresh store with no subscription', () => {
@@ -385,7 +385,7 @@ describe('useIssueFilterStore', () => {
       useIssueFilterStore.setState({
         _unsubscribeWorkspace: undefined,
         status: ['open'],
-        priority: ['P0'],
+        priority: [0],
         type: ['bug'],
         labels: ['urgent'],
         assignees: ['alice'],
@@ -432,7 +432,7 @@ describe('useIssueFilterStore', () => {
         const byRepo = {
           '/repo-a': {
             status: ['open'],
-            priority: ['P1'],
+            priority: [1],
             type: [],
             labels: [],
             assignees: [],
@@ -497,7 +497,7 @@ describe('useIssueFilterStore', () => {
           migrate(
             {
               status: ['open'],
-              priority: ['P1'],
+              priority: [1],
               type: [],
               labels: [],
               assignees: [],
@@ -530,6 +530,35 @@ describe('useIssueFilterStore', () => {
         expect(migrate({}, 99)).toEqual({ byRepo: {} })
       })
 
+      it('migrate(_, 2) converts "P0".."P4" to numbers and drops the rest', () => {
+        const migrate = getMigrate()
+        const filter = {
+          status: ['open'],
+          type: [],
+          labels: ['ui'],
+          assignees: [],
+        }
+        expect(
+          migrate(
+            {
+              byRepo: {
+                '/repo-a': {
+                  ...filter,
+                  priority: ['P0', 'P4', 2, 'P9', 'xyz', 7, null, ''],
+                },
+                '/repo-b': { ...filter, priority: [] },
+              },
+            },
+            2
+          )
+        ).toEqual({
+          byRepo: {
+            '/repo-a': { ...filter, priority: [0, 4, 2] },
+            '/repo-b': { ...filter, priority: [] },
+          },
+        })
+      })
+
       it('migrate({byRepo: ...}, 99) preserves byRepo for future versions', () => {
         // When an unexpected but well-formed v99 entry arrives, the
         // defensive fallback must preserve the byRepo key rather
@@ -542,7 +571,7 @@ describe('useIssueFilterStore', () => {
 
     describe('persist.rehydrate lifts byRepo from a seeded localStorage entry', () => {
       // End-to-end check that merge() + migrate() are wired
-      // correctly: when a v2 entry exists in localStorage, calling
+      // correctly: when a v3 entry exists in localStorage, calling
       // persist.rehydrate() must populate _persistedByRepo with the
       // stored map. This is the actual code path the persist
       // middleware takes on app boot.
@@ -557,10 +586,10 @@ describe('useIssueFilterStore', () => {
             assignees: [],
           },
         }
-        // Seed localStorage with a v2 entry (current store version).
+        // Seed localStorage with a v3 entry (current store version).
         localStorage.setItem(
           STORAGE_KEY,
-          JSON.stringify({ state: { byRepo }, version: 2 })
+          JSON.stringify({ state: { byRepo }, version: 3 })
         )
 
         // Force the persist middleware to read storage and call
@@ -571,6 +600,34 @@ describe('useIssueFilterStore', () => {
         expect(useIssueFilterStore.getState()._persistedByRepo).toEqual(byRepo)
 
         // Tidy up so the next test sees a clean storage.
+        useIssueFilterStore.persist.clearStorage()
+      })
+
+      it('rehydrates a v2 entry with its "P0".."P4" priorities as numbers', async () => {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            state: {
+              byRepo: {
+                '/repo-a': {
+                  status: ['open'],
+                  priority: ['P0', 'P3'],
+                  type: [],
+                  labels: [],
+                  assignees: [],
+                },
+              },
+            },
+            version: 2,
+          })
+        )
+
+        await useIssueFilterStore.persist.rehydrate()
+
+        expect(
+          useIssueFilterStore.getState()._persistedByRepo['/repo-a']?.priority
+        ).toEqual([0, 3])
+
         useIssueFilterStore.persist.clearStorage()
       })
 

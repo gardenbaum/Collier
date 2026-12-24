@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import i18n from '@/i18n/config'
-import type { Issue } from '@/lib/bindings'
+import type { IssueRow } from '@/lib/tauri-bindings'
+import { issueRow } from '@/test/issue-rows'
 import {
   dueState,
   fromDateInput,
@@ -13,16 +14,8 @@ import {
 const NOW = Date.parse('2026-12-20T12:00:00Z')
 const HOUR = 3_600_000
 
-function issue(fields: Partial<Issue>): Issue {
-  return {
-    id: 'x-1',
-    title: 't',
-    status: 'open',
-    priority: 'P2',
-    issue_type: 'task',
-    created_at: '2026-12-01T00:00:00Z',
-    ...fields,
-  } as Issue
+function issue(fields: Partial<IssueRow>): IssueRow {
+  return issueRow({ id: 'x-1', title: 't', ...fields })
 }
 
 const at = (offsetHours: number) =>

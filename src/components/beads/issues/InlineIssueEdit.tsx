@@ -8,15 +8,15 @@
  * in one place. The pattern is:
  *
  *   1. User picks a new value in the dropdown.
- *   2. The TanStack Query cache for `['beads', 'list', cwd]` (and the
- *      `['beads', 'show', cwd, issueId]` cache, if mounted) is
- *      patched in place via `setQueryData`. The UI re-renders with
- *      the new value immediately — this is the "optimistic" half.
+ *   2. The hook computes the list row the user should see and
+ *      sends it with the write. Rust shows it at once as a watcher
+ *      batch (the "optimistic" half); the cached detail
+ *      (`['beads', 'show', cwd, issueId]`, if mounted) is patched
+ *      in place.
  *   3. The `bd update` Tauri command runs in the background. On
- *      success, `onSuccess` patches the list/show caches with the
- *      returned issue; the watcher's next batch (handled by
- *      `useBeadsRealtimeSync`) confirms it. On
- *      error, we revert the cache patch and toast a message.
+ *      success Rust shows bd's answer and the hook puts it into the
+ *      detail. On error Rust shows the confirmed row again, the
+ *      hook reverts the detail and toasts a message.
  *
  * Each subcomponent renders the existing badge / pill (StatusPill,
  * PriorityDot, TypeIcon) plus an `<select>` overlay that's invisible
@@ -51,13 +51,15 @@ import { useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { useAssigneeFacets } from '@/hooks/useIssueFacets'
-import type { Issue, IssuePriority, UpdateInput } from '@/lib/bindings'
+import type { UpdateInput } from '@/lib/bindings'
+import type { IssuePriority, IssueRow } from '@/lib/tauri-bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useIssueFieldUpdate } from '@/hooks/useIssueFieldUpdate'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { statusLabel } from '@/lib/issue-labels'
 import { PriorityDot } from './badges/PriorityDot'
 import { StatusPill } from './badges/StatusPill'
+import { PRIORITIES } from './beads-enums'
 import { priorityToLabel } from './priority-label'
 
 // Status set comes from `useStatusCatalog` (which reads
@@ -65,25 +67,8 @@ import { priorityToLabel } from './priority-label'
 // built-ins here would silently drop any custom status a
 // workspace has configured (`bd config set status.custom`).
 
-// ponytail: `IssuePriority` is `#[repr(u8)] Serialize_repr` on the
-// Rust side, so `bd list --json` emits priority as the bare
-// integer 0..4 at runtime even though the generated TS type
-// advertises the variant-name string union. The rendered
-// `data-issue-priority` attribute and the `<select>` value are
-// both the bare integer — the user sees a priority of `1`, the
-// fixture data and the test contract match. `toLabel` is the
-// only surface that needs the human-friendly "P1" form.
-const ALL_PRIORITIES: readonly IssuePriority[] = ['P0', 'P1', 'P2', 'P3', 'P4']
-const priorityToValue = (p: IssuePriority): string => {
-  // Same dance as `priorityToLabel` but for the <option value="">
-  // — we always want the bare integer so the rendered DOM matches
-  // the Rust wire format (and React's controlled <select value={X}>
-  // finds a matching option).
-  if (typeof p === 'string' && p.startsWith('P')) {
-    return p.slice(1)
-  }
-  return String(p)
-}
+/** The fields the three cells show and patch. */
+type EditableFields = Pick<IssueRow, 'id' | 'status' | 'priority' | 'assignee'>
 
 /** Common base shape for the three inline-editable cells. */
 interface InlineCellBaseProps {
@@ -91,8 +76,9 @@ interface InlineCellBaseProps {
   cwd: string
   /** The issue being edited. The current cell value is read from
    *  this prop; the optimistic patch writes back into the
-   *  TanStack Query cache so all consumers see the change. */
-  issue: Issue
+   *  TanStack Query cache so all consumers see the change. A list
+   *  row or the drawer's detail: the cells read only these fields. */
+  issue: EditableFields
   /**
    * When true, swallow click / mousedown / keydown events on the
    * inline control so they don't bubble up to a parent
@@ -112,7 +98,7 @@ interface InlineCellBaseProps {
  *
  *   1. which `UpdateInput` key they set (`status` / `priority` /
  *      `assignee`) and
- *   2. which `Issue` key they patch in the cache (`status` /
+ *   2. which key they patch on the cached row and detail (`status` /
  *      `priority` / `assignee`).
  *
  * The `Field` discriminated union below is the typed payload
@@ -124,24 +110,10 @@ interface InlineCellBaseProps {
  * cell's call site collapses to a single `useInlineFieldMutation(
  * cwd, issue.id)` line.
  *
- * ponytail: optimistic update strategy. The issue list view
- * keys its query as `['beads', 'list', cwd, filters]` — the
- * `filters` segment carries the active sidebar selection, so a
- * query exists for EVERY (status, priority, type, label,
- * assignee) combination the user has visited, not just one
- * cache slot. Patching only `['beads', 'list', cwd]` (no
- * filters) leaves the rendered list stale until the watcher
- * tick reconciles, which is exactly what the r3-inline-edit E2E
- * observed as "row X status never updated to open
- * optimistically". The shared hook walks every list cache
- * variant for this cwd and patches each one in place. The
- * detail drawer (`['beads', 'show', cwd, issueId]`) is
- * single-keyed, so it patches as before.
- *
- * The watcher tick (which always fires after a successful bd
- * write) will refetch every list variant and confirm the
- * optimistic value. On mutation error, the hook reverts every
- * patch and toasts the error.
+ * Optimistic update strategy: see `useIssueFieldUpdate`. The list
+ * row belongs to Rust (it arrives as a watcher batch); the hook only
+ * patches the detail drawer (`['beads', 'show', cwd, issueId]`) and
+ * reverts it on a mutation error.
  */
 type Field =
   | { kind: 'status'; value: string }
@@ -176,11 +148,14 @@ function buildFieldInput(field: Field): UpdateInput {
 
 /**
  * Translate a `Field` into the matching field on the cached
- * `Issue`. Note the rename: `assignee` on the Input side maps
+ * list row or detail. Note the rename: `assignee` on the Input side maps
  * to `assignee` on the Issue side (Collier-385: `owner` is the
  * creator, not the assignee).
  */
-function applyFieldToIssue(issue: Issue, field: Field): Issue {
+function applyFieldToIssue<T extends EditableFields>(
+  issue: T,
+  field: Field
+): T {
   switch (field.kind) {
     case 'status':
       return { ...issue, status: field.value }
@@ -205,6 +180,7 @@ function useInlineFieldMutation(cwd: string, issueId: string) {
     cwd,
     issueId,
     buildInput: buildFieldInput,
+    applyToRow: applyFieldToIssue,
     applyToIssue: applyFieldToIssue,
     errorLogMessage: 'inline issue edit failed',
     errorFallback: t('beads.common.updateFailed'),
@@ -322,34 +298,17 @@ export function InlinePriorityEdit({
   const guard = hostGuardProps(swallowHostEvents)
 
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    // ponytail: the <option value="..."> is the bare integer
-    // string 0..4 (matching the Rust wire format). The TS type
-    // for `IssuePriority` is the variant-name string union, but
-    // our deserialiser accepts both shapes. Pass the wire shape
-    // through directly so the optimistic patch in
-    // useIssueFieldUpdate lands the same value the next `bd list`
-    // refetch will see — no shape round-trip, no String() vs
-    // Number drift between the cache and the rendered DOM.
-    //
-    // Send the value as a JS `number` to the Rust command:
-    // the specta-generated deserializer for `IssuePriority`
-    // (a `#[repr(u8)] Serialize_repr` enum) reads a `u8` off
-    // the wire, and Tauri's command dispatcher rejects a
-    // `string` with `invalid type: string "2", expected u8`.
-    // `issue.priority` is the bare integer on the live data
-    // (Rust emits u8), so `String(issue.priority) === String(2)`
-    // matches the DOM value '2' without a cast.
-    const next = e.target.value
-    if (String(next) === String(issue.priority)) return
-    const nextNumeric = Number.parseInt(next, 10)
+    // The <option value> is the priority as a decimal string.
+    const next = Number(e.target.value) as IssuePriority
+    if (next === issue.priority) return
     mutation.mutate(
-      { kind: 'priority', value: nextNumeric as unknown as IssuePriority },
+      { kind: 'priority', value: next },
       {
         onSuccess: () =>
           toast.success(
             t('beads.inlineEdit.priorityChanged', {
               id: issue.id,
-              priority: nextNumeric,
+              priority: next,
             })
           ),
       }
@@ -370,7 +329,7 @@ export function InlinePriorityEdit({
         data-testid="inline-priority-select"
         data-priority={issue.priority}
         aria-label={t('beads.inlineEdit.changePriority')}
-        value={priorityToValue(issue.priority)}
+        value={issue.priority}
         onChange={handleChange}
         disabled={mutation.isPending}
         style={{
@@ -378,8 +337,8 @@ export function InlinePriorityEdit({
           opacity: hovered || mutation.isPending ? 1 : 0,
         }}
       >
-        {ALL_PRIORITIES.map(p => (
-          <option key={p} value={priorityToValue(p)}>
+        {PRIORITIES.map(p => (
+          <option key={p} value={p}>
             {priorityToLabel(p)}
           </option>
         ))}

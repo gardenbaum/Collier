@@ -13,12 +13,21 @@ vi.mock('@/lib/logger', () => ({
 }))
 
 vi.mock('@/lib/tauri-bindings', () => ({
-  commands: { watcherRefresh: vi.fn() },
+  commands: {
+    watcherRefresh: vi.fn(),
+    watcherPosition: vi.fn(),
+    watcherResync: vi.fn(),
+  },
 }))
 
 import { commands } from '@/lib/tauri-bindings'
 import { useWorkspaceStore } from '@/store/workspace-store'
-import { useBeadsInvalidation } from './useBeadsInvalidation'
+import {
+  POSITION_SETTLE_MS,
+  useBeadsInvalidation,
+} from './useBeadsInvalidation'
+import { receiveBatch, resetWatcherSyncForTests } from '@/lib/watcher-sync'
+import type { WatcherBatch } from '@/lib/bindings'
 
 const REPO = '/repo'
 
@@ -41,18 +50,21 @@ const stale = (qc: QueryClient, key: unknown[]) =>
   qc.getQueryState(key)?.isInvalidated ?? false
 
 const KEYS = [
-  ['beads', 'list', REPO, {}],
+  ['beads', 'rows', REPO],
   ['beads', 'list', REPO, { issueType: ['gate'] }],
   ['beads', 'show', REPO, 'a'],
   ['beads', 'sync-status', REPO],
   ['beads', 'worktrees', REPO],
   ['beads', 'gates', REPO, false],
   ['beads', 'provenance', REPO, 'a'],
-  ['beads', 'list', '/other', {}],
+  ['beads', 'rows', '/other'],
 ]
 
 beforeEach(() => {
   vi.mocked(commands.watcherRefresh).mockReset()
+  vi.mocked(commands.watcherPosition).mockReset().mockResolvedValue(null)
+  vi.mocked(commands.watcherResync).mockReset().mockResolvedValue(true)
+  resetWatcherSyncForTests()
   useWorkspaceStore.setState({ repoPath: REPO })
 })
 
@@ -76,10 +88,10 @@ describe('useBeadsInvalidation', () => {
     expect(stale(qc, ['beads', 'list', REPO, { issueType: ['gate'] }])).toBe(
       true
     )
-    expect(stale(qc, ['beads', 'list', REPO, {}])).toBe(false)
+    expect(stale(qc, ['beads', 'rows', REPO])).toBe(false)
     expect(stale(qc, ['beads', 'show', REPO, 'a'])).toBe(false)
     // Other workspaces are marked stale for their next mount.
-    expect(stale(qc, ['beads', 'list', '/other', {}])).toBe(true)
+    expect(stale(qc, ['beads', 'rows', '/other'])).toBe(true)
   })
 
   it('refetches the whole workspace when no watcher covers it', async () => {
@@ -91,10 +103,71 @@ describe('useBeadsInvalidation', () => {
       window.dispatchEvent(new Event('focus'))
     })
 
-    await waitFor(() =>
-      expect(stale(qc, ['beads', 'list', REPO, {}])).toBe(true)
-    )
+    await waitFor(() => expect(stale(qc, ['beads', 'rows', REPO])).toBe(true))
     expect(stale(qc, ['beads', 'show', REPO, 'a'])).toBe(true)
+  })
+
+  const baseline = (revision: number): WatcherBatch => ({
+    repoPath: REPO,
+    session: 1,
+    revision,
+    kind: 'baseline',
+    upserts: [],
+    created: [],
+    deleted: [],
+    pending: [],
+    activity: [],
+    categories: {
+      rows: false,
+      dependencies: false,
+      labels: false,
+      comments: false,
+      store: false,
+    },
+  })
+  const applied = (revision: number) =>
+    receiveBatch(baseline(revision), {
+      apply: () => undefined,
+      resync: () => Promise.resolve(),
+    })
+  const wait = (ms: number) =>
+    act(() => new Promise<void>(resolve => setTimeout(resolve, ms)))
+
+  it('asks for the snapshot when the last batch never arrived', async () => {
+    vi.mocked(commands.watcherRefresh).mockResolvedValue(true)
+    vi.mocked(commands.watcherPosition).mockResolvedValue({
+      session: 1,
+      revision: 2,
+    })
+    await applied(1)
+    renderWithClient(seeded(KEYS))
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    expect(commands.watcherPosition).toHaveBeenCalledWith(REPO)
+    // Not before the batch had its time to arrive.
+    expect(commands.watcherResync).not.toHaveBeenCalled()
+    await wait(POSITION_SETTLE_MS + 50)
+    expect(commands.watcherResync).toHaveBeenCalledWith(REPO)
+  })
+
+  it('asks for nothing when the frontend is level with the watcher', async () => {
+    vi.mocked(commands.watcherRefresh).mockResolvedValue(true)
+    vi.mocked(commands.watcherPosition).mockResolvedValue({
+      session: 1,
+      revision: 1,
+    })
+    await applied(1)
+    renderWithClient(seeded(KEYS))
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await wait(POSITION_SETTLE_MS + 50)
+
+    expect(commands.watcherResync).not.toHaveBeenCalled()
   })
 
   it('stops refetching on focus after unmount', async () => {

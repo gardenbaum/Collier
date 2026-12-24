@@ -1,9 +1,5 @@
-import type {
-  FieldChange,
-  IssuePriority,
-  IssueType,
-  UpdateInput,
-} from '@/lib/bindings'
+import type { FieldChange, IssueType, UpdateInput } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 
 /**
  * The `bd update` input that brings `change.old` back, or null when
@@ -23,7 +19,7 @@ export function restoreInput(change: FieldChange): UpdateInput | null {
       if (old === null) return null
       const n = Number(old)
       return Number.isInteger(n) && n >= 0 && n <= 4
-        ? { priority: `P${n}` as IssuePriority }
+        ? { priority: n as IssuePriority }
         : null
     }
     case 'issue_type':

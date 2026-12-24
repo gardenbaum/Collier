@@ -1,13 +1,13 @@
 import type { CSSProperties } from 'react'
-import type { IssuePriority } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 import { palette } from '@/lib/design-tokens'
 
 const colorByPriority: Record<IssuePriority, string> = {
-  P0: palette.danger,
-  P1: palette.textPrimary,
-  P2: palette.textSecondary,
-  P3: palette.textMuted,
-  P4: palette.textDisabled,
+  0: palette.danger,
+  1: palette.textPrimary,
+  2: palette.textSecondary,
+  3: palette.textMuted,
+  4: palette.textDisabled,
 }
 
 export interface PriorityBadgeProps {
@@ -29,14 +29,15 @@ export function PriorityBadge({
   className,
   ...rest
 }: PriorityBadgeProps) {
+  const label = `P${priority}`
   return (
     <span
       style={{ ...style, color: colorByPriority[priority] }}
-      aria-label={priority}
+      aria-label={label}
       className={className}
       {...rest}
     >
-      {priority}
+      {label}
     </span>
   )
 }

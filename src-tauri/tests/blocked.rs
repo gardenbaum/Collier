@@ -6,7 +6,8 @@ use std::path::Path;
 use std::process::Command;
 
 use serde_json::Value;
-use tauri_app_lib::beads_export_for_tests::ready_blocked::bd_blocked;
+use tauri_app_lib::beads_export_for_tests::ready_blocked::{blocked_among, blocked_via_bd};
+use tauri_app_lib::beads_export_for_tests::{envelope, runner, FULL_LIST_ARGV};
 use tempfile::TempDir;
 
 mod common;
@@ -35,15 +36,30 @@ fn create(dir: &Path, title: &str, extra: &[&str]) -> String {
     data["id"].as_str().expect("id").to_string()
 }
 
+/// The blocked titles, read both ways: every row from bd, and (as
+/// with an active watcher, Native-02 B2) the rows of a full list read
+/// with only `bd blocked` asked. Both must agree.
 async fn blocked_titles(dir: &Path) -> Vec<String> {
-    let mut titles: Vec<String> = bd_blocked(dir.display().to_string())
+    let titles = |rows: Vec<tauri_app_lib::beads_export_for_tests::IssueRow>| {
+        let mut titles: Vec<String> = rows.into_iter().map(|i| i.title).collect();
+        titles.sort();
+        titles
+    };
+    let via_bd = titles(
+        blocked_via_bd(dir.display().to_string())
+            .await
+            .expect("blocked_via_bd"),
+    );
+    let all = match runner::run_bd(&FULL_LIST_ARGV, dir)
         .await
-        .expect("bd_blocked")
-        .into_iter()
-        .map(|i| i.title)
-        .collect();
-    titles.sort();
-    titles
+        .expect("full list")
+    {
+        runner::BdOutput::Json { value } => envelope::extract_issues(value).expect("issues"),
+        runner::BdOutput::Text { value } => panic!("expected JSON, got {value}"),
+    };
+    let from_rows = titles(blocked_among(all.iter(), dir).await.expect("blocked_among"));
+    assert_eq!(from_rows, via_bd, "snapshot rows and bd rows disagree");
+    via_bd
 }
 
 #[tokio::test]

@@ -354,7 +354,7 @@ describe('M6 — custom status end-to-end', () => {
           'queryClient handle not exposed — main.tsx did not install __collierQueryClient__ (VITE_E2E flag)'
         )
       }
-      handle.invalidateQueries({ queryKey: ['beads', 'list'] })
+      handle.invalidateQueries({ queryKey: ['beads'] })
     })
 
     // Wait for the cache to land the just-created issue with

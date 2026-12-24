@@ -24,7 +24,8 @@ import { useRef, useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { commands } from '@/lib/tauri-bindings'
-import type { CreateInput, IssuePriority, IssueType } from '@/lib/bindings'
+import type { CreateInput, IssueType } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { useBeadList } from '@/hooks/useBeadList'
 import { formatError } from '@/lib/error-format'
@@ -45,7 +46,7 @@ export interface IssueCreateFormProps {
   initialParent?: string | null
 }
 
-const DEFAULT_PRIORITY: IssuePriority = 'P2'
+const DEFAULT_PRIORITY: IssuePriority = 2
 
 const inputClass =
   'w-full h-9 px-3 rounded-[var(--radius)] bg-[color:var(--secondary)] border border-[color:var(--border)] text-[color:var(--foreground)] placeholder:text-[color:var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)] focus:ring-offset-2 focus:ring-offset-[color:var(--background)] text-[13px]'
@@ -70,7 +71,7 @@ export function IssueCreateForm({
 }: IssueCreateFormProps) {
   const { t } = useTranslation()
   const [parent, setParent] = useState(initialParent ?? '')
-  // Parent candidates: open epics from the shared list cache. The
+  // Parent candidates: open epics from the shared issue rows. The
   // preselected parent stays selectable even if it is not an open
   // epic (or the list has not loaded yet).
   const listQuery = useBeadList(cwd)

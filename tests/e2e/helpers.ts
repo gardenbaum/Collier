@@ -225,7 +225,7 @@ export async function openFixtureWorkspace(specLabel: string): Promise<void> {
   //    localStorage (which lives in the Tauri data dir on disk) is
   //    shared across the wdio worker processes within a single CI
   //    run -- so an earlier spec's AND-composition test (r2-filters)
-  //    leaves `status=[open] priority=[P1]` persisted, and the next
+  //    leaves `status=[open] priority=[1]` persisted, and the next
   //    spec's first `bd list` query is then `bd list --all --status
   //    open --priority 1 --json`. That narrower query never resolves
   //    within 150s on the CI runner (Dolt's hot cache from the
@@ -396,7 +396,7 @@ export async function waitForFirstIssueRow(
  * makes the helper robust against fixture-path churn (e.g.
  * `/tmp` vs `/private/tmp` on macOS).
  *
- * The list cache stores `Issue[]` so we return either the
+ * The list cache stores `IssueRow[]` so we return either the
  * requested field (`status`, `priority`, …) or the whole issue.
  */
 export interface CachedIssueLike {
@@ -427,6 +427,13 @@ export async function getCachedIssue(
         }
       | undefined
     if (!client) return null
+    // The list is the workspace rows store (`src/lib/workspace-rows`),
+    // exposed as `__collierRows__` for E2E builds.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rows = (globalThis as any).__collierRows__ as
+      (() => CachedIssueLike[]) | undefined
+    const row = rows?.().find(i => i.id === id)
+    if (row) return row
     const queries = client.getQueryCache().getAll()
     for (const q of queries) {
       const key = q.queryKey
@@ -434,8 +441,9 @@ export async function getCachedIssue(
       // `src/store/issue-filter-store.ts` and the
       // `useQuery({ queryKey: ['beads', 'list', cwd, filters] })`
       // call in `IssueListView.tsx`. The show cache is
-      // `['beads', 'show', cwd, id]` — both carry the same Issue
-      // payload, so we accept either.
+      // `['beads', 'show', cwd, id]` — a list row (`IssueRow`) and a
+      // detail (`Issue`) share the fields read here, so we accept
+      // either.
       const isBeadsList =
         Array.isArray(key) && key[0] === 'beads' && key[1] === 'list'
       const isBeadsShow =

@@ -28,17 +28,17 @@ import { useWorkspaceStore } from '@/store/workspace-store'
 import { useIssueFilterStateAndActions } from '@/store/use-issue-filter-state'
 import type {
   AssigneeWithCount,
-  IssuePriority,
   IssueType,
   LabelWithCount,
 } from '@/lib/bindings'
+import type { IssuePriority } from '@/lib/tauri-bindings'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useAssigneeFacets, useLabelFacets } from '@/hooks/useIssueFacets'
 import { SCHEDULE_FILTERS } from '@/lib/schedule'
 import { SidebarNavigation } from './SidebarNavigation'
 
-/** All priorities P0..P4. Closed enum per the constitution. */
-const ALL_PRIORITIES: readonly IssuePriority[] = ['P0', 'P1', 'P2', 'P3', 'P4']
+/** All priorities 0..4 (P0..P4). Closed enum per the constitution. */
+const ALL_PRIORITIES: readonly IssuePriority[] = [0, 1, 2, 3, 4]
 
 /** All issue types per the Beads schema. */
 const ALL_TYPES: readonly IssueType[] = [
@@ -56,11 +56,11 @@ const ALL_TYPES: readonly IssueType[] = [
 
 /** i18n key per priority chip (`beads.priority.*`). */
 const PRIORITY_LABEL_KEYS: Record<IssuePriority, string> = {
-  P0: 'beads.priority.p0',
-  P1: 'beads.priority.p1',
-  P2: 'beads.priority.p2',
-  P3: 'beads.priority.p3',
-  P4: 'beads.priority.p4',
+  0: 'beads.priority.p0',
+  1: 'beads.priority.p1',
+  2: 'beads.priority.p2',
+  3: 'beads.priority.p3',
+  4: 'beads.priority.p4',
 }
 
 export function Sidebar() {
@@ -191,7 +191,7 @@ export function Sidebar() {
             {ALL_PRIORITIES.map(p => (
               <ToggleChip
                 key={p}
-                value={p}
+                value={`P${p}`}
                 label={t(PRIORITY_LABEL_KEYS[p])}
                 isActive={priority.includes(p)}
                 onToggle={() => togglePriority(p)}
@@ -422,7 +422,7 @@ interface ChipRowProps {
   /** Active values; passed-through to preserve referential stability
    * for the parent's memoization (the row's children re-render only
    * when this array reference changes). */
-  active: readonly string[]
+  active: readonly unknown[]
   children: React.ReactNode
 }
 
