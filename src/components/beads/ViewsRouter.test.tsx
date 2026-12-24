@@ -199,42 +199,45 @@ beforeEach(() => {
 })
 
 describe('ViewsRouter — per-view dispatch', () => {
-  it.each(ALL_VIEWS)('mounts the matching subview for activeView=%s', view => {
-    useWorkspaceStore.setState({ activeView: view })
-    const { container } = render(
-      <ViewsRouter cwd="/fake/repo" onOpenIssue={noop} />
-    )
+  it.each(ALL_VIEWS)(
+    'mounts the matching subview for activeView=%s',
+    async view => {
+      useWorkspaceStore.setState({ activeView: view })
+      const { container } = render(
+        <ViewsRouter cwd="/fake/repo" onOpenIssue={noop} />
+      )
 
-    // The matching branch's stub is in the DOM.
-    const subview = screen.getByTestId(`view-${view}`)
-    expect(subview).toBeInTheDocument()
+      // The matching branch's stub is in the DOM.
+      const subview = await screen.findByTestId(`view-${view}`)
+      expect(subview).toBeInTheDocument()
 
-    // Every other branch's stub is NOT rendered (the switch fell
-    // through the right case and broke out of the component).
-    for (const other of ALL_VIEWS) {
-      if (other === view) continue
-      expect(screen.queryByTestId(`view-${other}`)).toBeNull()
+      // Every other branch's stub is NOT rendered (the switch fell
+      // through the right case and broke out of the component).
+      for (const other of ALL_VIEWS) {
+        if (other === view) continue
+        expect(screen.queryByTestId(`view-${other}`)).toBeNull()
+      }
+
+      // `cwd` is forwarded verbatim by identity.
+      expect(subview.getAttribute('data-cwd')).toBe('/fake/repo')
+
+      // `onOpenIssue` is present iff the case declares it. The stubs
+      // for subviews WITHOUT the prop don't render a
+      // `data-has-onopen-issue` attribute at all, so a missing attr
+      // and an explicit `'function'` value are the two valid
+      // outcomes.
+      if (VIEWS_WITH_ONOPEN.has(view)) {
+        expect(subview.getAttribute('data-has-onopen-issue')).toBe('function')
+      } else {
+        expect(subview.getAttribute('data-has-onopen-issue')).toBeNull()
+      }
+      expect(container.firstChild).not.toBeNull()
     }
-
-    // `cwd` is forwarded verbatim by identity.
-    expect(subview.getAttribute('data-cwd')).toBe('/fake/repo')
-
-    // `onOpenIssue` is present iff the case declares it. The stubs
-    // for subviews WITHOUT the prop don't render a
-    // `data-has-onopen-issue` attribute at all, so a missing attr
-    // and an explicit `'function'` value are the two valid
-    // outcomes.
-    if (VIEWS_WITH_ONOPEN.has(view)) {
-      expect(subview.getAttribute('data-has-onopen-issue')).toBe('function')
-    } else {
-      expect(subview.getAttribute('data-has-onopen-issue')).toBeNull()
-    }
-    expect(container.firstChild).not.toBeNull()
-  })
+  )
 })
 
 describe('ViewsRouter — default branch', () => {
-  it('returns null for an unknown activeView (container is empty)', () => {
+  it('returns null for an unknown activeView (container is empty)', async () => {
     // Cast through unknown so we can plant a value the switch
     // never matches. The TS type for `activeView` is the closed
     // union; the runtime check (the `default:` arm) is the
@@ -256,13 +259,13 @@ describe('ViewsRouter — default branch', () => {
 })
 
 describe('ViewsRouter — prop identity', () => {
-  it('forwards cwd by identity to a subview that takes both props (list)', () => {
+  it('forwards cwd by identity to a subview that takes both props (list)', async () => {
     useWorkspaceStore.setState({ activeView: 'list' })
     const cwd = '/identity/cwd/path'
     const onOpenIssue = vi.fn()
     render(<ViewsRouter cwd={cwd} onOpenIssue={onOpenIssue} />)
 
-    const subview = screen.getByTestId('view-list')
+    const subview = await screen.findByTestId('view-list')
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
     // The stub typed the prop with `typeof onOpenIssue` so identity
     // surfaces as a string. `function` proves it was forwarded (not
@@ -271,80 +274,82 @@ describe('ViewsRouter — prop identity', () => {
     expect(subview.getAttribute('data-has-onopen-issue')).toBe('function')
   })
 
-  it('forwards cwd by identity to a subview that takes only cwd (ready)', () => {
+  it('forwards cwd by identity to a subview that takes only cwd (ready)', async () => {
     useWorkspaceStore.setState({ activeView: 'ready' })
     const cwd = '/identity/cwd/ready'
     render(<ViewsRouter cwd={cwd} onOpenIssue={noop} />)
 
-    const subview = screen.getByTestId('view-ready')
+    const subview = await screen.findByTestId('view-ready')
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
   })
 
-  it("omits the onOpenIssue prop on subviews that don't accept it (ready)", () => {
+  it("omits the onOpenIssue prop on subviews that don't accept it (ready)", async () => {
     useWorkspaceStore.setState({ activeView: 'ready' })
     render(<ViewsRouter cwd="/fake/repo" onOpenIssue={noop} />)
 
     // `view-ready` stub renders no `data-has-onopen-issue` attribute
     // because `ReadyView`'s prop type doesn't include `onOpenIssue`.
     expect(
-      screen.getByTestId('view-ready').getAttribute('data-has-onopen-issue')
+      (await screen.findByTestId('view-ready')).getAttribute(
+        'data-has-onopen-issue'
+      )
     ).toBeNull()
   })
 
-  it('forwards cwd by identity to a subview that takes both props (epic)', () => {
+  it('forwards cwd by identity to a subview that takes both props (epic)', async () => {
     useWorkspaceStore.setState({ activeView: 'epic' })
     const cwd = '/identity/cwd/epic'
     render(<ViewsRouter cwd={cwd} onOpenIssue={noop} />)
 
-    const subview = screen.getByTestId('view-epic')
+    const subview = await screen.findByTestId('view-epic')
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
     expect(subview.getAttribute('data-has-onopen-issue')).toBe('function')
   })
 
-  it('forwards cwd by identity to a subview that takes both props (graph)', () => {
+  it('forwards cwd by identity to a subview that takes both props (graph)', async () => {
     useWorkspaceStore.setState({ activeView: 'graph' })
     const cwd = '/identity/cwd/graph'
     render(<ViewsRouter cwd={cwd} onOpenIssue={noop} />)
 
-    const subview = screen.getByTestId('view-graph')
+    const subview = await screen.findByTestId('view-graph')
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
     expect(subview.getAttribute('data-has-onopen-issue')).toBe('function')
   })
 
-  it('forwards cwd by identity to a subview that takes both props (gates)', () => {
+  it('forwards cwd by identity to a subview that takes both props (gates)', async () => {
     useWorkspaceStore.setState({ activeView: 'gates' })
     const cwd = '/identity/cwd/gates'
     render(<ViewsRouter cwd={cwd} onOpenIssue={noop} />)
 
-    const subview = screen.getByTestId('view-gates')
+    const subview = await screen.findByTestId('view-gates')
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
     expect(subview.getAttribute('data-has-onopen-issue')).toBe('function')
   })
 
-  it('forwards cwd by identity to a subview (swarm)', () => {
+  it('forwards cwd by identity to a subview (swarm)', async () => {
     useWorkspaceStore.setState({ activeView: 'swarm' })
     const cwd = '/identity/cwd/swarm'
     render(<ViewsRouter cwd={cwd} onOpenIssue={noop} />)
 
-    const subview = screen.getByTestId('view-swarm')
+    const subview = await screen.findByTestId('view-swarm')
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
   })
 
-  it('forwards cwd by identity to a subview (sync)', () => {
+  it('forwards cwd by identity to a subview (sync)', async () => {
     useWorkspaceStore.setState({ activeView: 'sync' })
     const cwd = '/identity/cwd/sync'
     render(<ViewsRouter cwd={cwd} onOpenIssue={noop} />)
 
-    const subview = screen.getByTestId('view-sync')
+    const subview = await screen.findByTestId('view-sync')
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
   })
 
-  it('forwards cwd by identity to a subview (worktree)', () => {
+  it('forwards cwd by identity to a subview (worktree)', async () => {
     useWorkspaceStore.setState({ activeView: 'worktree' })
     const cwd = '/identity/cwd/worktree'
     render(<ViewsRouter cwd={cwd} onOpenIssue={noop} />)
 
-    const subview = screen.getByTestId('view-worktree')
+    const subview = await screen.findByTestId('view-worktree')
     expect(subview.getAttribute('data-cwd')).toBe(cwd)
   })
 })
@@ -388,10 +393,10 @@ describe('ViewsRouter — later views', () => {
     'agents',
     'duplicates',
     'memories',
-  ] as const)('mounts the matching view for activeView=%s', view => {
+  ] as const)('mounts the matching view for activeView=%s', async view => {
     useWorkspaceStore.setState({ activeView: view })
     render(<ViewsRouter cwd="/fake/repo" onOpenIssue={noop} />)
-    expect(screen.getByTestId(`view-${view}`)).toHaveAttribute(
+    expect(await screen.findByTestId(`view-${view}`)).toHaveAttribute(
       'data-cwd',
       '/fake/repo'
     )

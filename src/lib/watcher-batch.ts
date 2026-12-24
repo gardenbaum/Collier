@@ -13,6 +13,7 @@
  */
 import type { ChangeCategories, WatcherBatch } from '@/lib/bindings'
 import type { IssueRow } from '@/lib/tauri-bindings'
+import { sameIssueRow } from '@/lib/issue-row'
 
 /** The event the Rust watcher sends (`WATCHER_BATCH_EVENT`). */
 export const WATCHER_BATCH_EVENT = 'beads-watcher-batch'
@@ -110,8 +111,8 @@ function inOrder(
 
 /**
  * Replace `list` with a baseline, but reuse the cached object of
- * every row that didn't change (bd rows are plain JSON, so equal
- * serialisation means equal data) and keep the rows `keep` names
+ * every row that didn't change (compared field by field,
+ * `sameIssueRow`) and keep the rows `keep` names
  * (issues with a write in flight) as the cache holds them.
  */
 export function applyBaseline(
@@ -124,7 +125,7 @@ export function applyBaseline(
     const old = cached.get(row.id)
     if (old === undefined) return row
     if (keep(row.id)) return old
-    return JSON.stringify(old) === JSON.stringify(row) ? old : row
+    return sameIssueRow(old, row) ? old : row
   })
 }
 
