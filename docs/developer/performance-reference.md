@@ -82,3 +82,77 @@ records both sizes under `ipc_bytes`.
 The first line is the unit test `list_rows_cut_ipc_bytes_for_long_markdown`;
 the second is bd's JSON with and without the four text fields
 (dependency arrays not removed), measured on 16.12.2026.
+
+## Native-02: start and end of the wave
+
+Cloud container, Linux x86_64, 4 cores, bd 1.4.2, embedded storage, 30 warm
+runs. Start is commit `f89c406` (v0.6.0), end is the wave's branch before its
+release. Both runs shared the machine with builds and tests, so times of a few
+milliseconds are only good to about ±30 %.
+
+10,000 issues is the size the wave is built for. 50,000 can be run on demand
+(`COLLIER_PERF_ISSUES=50000`, or the workflow's `issues` input); it is a
+measuring point, not a target, and seeding it takes several hours (10,000 took
+50 minutes here).
+
+### What a read costs (bd itself)
+
+| Measurement                         | 1,200 start | 1,200 end | 10,000 start | 10,000 end |
+| ----------------------------------- | ----------: | --------: | -----------: | ---------: |
+| Cold full read                      |      425 ms |    460 ms |     3,598 ms |   2,602 ms |
+| Warm full read, p50                 |      478 ms |    460 ms |     3,373 ms |   2,924 ms |
+| Warm full read, p95                 |      597 ms |    733 ms |     3,653 ms |   3,199 ms |
+| Read + diff after 1 external change |      554 ms |    483 ms |     2,503 ms |   2,742 ms |
+| Read + diff after 500 changes       |      449 ms |    568 ms |     2,560 ms |   2,945 ms |
+
+The wave did not change how bd is read, and these numbers say so: the
+differences are within the noise of the machine. A full read of 10,000 issues
+takes about three seconds, and that is bd's time.
+
+The diff was measured again on a quiet machine with the same benchmark built
+at both commits: 10,000 unchanged issues 61 ms at the start and 41 ms at the
+end (median), one change 49 ms and 45 ms. It did not get slower.
+
+### What a view costs (the `views` section of the report)
+
+Since Native-02 the unfiltered list, the detail and Blocked are answered from
+the watcher's snapshot when it is current. The report measures each both ways
+on the same fixture:
+
+| View               | 1,200 via bd | 1,200 snapshot | 10,000 via bd | 10,000 snapshot |
+| ------------------ | -----------: | -------------: | ------------: | --------------: |
+| List (rows as IPC) |       460 ms |         3.3 ms |      2,924 ms |           36 ms |
+| Detail             |       382 ms |        0.02 ms |      1,872 ms |         0.02 ms |
+| Blocked            |       867 ms |         219 ms |      3,246 ms |          758 ms |
+
+Blocked still asks bd which issues are blocked (`bd blocked --json`, one
+process) and takes the rows from the snapshot; before, it also read the full
+list. The list payload shrank with `IssueRow` from 5.7 MB to 4.7 MB at 10,000
+issues (686 KB to 558 KB at 1,200).
+
+### The core without bd (`bun run rust:bench`)
+
+`src-tauri/benches/core.rs` (Divan) measures parsing, the fold and the
+projections on generated issues, without a bd process. Medians on the same
+machine, under load:
+
+| Benchmark                    |  1,200 | 10,000 |
+| ---------------------------- | -----: | -----: |
+| Parse a full list            | 2.6 ms |  48 ms |
+| Fold: baseline               | 1.3 ms |  36 ms |
+| Fold: nothing changed        | 2.7 ms |  55 ms |
+| Fold: one change             | 2.1 ms |  63 ms |
+| Fold: 500 changes            | 2.3 ms |  50 ms |
+| Unfiltered list rows as JSON | 1.7 ms |  50 ms |
+| One detail as JSON           | 1.7 µs | 1.9 µs |
+| Baseline batch for a resync  | 1.8 ms |  44 ms |
+
+The `perf reference` workflow runs them as its `core benchmarks` job.
+
+### Signal to screen
+
+Every batch carries when its read was asked for, started, answered and sent
+(`BatchTiming`); the frontend adds received, written and on screen
+(`src/lib/batch-stages.ts`). The diagnostics window shows the median per stage
+and the p95 of the total for the last 200 batches. There is no reference
+number yet: it needs the desktop app on a fixed machine.

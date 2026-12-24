@@ -85,6 +85,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **One state, owned by Rust (Native-02).** The issue list is no
+  longer a query cache entry that several places patch. Rust sends
+  one ordered stream of batches, including the row of an edit in
+  flight, bd's answer and the rollback of a refused write. The
+  unfiltered list and the detail drawer are answered from the
+  watcher's snapshot when it is current, so opening an issue starts
+  no bd process (10,000 issues: 1.9 s before, under a millisecond
+  now). See `docs/specs/native-02-release-note.md`.
+
+- **Rarely used views load on first use.** The main bundle shrank
+  from 933 kB to 819 kB.
+
 - **WebdriverIO 10** for the E2E suite. `tests/e2e/wdio.d.ts` now
   loads the `expect-webdriverio` types (added as a direct dev
   dependency), which `@wdio/globals` 10 no longer pulls in.
