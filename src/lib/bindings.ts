@@ -166,6 +166,19 @@ export const commands = {
 	 * all). A dry run changes nothing and lists what would happen.
 	 */
 	bdGithubSync: (cwd: string, direction: GithubDirection, conflict: GithubConflict, dryRun: boolean, issues: string[], options?: InvokeOptions) => typedError<GithubSyncOutcome, BdError>(__TAURI_INVOKE("bd_github_sync", { cwd, direction, conflict, dryRun, issues }, options)),
+	/** `bd provenance log <id> --json`, newest first. */
+	bdProvenanceLog: (cwd: string, issueId: string, options?: InvokeOptions) => typedError<ProvenanceEvent[], BdError>(__TAURI_INVOKE("bd_provenance_log", { cwd, issueId }, options)),
+	/**
+	 * `bd provenance by-ref <ref> --json`: the events bound to a commit,
+	 * PR or branch. A short SHA is resolved first; one git does not know
+	 * is looked up as typed.
+	 */
+	bdProvenanceByRef: (cwd: string, reference: string, options?: InvokeOptions) => typedError<ProvenanceEvent[], BdError>(__TAURI_INVOKE("bd_provenance_by_ref", { cwd, reference }, options)),
+	/**
+	 * `bd provenance record`: links the issue to `reference`. Without
+	 * `ref_kind` Collier picks one (SHA, PR URL, otherwise branch).
+	 */
+	bdProvenanceRecord: (cwd: string, issueId: string, kind: ProvenanceKind, reference: string, refKind: RefKind | null, options?: InvokeOptions) => typedError<RecordOutcome, BdError>(__TAURI_INVOKE("bd_provenance_record", { cwd, issueId, kind, reference, refKind }, options)),
 	/**
 	 * Whether the journal records, and its newest entries (also entries
 	 * written while it was on, when it is off now).
@@ -1829,6 +1842,28 @@ export type PropagationReport = {
 	errors: string[],
 };
 
+export type ProvenanceEvent = {
+	id: string,
+	issueId: string,
+	/**
+	 *  `commit`, `land`, `claim`, … (bd's kinds; free text from other
+	 *  producers is kept as is).
+	 */
+	kind: string,
+	reference?: string | null,
+	/**  `git-sha`, `pr`, `branch`, `work-id`, `transcript`. */
+	refKind?: string | null,
+	source: string,
+	actor?: string | null,
+	createdAt?: string | null,
+};
+
+/**
+ *  Event kinds Collier offers. bd knows more (`cut`, `suspend`, …) that
+ *  orchestrators record; Collier shows those but does not offer them.
+ */
+export type ProvenanceKind = "commit" | "land" | "used" | "handoff";
+
 /**  How a reconciliation started. */
 export type ReconcileKind = 
 /**  A full `bd list` read diffed against the baseline. */
@@ -1880,6 +1915,16 @@ export type ReconcileStats = {
 	/**  The most recent reconciliations, newest first. */
 	recent: ReconcileSample[],
 };
+
+export type RecordOutcome = {
+	/**  False when the same link was already recorded. */
+	inserted: boolean,
+	/**  The reference as stored (a short SHA comes back in full). */
+	reference: string,
+	refKind: RefKind,
+};
+
+export type RefKind = "git_sha" | "pr" | "branch" | "work_id" | "transcript";
 
 /**  Result of checking one remote with `bd federation status`. */
 export type RemoteCheck = {

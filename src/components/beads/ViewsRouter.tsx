@@ -90,7 +90,7 @@ export function ViewsRouter({ cwd, onOpenIssue }: ViewsRouterProps) {
     case 'connections':
       return (
         <Suspense fallback={null}>
-          <ConnectionsView key={cwd} cwd={cwd} />
+          <ConnectionsView key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
         </Suspense>
       )
     default:
