@@ -49,6 +49,9 @@ const ALL_TYPES: readonly IssueType[] = [
   'chore',
   'decision',
   'gate',
+  // State-change records (bd set-state); the list hides them unless
+  // this chip is on.
+  'event',
 ]
 
 /** i18n key per priority chip (`beads.priority.*`). */

@@ -55,8 +55,9 @@ import { IssueLintHint } from './IssueLintHint'
 import { IssueLabelsEdit } from './IssueLabelsEdit'
 import { ExternalRef } from './ExternalRef'
 import { ProvenanceTab } from './ProvenanceTab'
+import { StateTab } from './StateTab'
 
-type Tab = 'description' | 'deps' | 'comments' | 'history' | 'origin'
+type Tab = 'description' | 'deps' | 'comments' | 'history' | 'origin' | 'state'
 
 const TABS: { id: Tab; labelKey: string; testId: string }[] = [
   {
@@ -79,6 +80,11 @@ const TABS: { id: Tab; labelKey: string; testId: string }[] = [
     id: 'origin',
     labelKey: 'beads.issueDetail.tabs.origin',
     testId: 'tab-origin',
+  },
+  {
+    id: 'state',
+    labelKey: 'beads.issueDetail.tabs.state',
+    testId: 'tab-state',
   },
 ]
 
@@ -305,6 +311,9 @@ export function IssueDetailView({
           ) : null}
           {activeTab === 'origin' ? (
             <ProvenanceTab cwd={cwd} issueId={issueId} />
+          ) : null}
+          {activeTab === 'state' ? (
+            <StateTab key={issueId} cwd={cwd} issueId={issueId} />
           ) : null}
         </section>
       </div>

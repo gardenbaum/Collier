@@ -202,6 +202,19 @@ export const commands = {
 	bdCompactHistory: (cwd: string, days: number, options?: InvokeOptions) => typedError<CompactOutcome, BdError>(__TAURI_INVOKE("bd_compact_history", { cwd, days }, options)),
 	/** `bd admin compact --analyze`: closed issues bd would summarize. */
 	bdCompactCandidates: (cwd: string, options?: InvokeOptions) => typedError<CompactCandidate[], BdError>(__TAURI_INVOKE("bd_compact_candidates", { cwd }, options)),
+	/** `bd state list <id>`: the issue's current state values. */
+	bdStateList: (cwd: string, id: string, options?: InvokeOptions) => typedError<StateValue[], BdError>(__TAURI_INVOKE("bd_state_list", { cwd, id }, options)),
+	/** The state changes recorded under the issue, newest first. */
+	bdStateHistory: (cwd: string, id: string, options?: InvokeOptions) => typedError<StateChange[], BdError>(__TAURI_INVOKE("bd_state_history", { cwd, id }, options)),
+	/** `bd set-state <id> <dimension>=<value> [--reason]`. */
+	bdSetState: (cwd: string, id: string, dimension: string, value: string, reason: string | null, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_set_state", { cwd, id, dimension, value, reason }, options)),
+	/** Ephemeral issues (wisps), as `bd list --include-ephemeral` shows them. */
+	bdWispList: (cwd: string, options?: InvokeOptions) => typedError<Wisp[], BdError>(__TAURI_INVOKE("bd_wisp_list", { cwd }, options)),
+	/**
+	 * `bd promote <id> [--reason]`: the wisp becomes a permanent issue
+	 * under the same id.
+	 */
+	bdPromote: (cwd: string, id: string, reason: string | null, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_promote", { cwd, id, reason }, options)),
 	/**
 	 * Whether the journal records, and its newest entries (also entries
 	 * written while it was on, when it is off now).
@@ -2105,6 +2118,23 @@ export type StartupCost = {
 	medianMs: number,
 };
 
+export type StateChange = {
+	/**  Id of the event issue. */
+	id: string,
+	/**  RFC 3339. */
+	at: string,
+	actor?: string | null,
+	/**  bd's wording, e.g. «Changed health from failing to healthy». */
+	summary: string,
+	/**  The `--reason`, when one was given. */
+	reason?: string | null,
+};
+
+export type StateValue = {
+	dimension: string,
+	value: string,
+};
+
 /**
  *  The merged catalog. `builtin` keeps the CLI's lifecycle order
  *  (open → in_progress → blocked → deferred → closed → pinned →
@@ -2453,6 +2483,15 @@ export type WeekCount = {
 	start: string,
 	created: number,
 	done: number,
+};
+
+export type Wisp = {
+	id: string,
+	title: string,
+	issueType: string,
+	status: string,
+	createdAt?: string | null,
+	wispType?: string | null,
 };
 
 /**  A single workspace the dropdown can switch to. */

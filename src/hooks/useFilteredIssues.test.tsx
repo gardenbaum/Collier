@@ -148,3 +148,28 @@ describe('useFilteredIssues with the Gate filter', () => {
     expect(result.current.issues).toEqual([])
   })
 })
+
+describe('useFilteredIssues and state-change events', () => {
+  beforeEach(() => {
+    resetIssueFilterStoreForTests()
+    mockBdList.mockReset()
+  })
+
+  it('hides event records unless the Type filter asks for them', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [...NORMAL, issue('c-1.1', 'event')],
+    })
+    const { result } = renderHook(() => useFilteredIssues('/repo'), {
+      wrapper: wrapper(client),
+    })
+    await waitFor(() =>
+      expect(ids(result.current.issues)).toEqual(['c-1', 'c-2'])
+    )
+    act(() => useIssueFilterStore.getState().toggleType('event'))
+    expect(ids(result.current.issues)).toEqual(['c-1.1'])
+  })
+})

@@ -315,6 +315,19 @@ Linking the same reference twice changes nothing. Under
 **Connections**, **Find by commit or PR** answers the other way round:
 which issue a commit, pull request or branch belongs to.
 
+The **State** tab of an issue holds operational state as
+dimension = value, for example `health = failing` or `mode = degraded`
+(`bd set-state`). Each dimension has one value at a time; setting a new
+one keeps the change, with an optional reason, in the list below.
+Click a value to set that dimension again. bd records each change as a
+closed `event` issue under the issue; the issue list hides these unless
+the Type filter selects events.
+
+**Templates** also lists ephemeral issues (wisps): short-lived issues
+that agents or `bd create --ephemeral` write, which are not versioned
+and not in the issue list. **Keep** makes one a normal issue with the
+same id (`bd promote`).
+
 **Backup and health** (workspace menu or command palette):
 
 - **Backup** copies the whole beads database of the workspace, Dolt

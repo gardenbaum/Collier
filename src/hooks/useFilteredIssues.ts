@@ -38,6 +38,17 @@ function useGateIssues(cwd: string, enabled: boolean) {
   })
 }
 
+/**
+ * State-change records (`bd set-state` writes one closed `event`
+ * child per change) are history, not work: the list hides them unless
+ * the Type filter asks for events. The State tab of an issue shows them.
+ */
+function withoutEvents(issues: Issue[]): Issue[] {
+  return issues.some(i => i.issue_type === 'event')
+    ? issues.filter(i => i.issue_type !== 'event')
+    : issues
+}
+
 /** Append gates the dataset doesn't already hold. */
 function withGates(issues: Issue[], gates: Issue[] | undefined): Issue[] {
   if (!gates || gates.length === 0) return issues
@@ -75,15 +86,23 @@ export function useFilteredIssues(cwd: string): FilteredIssues {
   const gateData = gatesActive ? gates.data : undefined
   const issues = useMemo<Issue[]>(
     () =>
-      filterIssues(withGates(query.data ?? EMPTY_ISSUES, gateData), {
-        status,
-        priority,
-        type,
-        labels,
-        assignees,
-        schedule,
-        now: scheduleNow,
-      }),
+      filterIssues(
+        withGates(
+          type.includes('event')
+            ? (query.data ?? EMPTY_ISSUES)
+            : withoutEvents(query.data ?? EMPTY_ISSUES),
+          gateData
+        ),
+        {
+          status,
+          priority,
+          type,
+          labels,
+          assignees,
+          schedule,
+          now: scheduleNow,
+        }
+      ),
     [
       query.data,
       gateData,

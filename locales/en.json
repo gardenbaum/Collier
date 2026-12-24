@@ -1173,5 +1173,20 @@
   "beads.views.safety.compact.candidates.hint": "Closed for 30 days or more: bd can replace their long texts with a short summary (bd admin compact). bd does this only in server mode; run it from the terminal there. bd restore brings the original back.",
   "beads.views.safety.compact.candidates.empty": "No closed issue is old enough.",
   "beads.views.safety.compact.candidates.age_one": "closed {{count}} day ago",
-  "beads.views.safety.compact.candidates.age_other": "closed {{count}} days ago"
+  "beads.views.safety.compact.candidates.age_other": "closed {{count}} days ago",
+  "beads.issueDetail.tabs.state": "State",
+  "beads.state.hint": "Operational state as dimension = value, for example health = failing. Each dimension has one value; every change is kept with its reason (bd set-state).",
+  "beads.state.empty": "No state set.",
+  "beads.state.change": "Set a new value for this dimension",
+  "beads.state.dimension": "dimension",
+  "beads.state.value": "value",
+  "beads.state.reason": "Reason (optional)",
+  "beads.state.set": "Set",
+  "beads.state.saved": "State saved",
+  "beads.state.history": "Changes",
+  "beads.wisps.title": "Ephemeral issues (wisps)",
+  "beads.wisps.hint": "Agents and bd create --ephemeral write short-lived issues that are not versioned and not in the issue list; bd removes them after a while. Keep one to make it a normal issue with the same id.",
+  "beads.wisps.empty": "No ephemeral issues.",
+  "beads.wisps.promote": "Keep",
+  "beads.wisps.promoted": "{{id}} is now a normal issue"
 }
