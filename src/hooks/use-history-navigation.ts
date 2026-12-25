@@ -19,6 +19,17 @@ function isTextField(target: EventTarget | null): boolean {
   return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
 }
 
+/**
+ * A control that uses Alt+←/→ itself (a board card moves to the
+ * next column) marks itself with `data-owns-alt-arrows`.
+ */
+function ownsAltArrows(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest('[data-owns-alt-arrows]') !== null
+  )
+}
+
 /** The history step a key press asks for, if any. */
 export function historyStepOf(event: KeyboardEvent): -1 | 1 | null {
   if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
@@ -26,7 +37,7 @@ export function historyStepOf(event: KeyboardEvent): -1 | 1 | null {
     if (event.code === 'BracketRight') return 1
   }
   if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-    if (isTextField(event.target)) return null
+    if (isTextField(event.target) || ownsAltArrows(event.target)) return null
     if (event.key === 'ArrowLeft') return -1
     if (event.key === 'ArrowRight') return 1
   }

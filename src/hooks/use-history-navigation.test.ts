@@ -50,6 +50,12 @@ describe('historyStepOf', () => {
       )
     ).toBe(1)
     expect(historyStepOf(key({ altKey: true, key: 'ArrowUp' }))).toBeNull()
+    // A board card moves with Alt+arrows itself.
+    const card = document.createElement('button')
+    card.setAttribute('data-owns-alt-arrows', '')
+    expect(
+      historyStepOf(key({ altKey: true, key: 'ArrowLeft' }, card))
+    ).toBeNull()
     expect(historyStepOf(key({ ctrlKey: true, code: 'KeyA' }))).toBeNull()
   })
 })
