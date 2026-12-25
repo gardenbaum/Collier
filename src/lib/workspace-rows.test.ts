@@ -12,6 +12,7 @@ import {
   resetWorkspaceRowsForTests,
   rowsMark,
   seedRows,
+  useWorkspacePending,
   useWorkspaceRows,
   workspaceRowsStats,
 } from './workspace-rows'
@@ -191,6 +192,28 @@ describe('workspace rows: pending ids', () => {
     act(() => void delta({ pending: [] }))
     expect(view.result.current.pending.size).toBe(0)
     view.unmount()
+  })
+})
+
+describe('workspace rows: useWorkspacePending (Work-01)', () => {
+  it('re-renders only when the pending ids change', () => {
+    baseline([row('a'), row('b')], ['a'])
+    let renders = 0
+    const view = renderHook(() => {
+      renders++
+      return useWorkspacePending(R)
+    })
+    expect([...view.result.current]).toEqual(['a'])
+    const before = renders
+    act(() => void delta({ upserts: [row('b', 'new title')], pending: ['a'] }))
+    expect(renders).toBe(before)
+    act(() => void delta({ pending: [] }))
+    expect(view.result.current.size).toBe(0)
+    view.unmount()
+    const none = renderHook(() => useWorkspacePending(null))
+    expect(none.result.current.size).toBe(0)
+    const unknown = renderHook(() => useWorkspacePending('/nowhere'))
+    expect(unknown.result.current.size).toBe(0)
   })
 })
 
