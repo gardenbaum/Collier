@@ -170,6 +170,9 @@ describe('IssueDetailView', () => {
     rerender(<IssueDetailView cwd="/repo" issueId="b-2" />)
     await screen.findByRole('heading', { name: 'Title b-2' })
     expect(screen.getAllByTestId('issue-detail-header')).toHaveLength(1)
+    // Keyed siblings must not leave the old issue's editors behind.
+    expect(screen.getAllByTestId('issue-labels-edit')).toHaveLength(1)
+    expect(screen.getAllByTestId('issue-actions')).toHaveLength(1)
     expect(screen.queryByTestId('inline-description-textarea')).toBeNull()
     expect(screen.getByTestId('tab-description')).toHaveAttribute(
       'aria-selected',

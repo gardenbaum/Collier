@@ -394,6 +394,8 @@ function Card({ issue, onOpenIssue, onStep }: CardProps) {
       type="button"
       draggable
       data-testid={`board-card-${issue.id}`}
+      // Alt+←/→ move the card; the history leaves them alone.
+      data-owns-alt-arrows=""
       aria-description={t('beads.board.cardHint')}
       onDragStart={event => {
         event.dataTransfer.setData(DRAG_TYPE, issue.id)

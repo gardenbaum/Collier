@@ -10,6 +10,8 @@ import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import type { CommandContext } from '@/lib/commands/types'
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts'
+import { useSavedViewsStore } from '@/store/saved-views-store'
+import { useIssueFilterStore } from '@/store/issue-filter-store'
 
 const { mockExecuteCommand } = vi.hoisted(() => ({
   mockExecuteCommand: vi.fn(),
@@ -186,5 +188,67 @@ describe('useKeyboardShortcuts (kebab-case module)', () => {
     expect(useWorkspaceStore.getState().activeView).toBe('raw')
     press('Digit6', { key: '&', ctrlKey: true, shiftKey: true })
     expect(useWorkspaceStore.getState().activeView).toBe('raw')
+  })
+})
+
+describe('useKeyboardShortcuts — Alt+digit applies saved filters (Work-01)', () => {
+  const REPO = '/tmp/saved'
+  const filter = {
+    status: ['open'],
+    priority: [],
+    type: [],
+    labels: [],
+    assignees: [],
+  }
+
+  beforeEach(() => {
+    useSavedViewsStore.setState({ byRepo: {} })
+    useWorkspaceStore.setState({ repoPath: REPO, activeView: 'ready' })
+    useSavedViewsStore.getState().saveView(REPO, 'Open', filter, null)
+  })
+
+  const altDigit = (code: string, target: EventTarget = document.body) => {
+    const event = new KeyboardEvent('keydown', {
+      key: '¡',
+      code,
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    target.dispatchEvent(event)
+    return event
+  }
+
+  it('applies the first saved filter on Alt+1, ignores Alt+2 without one', () => {
+    const { unmount } = renderHook(() => useKeyboardShortcuts(makeContext()))
+    expect(altDigit('Digit2').defaultPrevented).toBe(false)
+    expect(useWorkspaceStore.getState().activeView).toBe('ready')
+    expect(altDigit('Digit1').defaultPrevented).toBe(true)
+    expect(useWorkspaceStore.getState().activeView).toBe('list')
+    expect(useIssueFilterStore.getState().status).toEqual(['open'])
+    unmount()
+  })
+
+  it('leaves Alt+digit to a text field', () => {
+    const { unmount } = renderHook(() => useKeyboardShortcuts(makeContext()))
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    expect(altDigit('Digit1', input).defaultPrevented).toBe(false)
+    expect(useWorkspaceStore.getState().activeView).toBe('ready')
+    input.remove()
+    unmount()
+  })
+
+  it('leaves Alt+digit to an editable element and ignores other Alt keys', () => {
+    const { unmount } = renderHook(() => useKeyboardShortcuts(makeContext()))
+    const editable = document.createElement('div')
+    editable.contentEditable = 'true'
+    Object.defineProperty(editable, 'isContentEditable', { value: true })
+    document.body.appendChild(editable)
+    expect(altDigit('Digit1', editable).defaultPrevented).toBe(false)
+    expect(altDigit('KeyA').defaultPrevented).toBe(false)
+    expect(useWorkspaceStore.getState().activeView).toBe('ready')
+    editable.remove()
+    unmount()
   })
 })

@@ -26,6 +26,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
+import { useFavoritesStore } from '@/store/favorites-store'
 import {
   useKeyboardNavigation,
   focusSearchInput,
@@ -921,4 +922,28 @@ describe('useKeyboardNavigation', () => {
   // the hook actually owns. Documenting them here keeps the
   // ceiling honest without churning the test for coverage's sake.
   // ─────────────────────────────────────────────────────────────────
+})
+
+describe('useKeyboardNavigation — s stars the cursor row (Work-01)', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+    useFavoritesStore.setState({ byRepo: {} })
+    useUIStore.setState({ commandPaletteOpen: false, createIssueOpen: false })
+    useWorkspaceStore.setState({
+      repoPath: '/tmp/fav',
+      selectedRowId: null,
+      selectedIssueId: null,
+    })
+  })
+
+  it('toggles the favourite of the cursor row, nothing without one', () => {
+    const { unmount } = renderHook(() => useKeyboardNavigation())
+    expect(pressKey('s').defaultPrevented).toBe(false)
+    useWorkspaceStore.setState({ selectedRowId: 'f-1' })
+    expect(pressKey('s').defaultPrevented).toBe(true)
+    expect(useFavoritesStore.getState().byRepo['/tmp/fav']).toEqual(['f-1'])
+    pressKey('s')
+    expect(useFavoritesStore.getState().byRepo['/tmp/fav']).toEqual([])
+    unmount()
+  })
 })

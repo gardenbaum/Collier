@@ -14,11 +14,14 @@
  */
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Plus } from 'lucide-react'
 import { useWorkspaceStore, type WorkspaceView } from '@/store/workspace-store'
 import { useBeadsInvalidation } from '@/hooks/useBeadsInvalidation'
 import { useBeadsRealtimeSync } from '@/hooks/useBeadsRealtimeSync'
 import { useKeyboardNavigation } from '@/hooks/use-keyboard-navigation'
+import { useHistoryNavigation } from '@/hooks/use-history-navigation'
+import { navigateHistory, useHistoryReach } from '@/store/history-store'
+import { usePlatform } from '@/hooks/use-platform'
 import { useAutoSync } from '@/hooks/use-remote-sync'
 import { SyncHeaderButton } from '@/components/beads/sync/SyncHeaderButton'
 import { WorkspaceSetupPanel } from '@/components/beads/sync/WorkspaceSetupPanel'
@@ -99,6 +102,12 @@ export function MainWindowContent() {
   // in the main window. The hook handles its own overlay guards
   // (drawer + command palette).
   useKeyboardNavigation()
+  // Work-01 D: back and forward through opened views and issues.
+  useHistoryNavigation()
+  const historyReach = useHistoryReach(repoPath)
+  const platform = usePlatform()
+  const historyShortcut = (bracket: string) =>
+    platform === 'macos' ? `⌘${bracket}` : `Ctrl+${bracket}`
   // Opt-in periodic `bd sync` for workspaces with a Dolt remote.
   useAutoSync(repoPath)
   // A fresh clone has `.beads/` but no local database yet: offer
@@ -147,6 +156,32 @@ export function MainWindowContent() {
         data-testid="page-header"
       >
         <div className="flex items-center gap-2">
+          <div className="-ml-2 flex items-center">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={!historyReach.back}
+              onClick={() => navigateHistory(-1)}
+              aria-label={t('history.back')}
+              title={`${t('history.back')} (${historyShortcut('[')})`}
+              aria-keyshortcuts="Meta+BracketLeft Control+BracketLeft Alt+ArrowLeft"
+              data-testid="history-back"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={!historyReach.forward}
+              onClick={() => navigateHistory(1)}
+              aria-label={t('history.forward')}
+              title={`${t('history.forward')} (${historyShortcut(']')})`}
+              aria-keyshortcuts="Meta+BracketRight Control+BracketRight Alt+ArrowRight"
+              data-testid="history-forward"
+            >
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Button>
+          </div>
           <h1
             className="text-[13px] font-semibold text-[color:var(--foreground)]"
             data-testid="page-title"

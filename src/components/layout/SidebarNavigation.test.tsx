@@ -8,6 +8,12 @@ import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useIssueSortStore } from '@/store/issue-sort-store'
 import { useSavedViewsStore } from '@/store/saved-views-store'
 import { useIssueTableStore } from '@/store/issue-table-store'
+import { useFavoritesStore } from '@/store/favorites-store'
+import {
+  resetWorkspaceRowsForTests,
+  rowsMark,
+  seedRows,
+} from '@/lib/workspace-rows'
 
 const { mockBdList, mockBdGateList } = vi.hoisted(() => ({
   mockBdList: vi.fn(),
@@ -246,5 +252,136 @@ describe('SidebarNavigation — areas (Work-01 C)', () => {
       'aria-selected',
       'true'
     )
+  })
+})
+
+describe('SidebarNavigation — saved views by keyboard (Work-01)', () => {
+  const filter = {
+    status: ['open'],
+    priority: [],
+    type: [],
+    labels: [],
+    assignees: [],
+  }
+
+  beforeEach(() => {
+    const store = useSavedViewsStore.getState()
+    store.saveView(REPO, 'One', filter, null)
+    store.saveView(REPO, 'Two', filter, null)
+  })
+
+  const names = () =>
+    (useSavedViewsStore.getState().byRepo[REPO] ?? []).map(v => v.name)
+
+  it('renames with F2 (Enter saves, Escape cancels) and the pencil', () => {
+    render(<SidebarNavigation />)
+    fireEvent.keyDown(screen.getByTestId('sidebar-saved-view-One'), {
+      key: 'F2',
+    })
+    let input = screen.getByTestId('sidebar-saved-view-rename-input')
+    fireEvent.change(input, { target: { value: 'Uno' } })
+    fireEvent.submit(input)
+    expect(names()).toEqual(['Uno', 'Two'])
+
+    fireEvent.click(screen.getByTestId('sidebar-saved-view-Two-rename'))
+    input = screen.getByTestId('sidebar-saved-view-rename-input')
+    fireEvent.change(input, { target: { value: 'Dos' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    fireEvent.blur(input)
+    expect(names()).toEqual(['Uno', 'Two'])
+    expect(screen.queryByTestId('sidebar-saved-view-rename-input')).toBeNull()
+
+    // Leaving the field keeps what was typed.
+    fireEvent.keyDown(screen.getByTestId('sidebar-saved-view-Two'), {
+      key: 'F2',
+    })
+    input = screen.getByTestId('sidebar-saved-view-rename-input')
+    fireEvent.change(input, { target: { value: 'Zwei' } })
+    fireEvent.blur(input)
+    expect(names()).toEqual(['Uno', 'Zwei'])
+  })
+
+  it('moves with Alt+arrows and deletes with Delete', () => {
+    render(<SidebarNavigation />)
+    const two = screen.getByTestId('sidebar-saved-view-Two')
+    expect(two).toHaveAttribute('aria-keyshortcuts', 'Alt+2')
+    fireEvent.keyDown(two, { key: 'ArrowUp', altKey: true })
+    expect(names()).toEqual(['Two', 'One'])
+    fireEvent.keyDown(screen.getByTestId('sidebar-saved-view-Two'), {
+      key: 'ArrowDown',
+      altKey: true,
+    })
+    expect(names()).toEqual(['One', 'Two'])
+    // Other keys leave the views alone.
+    fireEvent.keyDown(screen.getByTestId('sidebar-saved-view-One'), {
+      key: 'x',
+    })
+    expect(names()).toEqual(['One', 'Two'])
+    fireEvent.keyDown(screen.getByTestId('sidebar-saved-view-One'), {
+      key: 'Delete',
+    })
+    expect(names()).toEqual(['Two'])
+  })
+
+  it('gives only the first nine views a shortcut; a blank rename is ignored', () => {
+    const store = useSavedViewsStore.getState()
+    for (let i = 3; i <= 10; i++) store.saveView(REPO, `V${i}`, filter, null)
+    render(<SidebarNavigation />)
+    expect(screen.getByTestId('sidebar-saved-view-V9')).toHaveAttribute(
+      'aria-keyshortcuts',
+      'Alt+9'
+    )
+    expect(screen.getByTestId('sidebar-saved-view-V10')).not.toHaveAttribute(
+      'aria-keyshortcuts'
+    )
+    fireEvent.keyDown(screen.getByTestId('sidebar-saved-view-One'), {
+      key: 'F2',
+    })
+    const input = screen.getByTestId('sidebar-saved-view-rename-input')
+    fireEvent.keyDown(input, { key: 'a' })
+    fireEvent.change(input, { target: { value: '   ' } })
+    fireEvent.submit(input)
+    expect(names()[0]).toBe('One')
+  })
+})
+
+describe('SidebarNavigation — favourites (Work-01)', () => {
+  beforeEach(() => {
+    useFavoritesStore.setState({ byRepo: {} })
+    resetWorkspaceRowsForTests()
+  })
+
+  it('lists starred issues with their titles and opens one', () => {
+    seedRows(
+      REPO,
+      [{ id: 'f-1', title: 'Starred one' } as never],
+      rowsMark(REPO)
+    )
+    useFavoritesStore.getState().toggle(REPO, 'f-1')
+    useFavoritesStore.getState().toggle(REPO, 'f-2')
+    useWorkspaceStore.setState({ activeView: 'ready' })
+    render(<SidebarNavigation />)
+    expect(screen.getByTestId('sidebar-favorite-f-1')).toHaveTextContent(
+      'Starred one'
+    )
+    // Not loaded (or gone): the id stands in for the title.
+    expect(screen.getByTestId('sidebar-favorite-f-2')).toHaveTextContent('f-2')
+    fireEvent.click(screen.getByTestId('sidebar-favorite-f-1'))
+    expect(useWorkspaceStore.getState().selectedIssueId).toBe('f-1')
+    expect(useWorkspaceStore.getState().activeView).toBe('ready')
+  })
+
+  it('opens a favourite from «All projects» in the list', () => {
+    useFavoritesStore.getState().toggle(REPO, 'f-3')
+    useWorkspaceStore.setState({ activeView: 'projects' })
+    render(<SidebarNavigation />)
+    fireEvent.click(screen.getByTestId('sidebar-favorite-f-3'))
+    expect(useWorkspaceStore.getState().activeView).toBe('list')
+    expect(useWorkspaceStore.getState().selectedIssueId).toBe('f-3')
+  })
+
+  it('shows nothing without favourites', () => {
+    render(<SidebarNavigation />)
+    expect(screen.queryByTestId('sidebar-favorites')).toBeNull()
   })
 })

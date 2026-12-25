@@ -395,7 +395,14 @@
     "savedViews": {
       "save": "Aktuelle Ansicht speichern",
       "namePlaceholder": "Name der Ansicht",
-      "delete": "Ansicht {{name}} löschen"
+      "delete": "Ansicht {{name}} löschen",
+      "rename": "{{name}} umbenennen",
+      "renameLabel": "Neuer Name für den gespeicherten Filter",
+      "hint": "F2 benennt um, Alt+Pfeil hoch oder runter verschiebt, Entf löscht",
+      "label": "Gespeicherte Filter"
+    },
+    "favorites": {
+      "label": "Favoriten"
     }
   },
   "titlebar": {
@@ -1200,5 +1207,11 @@
   "beads.issueDetail.resize": "Breite des Details ändern",
   "commands.goToView.connections.label": "Zu Verbindungen",
   "commands.goToView.reports.label": "Zu Berichten",
-  "commandPalette.issues": "Issues"
+  "commandPalette.issues": "Issues",
+  "history": {
+    "back": "Zurück",
+    "forward": "Vorwärts"
+  },
+  "beads.issueDetail.favorite.add": "Zu Favoriten hinzufügen",
+  "beads.issueDetail.favorite.remove": "Aus Favoriten entfernen"
 }
