@@ -355,9 +355,11 @@ export function useKeyboardNavigation(): void {
       const { selectedIssueId, selectedRowId } = useWorkspaceStore.getState()
       if (selectedIssueId === null || selectedIssueId !== selectedRowId) return
       if (!(event.target instanceof Element)) return
+      // The row itself (or the page), not a control inside the row:
+      // Enter on an inline select must stay with the select.
       const onRow =
         event.target === document.body ||
-        event.target.closest('[data-kbd-nav="row"]') !== null
+        event.target.matches('[data-kbd-nav="row"]')
       if (!onRow) return
       const pane = detailPane()
       if (pane === null) return

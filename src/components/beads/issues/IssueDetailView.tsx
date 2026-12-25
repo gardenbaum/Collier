@@ -171,7 +171,15 @@ export function IssueDetailView({
   return (
     <div data-testid="issue-detail-view" style={detailViewContainerStyle}>
       <div style={drawerStyle}>
-        <header data-testid="issue-detail-header" style={headerStyle}>
+        {/* Keyed by issue: the pane beside the table reuses this view
+            while the cursor moves, and an editor's draft (description,
+            labels, rename) must never carry over to the next issue.
+            The active tab lives above the keys and is kept. */}
+        <header
+          key={`${cwd}|${issueId}`}
+          data-testid="issue-detail-header"
+          style={headerStyle}
+        >
           <span style={idStyle}>
             <span data-testid="issue-detail-id">{issueId}</span>
             <CopyIssueLink cwd={cwd} issueId={issueId} />
@@ -263,7 +271,7 @@ export function IssueDetailView({
           })}
         </nav>
 
-        <section style={tabBodyStyle}>
+        <section key={`${cwd}|${issueId}`} style={tabBodyStyle}>
           {activeTab === 'description' ? (
             <DescriptionTab cwd={cwd} issue={issue} showQuery={showQuery} />
           ) : null}

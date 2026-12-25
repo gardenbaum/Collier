@@ -203,6 +203,19 @@ describe('useKeyboardNavigation — detail pane', () => {
     expect(rowEnter).not.toHaveBeenCalled()
   })
 
+  it('Enter on a control inside the shown row stays with the control', () => {
+    const pane = makePane()
+    const row = makeRow('A')
+    const select = document.createElement('select')
+    row.appendChild(select)
+    renderHook(() => useKeyboardNavigation())
+
+    const event = press('Enter', select)
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(document.activeElement).not.toBe(pane)
+  })
+
   it('Enter on another row is left to the row (it opens that issue)', () => {
     const pane = makePane()
     const row = makeRow('B')

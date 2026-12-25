@@ -153,6 +153,29 @@ beforeEach(() => {
 })
 
 describe('IssueDetailView', () => {
+  it('drops an open editor draft when the issue changes, keeps the tab (Work-01)', async () => {
+    const { IssueDetailView } = await importSut()
+    mockBdShow.mockImplementation(async (_cwd: string, id: string) => ({
+      status: 'ok',
+      data: { ...issueFixture, id, title: `Title ${id}` },
+    }))
+    const { rerender } = render(<IssueDetailView cwd="/repo" issueId="a-1" />)
+    await screen.findByRole('heading', { name: 'Title a-1' })
+
+    fireEvent.click(screen.getByTestId('inline-description-edit-button'))
+    fireEvent.change(screen.getByTestId('inline-description-textarea'), {
+      target: { value: 'draft for a-1' },
+    })
+
+    rerender(<IssueDetailView cwd="/repo" issueId="b-2" />)
+    await screen.findByRole('heading', { name: 'Title b-2' })
+    expect(screen.queryByTestId('inline-description-textarea')).toBeNull()
+    expect(screen.getByTestId('tab-description')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+  })
+
   it('renders the title, badges, and id from the bdShow response', async () => {
     const { IssueDetailView } = await importSut()
     render(<IssueDetailView cwd="/repo" issueId="beads-42" />)
