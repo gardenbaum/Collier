@@ -150,6 +150,11 @@ export function IssueDetailView({
   })
 
   const issue = showQuery.data
+  // The pane beside the table reuses this view while the cursor moves.
+  // Editors with a draft (description, labels, the action forms) are
+  // keyed by issue so a draft never carries over to the next issue;
+  // the active tab is kept.
+  const editorKey = `${cwd}|${issueId}`
 
   // ponytail: this component used to wrap its body in a full-viewport
   // `position: fixed; inset: 0; z-index: 50` overlay. That made sense
@@ -171,15 +176,7 @@ export function IssueDetailView({
   return (
     <div data-testid="issue-detail-view" style={detailViewContainerStyle}>
       <div style={drawerStyle}>
-        {/* Keyed by issue: the pane beside the table reuses this view
-            while the cursor moves, and an editor's draft (description,
-            labels, rename) must never carry over to the next issue.
-            The active tab lives above the keys and is kept. */}
-        <header
-          key={`${cwd}|${issueId}`}
-          data-testid="issue-detail-header"
-          style={headerStyle}
-        >
+        <header data-testid="issue-detail-header" style={headerStyle}>
           <span style={idStyle}>
             <span data-testid="issue-detail-id">{issueId}</span>
             <CopyIssueLink cwd={cwd} issueId={issueId} />
@@ -232,8 +229,9 @@ export function IssueDetailView({
                   </span>
                 ) : null}
               </div>
-              <IssueLabelsEdit cwd={cwd} issue={issue} />
+              <IssueLabelsEdit key={editorKey} cwd={cwd} issue={issue} />
               <IssueActions
+                key={editorKey}
                 cwd={cwd}
                 issue={issue}
                 onDeleted={
@@ -271,9 +269,14 @@ export function IssueDetailView({
           })}
         </nav>
 
-        <section key={`${cwd}|${issueId}`} style={tabBodyStyle}>
+        <section style={tabBodyStyle}>
           {activeTab === 'description' ? (
-            <DescriptionTab cwd={cwd} issue={issue} showQuery={showQuery} />
+            <DescriptionTab
+              key={editorKey}
+              cwd={cwd}
+              issue={issue}
+              showQuery={showQuery}
+            />
           ) : null}
           {activeTab === 'deps' ? (
             <DependencyListView
@@ -288,13 +291,17 @@ export function IssueDetailView({
             />
           ) : null}
           {activeTab === 'comments' ? (
-            <CommentsTab query={commentsQuery} mutation={addCommentMutation} />
+            <CommentsTab
+              key={editorKey}
+              query={commentsQuery}
+              mutation={addCommentMutation}
+            />
           ) : null}
           {activeTab === 'history' ? (
-            <HistoryTab cwd={cwd} issueId={issueId} />
+            <HistoryTab key={editorKey} cwd={cwd} issueId={issueId} />
           ) : null}
           {activeTab === 'origin' ? (
-            <ProvenanceTab cwd={cwd} issueId={issueId} />
+            <ProvenanceTab key={editorKey} cwd={cwd} issueId={issueId} />
           ) : null}
           {activeTab === 'state' ? (
             <StateTab key={issueId} cwd={cwd} issueId={issueId} />
