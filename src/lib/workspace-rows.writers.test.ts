@@ -61,6 +61,8 @@ describe('workspace rows store', () => {
       'rowsLoaderKey',
       'rowsMark',
       'seedRows',
+      // Work-01 E: reads the pending ids, writes nothing.
+      'useWorkspacePending',
       'useWorkspaceRows',
       'workspaceRowsStats',
     ])
