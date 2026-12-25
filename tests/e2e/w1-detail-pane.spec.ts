@@ -123,10 +123,25 @@ async function tabToPrioritySelect(): Promise<void> {
         document.activeElement?.getAttribute('data-testid') ===
         'inline-priority-select'
     )
-    if (onSelect) return
+    if (onSelect) break
     await browser.keys('Tab')
+    if (i === 24) {
+      throw new Error('Tab never reached the priority field in the detail')
+    }
   }
-  throw new Error('Tab never reached the priority field in the detail')
+  // The field ignores changes while its last write is in flight
+  // (aria-disabled); wait for that write to end.
+  await browser.waitUntil(
+    async () =>
+      (await browser.execute(
+        () => document.activeElement?.getAttribute('aria-disabled') !== 'true'
+      )) === true,
+    {
+      timeout: 15_000,
+      interval: 100,
+      timeoutMsg: 'the priority field stayed busy',
+    }
+  )
 }
 
 async function waitForPriority(value: string): Promise<void> {

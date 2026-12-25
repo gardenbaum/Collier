@@ -84,13 +84,47 @@ describe('history store', () => {
     expect(after?.index).toBe(HISTORY_LIMIT - 2)
   })
 
-  it('keeps one history per workspace', () => {
-    const detach = attachHistory(() => 0)
-    useWorkspaceStore.setState({ repoPath: '/tmp/other' })
+  it('keeps one history per workspace and matches it on a switch back', () => {
+    let now = 0
+    const detach = attachHistory(() => now)
+    now = 5000
+    useWorkspaceStore.getState().openIssue('a-1')
+    now = 10000
+    useWorkspaceStore.setState({
+      repoPath: '/tmp/other',
+      selectedIssueId: null,
+    })
     expect(useHistoryStore.getState().byRepo['/tmp/other']?.entries).toEqual([
       { view: 'list', issueId: null },
     ])
-    expect(useHistoryStore.getState().byRepo[REPO]?.entries).toHaveLength(1)
+    // Back in the first workspace the detail is closed: that is the
+    // current entry, and Back reopens the issue.
+    now = 15000
+    useWorkspaceStore.setState({ repoPath: REPO })
+    expect(useHistoryStore.getState().byRepo[REPO]?.entries).toEqual([
+      { view: 'list', issueId: null },
+      { view: 'list', issueId: 'a-1' },
+      { view: 'list', issueId: null },
+    ])
+    expect(navigateHistory(-1)).toBe(true)
+    expect(useWorkspaceStore.getState().selectedIssueId).toBe('a-1')
+    detach()
+  })
+
+  it('does not fold a new open into the entry Back returned to', () => {
+    let now = 0
+    const detach = attachHistory(() => now)
+    now = 5000
+    useWorkspaceStore.getState().openIssue('a-1')
+    now = 10000
+    useWorkspaceStore.getState().openIssue('b-1')
+    now = 10100
+    navigateHistory(-1)
+    now = 10200
+    useWorkspaceStore.getState().openIssue('c-1')
+    expect(
+      useHistoryStore.getState().byRepo[REPO]?.entries.map(e => e.issueId)
+    ).toEqual([null, 'a-1', 'c-1'])
     detach()
   })
 
@@ -131,13 +165,13 @@ describe('history store', () => {
     const detach = attachHistory(() => 0)
     useWorkspaceStore.getState().setActiveView('ready')
     expect(useHistoryStore.getState().byRepo).toEqual({})
-    // A switch back to a workspace that has a history adds nothing.
-    useHistoryStore.getState().record(REPO, { view: 'list', issueId: null }, 0)
+    // A switch to what the history already shows adds nothing.
+    useHistoryStore.getState().record(REPO, { view: 'ready', issueId: null }, 0)
     useWorkspaceStore.setState({ repoPath: REPO })
     expect(useHistoryStore.getState().byRepo[REPO]?.entries).toHaveLength(1)
     expect(useHistoryStore.getState().step('/nowhere', 1)).toBeNull()
     // The same entry twice is one entry.
-    useHistoryStore.getState().record(REPO, { view: 'list', issueId: null }, 5)
+    useHistoryStore.getState().record(REPO, { view: 'ready', issueId: null }, 5)
     expect(useHistoryStore.getState().byRepo[REPO]?.entries).toHaveLength(1)
     detach()
   })

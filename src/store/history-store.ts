@@ -86,6 +86,9 @@ export const useHistoryStore = create<HistoryState>()(
           set(
             state => ({
               byRepo: { ...state.byRepo, [repo]: { ...history, index } },
+              // The next open after Back is a new step: it must not be
+              // folded into the entry the user went back to.
+              _lastAt: 0,
             }),
             false,
             'step'
@@ -156,12 +159,10 @@ export function attachHistory(clock: () => number = Date.now): () => void {
   return useWorkspaceStore.subscribe((state, prev) => {
     if (applying) return
     if (state.repoPath !== prev.repoPath) {
-      // A workspace switch keeps that workspace's history where it
-      // was; only a workspace without one gets its first entry.
-      const repo = state.repoPath
-      if (repo !== null && !(repo in useHistoryStore.getState().byRepo)) {
-        recordNow()
-      }
+      // A workspace switch shows that workspace with the detail
+      // closed; record what is shown, so the current entry matches
+      // the screen and Back returns to the issue that was open.
+      recordNow()
       return
     }
     if (
