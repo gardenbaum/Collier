@@ -266,7 +266,7 @@
   "beads.views.worktree.beadsState.local": "Répertoire .beads propre",
   "beads.views.worktree.beadsState.none": "Pas de beads",
   "commandPalette.noResults": "Aucun résultat trouvé.",
-  "commandPalette.placeholder": "Tapez une commande ou recherchez...",
+  "commandPalette.placeholder": "Saisir une commande ou chercher des tickets…",
   "commandPalette.title": "Palette de commandes",
   "commands.group.debug": "Débogage",
   "commands.group.navigation": "Navigation",
@@ -385,7 +385,12 @@
     "labelFilterAriaActive_one": "Étiquette {{label}}, {{count}} ticket, filtre, actif",
     "labelFilterAriaActive_other": "Étiquette {{label}}, {{count}} tickets, filtre, actif",
     "areas": {
-      "issues": "Tickets"
+      "label": "Zones",
+      "work": "Travail",
+      "plan": "Planification",
+      "agents": "Agents",
+      "repository": "Dépôt",
+      "tools": "Outils"
     },
     "savedViews": {
       "save": "Enregistrer la vue actuelle",
@@ -429,8 +434,7 @@
     "openFolder": "Ouvrir un dossier…",
     "closeWorkspace": "Fermer l'espace de travail",
     "noOthers": "Aucun autre espace de travail. Ouvrez un dossier pour en ajouter un.",
-    "openFailed": "Impossible d'ouvrir le dossier : {{message}}",
-    "toolsSection": "Outils"
+    "openFailed": "Impossible d'ouvrir le dossier : {{message}}"
   },
   "toast.error.fullscreenEnterFailed": "Échec du passage en plein écran : {{message}}",
   "toast.error.fullscreenExitFailed": "Échec de la sortie du plein écran : {{message}}",
@@ -1195,5 +1199,6 @@
   "beads.issueDetail.closePane": "Fermer le détail (Échap)",
   "beads.issueDetail.resize": "Redimensionner le détail",
   "commands.goToView.connections.label": "Aller aux connexions",
-  "commands.goToView.reports.label": "Aller aux rapports"
+  "commands.goToView.reports.label": "Aller aux rapports",
+  "commandPalette.issues": "Tickets"
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { act, fireEvent, screen } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import { SidebarNavigation } from './SidebarNavigation'
+import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useIssueSortStore } from '@/store/issue-sort-store'
@@ -77,7 +78,7 @@ describe('SidebarNavigation — saved views', () => {
       },
       { key: 'id', direction: 'desc' }
     )
-    useWorkspaceStore.setState({ activeView: 'graph' })
+    useWorkspaceStore.setState({ activeView: 'ready' })
     render(<SidebarNavigation />)
 
     fireEvent.click(screen.getByTestId('sidebar-saved-view-Bugs'))
@@ -182,5 +183,68 @@ describe('SidebarNavigation — «Braucht dich» counter', () => {
     render(<SidebarNavigation />)
     await screen.findByTestId('sidebar-view-attention')
     expect(screen.queryByTestId('sidebar-attention-count')).toBeNull()
+  })
+})
+
+describe('SidebarNavigation — areas (Work-01 C)', () => {
+  it('moves between areas with the arrow keys, Home and End', () => {
+    render(<SidebarNavigation />)
+    const work = screen.getByTestId('sidebar-area-work')
+    expect(work).toHaveAttribute('tabindex', '0')
+    expect(screen.getByTestId('sidebar-area-plan')).toHaveAttribute(
+      'tabindex',
+      '-1'
+    )
+
+    fireEvent.keyDown(work, { key: 'ArrowRight' })
+    expect(useWorkspaceStore.getState().activeView).toBe('status')
+    expect(document.activeElement).toBe(screen.getByTestId('sidebar-area-plan'))
+
+    fireEvent.keyDown(screen.getByTestId('sidebar-area-plan'), { key: 'End' })
+    expect(useWorkspaceStore.getState().activeView).toBe('raw')
+    fireEvent.keyDown(screen.getByTestId('sidebar-area-tools'), {
+      key: 'ArrowDown',
+    })
+    expect(useWorkspaceStore.getState().activeView).toBe('attention')
+    fireEvent.keyDown(screen.getByTestId('sidebar-area-work'), {
+      key: 'ArrowLeft',
+    })
+    expect(useWorkspaceStore.getState().activeView).toBe('raw')
+    fireEvent.keyDown(screen.getByTestId('sidebar-area-tools'), {
+      key: 'ArrowUp',
+    })
+    expect(screen.getByTestId('sidebar-area-repository')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    fireEvent.keyDown(screen.getByTestId('sidebar-area-repository'), {
+      key: 'Home',
+    })
+    expect(screen.getByTestId('sidebar-area-work')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    fireEvent.keyDown(screen.getByTestId('sidebar-area-work'), { key: 'a' })
+    expect(screen.getByTestId('sidebar-area-work')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+  })
+
+  it('offers the diagnostics window in the Tools area', () => {
+    useWorkspaceStore.setState({ activeView: 'raw' })
+    render(<SidebarNavigation />)
+    fireEvent.click(screen.getByTestId('sidebar-open-diagnostics'))
+    expect(useUIStore.getState().diagnosticsOpen).toBe(true)
+    useUIStore.getState().setDiagnosticsOpen(false)
+  })
+
+  it('shows «All projects» with the Work area', () => {
+    useWorkspaceStore.setState({ activeView: 'projects' })
+    render(<SidebarNavigation />)
+    expect(screen.getByTestId('sidebar-area-work')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
   })
 })

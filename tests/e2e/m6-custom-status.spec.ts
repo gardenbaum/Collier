@@ -55,7 +55,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { browser, expect, $ } from '@wdio/globals'
 
-import { openFixtureWorkspace, getCachedIssue } from './helpers'
+import { openFixtureWorkspace, getCachedIssue, sidebarView } from './helpers'
 
 /**
  * Resolve the fixture workspace directory the same way every
@@ -262,12 +262,12 @@ describe('M6 — custom status end-to-end', () => {
 
     // Switch view to force the Sidebar's `useStatusCatalog`
     // consumer to re-read from the (now-invalidated) cache.
-    const graphTab = await $('[data-testid="sidebar-view-graph"]')
+    const graphTab = await sidebarView('graph')
     await graphTab.waitForDisplayed({ timeout: 5_000 })
     await graphTab.click()
     // Small beat so the catalog query refetch resolves.
     await browser.pause(500)
-    const listTab = await $('[data-testid="sidebar-view-list"]')
+    const listTab = await sidebarView('list')
     await listTab.click()
 
     // -- Then: the new chip is present in the sidebar. --

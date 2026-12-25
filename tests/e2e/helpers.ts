@@ -461,3 +461,46 @@ export async function getCachedIssue(
     return null
   }, issueId)
 }
+
+/** The sidebar area of each view (mirrors `AREA_VIEWS` in src/lib/navigation.ts). */
+const VIEW_AREA: Record<string, string> = {
+  attention: 'work',
+  list: 'work',
+  ready: 'work',
+  blocked: 'work',
+  search: 'work',
+  status: 'plan',
+  epic: 'plan',
+  graph: 'plan',
+  gates: 'plan',
+  templates: 'plan',
+  reports: 'plan',
+  agents: 'agents',
+  activity: 'agents',
+  swarm: 'agents',
+  worktree: 'agents',
+  sync: 'repository',
+  connections: 'repository',
+  safety: 'repository',
+  duplicates: 'repository',
+  memories: 'repository',
+  raw: 'tools',
+}
+
+/**
+ * The sidebar button of `view` (Work-01 C). The sidebar lists only
+ * the active area's views, so open the view's area first when the
+ * button is not on screen.
+ */
+export async function sidebarView(view: string): Promise<WebdriverIO.Element> {
+  const selector = `[data-testid="sidebar-view-${view}"]`
+  if (!(await $(selector).isExisting())) {
+    const area = VIEW_AREA[view]
+    if (area === undefined) throw new Error(`no sidebar area for view ${view}`)
+    const tab = await $(`[data-testid="sidebar-area-${area}"]`)
+    await tab.waitForClickable({ timeout: 10_000 })
+    await tab.click()
+    await $(selector).waitForExist({ timeout: 5_000 })
+  }
+  return $(selector)
+}

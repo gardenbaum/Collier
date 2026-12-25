@@ -38,7 +38,7 @@
 
 import { browser, expect, $, $$ } from '@wdio/globals'
 
-import { openFixtureWorkspace } from './helpers'
+import { openFixtureWorkspace, sidebarView } from './helpers'
 
 describe('Collier M2 R5 epic tree with progress bars', () => {
   before(async () => {
@@ -68,7 +68,7 @@ describe('Collier M2 R5 epic tree with progress bars', () => {
 
   it('renders one row per epic with a progress bar', async () => {
     // -- When: switch to the Epics view via the sidebar --
-    const epicTab = await $('[data-testid="sidebar-view-epic"]')
+    const epicTab = await sidebarView('epic')
     await epicTab.waitForDisplayed({ timeout: 5_000 })
     await epicTab.click()
 
@@ -116,7 +116,7 @@ describe('Collier M2 R5 epic tree with progress bars', () => {
     // Re-navigate so this test is independent of any collapse done
     // by a sibling test (the same wdio worker may run multiple
     // `it` blocks sequentially).
-    const epicTab = await $('[data-testid="sidebar-view-epic"]')
+    const epicTab = await sidebarView('epic')
     await epicTab.click()
     const epicView = await $('[data-testid="epic-view"]')
     await epicView.waitForDisplayed({ timeout: 5_000 })
@@ -146,7 +146,7 @@ describe('Collier M2 R5 epic tree with progress bars', () => {
   })
 
   it('opens the issue detail drawer when a child row is clicked', async () => {
-    const epicTab = await $('[data-testid="sidebar-view-epic"]')
+    const epicTab = await sidebarView('epic')
     await epicTab.click()
     const epicView = await $('[data-testid="epic-view"]')
     await epicView.waitForDisplayed({ timeout: 5_000 })

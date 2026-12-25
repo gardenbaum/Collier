@@ -34,7 +34,7 @@
 
 import { browser, expect, $ } from '@wdio/globals'
 
-import { openFixtureWorkspace } from './helpers'
+import { openFixtureWorkspace, sidebarView } from './helpers'
 
 describe('Collier M5 accessibility', () => {
   before(async () => {
@@ -311,7 +311,7 @@ describe('Collier M5 accessibility', () => {
 
   it('the epic view exposes a role=tree with treeitems (when on the epic tab)', async () => {
     // Switch to the epic view via the sidebar.
-    const epicTab = await $('[data-testid="sidebar-view-epic"]')
+    const epicTab = await sidebarView('epic')
     await epicTab.click()
 
     // Wait for either the tree or the empty state.
@@ -356,7 +356,7 @@ describe('Collier M5 accessibility', () => {
 
     // Switch back to the list view so subsequent tests / teardown
     // land on the default surface.
-    const listTab = await $('[data-testid="sidebar-view-list"]')
+    const listTab = await sidebarView('list')
     await listTab.click()
   })
 })

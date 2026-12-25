@@ -44,6 +44,9 @@ import { render, screen, fireEvent, act, waitFor } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
 import { FileText, Settings, Star } from 'lucide-react'
 import { useUIStore } from '@/store/ui-store'
+import { useWorkspaceStore } from '@/store/workspace-store'
+import { rowsMark, seedRows } from '@/lib/workspace-rows'
+import type { IssueRow } from '@/lib/tauri-bindings'
 import { CommandPalette } from './CommandPalette'
 
 const { mockGetAllCommands, mockExecuteCommand, mockCommandContext } =
@@ -129,7 +132,7 @@ async function renderOpen(): Promise<ReturnType<typeof userEvent.setup>> {
   openDialog()
   await waitFor(() =>
     expect(
-      screen.getByPlaceholderText('Type a command or search...')
+      screen.getByPlaceholderText('Type a command or search issues…')
     ).toBeInTheDocument()
   )
   return user
@@ -141,7 +144,7 @@ describe('CommandPalette', () => {
       mockGetAllCommands.mockReturnValue(fixtureCommands)
       render(<CommandPalette />)
       expect(
-        screen.queryByPlaceholderText('Type a command or search...')
+        screen.queryByPlaceholderText('Type a command or search issues…')
       ).not.toBeInTheDocument()
       expect(screen.queryByText('Collier')).not.toBeInTheDocument()
       expect(screen.queryByText('⌘K')).not.toBeInTheDocument()
@@ -157,7 +160,9 @@ describe('CommandPalette', () => {
 
     it('renders the CommandInput wired to the placeholder from translations', async () => {
       await renderOpen()
-      const input = screen.getByPlaceholderText('Type a command or search...')
+      const input = screen.getByPlaceholderText(
+        'Type a command or search issues…'
+      )
       expect(input).toBeInTheDocument()
       expect(input).toHaveAttribute('role', 'combobox')
     })
@@ -176,7 +181,7 @@ describe('CommandPalette', () => {
         // whole document rather than the React render host.
         expect(document.body.textContent).toContain('Command Palette')
         expect(document.body.textContent).toContain(
-          'Type a command or search...'
+          'Type a command or search issues…'
         )
       })
     })
@@ -185,7 +190,9 @@ describe('CommandPalette', () => {
   describe('search filter', () => {
     it('calls getAllCommands with the latest search query when the user types', async () => {
       const user = await renderOpen()
-      const input = screen.getByPlaceholderText('Type a command or search...')
+      const input = screen.getByPlaceholderText(
+        'Type a command or search issues…'
+      )
       await user.type(input, 'search')
       expect(mockGetAllCommands).toHaveBeenCalled()
       const lastCall =
@@ -208,7 +215,7 @@ describe('CommandPalette', () => {
       )
       const user = await renderOpen()
       await user.type(
-        screen.getByPlaceholderText('Type a command or search...'),
+        screen.getByPlaceholderText('Type a command or search issues…'),
         'Preferences'
       )
       expect(
@@ -378,7 +385,9 @@ describe('CommandPalette', () => {
       // First type into the search field so we can verify the
       // clear-on-select behaviour, then clear it again so cmdk's
       // own filter does not hide the items before we click one.
-      const input = screen.getByPlaceholderText('Type a command or search...')
+      const input = screen.getByPlaceholderText(
+        'Type a command or search issues…'
+      )
       await user.type(input, 'pref')
       expect(input).toHaveValue('pref')
       await user.clear(input)
@@ -453,7 +462,9 @@ describe('CommandPalette', () => {
     it('clears the search field when the dialog is dismissed without selecting a command', async () => {
       mockGetAllCommands.mockReturnValue(fixtureCommands)
       const user = await renderOpen()
-      const input = screen.getByPlaceholderText('Type a command or search...')
+      const input = screen.getByPlaceholderText(
+        'Type a command or search issues…'
+      )
       await user.type(input, 'preferences')
       expect(input).toHaveValue('preferences')
       fireEvent.keyDown(document, { key: 'Escape' })
@@ -464,11 +475,11 @@ describe('CommandPalette', () => {
       openDialog()
       await waitFor(() =>
         expect(
-          screen.getByPlaceholderText('Type a command or search...')
+          screen.getByPlaceholderText('Type a command or search issues…')
         ).toBeInTheDocument()
       )
       expect(
-        screen.getByPlaceholderText('Type a command or search...')
+        screen.getByPlaceholderText('Type a command or search issues…')
       ).toHaveValue('')
     })
 
@@ -481,7 +492,9 @@ describe('CommandPalette', () => {
       // input - the previous query is gone.
       mockGetAllCommands.mockReturnValue(fixtureCommands)
       const user = await renderOpen()
-      const input = screen.getByPlaceholderText('Type a command or search...')
+      const input = screen.getByPlaceholderText(
+        'Type a command or search issues…'
+      )
       await user.type(input, 'keep me')
       expect(input).toHaveValue('keep me')
 
@@ -507,11 +520,11 @@ describe('CommandPalette', () => {
 
       await waitFor(() =>
         expect(
-          screen.getByPlaceholderText('Type a command or search...')
+          screen.getByPlaceholderText('Type a command or search issues…')
         ).toBeInTheDocument()
       )
       expect(
-        screen.getByPlaceholderText('Type a command or search...')
+        screen.getByPlaceholderText('Type a command or search issues…')
       ).toHaveValue('')
       expect(input).toHaveValue('')
     })
@@ -529,7 +542,9 @@ describe('CommandPalette', () => {
       mockGetAllCommands.mockReturnValue(fixtureCommands)
       const user = await renderOpen()
       // Type something so we can also verify the close clears it.
-      const input = screen.getByPlaceholderText('Type a command or search...')
+      const input = screen.getByPlaceholderText(
+        'Type a command or search issues…'
+      )
       await user.type(input, 'foo')
       expect(input).toHaveValue('foo')
 
@@ -539,6 +554,54 @@ describe('CommandPalette', () => {
         expect(setOpenSpy).toHaveBeenCalledWith(false)
       })
       expect(useUIStore.getState().commandPaletteOpen).toBe(false)
+    })
+  })
+
+  describe('issue search (Work-01 C)', () => {
+    const REPO = '/palette/repo'
+    const row = (id: string, title: string) =>
+      ({ id, title, status: 'open' }) as IssueRow
+
+    beforeEach(() => {
+      useWorkspaceStore.setState({
+        repoPath: REPO,
+        activeView: 'graph',
+        selectedIssueId: null,
+      })
+      seedRows(
+        REPO,
+        [row('p-1', 'Login breaks'), row('p-2', 'Other')],
+        rowsMark(REPO)
+      )
+    })
+
+    it('lists matching issues and opens the picked one in the list', async () => {
+      const user = await renderOpen()
+      await user.type(
+        screen.getByPlaceholderText('Type a command or search issues…'),
+        'login'
+      )
+
+      const hits = await screen.findAllByTestId('palette-issue-result')
+      expect(hits).toHaveLength(1)
+      expect(hits[0]).toHaveTextContent('Login breaks')
+
+      await user.click(hits[0] as HTMLElement)
+      expect(useWorkspaceStore.getState().activeView).toBe('list')
+      expect(useWorkspaceStore.getState().selectedIssueId).toBe('p-1')
+      expect(useUIStore.getState().commandPaletteOpen).toBe(false)
+    })
+
+    it('keeps a Work view when the issue opens from it', async () => {
+      useWorkspaceStore.setState({ activeView: 'ready' })
+      const user = await renderOpen()
+      await user.type(
+        screen.getByPlaceholderText('Type a command or search issues…'),
+        'p-2'
+      )
+      await user.click(await screen.findByTestId('palette-issue-result'))
+      expect(useWorkspaceStore.getState().activeView).toBe('ready')
+      expect(useWorkspaceStore.getState().selectedIssueId).toBe('p-2')
     })
   })
 })

@@ -49,7 +49,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { WorkspaceEntry } from '@/lib/bindings'
 import { useWorkspaceStore } from '@/store/workspace-store'
-import { NAV_VIEW_LABEL_KEYS, WORKSPACE_MENU_VIEWS } from '@/lib/navigation'
 import {
   useWorkspaceLabel,
   useWorkspaceListQuery,
@@ -313,29 +312,6 @@ export function WorkspaceSwitcher({
             >
               {t('workspace.noOthers')}
             </p>
-          ) : null}
-
-          {active !== null ? (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-[color:var(--muted-foreground)] pt-2">
-                {t('workspace.toolsSection')}
-              </DropdownMenuLabel>
-              {WORKSPACE_MENU_VIEWS.map(view => (
-                <DropdownMenuItem
-                  key={view}
-                  data-testid={`workspace-switcher-view-${view}`}
-                  onSelect={() => {
-                    setOpen(false)
-                    useWorkspaceStore.getState().setActiveView(view)
-                  }}
-                >
-                  <span className="text-[12px]">
-                    {t(NAV_VIEW_LABEL_KEYS[view])}
-                  </span>
-                </DropdownMenuItem>
-              ))}
-            </>
           ) : null}
 
           <DropdownMenuSeparator />
