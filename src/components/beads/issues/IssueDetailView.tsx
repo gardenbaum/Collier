@@ -154,7 +154,8 @@ export function IssueDetailView({
   // The pane beside the table reuses this view while the cursor moves.
   // Editors with a draft (description, labels, the action forms) are
   // keyed by issue so a draft never carries over to the next issue;
-  // the active tab is kept.
+  // the active tab is kept. Siblings need distinct keys: two siblings
+  // with the same key make React keep the old element beside the new.
   const editorKey = `${cwd}|${issueId}`
 
   // ponytail: this component used to wrap its body in a full-viewport
@@ -231,9 +232,13 @@ export function IssueDetailView({
                   </span>
                 ) : null}
               </div>
-              <IssueLabelsEdit key={editorKey} cwd={cwd} issue={issue} />
+              <IssueLabelsEdit
+                key={`labels|${editorKey}`}
+                cwd={cwd}
+                issue={issue}
+              />
               <IssueActions
-                key={editorKey}
+                key={`actions|${editorKey}`}
                 cwd={cwd}
                 issue={issue}
                 onDeleted={
@@ -274,7 +279,7 @@ export function IssueDetailView({
         <section style={tabBodyStyle}>
           {activeTab === 'description' ? (
             <DescriptionTab
-              key={editorKey}
+              key={`description|${editorKey}`}
               cwd={cwd}
               issue={issue}
               showQuery={showQuery}
@@ -294,16 +299,24 @@ export function IssueDetailView({
           ) : null}
           {activeTab === 'comments' ? (
             <CommentsTab
-              key={editorKey}
+              key={`comments|${editorKey}`}
               query={commentsQuery}
               mutation={addCommentMutation}
             />
           ) : null}
           {activeTab === 'history' ? (
-            <HistoryTab key={editorKey} cwd={cwd} issueId={issueId} />
+            <HistoryTab
+              key={`history|${editorKey}`}
+              cwd={cwd}
+              issueId={issueId}
+            />
           ) : null}
           {activeTab === 'origin' ? (
-            <ProvenanceTab key={editorKey} cwd={cwd} issueId={issueId} />
+            <ProvenanceTab
+              key={`origin|${editorKey}`}
+              cwd={cwd}
+              issueId={issueId}
+            />
           ) : null}
           {activeTab === 'state' ? (
             <StateTab key={issueId} cwd={cwd} issueId={issueId} />
