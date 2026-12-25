@@ -189,11 +189,26 @@ This app uses React Compiler which automatically handles memoization. You do **n
 
 1. Create store file in `src/store/`
 2. Follow the pattern with `devtools` middleware
-3. Add no-destructure rule to `.ast-grep/rules/zustand/no-destructure.yml`
+3. Name the hook `use…Store`: the no-destructure rule in
+   `.ast-grep/rules/zustand/no-destructure.yml` matches every hook with that
+   name, so a new store is covered without editing the rule.
 
-```yaml
-rule:
-  any:
-    - pattern: const { $$$PROPS } = useUIStore($$$ARGS)
-    - pattern: const { $$$PROPS } = useNewStore($$$ARGS) # Add new store
-```
+## Local settings per workspace (Work-01)
+
+Some stores keep what a person set up on this computer, per workspace path,
+in localStorage via `persist`. They are never bd state and never written by
+the sync path:
+
+| Store               | Key                   | Holds                                        |
+| ------------------- | --------------------- | -------------------------------------------- |
+| `saved-views-store` | `collier-saved-views` | Saved filters (filter, sort, table), ordered |
+| `favorites-store`   | `collier-favorites`   | Starred issue ids, newest first              |
+| `history-store`     | `collier-history`     | Back/forward entries (view + issue), max 50  |
+| `issue-sort-store`  | `collier-issue-sort`  | The list's column sort                       |
+
+`history-store` subscribes to the workspace store (`attachHistory`, wired in
+`App.tsx`) and folds rapid issue changes in one view (j/k with the detail
+following) into one entry. `area-store` (the last view per sidebar area) is
+runtime only. A new key that E2E specs write belongs in
+`PER_SPEC_STORAGE_KEYS` in `tests/e2e/wdio.conf.ts`, so one spec's settings
+do not leak into the next.

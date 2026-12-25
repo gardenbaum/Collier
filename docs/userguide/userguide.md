@@ -8,21 +8,45 @@ Welcome! This guide covers the core features available in the app.
 
 ### Global Shortcuts
 
-| Shortcut         | Mac          | Windows/Linux | Action                           |
-| ---------------- | ------------ | ------------- | -------------------------------- |
-| Command Palette  | Cmd+K        | Ctrl+K        | Open command palette             |
-| Preferences      | Cmd+,        | Ctrl+,        | Open preferences                 |
-| Quick Pane       | Configurable | Configurable  | Open quick entry pane            |
-| Left Sidebar     | Cmd+1        | Ctrl+1        | Toggle left sidebar              |
-| Right Sidebar    | Cmd+2        | Ctrl+2        | Toggle right sidebar             |
-| Open Folder      | Cmd+O        | Ctrl+O        | Add a project folder and open it |
-| Switch Workspace | Cmd+Shift+O  | Ctrl+Shift+O  | Open the workspace switcher      |
+| Shortcut         | Mac           | Windows/Linux  | Action                                         |
+| ---------------- | ------------- | -------------- | ---------------------------------------------- |
+| Command Palette  | Cmd+K         | Ctrl+K         | Run a command or find an issue                 |
+| Preferences      | Cmd+,         | Ctrl+,         | Open preferences                               |
+| Quick Pane       | Configurable  | Configurable   | Open quick entry pane                          |
+| Sidebar          | Cmd+1         | Ctrl+1         | Show or hide the sidebar                       |
+| Areas            | Cmd+Shift+1…5 | Ctrl+Shift+1…5 | Work, Plan, Agents, Repository, Tools          |
+| Issue detail     | Cmd+.         | Ctrl+.         | Show or hide the detail beside the list        |
+| Back / Forward   | Cmd+[ / Cmd+] | Alt+← / Alt+→  | Go back or forward through opened issues/views |
+| Saved filters    | Option+1…9    | Alt+1…9        | Apply the first to ninth saved filter          |
+| Open Folder      | Cmd+O         | Ctrl+O         | Add a project folder and open it               |
+| Switch Workspace | Cmd+Shift+O   | Ctrl+Shift+O   | Open the workspace switcher                    |
+
+Ctrl+[ / Ctrl+] work on Windows and Linux as well, and Option+← /
+Option+→ on a Mac outside text fields. The back and forward buttons
+of a mouse do the same.
+
+### In the list and the detail
+
+| Key           | Action                                                             |
+| ------------- | ------------------------------------------------------------------ |
+| j / ↓, k / ↑  | Move to the next or previous issue; an open detail follows         |
+| Enter         | Open the issue beside the list; again: move into the detail        |
+| Escape        | In the detail: back to the same row; in the list: close the detail |
+| Tab           | Move through the detail's fields (priority, status, labels, …)     |
+| F6 / Shift+F6 | Move between sidebar, list and detail                              |
+| s             | Star or unstar the issue as a favourite                            |
+| /             | Search                                                             |
+| h / l         | Fold or unfold an epic (Epics view)                                |
 
 ## Core Features
 
 ### Command Palette
 
 Press **Cmd+K** to open the command palette - a quick way to find and run any action. Start typing to search through available commands.
+
+From two letters on, the palette also lists the issues of the open
+workspace whose id or title matches. Enter opens the issue beside the
+list.
 
 ### Workspaces
 
@@ -145,15 +169,47 @@ the banner with ×; it comes back the next time you open the workspace.
 
 ### Navigation and Saved Views
 
-The sidebar shows the main areas: **Overview**, **Needs you**,
-**Agents**, the **Issues** group (All issues, Ready, Blocked, Epics, Search),
-**Graph** and **Activity**.
-The tool views moved out of the sidebar:
+The top of the sidebar switches between five **areas**; below it the
+sidebar lists only the active area's views:
 
-- **Sync**, **Worktrees**, **Duplicates**, **Project knowledge**, **Templates**, **Connections** and **Backup and health**:
-  workspace menu in the title bar (Sync also runs from the Sync button in the page header).
-- **Swarms** and **Raw command**: command palette (Cmd+K), like every
-  other view ("Go to …" / "Open …").
+- **Work**: Needs you, All issues, Ready, Blocked, Search, your
+  favourites, your saved filters and the filters.
+- **Plan**: Overview, Epics, Graph, Gates, Templates, Reports.
+- **Agents**: Agents, Activity, Swarms, Worktrees.
+- **Repository**: Sync, Connections, Backup and health, Duplicates,
+  Project knowledge.
+- **Tools**: Raw command and Diagnostics.
+
+Cmd/Ctrl+Shift+1…5 open the areas from anywhere; in the switcher
+itself the arrow keys, Home and End move between them. Each area
+opens at the view you used last. The workspace menu in the title bar
+holds the workspace actions, and every view is also in the command
+palette ("Go to …" / "Open …").
+
+**The detail beside the list.** Enter (or a click) opens an issue in a
+pane to the right of the list; the list stays where it is, with its
+filter, sort and scroll position. While the detail is open, j and k
+move to the next issue and the detail follows. Press Enter again to
+move into the detail and Tab to its fields; Escape brings you back to
+the same row. Drag the edge between list and detail to change its
+width (Collier remembers it). Cmd/Ctrl+. hides and shows the detail. In
+a window narrower than 1000 pixels the detail opens as a panel over
+the list instead.
+
+**Back and forward.** The arrows left of the page title go back and
+forward through the issues and views you opened (Cmd+[ / Cmd+],
+Alt+← / Alt+→, or the mouse's side buttons). Walking the list quickly
+with j and k counts as one step. Collier keeps the last 50 steps per
+workspace on this computer, also over a restart.
+
+**Favourites.** Press **s** on a row, or click the star next to the
+issue id in the detail, to keep an issue at hand. Favourites are
+listed in the Work area; a click opens the issue. They belong to the
+workspace and stay on this computer.
+
+**Writes in progress.** While Collier saves a change to an issue
+(priority, status, title, …), its row shows a small spinner at the
+left edge until bd has written it.
 
 **Needs you** collects what waits for you, with a counter in the
 sidebar: open gates, a failed or conflicting sync, overdue issues,
@@ -237,7 +293,7 @@ done), open issues by priority and age, and how far each open epic
 is. Weeks start on Monday (UTC). **Export CSV** saves the same numbers
 for a spreadsheet.
 
-**Diagnostics** (command palette: "Open diagnostics") shows what
+**Diagnostics** (Tools area, or command palette: "Open diagnostics") shows what
 Collier costs right now: bd calls per minute, their latency (p50/p95)
 overall and per command, watcher events, cached workspaces (Collier
 keeps the data of the six most recently used) and the issues in
@@ -265,7 +321,7 @@ show the date: amber when it is due within two days, red once it is
 overdue. The sidebar filter **Dates** narrows the issues to overdue,
 due soon or deferred ones.
 
-**Duplicates and replaced issues.** **Duplicates** (workspace menu or
+**Duplicates and replaced issues.** **Duplicates** (Repository area or
 command palette) lists pairs of open issues with similar titles and
 descriptions (`bd find-duplicates`), strongest first; **Similarity**
 makes the search looser or stricter. For each pair, close one side as
@@ -275,14 +331,14 @@ replaced…** does the same for one issue: pick **Duplicate of** or
 **Replaced by**, enter the other issue's ID and confirm. bd closes the
 issue and links it to the other one; the link shows in the Deps tab.
 
-**Project knowledge** (workspace menu or command palette) shows the
+**Project knowledge** (Repository area or command palette) shows the
 short notes bd hands to every agent session (`bd remember`, read by
 `bd prime`). Search filters by key and text. Add a note with an
 optional key (without one, bd derives it from the text); saving under
 an existing key replaces that note, and **Edit** loads a note into the
 form for that. **Delete** asks for a second click (`bd forget`).
 
-**Templates** (workspace menu or command palette) turns recurring
+**Templates** (Plan area or command palette) turns recurring
 work into issues: a template is an epic with fixed steps, dependencies
 and variables (a bd formula in `.beads/formulas/` or
 `~/.beads/formulas/`). Click a template to see its steps, fill in its
@@ -292,7 +348,7 @@ Collier opens the new epic. **Save an epic as template** writes an
 existing epic and its children as a new template (`bd mol distill`);
 an existing template name is not overwritten.
 
-**Connections** (workspace menu or command palette) syncs issues with
+**Connections** (Repository area or command palette) syncs issues with
 a GitHub repository (`bd github`). Enter the repository as
 `owner/repo` and click **Link** (bd stores it in
 `.beads/config.yaml`). The token comes from `GITHUB_TOKEN`, from bd's
@@ -328,7 +384,7 @@ that agents or `bd create --ephemeral` write, which are not versioned
 and not in the issue list. **Keep** makes one a normal issue with the
 same id (`bd promote`).
 
-**Backup and health** (workspace menu or command palette):
+**Backup and health** (Repository area or command palette):
 
 - **Backup** copies the whole beads database of the workspace, Dolt
   history included, to a folder (`bd backup`). The first backup asks
@@ -357,17 +413,21 @@ Filters only cost a moment: the list keeps one copy of the workspace's
 issues and filters it locally.
 
 To keep a filter, set it up in the issue list (filters and column
-sort), then click **Save current view** under Issues and give it a
-name. The view appears under Issues; a click restores its filters and
-sort. Hover a view and click × to delete it. Saved views belong to
-the workspace they were saved in.
+sort), then click **Save current view** in the Work area and give it a
+name. It appears under **Saved filters**; a click (or Alt+1…9 for the
+first nine) restores its filters, sort and table layout. On a saved
+filter, F2 renames it, Alt+↑ / Alt+↓ move it up or down and Delete
+removes it; with the mouse, hover it and use the pencil or ×. Saved
+filters belong to the workspace they were saved in and stay on this
+computer.
 
 ## Layout
 
-- **Title Bar**: Window controls and app title
-- **Left Sidebar**: Collapsible panel (Cmd+1)
-- **Main Content**: Primary app content
-- **Right Sidebar**: Collapsible panel (Cmd+2)
+- **Title Bar**: Window controls, workspace and app title
+- **Workspace rail and sidebar**: the open workspaces, the areas and
+  their views (Cmd+1 hides the sidebar)
+- **Main Content**: the active view
+- **Detail**: the open issue, beside the list (Cmd+.)
 
 ## Updates
 
