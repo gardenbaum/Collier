@@ -23,11 +23,7 @@ import { browser, expect, $ } from '@wdio/globals'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 
-import {
-  getCachedIssue,
-  openFixtureWorkspace,
-  openWorkspaceSwitcher,
-} from './helpers'
+import { getCachedIssue, openFixtureWorkspace, sidebarView } from './helpers'
 
 const FIXTURE = '/tmp/e2e-workspace'
 const FIXTURE_IDS_PATH = `${FIXTURE}/.fixture-ids.json`
@@ -98,20 +94,8 @@ describe('Collier R13 remote sync', () => {
   })
 
   it('pushes to and pulls from a Dolt remote', async () => {
-    // The sync view lives in the workspace menu, not the sidebar.
-    await openWorkspaceSwitcher()
-    await browser.waitUntil(
-      () =>
-        browser.execute(() => {
-          const item = document.querySelector(
-            '[data-testid="workspace-switcher-view-sync"]'
-          )
-          if (!(item instanceof HTMLElement)) return false
-          item.click()
-          return true
-        }),
-      { timeout: 10_000, interval: 250 }
-    )
+    // The sync view lives in the Repository area (Work-01 C).
+    await (await sidebarView('sync')).click()
     // The storage line renders before bd answers; wait for its mode.
     await browser.waitUntil(
       async () =>

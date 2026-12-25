@@ -75,6 +75,7 @@ vi.mock('@/lib/logger', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  useWorkspaceStore.setState({ activeView: 'list' })
   mockBdList.mockImplementation(() =>
     issuesFromFacetMocks(mockBdLabelListAll, mockBdAssigneeListAll)
   )
@@ -108,27 +109,33 @@ const SAMPLE_ASSIGNEES: AssigneeWithCount[] = [
 ]
 
 describe('Sidebar — views', () => {
-  it('shows the main areas and keeps the tool views out of the sidebar', () => {
+  it('shows the five areas and only the Work views in the Work area', () => {
+    useWorkspaceStore.setState({ activeView: 'list' })
     render(<Sidebar />)
-    for (const view of [
-      'status',
-      'attention',
-      'list',
-      'ready',
-      'blocked',
-      'epic',
-      'search',
-      'graph',
-    ]) {
+    for (const area of ['work', 'plan', 'agents', 'repository', 'tools']) {
+      expect(screen.getByTestId(`sidebar-area-${area}`)).toBeInTheDocument()
+    }
+    expect(screen.getByTestId('sidebar-area-work')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    for (const view of ['attention', 'list', 'ready', 'blocked', 'search']) {
       expect(screen.getByTestId(`sidebar-view-${view}`)).toBeInTheDocument()
     }
-    // Sync and worktrees moved to the workspace menu, swarms and the
-    // raw command panel to the command palette, gates into «Braucht
-    // dich».
-    for (const view of ['sync', 'worktree', 'swarm', 'raw', 'gates']) {
+    for (const view of ['status', 'epic', 'graph', 'sync', 'raw', 'agents']) {
       expect(screen.queryByTestId(`sidebar-view-${view}`)).toBeNull()
     }
-    expect(screen.getByTestId('sidebar-area-issues')).toBeInTheDocument()
+  })
+
+  it('shows the filter chips only in the Work area', () => {
+    useWorkspaceStore.setState({ activeView: 'graph' })
+    render(<Sidebar />)
+    expect(screen.queryByText(/^Filters$/i)).toBeNull()
+    expect(screen.getByTestId('sidebar-view-graph')).toBeInTheDocument()
+    expect(screen.getByTestId('sidebar-area-plan')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
   })
 
   it('highlights the active view', () => {
@@ -139,30 +146,15 @@ describe('Sidebar — views', () => {
     ).toBe('true')
   })
 
-  it('clicking a sidebar view tab switches the active view in workspace-store', () => {
-    // ponytail: defaults can leak across tests via persisted
-    // rehydration or earlier test mutations; reset to 'list'
-    // before each assertion so the click-target is well-defined.
+  it('clicking an area opens it, clicking a view switches the view', () => {
     useWorkspaceStore.setState({ activeView: 'list' })
     render(<Sidebar />)
 
-    expect(useWorkspaceStore.getState().activeView).toBe('list')
-
-    // First click — switches to 'epic'.
     act(() => {
-      screen.getByTestId('sidebar-view-epic').click()
+      screen.getByTestId('sidebar-area-plan').click()
     })
-    expect(useWorkspaceStore.getState().activeView).toBe('epic')
-    // ponytail: data-active on the rendered tab mirrors the
-    // store, so the new active view is visibly highlighted.
-    expect(
-      screen.getByTestId('sidebar-view-epic').getAttribute('data-active')
-    ).toBe('true')
-    expect(
-      screen.getByTestId('sidebar-view-list').getAttribute('data-active')
-    ).toBe('false')
+    expect(useWorkspaceStore.getState().activeView).toBe('status')
 
-    // Second click — switches again to 'graph'.
     act(() => {
       screen.getByTestId('sidebar-view-graph').click()
     })
@@ -171,7 +163,7 @@ describe('Sidebar — views', () => {
       screen.getByTestId('sidebar-view-graph').getAttribute('data-active')
     ).toBe('true')
     expect(
-      screen.getByTestId('sidebar-view-epic').getAttribute('data-active')
+      screen.getByTestId('sidebar-view-status').getAttribute('data-active')
     ).toBe('false')
   })
 })

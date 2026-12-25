@@ -9,6 +9,9 @@ export const notificationCommands: AppCommand[] = [
     descriptionKey: 'commands.testToast.description',
     group: 'debug',
     keywords: ['test', 'toast', 'notification', 'debug'],
+    // A developer aid: hidden from the palette in release builds
+    // (Work-01, Collier-mro.3.3).
+    isAvailable: () => import.meta.env.DEV,
     async execute() {
       await notifications.success(
         i18n.t('toast.success.testToast'),

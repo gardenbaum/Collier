@@ -266,7 +266,7 @@
   "beads.views.worktree.beadsState.local": "Eigenes .beads-Verzeichnis",
   "beads.views.worktree.beadsState.none": "Kein Beads",
   "commandPalette.noResults": "Keine Ergebnisse gefunden.",
-  "commandPalette.placeholder": "Befehl eingeben oder suchen...",
+  "commandPalette.placeholder": "Befehl eingeben oder Issues suchen …",
   "commandPalette.title": "Befehlspalette",
   "commands.group.debug": "Debug",
   "commands.group.navigation": "Navigation",
@@ -385,7 +385,12 @@
     "labelFilterAriaActive_one": "Label {{label}}, {{count}} Issue, Filter, aktiv",
     "labelFilterAriaActive_other": "Label {{label}}, {{count}} Issues, Filter, aktiv",
     "areas": {
-      "issues": "Issues"
+      "label": "Bereiche",
+      "work": "Arbeit",
+      "plan": "Planung",
+      "agents": "Agenten",
+      "repository": "Repository",
+      "tools": "Werkzeuge"
     },
     "savedViews": {
       "save": "Aktuelle Ansicht speichern",
@@ -429,8 +434,7 @@
     "openFolder": "Ordner öffnen…",
     "closeWorkspace": "Workspace schliessen",
     "noOthers": "Noch keine weiteren Workspaces. Öffne einen Ordner, um einen hinzuzufügen.",
-    "openFailed": "Ordner konnte nicht geöffnet werden: {{message}}",
-    "toolsSection": "Werkzeuge"
+    "openFailed": "Ordner konnte nicht geöffnet werden: {{message}}"
   },
   "toast.error.fullscreenEnterFailed": "Vollbild konnte nicht aktiviert werden: {{message}}",
   "toast.error.fullscreenExitFailed": "Vollbild konnte nicht beendet werden: {{message}}",
@@ -1195,5 +1199,6 @@
   "beads.issueDetail.closePane": "Detail schliessen (Esc)",
   "beads.issueDetail.resize": "Breite des Details ändern",
   "commands.goToView.connections.label": "Zu Verbindungen",
-  "commands.goToView.reports.label": "Zu Berichten"
+  "commands.goToView.reports.label": "Zu Berichten",
+  "commandPalette.issues": "Issues"
 }

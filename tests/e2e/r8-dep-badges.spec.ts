@@ -39,7 +39,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { browser, expect, $ } from '@wdio/globals'
 
-import { closeIssueDetail, openFixtureWorkspace } from './helpers'
+import { closeIssueDetail, openFixtureWorkspace, sidebarView } from './helpers'
 
 interface FixtureIds {
   TASK_OPT: string
@@ -178,7 +178,7 @@ describe('Collier M3 R8 dependency badges everywhere', () => {
 
   it('surfaces a dep badge on every row in the Blocked view', async () => {
     // -- When: switch to the Blocked view via the sidebar.
-    const blockedTab = await $('[data-testid="sidebar-view-blocked"]')
+    const blockedTab = await sidebarView('blocked')
     await blockedTab.waitForDisplayed({ timeout: 5_000 })
     await blockedTab.click()
 
@@ -223,7 +223,7 @@ describe('Collier M3 R8 dependency badges everywhere', () => {
     //    fixture. We can find its row in the List view.
     // First make sure we're back on the List view (the previous
     // test switched to Blocked).
-    const listTab = await $('[data-testid="sidebar-view-list"]')
+    const listTab = await sidebarView('list')
     await listTab.waitForDisplayed({ timeout: 5_000 })
     await listTab.click()
 

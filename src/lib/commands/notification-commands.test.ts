@@ -64,4 +64,13 @@ describe('notificationCommands', () => {
     if (!cmd) throw new Error('notification.test-toast command is missing')
     await expect(cmd.execute(createContext())).rejects.toThrow('sink offline')
   })
+
+  it('is offered in development builds only (Collier-mro.3.3)', () => {
+    const cmd = notificationCommands[0]
+    vi.stubEnv('DEV', false)
+    expect(cmd?.isAvailable?.(createContext())).toBe(false)
+    vi.stubEnv('DEV', true)
+    expect(cmd?.isAvailable?.(createContext())).toBe(true)
+    vi.unstubAllEnvs()
+  })
 })

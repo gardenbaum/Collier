@@ -50,7 +50,7 @@
 
 import { browser, expect, $, $$ } from '@wdio/globals'
 
-import { openFixtureWorkspace } from './helpers'
+import { openFixtureWorkspace, sidebarView } from './helpers'
 
 describe('Collier M2 R6 status overview', () => {
   before(async () => {
@@ -80,7 +80,7 @@ describe('Collier M2 R6 status overview', () => {
 
   it('renders one card per known status with counts matching the fixture', async () => {
     // -- When: switch to the Status overview view via the sidebar --
-    const statusTab = await $('[data-testid="sidebar-view-status"]')
+    const statusTab = await sidebarView('status')
     await statusTab.waitForDisplayed({ timeout: 5_000 })
     await statusTab.click()
 
@@ -168,7 +168,7 @@ describe('Collier M2 R6 status overview', () => {
     // status view (or the list view, depending on which
     // assertion tripped first). Re-navigate to status so the
     // click target is mounted regardless of starting state.
-    const statusTab = await $('[data-testid="sidebar-view-status"]')
+    const statusTab = await sidebarView('status')
     await statusTab.waitForDisplayed({ timeout: 5_000 })
     await statusTab.click()
     const statusView = await $('[data-testid="status-view"]')

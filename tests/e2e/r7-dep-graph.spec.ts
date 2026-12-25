@@ -37,7 +37,7 @@
 
 import { browser, expect, $, $$ } from '@wdio/globals'
 
-import { closeIssueDetail, openFixtureWorkspace } from './helpers'
+import { closeIssueDetail, openFixtureWorkspace, sidebarView } from './helpers'
 
 describe('Collier M3 R7 dependency graph', () => {
   before(async () => {
@@ -67,7 +67,7 @@ describe('Collier M3 R7 dependency graph', () => {
 
   it('renders one SVG node per issue and one SVG edge per dependency', async () => {
     // -- When: switch to the Graph view via the sidebar --
-    const graphTab = await $('[data-testid="sidebar-view-graph"]')
+    const graphTab = await sidebarView('graph')
     await graphTab.waitForDisplayed({ timeout: 5_000 })
     await graphTab.click()
 
@@ -100,7 +100,7 @@ describe('Collier M3 R7 dependency graph', () => {
   it('highlights at least one blocked node and reports the count', async () => {
     // Re-navigate so the view is mounted regardless of what the
     // sibling test left behind.
-    const graphTab = await $('[data-testid="sidebar-view-graph"]')
+    const graphTab = await sidebarView('graph')
     await graphTab.click()
     const graphView = await $('[data-testid="dep-graph-view"]')
     await graphView.waitForDisplayed({ timeout: 5_000 })
@@ -132,7 +132,7 @@ describe('Collier M3 R7 dependency graph', () => {
     // REFAC->LOGIN, INV->BUG1, OAUTH->LOGIN). The view tags
     // them with data-kind="blocker" so the SVG renderer can
     // pick the right stroke colour + arrow head style.
-    const graphTab = await $('[data-testid="sidebar-view-graph"]')
+    const graphTab = await sidebarView('graph')
     await graphTab.click()
     const graphView = await $('[data-testid="dep-graph-view"]')
     await graphView.waitForDisplayed({ timeout: 5_000 })
@@ -149,7 +149,7 @@ describe('Collier M3 R7 dependency graph', () => {
   })
 
   it('opens the issue detail drawer when a node is clicked', async () => {
-    const graphTab = await $('[data-testid="sidebar-view-graph"]')
+    const graphTab = await sidebarView('graph')
     await graphTab.click()
     const graphView = await $('[data-testid="dep-graph-view"]')
     await graphView.waitForDisplayed({ timeout: 5_000 })
@@ -184,7 +184,7 @@ describe('Collier M3 R7 dependency graph', () => {
     // centre effect runs, but we only assert the attributes
     // exist — exact values are unit-tested in
     // depGraphLayout.test.ts).
-    const graphTab = await $('[data-testid="sidebar-view-graph"]')
+    const graphTab = await sidebarView('graph')
     await graphTab.click()
     const canvas = await $('[data-testid="graph-canvas"]')
     await canvas.waitForDisplayed({ timeout: 5_000 })
@@ -199,7 +199,7 @@ describe('Collier M3 R7 dependency graph', () => {
     // Regression: elkjs took over the worker's message handler on
     // first use, so only the first layout ever came back and the view
     // stayed on "laying out…".
-    const graphTab = await $('[data-testid="sidebar-view-graph"]')
+    const graphTab = await sidebarView('graph')
     await graphTab.click()
     const canvas = await $('[data-testid="graph-canvas"]')
     await canvas.waitForDisplayed({ timeout: 5_000 })

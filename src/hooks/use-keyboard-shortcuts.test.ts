@@ -168,4 +168,23 @@ describe('useKeyboardShortcuts (kebab-case module)', () => {
     pressKey('.', { meta: true })
     expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
   })
+
+  it('opens the areas on Cmd/Ctrl+Shift+1…5 by the physical digit key', () => {
+    useWorkspaceStore.setState({ activeView: 'list' })
+    renderHook(() => useKeyboardShortcuts(makeContext()))
+    const press = (code: string, init: KeyboardEventInit) =>
+      window.document.dispatchEvent(
+        new KeyboardEvent('keydown', { code, bubbles: true, ...init })
+      )
+
+    press('Digit2', { key: '"', ctrlKey: true, shiftKey: true })
+    expect(useWorkspaceStore.getState().activeView).toBe('status')
+    press('Digit5', { key: '%', metaKey: true, shiftKey: true })
+    expect(useWorkspaceStore.getState().activeView).toBe('raw')
+    // Without Shift, Cmd+1 keeps toggling the sidebar.
+    press('Digit1', { key: '1', ctrlKey: true })
+    expect(useWorkspaceStore.getState().activeView).toBe('raw')
+    press('Digit6', { key: '&', ctrlKey: true, shiftKey: true })
+    expect(useWorkspaceStore.getState().activeView).toBe('raw')
+  })
 })

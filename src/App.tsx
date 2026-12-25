@@ -42,6 +42,7 @@ import { useWorkspaceStore } from './store/workspace-store'
 import { useIssueFilterStore } from './store/issue-filter-store'
 import { useScrollPositionStore } from './store/scroll-position-store'
 import { useIssueSortStore } from './store/issue-sort-store'
+import { attachAreaMemory } from './store/area-store'
 import { attachToWorkspaceStore } from './store/attach-to-workspace-store'
 import { useDeepLinks } from './hooks/useDeepLinks'
 
@@ -151,10 +152,12 @@ function App() {
     const u1 = attachToWorkspaceStore(useWorkspaceStore, useIssueFilterStore)
     const u2 = attachToWorkspaceStore(useWorkspaceStore, useScrollPositionStore)
     const u3 = attachToWorkspaceStore(useWorkspaceStore, useIssueSortStore)
+    const u4 = attachAreaMemory()
     return () => {
       u1()
       u2()
       u3()
+      u4()
     }
   }, [])
 

@@ -4,6 +4,10 @@ import { useUIStore } from '@/store/ui-store'
 import { useCommandContext } from '@/hooks/use-command-context'
 import { getAllCommands, executeCommand } from '@/lib/commands'
 import { Monogram } from '@/components/atoms'
+import { useWorkspaceStore } from '@/store/workspace-store'
+import { useWorkspaceRows } from '@/lib/workspace-rows'
+import { searchIssues } from '@/lib/palette-issue-search'
+import { areaOf } from '@/lib/navigation'
 import {
   CommandDialog,
   CommandInput,
@@ -21,6 +25,11 @@ export function CommandPalette() {
   const toggleCommandPalette = useUIStore(state => state.toggleCommandPalette)
   const commandContext = useCommandContext()
   const [search, setSearch] = useState('')
+
+  // Work-01 C: issues of the open workspace match too.
+  const repoPath = useWorkspaceStore(state => state.repoPath)
+  const { rows } = useWorkspaceRows(repoPath)
+  const issueHits = searchIssues(rows, search)
 
   // Get all available commands grouped by category
   const commands = getAllCommands(commandContext, search, t)
@@ -46,6 +55,16 @@ export function CommandPalette() {
     if (!result.success && result.error) {
       commandContext.showToast(result.error, 'error')
     }
+  }
+
+  // Open an issue: in its list when the current view has no table
+  // of issues (the detail lives beside the Work area's lists).
+  const handleIssueSelect = (id: string) => {
+    setCommandPaletteOpen(false)
+    setSearch('')
+    const workspace = useWorkspaceStore.getState()
+    if (areaOf(workspace.activeView) !== 'work') workspace.setActiveView('list')
+    workspace.openIssue(id)
   }
 
   // Handle dialog open/close with search clearing
@@ -95,7 +114,8 @@ export function CommandPalette() {
         <span className="text-[12px] font-semibold text-[color:var(--foreground)]">
           Collier
         </span>
-        <span className="ml-auto text-[10px] font-mono text-[color:var(--muted-foreground)]">
+        {/* mr-8 keeps the hint clear of the dialog's close button. */}
+        <span className="ml-auto mr-8 text-[10px] font-mono text-[color:var(--muted-foreground)]">
           ⌘K
         </span>
       </div>
@@ -106,6 +126,25 @@ export function CommandPalette() {
       />
       <CommandList>
         <CommandEmpty>{t('commandPalette.noResults')}</CommandEmpty>
+
+        {issueHits.length > 0 ? (
+          <CommandGroup heading={t('commandPalette.issues')}>
+            {issueHits.map(issue => (
+              <CommandItem
+                key={issue.id}
+                value={`issue:${issue.id}`}
+                data-testid="palette-issue-result"
+                data-issue-id={issue.id}
+                onSelect={() => handleIssueSelect(issue.id)}
+              >
+                <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+                  {issue.id}
+                </span>
+                <span className="ml-2 min-w-0 truncate">{issue.title}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
 
         {Object.entries(commandGroups).map(([groupName, groupCommands]) => (
           <CommandGroup key={groupName} heading={getGroupLabel(groupName)}>

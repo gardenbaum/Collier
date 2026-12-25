@@ -36,6 +36,7 @@ import { useStatusCatalog } from '@/hooks/useStatusCatalog'
 import { useAssigneeFacets, useLabelFacets } from '@/hooks/useIssueFacets'
 import { SCHEDULE_FILTERS } from '@/lib/schedule'
 import { SidebarNavigation } from './SidebarNavigation'
+import { useActiveArea } from '@/store/area-store'
 
 /** All priorities 0..4 (P0..P4). Closed enum per the constitution. */
 const ALL_PRIORITIES: readonly IssuePriority[] = [0, 1, 2, 3, 4]
@@ -66,6 +67,7 @@ const PRIORITY_LABEL_KEYS: Record<IssuePriority, string> = {
 export function Sidebar() {
   const { t } = useTranslation()
   const repoPath = useWorkspaceStore(s => s.repoPath)
+  const area = useActiveArea()
 
   // ponytail: collapsed from 11 inline selectors into one hook
   // call — see `src/store/use-issue-filter-state.ts` for the
@@ -147,234 +149,239 @@ export function Sidebar() {
       <div className="flex-1 overflow-y-auto px-2 py-3">
         <SidebarNavigation />
 
-        <SectionLabel>{t('sidebar.sections.filters')}</SectionLabel>
-        {/* Reserve the row even without filters: the chips below must
+        {/* Work-01 C: the filter chips belong to the Work area. */}
+        {area === 'work' ? (
+          <>
+            <SectionLabel>{t('sidebar.sections.filters')}</SectionLabel>
+            {/* Reserve the row even without filters: the chips below must
             not jump when the first filter turns this button on, or a
             second click lands on the chip above (Collier-gvs). */}
-        <div className="mb-1 h-6">
-          {hasAnyFilter ? (
-            <button
-              type="button"
-              data-testid="sidebar-filter-clear-all"
-              onClick={() => clearAll()}
-              aria-label={t('sidebar.clearAllFilters')}
-              className="inline-flex items-center gap-1 h-6 px-2 text-[11px] text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)] rounded-[var(--radius)]"
-            >
-              <X size={10} aria-hidden="true" />
-              <span>{t('beads.filters.clearAll')}</span>
-            </button>
-          ) : null}
-        </div>
-
-        <FilterGroup
-          testidPrefix="sidebar-filter-status"
-          label={t('beads.filters.status')}
-          count={status.length}
-        >
-          <ChipRow testidPrefix="sidebar-filter-status" active={status}>
-            {statusCatalog.statusNames.map(s => (
-              <ToggleChip
-                key={s}
-                value={s}
-                label={statusLabel(t, s)}
-                isActive={status.includes(s)}
-                onToggle={() => toggleStatus(s)}
-                testidPrefix="sidebar-filter-status"
-              />
-            ))}
-          </ChipRow>
-        </FilterGroup>
-
-        <FilterGroup
-          testidPrefix="sidebar-filter-priority"
-          label={t('beads.filters.priority')}
-          count={priority.length}
-        >
-          <ChipRow testidPrefix="sidebar-filter-priority" active={priority}>
-            {ALL_PRIORITIES.map(p => (
-              <ToggleChip
-                key={p}
-                value={`P${p}`}
-                label={t(PRIORITY_LABEL_KEYS[p])}
-                isActive={priority.includes(p)}
-                onToggle={() => togglePriority(p)}
-                testidPrefix="sidebar-filter-priority"
-              />
-            ))}
-          </ChipRow>
-        </FilterGroup>
-
-        <FilterGroup
-          testidPrefix="sidebar-filter-type"
-          label={t('beads.filters.type')}
-          count={issueType.length}
-        >
-          <ChipRow testidPrefix="sidebar-filter-type" active={issueType}>
-            {ALL_TYPES.map(typ => (
-              <ToggleChip
-                key={typ}
-                value={typ}
-                label={t(`beads.type.${typ}`)}
-                isActive={issueType.includes(typ)}
-                onToggle={() => toggleType(typ)}
-                testidPrefix="sidebar-filter-type"
-              />
-            ))}
-          </ChipRow>
-        </FilterGroup>
-
-        <FilterGroup
-          testidPrefix="sidebar-filter-schedule"
-          label={t('beads.filters.schedule')}
-          count={schedule.length}
-        >
-          <ChipRow testidPrefix="sidebar-filter-schedule" active={schedule}>
-            {SCHEDULE_FILTERS.map(f => (
-              <ToggleChip
-                key={f}
-                value={f}
-                label={t(`beads.schedule.filter.${f}`)}
-                isActive={schedule.includes(f)}
-                onToggle={() => toggleSchedule(f)}
-                testidPrefix="sidebar-filter-schedule"
-              />
-            ))}
-          </ChipRow>
-        </FilterGroup>
-
-        <SectionLabel>{t('sidebar.sections.assignees')}</SectionLabel>
-        {assigneesQuery.isLoading ? (
-          <div
-            className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
-            data-testid="sidebar-assignees-loading"
-          >
-            …
-          </div>
-        ) : null}
-        {assigneesQuery.isError ? (
-          <div
-            className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
-            data-testid="sidebar-assignees-error"
-          >
-            —
-          </div>
-        ) : null}
-        {!assigneesQuery.isLoading && !assigneesQuery.isError ? (
-          sortedAssignees.length === 0 ? (
-            <div
-              className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
-              data-testid="sidebar-assignees-empty"
-            >
-              —
+            <div className="mb-1 h-6">
+              {hasAnyFilter ? (
+                <button
+                  type="button"
+                  data-testid="sidebar-filter-clear-all"
+                  onClick={() => clearAll()}
+                  aria-label={t('sidebar.clearAllFilters')}
+                  className="inline-flex items-center gap-1 h-6 px-2 text-[11px] text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)] rounded-[var(--radius)]"
+                >
+                  <X size={10} aria-hidden="true" />
+                  <span>{t('beads.filters.clearAll')}</span>
+                </button>
+              ) : null}
             </div>
-          ) : (
-            <ul role="list" className="flex flex-col gap-0.5">
-              {sortedAssignees.map(a => {
-                const isActive = assignees.includes(a.assignee)
-                return (
-                  <li key={a.assignee}>
-                    <button
-                      type="button"
-                      data-testid={`sidebar-filter-assignee-${a.assignee}`}
-                      data-active={isActive}
-                      aria-pressed={isActive}
-                      aria-label={t(
-                        isActive
-                          ? 'sidebar.assigneeFilterAriaActive'
-                          : 'sidebar.assigneeFilterAria',
-                        { assignee: a.assignee, count: a.count }
-                      )}
-                      onClick={() => toggleAssignee(a.assignee)}
-                      className={cn(
-                        'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-[12px] text-start',
-                        isActive
-                          ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
-                          : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
-                      )}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="size-2 rounded-[2px] bg-[color:var(--sidebar-accent-foreground)]/30"
-                      />
-                      <span className="flex-1 truncate">{a.assignee}</span>
-                      <span className="text-[10px] text-[color:var(--muted-foreground)] font-mono">
-                        {a.count}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )
-        ) : null}
 
-        <SectionLabel>{t('sidebar.sections.labels')}</SectionLabel>
-        {labelsQuery.isLoading ? (
-          <div
-            className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
-            data-testid="sidebar-labels-loading"
-          >
-            …
-          </div>
-        ) : null}
-        {labelsQuery.isError ? (
-          <div
-            className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
-            data-testid="sidebar-labels-error"
-          >
-            —
-          </div>
-        ) : null}
-        {!labelsQuery.isLoading && !labelsQuery.isError ? (
-          sortedLabels.length === 0 ? (
-            <div
-              className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
-              data-testid="sidebar-labels-empty"
+            <FilterGroup
+              testidPrefix="sidebar-filter-status"
+              label={t('beads.filters.status')}
+              count={status.length}
             >
-              —
-            </div>
-          ) : (
-            <ul role="list" className="flex flex-col gap-0.5">
-              {sortedLabels.map(l => {
-                const isActive = labels.includes(l.label)
-                return (
-                  <li key={l.label}>
-                    <button
-                      type="button"
-                      data-testid={`sidebar-label-${l.label}`}
-                      data-active={isActive}
-                      data-count={l.count}
-                      aria-pressed={isActive}
-                      aria-label={t(
-                        isActive
-                          ? 'sidebar.labelFilterAriaActive'
-                          : 'sidebar.labelFilterAria',
-                        { label: l.label, count: l.count }
-                      )}
-                      onClick={() => toggleLabel(l.label)}
-                      className={cn(
-                        'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-[12px]',
-                        isActive
-                          ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
-                          : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
-                      )}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="size-2 rounded-[2px] bg-[color:var(--sidebar-accent-foreground)]/30"
-                      />
-                      <span className="flex-1 text-start truncate">
-                        {l.label}
-                      </span>
-                      <span className="text-[10px] text-[color:var(--muted-foreground)] font-mono">
-                        {l.count}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )
+              <ChipRow testidPrefix="sidebar-filter-status" active={status}>
+                {statusCatalog.statusNames.map(s => (
+                  <ToggleChip
+                    key={s}
+                    value={s}
+                    label={statusLabel(t, s)}
+                    isActive={status.includes(s)}
+                    onToggle={() => toggleStatus(s)}
+                    testidPrefix="sidebar-filter-status"
+                  />
+                ))}
+              </ChipRow>
+            </FilterGroup>
+
+            <FilterGroup
+              testidPrefix="sidebar-filter-priority"
+              label={t('beads.filters.priority')}
+              count={priority.length}
+            >
+              <ChipRow testidPrefix="sidebar-filter-priority" active={priority}>
+                {ALL_PRIORITIES.map(p => (
+                  <ToggleChip
+                    key={p}
+                    value={`P${p}`}
+                    label={t(PRIORITY_LABEL_KEYS[p])}
+                    isActive={priority.includes(p)}
+                    onToggle={() => togglePriority(p)}
+                    testidPrefix="sidebar-filter-priority"
+                  />
+                ))}
+              </ChipRow>
+            </FilterGroup>
+
+            <FilterGroup
+              testidPrefix="sidebar-filter-type"
+              label={t('beads.filters.type')}
+              count={issueType.length}
+            >
+              <ChipRow testidPrefix="sidebar-filter-type" active={issueType}>
+                {ALL_TYPES.map(typ => (
+                  <ToggleChip
+                    key={typ}
+                    value={typ}
+                    label={t(`beads.type.${typ}`)}
+                    isActive={issueType.includes(typ)}
+                    onToggle={() => toggleType(typ)}
+                    testidPrefix="sidebar-filter-type"
+                  />
+                ))}
+              </ChipRow>
+            </FilterGroup>
+
+            <FilterGroup
+              testidPrefix="sidebar-filter-schedule"
+              label={t('beads.filters.schedule')}
+              count={schedule.length}
+            >
+              <ChipRow testidPrefix="sidebar-filter-schedule" active={schedule}>
+                {SCHEDULE_FILTERS.map(f => (
+                  <ToggleChip
+                    key={f}
+                    value={f}
+                    label={t(`beads.schedule.filter.${f}`)}
+                    isActive={schedule.includes(f)}
+                    onToggle={() => toggleSchedule(f)}
+                    testidPrefix="sidebar-filter-schedule"
+                  />
+                ))}
+              </ChipRow>
+            </FilterGroup>
+
+            <SectionLabel>{t('sidebar.sections.assignees')}</SectionLabel>
+            {assigneesQuery.isLoading ? (
+              <div
+                className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                data-testid="sidebar-assignees-loading"
+              >
+                …
+              </div>
+            ) : null}
+            {assigneesQuery.isError ? (
+              <div
+                className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                data-testid="sidebar-assignees-error"
+              >
+                —
+              </div>
+            ) : null}
+            {!assigneesQuery.isLoading && !assigneesQuery.isError ? (
+              sortedAssignees.length === 0 ? (
+                <div
+                  className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                  data-testid="sidebar-assignees-empty"
+                >
+                  —
+                </div>
+              ) : (
+                <ul role="list" className="flex flex-col gap-0.5">
+                  {sortedAssignees.map(a => {
+                    const isActive = assignees.includes(a.assignee)
+                    return (
+                      <li key={a.assignee}>
+                        <button
+                          type="button"
+                          data-testid={`sidebar-filter-assignee-${a.assignee}`}
+                          data-active={isActive}
+                          aria-pressed={isActive}
+                          aria-label={t(
+                            isActive
+                              ? 'sidebar.assigneeFilterAriaActive'
+                              : 'sidebar.assigneeFilterAria',
+                            { assignee: a.assignee, count: a.count }
+                          )}
+                          onClick={() => toggleAssignee(a.assignee)}
+                          className={cn(
+                            'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-[12px] text-start',
+                            isActive
+                              ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
+                              : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="size-2 rounded-[2px] bg-[color:var(--sidebar-accent-foreground)]/30"
+                          />
+                          <span className="flex-1 truncate">{a.assignee}</span>
+                          <span className="text-[10px] text-[color:var(--muted-foreground)] font-mono">
+                            {a.count}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )
+            ) : null}
+
+            <SectionLabel>{t('sidebar.sections.labels')}</SectionLabel>
+            {labelsQuery.isLoading ? (
+              <div
+                className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                data-testid="sidebar-labels-loading"
+              >
+                …
+              </div>
+            ) : null}
+            {labelsQuery.isError ? (
+              <div
+                className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                data-testid="sidebar-labels-error"
+              >
+                —
+              </div>
+            ) : null}
+            {!labelsQuery.isLoading && !labelsQuery.isError ? (
+              sortedLabels.length === 0 ? (
+                <div
+                  className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                  data-testid="sidebar-labels-empty"
+                >
+                  —
+                </div>
+              ) : (
+                <ul role="list" className="flex flex-col gap-0.5">
+                  {sortedLabels.map(l => {
+                    const isActive = labels.includes(l.label)
+                    return (
+                      <li key={l.label}>
+                        <button
+                          type="button"
+                          data-testid={`sidebar-label-${l.label}`}
+                          data-active={isActive}
+                          data-count={l.count}
+                          aria-pressed={isActive}
+                          aria-label={t(
+                            isActive
+                              ? 'sidebar.labelFilterAriaActive'
+                              : 'sidebar.labelFilterAria',
+                            { label: l.label, count: l.count }
+                          )}
+                          onClick={() => toggleLabel(l.label)}
+                          className={cn(
+                            'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-[12px]',
+                            isActive
+                              ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
+                              : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="size-2 rounded-[2px] bg-[color:var(--sidebar-accent-foreground)]/30"
+                          />
+                          <span className="flex-1 text-start truncate">
+                            {l.label}
+                          </span>
+                          <span className="text-[10px] text-[color:var(--muted-foreground)] font-mono">
+                            {l.count}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )
+            ) : null}
+          </>
         ) : null}
       </div>
     </aside>

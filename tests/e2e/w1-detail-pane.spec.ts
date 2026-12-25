@@ -182,11 +182,15 @@ describe('Work-01 B — detail beside the table, keyboard only', () => {
     await tabToPrioritySelect()
     const before = await panePriority()
     expect(before).not.toBeNull()
-    await browser.keys('ArrowDown')
+    // The fixture's ids are new on every seed, so the row may already
+    // be at P4 (the last option): then step up instead.
+    const away = before === '4' ? 'ArrowUp' : 'ArrowDown'
+    const back = away === 'ArrowUp' ? 'ArrowDown' : 'ArrowUp'
+    await browser.keys(away)
     await browser.waitUntil(async () => (await panePriority()) !== before, {
       timeout: 10_000,
       interval: 100,
-      timeoutMsg: 'ArrowDown did not change the priority',
+      timeoutMsg: `${away} did not change the priority`,
     })
     const edited = await panePriority()
 
@@ -214,7 +218,7 @@ describe('Work-01 B — detail beside the table, keyboard only', () => {
     // Restore the seeded priority (keyboard again).
     await browser.keys('Enter')
     await tabToPrioritySelect()
-    await browser.keys('ArrowUp')
+    await browser.keys(back)
     if (before !== null) await waitForPriority(before)
     await browser.keys('Escape')
   })

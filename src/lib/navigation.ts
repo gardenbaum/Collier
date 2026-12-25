@@ -1,49 +1,54 @@
 /**
- * Navigation layout: which views the sidebar shows and where the
- * tool views went. Every `WorkspaceView` stays routable; this file
- * only decides what is a main area.
+ * Navigation layout (Work-01 C): five areas, each with its views.
  *
- *   - Overview (`status`), «Braucht dich» (`attention`, with a
- *     counter) and Agents (`agents`), then the Issues group (`list`, `ready`, `blocked`,
- *     `epic`, `search` plus saved views), then Graph, Activity and Reports. Gates are part
- *     of «Braucht dich» (which links to the full gate list) and the
- *     palette.
- *   - `sync`, `worktree`, `duplicates`, `memories`, `templates`, `connections` and `safety`: workspace menu (sync also in the page
- *     header); `swarm` and `raw`: command palette. Every view has a
- *     palette entry (`go-to-view-*` in navigation-commands.ts).
+ *   - Work: «Braucht dich», all issues, ready, blocked, search, plus
+ *     the workspace's favourites and saved filters (sidebar only).
+ *   - Plan: overview, epics, graph, gates, templates, reports.
+ *   - Agents: agents, activity, swarms, worktrees.
+ *   - Repository: sync, connections, backup and health, duplicates,
+ *     project knowledge.
+ *   - Tools: raw command (plus the diagnostics window).
+ *
+ * The sidebar shows the area switcher on top and only the active
+ * area's views below it. «All projects» (`projects`) stays in the
+ * workspace rail and belongs to no area. Every view keeps its
+ * palette entry (`go-to-view-*` in navigation-commands.ts).
  */
 import type { WorkspaceView } from '@/store/workspace-store'
 
-export const PRIMARY_VIEWS_BEFORE_ISSUES: readonly WorkspaceView[] = [
-  'status',
-  'attention',
+export const AREA_IDS = [
+  'work',
+  'plan',
   'agents',
-]
+  'repository',
+  'tools',
+] as const
+export type AreaId = (typeof AREA_IDS)[number]
 
-export const ISSUE_VIEWS: readonly WorkspaceView[] = [
-  'list',
-  'ready',
-  'blocked',
-  'epic',
-  'search',
-]
+export const AREA_VIEWS: Record<AreaId, readonly WorkspaceView[]> = {
+  work: ['attention', 'list', 'ready', 'blocked', 'search'],
+  plan: ['status', 'epic', 'graph', 'gates', 'templates', 'reports'],
+  agents: ['agents', 'activity', 'swarm', 'worktree'],
+  repository: ['sync', 'connections', 'safety', 'duplicates', 'memories'],
+  tools: ['raw'],
+}
 
-export const PRIMARY_VIEWS_AFTER_ISSUES: readonly WorkspaceView[] = [
-  'graph',
-  'activity',
-  'reports',
-]
+/** The area a view belongs to; `null` for «All projects». */
+export function areaOf(view: WorkspaceView): AreaId | null {
+  for (const area of AREA_IDS) {
+    if (AREA_VIEWS[area].includes(view)) return area
+  }
+  return null
+}
 
-/** Tool views listed in the workspace menu (all are in the palette). */
-export const WORKSPACE_MENU_VIEWS: readonly WorkspaceView[] = [
-  'sync',
-  'worktree',
-  'duplicates',
-  'memories',
-  'templates',
-  'connections',
-  'safety',
-]
+/** i18n key of each area's label. */
+export const AREA_LABEL_KEYS: Record<AreaId, string> = {
+  work: 'sidebar.areas.work',
+  plan: 'sidebar.areas.plan',
+  agents: 'sidebar.areas.agents',
+  repository: 'sidebar.areas.repository',
+  tools: 'sidebar.areas.tools',
+}
 
 /** i18n key of each view's navigation label. */
 export const NAV_VIEW_LABEL_KEYS: Record<WorkspaceView, string> = {

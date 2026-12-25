@@ -66,6 +66,7 @@ import {
   openFixtureWorkspace,
   openWorkspaceSwitcher,
   waitForFirstIssueRow,
+  sidebarView,
 } from './helpers'
 
 /**
@@ -361,7 +362,7 @@ describe('M6 — large-backlog performance', () => {
 
   it('navigating to the Epic view keeps the epic tree DOM bounded at the viewport slice', async () => {
     // Switch to the Epic view via the sidebar.
-    const epicTab = await $('[data-testid="sidebar-view-epic"]')
+    const epicTab = await sidebarView('epic')
     await epicTab.waitForDisplayed({ timeout: 5_000 })
     await epicTab.click()
 
@@ -393,7 +394,7 @@ describe('M6 — large-backlog performance', () => {
     // Switch back to the list view so subsequent tests (or a
     // future spec that reuses this Tauri session) start from
     // the expected state.
-    const listTab = await $('[data-testid="sidebar-view-list"]')
+    const listTab = await sidebarView('list')
     await listTab.waitForDisplayed({ timeout: 5_000 })
     await listTab.click()
   })
@@ -609,7 +610,7 @@ describe('M6 — large-backlog performance', () => {
         }
       )
       await closeIssueDetail()
-      await $('[data-testid="sidebar-view-list"]').then(t => t.click())
+      await (await sidebarView('list')).click()
     })
   }
 })
