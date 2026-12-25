@@ -251,6 +251,17 @@ export function useWorkspaceRows(cwd: string | null): WorkspaceRowsSnapshot {
   )
 }
 
+/**
+ * Ids of `cwd` with a write in flight (Work-01 E). Re-renders only
+ * when that set changes, not on every row change.
+ */
+export function useWorkspacePending(cwd: string | null): ReadonlySet<string> {
+  return useSyncExternalStore(
+    listener => subscribe(cwd, listener),
+    () => (cwd === null ? NO_IDS : (entries.get(cwd)?.pending ?? NO_IDS))
+  )
+}
+
 /** The rows of `cwd` for a callback; `undefined` until loaded. */
 export function getWorkspaceRows(cwd: string): IssueRow[] | undefined {
   const snapshot = snapshotOf(cwd)

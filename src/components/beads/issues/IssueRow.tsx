@@ -2,7 +2,8 @@
  * One row of the virtualized issue list. Split out of
  * `IssueListView`; behaviour unchanged.
  */
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import type { IssueRow as IssueRowData } from '@/lib/tauri-bindings'
@@ -53,6 +54,12 @@ export interface IssueRowProps {
   columns: readonly ColumnId[]
   /** Grid template shared with the header row. */
   template: string
+  /**
+   * Work-01 E: a write to this issue is in flight (the watcher's
+   * `pending` ids). The row shows a spinner and is `aria-busy` until
+   * the write ends.
+   */
+  isPending?: boolean
 }
 
 export function IssueRow({
@@ -66,6 +73,7 @@ export function IssueRow({
   rowIndex,
   columns,
   template,
+  isPending = false,
 }: IssueRowProps) {
   const { t } = useTranslation()
   const [hovered, setHovered] = useState(false)
@@ -91,10 +99,13 @@ export function IssueRow({
     type: typeLabel(t, issue.issue_type),
     assignee: issue.assignee,
   }
-  const rowLabel =
+  const baseLabel =
     issue.assignee != null
       ? t('beads.issueList.rowLabel', rowLabelValues)
       : t('beads.issueList.rowLabelUnassigned', rowLabelValues)
+  const rowLabel = isPending
+    ? `${baseLabel} ${t('beads.issueList.rowSaving')}`
+    : baseLabel
 
   return (
     <div
@@ -102,6 +113,7 @@ export function IssueRow({
       aria-rowindex={rowIndex + 2}
       aria-selected={isKeyboardSelected}
       aria-label={rowLabel}
+      aria-busy={isPending || undefined}
       id={`${issue.id}-row`}
       tabIndex={isKeyboardSelected ? 0 : -1}
       onClick={onClick}
@@ -123,6 +135,7 @@ export function IssueRow({
       data-issue-type={issue.issue_type}
       data-issue-assignee={issue.assignee ?? ''}
       data-row-selected={isKeyboardSelected ? 'true' : 'false'}
+      data-pending={isPending ? 'true' : undefined}
       style={{
         ...rowStyle,
         gridTemplateColumns: template,
@@ -140,6 +153,7 @@ export function IssueRow({
           cwd={cwd}
           isChecked={isChecked}
           onToggleChecked={onToggleChecked}
+          pending={isPending && index === 0}
         />
       ))}
     </div>
@@ -153,6 +167,8 @@ interface CellProps {
   cwd: string
   isChecked: boolean
   onToggleChecked: () => void
+  /** Show the in-flight marker in this (the first visible) cell. */
+  pending: boolean
 }
 
 function Cell({
@@ -162,7 +178,44 @@ function Cell({
   cwd,
   isChecked,
   onToggleChecked,
+  pending,
 }: CellProps) {
+  return (
+    <CellBody
+      column={column}
+      colIndex={colIndex}
+      issue={issue}
+      cwd={cwd}
+      isChecked={isChecked}
+      onToggleChecked={onToggleChecked}
+      marker={pending ? <PendingMarker /> : null}
+    />
+  )
+}
+
+/** Spinner for a row whose write is in flight (Work-01 E). */
+function PendingMarker() {
+  return (
+    <Loader2
+      data-testid="issue-row-pending"
+      aria-hidden="true"
+      size={11}
+      // The virtualizer positions the row absolutely, so the marker
+      // sits in the row's left padding and moves no cell content.
+      className="pointer-events-none absolute top-1/2 left-px -mt-[5.5px] animate-spin text-[color:var(--muted-foreground)]"
+    />
+  )
+}
+
+function CellBody({
+  column,
+  colIndex,
+  issue,
+  cwd,
+  isChecked,
+  onToggleChecked,
+  marker,
+}: Omit<CellProps, 'pending'> & { marker: ReactNode }) {
   const { t, i18n } = useTranslation()
   const common = {
     role: 'gridcell',
@@ -173,6 +226,7 @@ function Cell({
     case 'id':
       return (
         <div {...common} style={idCellStyle}>
+          {marker}
           <input
             type="checkbox"
             data-testid="issue-row-check"
@@ -189,6 +243,7 @@ function Cell({
     case 'title':
       return (
         <div {...common} style={titleCellStyle}>
+          {marker}
           <span style={titleTextStyle}>{issue.title}</span>
           {issue.labels.length > 0 ? (
             <span style={labelsStyle}>
@@ -211,36 +266,42 @@ function Cell({
     case 'status':
       return (
         <div {...common} style={badgeCellStyle}>
+          {marker}
           <InlineStatusEdit cwd={cwd} issue={issue} swallowHostEvents />
         </div>
       )
     case 'priority':
       return (
         <div {...common} style={badgeCellStyle}>
+          {marker}
           <InlinePriorityEdit cwd={cwd} issue={issue} swallowHostEvents />
         </div>
       )
     case 'type':
       return (
         <div {...common} style={badgeCellStyle}>
+          {marker}
           <TypeIcon type={issue.issue_type} />
         </div>
       )
     case 'assignee':
       return (
         <div {...common} style={assigneeCellStyle}>
+          {marker}
           <InlineAssigneeEdit cwd={cwd} issue={issue} swallowHostEvents />
         </div>
       )
     case 'parent':
       return (
         <div {...common} style={{ ...assigneeCellStyle, ...monoStyle }}>
+          {marker}
           {issue.parent ?? ''}
         </div>
       )
     case 'updated':
       return (
         <div {...common} style={assigneeCellStyle}>
+          {marker}
           {formatDate(issue.updated_at ?? issue.created_at, i18n.language)}
         </div>
       )

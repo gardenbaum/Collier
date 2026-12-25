@@ -1213,5 +1213,6 @@
     "forward": "Forward"
   },
   "beads.issueDetail.favorite.add": "Add to favorites",
-  "beads.issueDetail.favorite.remove": "Remove from favorites"
+  "beads.issueDetail.favorite.remove": "Remove from favorites",
+  "beads.issueList.rowSaving": "Saving…"
 }

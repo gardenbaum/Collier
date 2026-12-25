@@ -154,5 +154,36 @@ The `perf reference` workflow runs them as its `core benchmarks` job.
 Every batch carries when its read was asked for, started, answered and sent
 (`BatchTiming`); the frontend adds received, written and on screen
 (`src/lib/batch-stages.ts`). The diagnostics window shows the median per stage
-and the p95 of the total for the last 200 batches. There is no reference
-number yet: it needs the desktop app on a fixed machine.
+and the p95 of the total for the last 200 batches.
+
+#### Reference values (Work-01, 25.12.2026)
+
+Measured in the cloud container: debug build, Xvfb, WebKitGTK, 4 cores, Linux.
+An external `bd update --title` changes one visible row; the time runs from
+the moment `bd` exits (the write is on disk) until the frame after the new
+title is in the row (a `MutationObserver` plus `requestAnimationFrame` in the
+page). Twelve writes per size, 1.5 s apart. The stages come from the
+diagnostics window after the run (they include the first batches after the
+start).
+
+| Size          | Signal to screen p50 |      p95 | `bd update` itself |
+| ------------- | -------------------: | -------: | -----------------: |
+| 208 issues    |               416 ms |   500 ms |             260 ms |
+| 10,000 issues |             1,806 ms | 4,017 ms |             796 ms |
+
+| Stage (p50, diagnostics) | 208 issues | 10,000 issues |
+| ------------------------ | ---------: | ------------: |
+| queued                   |       1 ms |          1 ms |
+| read (`bd list`)         |     230 ms |      1,763 ms |
+| diff                     |       1 ms |         55 ms |
+| transit (IPC)            |       1 ms |          2 ms |
+| apply (rows store)       |       7 ms |         14 ms |
+| frame                    |      16 ms |         17 ms |
+
+Collier's own part (queued, diff, transit, apply, frame) is about 26 ms at 208
+issues and about 89 ms at 10,000. The rest is the re-read through `bd`, which
+grows with the store (585 MB at 10,000 issues here). A faster path from signal
+to screen therefore means reading less through `bd`, not a faster frontend.
+The raw numbers are in the project files (`work-01/messungen/`). A value on
+the desktop app on a fixed machine is still open; read it in the diagnostics
+window («Signal to screen») after a few external writes.

@@ -44,6 +44,7 @@ import { useFilteredIssues } from '@/hooks/useFilteredIssues'
 import { GateQueryNotice } from './GateQueryNotice'
 import { useScrollPositionStore } from '@/store/scroll-position-store'
 import { registerRowNavigator } from '@/lib/row-navigator'
+import { useWorkspacePending } from '@/lib/workspace-rows'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { BulkActionBar } from './BulkActionBar'
@@ -89,6 +90,7 @@ export function IssueListView({
   const template = gridTemplate(table)
   const rowHeight = ROW_HEIGHTS[table.density]
   const { statusNames } = useStatusCatalog(cwd)
+  const pending = useWorkspacePending(cwd)
   // Collapsed groups belong to one grouping; switching the grouping
   // starts with every group open.
   const [collapsed, setCollapsed] = useState<{
@@ -362,6 +364,7 @@ export function IssueListView({
                     onClick={() => onOpenIssue(issue.id)}
                     cwd={cwd}
                     isKeyboardSelected={issue.id === selectedRowId}
+                    isPending={pending.has(issue.id)}
                     isChecked={checked.has(issue.id)}
                     onToggleChecked={() => toggleChecked(issue.id)}
                     rowIndex={virtualItem.index}

@@ -169,6 +169,43 @@ describe('IssueListView', () => {
     expect(screen.queryByTestId('issue-row')).not.toBeInTheDocument()
   })
 
+  it('marks a row whose write is in flight (Work-01)', async () => {
+    const issues = [
+      makeIssue({ id: 'beads-1', title: 'Alpha' }),
+      makeIssue({ id: 'beads-2', title: 'Beta' }),
+    ]
+    mockBdList.mockResolvedValue({ status: 'ok', data: issues })
+    const { IssueListView } = await importSut()
+    render(
+      <IssueListView cwd="/fake" onOpenIssue={vi.fn()} containerHeight={200} />
+    )
+    await waitFor(() => {
+      expect(screen.getAllByTestId('issue-row')).toHaveLength(2)
+    })
+    act(() => {
+      applyBatchToRows(
+        watcherBatch('/fake', {
+          kind: 'baseline',
+          upserts: issues,
+          pending: ['beads-2'],
+        })
+      )
+    })
+    const [first, second] = screen.getAllByTestId('issue-row')
+    expect(second).toHaveAttribute('data-pending', 'true')
+    expect(second).toHaveAttribute('aria-busy', 'true')
+    expect(second?.getAttribute('aria-label')).toContain(
+      i18n.t('beads.issueList.rowSaving')
+    )
+    expect(screen.getAllByTestId('issue-row-pending')).toHaveLength(1)
+    expect(first).not.toHaveAttribute('data-pending')
+
+    act(() => {
+      applyBatchToRows(watcherBatch('/fake', { kind: 'delta', pending: [] }))
+    })
+    expect(screen.queryByTestId('issue-row-pending')).toBeNull()
+  })
+
   it('renders one row per issue on success', async () => {
     const issues = [
       makeIssue({ id: 'beads-1', title: 'Alpha' }),
