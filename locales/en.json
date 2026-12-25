@@ -398,7 +398,8 @@
       "delete": "Delete view {{name}}",
       "rename": "Rename {{name}}",
       "renameLabel": "New name for the saved filter",
-      "hint": "F2 renames, Alt+Up or Alt+Down moves, Delete removes"
+      "hint": "F2 renames, Alt+Up or Alt+Down moves, Delete removes",
+      "label": "Saved filters"
     },
     "favorites": {
       "label": "Favorites"

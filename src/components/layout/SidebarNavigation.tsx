@@ -317,6 +317,11 @@ function SavedViews({ repo }: { repo: string }) {
 
   return (
     <>
+      {views.length > 0 ? (
+        <li>
+          <SectionLabel>{t('sidebar.savedViews.label')}</SectionLabel>
+        </li>
+      ) : null}
       {views.map((view, index) =>
         renaming === view.id ? (
           <li key={view.id}>

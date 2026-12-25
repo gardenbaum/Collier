@@ -398,7 +398,8 @@
       "delete": "Supprimer la vue {{name}}",
       "rename": "Renommer {{name}}",
       "renameLabel": "Nouveau nom du filtre enregistré",
-      "hint": "F2 renomme, Alt+Haut ou Alt+Bas déplace, Suppr supprime"
+      "hint": "F2 renomme, Alt+Haut ou Alt+Bas déplace, Suppr supprime",
+      "label": "Filtres enregistrés"
     },
     "favorites": {
       "label": "Favoris"

@@ -398,7 +398,8 @@
       "delete": "Ansicht {{name}} löschen",
       "rename": "{{name}} umbenennen",
       "renameLabel": "Neuer Name für den gespeicherten Filter",
-      "hint": "F2 benennt um, Alt+Pfeil hoch oder runter verschiebt, Entf löscht"
+      "hint": "F2 benennt um, Alt+Pfeil hoch oder runter verschiebt, Entf löscht",
+      "label": "Gespeicherte Filter"
     },
     "favorites": {
       "label": "Favoriten"
