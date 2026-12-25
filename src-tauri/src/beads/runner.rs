@@ -785,6 +785,13 @@ fn is_hash_probe(args: &[&str]) -> bool {
 
 /// Whether `bd <args>` only reads. Unknown commands count as writes.
 fn is_read_only_command(args: &[&str]) -> bool {
+    // bd refuses every write under `--readonly`. Work-01: the sync
+    // status (`--readonly dolt remote list`, `--readonly diff …`)
+    // runs on its own; counted as a write it bumped the generation,
+    // the watcher's snapshot went stale and every detail asked bd.
+    if args.contains(&"--readonly") {
+        return true;
+    }
     let mut words = args.iter().copied().filter(|a| !a.starts_with('-'));
     let Some(command) = words.next() else {
         // `bd --version`, `bd --help`
@@ -891,6 +898,8 @@ mod tests {
             vec!["lint", "c-1", "--json"],
             vec!["provenance", "log", "c-1", "--json"],
             vec!["--readonly", "vc", "status"],
+            vec!["--readonly", "dolt", "remote", "list", "--json"],
+            vec!["--readonly", "diff", "HEAD", "WORKING", "--json"],
             vec!["state", "list", "c-1"],
             vec!["events", "tail"],
         ] {
@@ -905,6 +914,7 @@ mod tests {
             vec!["gate", "resolve", "g-1"],
             vec!["config", "set", "k", "v"],
             vec!["dolt", "push"],
+            vec!["dolt", "remote", "list"],
             vec!["--db", "/x", "list"],
             vec!["provenance", "record", "--issue", "c-1"],
             vec!["vc", "commit"],
