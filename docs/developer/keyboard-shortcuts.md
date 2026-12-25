@@ -1,116 +1,80 @@
 # Keyboard Shortcuts
 
-Centralized keyboard shortcut management using native DOM event listeners.
+Collier is meant to be used from the keyboard (Work-01). Shortcuts are plain
+DOM `keydown` listeners on `document`, one hook per concern, mounted once per
+main window. The user-facing list is in `docs/userguide/userguide.md`; this
+page says where each shortcut lives and the rules for adding one.
 
-## Current Shortcuts
+## Where the shortcuts live
 
-| Shortcut             | Mac   | Windows/Linux | Action                |
-| -------------------- | ----- | ------------- | --------------------- |
-| Open Preferences     | Cmd+, | Ctrl+,        | Opens settings dialog |
-| Command Palette      | Cmd+K | Ctrl+K        | Opens command search  |
-| Toggle Left Sidebar  | Cmd+1 | Ctrl+1        | Show/hide left panel  |
-| Toggle Right Sidebar | Cmd+2 | Ctrl+2        | Show/hide right panel |
+| Hook                                   | Mounted in                                       | Keys                                                                                                              |
+| -------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `src/hooks/use-keyboard-shortcuts.ts`  | `MainWindow` (via `useMainWindowEventListeners`) | Cmd/Ctrl+, · Cmd/Ctrl+1 · Cmd/Ctrl+. · Cmd/Ctrl+O · Cmd/Ctrl+Shift+O · Cmd/Ctrl+Shift+1…5 · Alt+1…9               |
+| `src/hooks/use-keyboard-navigation.ts` | `MainWindowContent`                              | j/k, ↑/↓, Enter, Escape, F6, `/`, h/l, `s`                                                                        |
+| `src/hooks/use-history-navigation.ts`  | `MainWindowContent`                              | Cmd/Ctrl+[ and ], Alt+← / Alt+→, mouse buttons 3 and 4                                                            |
+| `src/components/command-palette/`      | `MainWindow`                                     | Cmd/Ctrl+K                                                                                                        |
+| Component-level `onKeyDown`            | the component                                    | Area tablist (arrows, Home, End), saved filters (F2, Alt+↑/↓, Delete), board cards (Alt+←/→), column resize (←/→) |
 
-## Architecture
+Native menu accelerators are in `src/lib/menu.ts` (see [Menus](./menus.md)).
 
-All shortcuts are handled in `src/hooks/useMainWindowEventListeners.ts`:
+## Rules
 
-```typescript
-export function useMainWindowEventListeners() {
-  const commandContext = useCommandContext()
+- **Read state with `getState()`** inside handlers, never from a hook's
+  closure. See [State Management](./state-management.md#the-getstate-pattern).
+- **Match the physical key for punctuation and digits with Shift.**
+  `event.key` depends on the layout: on a Swiss keyboard `[` is `ü`, and
+  Shift+1 is `+`. Use `event.code` (`BracketLeft`, `Digit1`) for those
+  chords; use `event.key` for letters and arrows.
+- **Leave text fields alone.** Bare letters (`j`, `s`, …) and Alt chords
+  (Alt+←, Alt+digit) do nothing while an `input`, `textarea` or
+  `contenteditable` has focus; on macOS Option+arrow moves by word and
+  Option+digit types a character there. Escape and `/` are the documented
+  exceptions in `use-keyboard-navigation.ts`.
+- **Modals own their keys.** The navigation hook returns early while the
+  palette, the create dialog or any `role="dialog"` is open. The detail
+  _pane_ is not modal: inside it the keys belong to its controls, and
+  Escape hands focus back to the cursor row.
+- **A control that uses a global chord itself marks itself.** Board cards
+  move with Alt+←/→, which is also history back/forward. The card handles
+  the key and carries `data-owns-alt-arrows`; the history hook skips such
+  targets (do not rely on `preventDefault` alone, a synthetic event may not
+  be cancelable). Use the same pattern for the next conflict.
+- **Advertise the shortcut.** Put `aria-keyshortcuts` on the control it
+  triggers (the area tabs, the history buttons, the star, the saved
+  filters) and the key in its `title`.
+- **Call `preventDefault()`** when the shortcut acted, so WebKit does not
+  also run its default (Cmd+[ is browser back, Cmd+, opens settings).
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey) {
-        switch (e.key) {
-          case ',': {
-            e.preventDefault()
-            commandContext.openPreferences()
-            break
-          }
-          case '1': {
-            e.preventDefault()
-            const { leftSidebarVisible, setLeftSidebarVisible } =
-              useUIStore.getState()
-            setLeftSidebarVisible(!leftSidebarVisible)
-            break
-          }
-        }
-      }
-    }
+## Rows and the cursor
 
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [commandContext])
-}
-```
+List-like views mark each row with `data-kbd-nav="row"` and
+`data-row-id="<id>"`. The cursor is `useWorkspaceStore.selectedRowId`; the
+open issue is `selectedIssueId`. A view registers a row navigator
+(`src/lib/row-navigator.ts`) so j/k can step through rows the virtualizer has
+not rendered. While the detail pane is open, moving the cursor also opens the
+issue there ("the detail follows the cursor"). Focus moves between the
+regions marked `data-region` with F6.
 
-**Critical**: Use `getState()` to access store data in event handlers to avoid render cascades. See [State Management](./state-management.md#the-getstate-pattern).
+## Adding a shortcut
 
-## Adding New Shortcuts
-
-### 1. Add to event handler
-
-```typescript
-// src/hooks/useMainWindowEventListeners.ts
-case '3': {
-  e.preventDefault()
-  commandContext.myNewAction()
-  break
-}
-```
-
-### 2. Add to native menu (if applicable)
-
-```typescript
-// src/lib/menu.ts
-await MenuItem.new({
-  id: 'my-action',
-  text: t('menu.myAction'),
-  accelerator: 'CmdOrCtrl+3',
-  action: handleMyAction,
-})
-```
-
-See [Menus](./menus.md) for full menu integration details.
-
-## Modifier Keys
-
-```typescript
-// Cross-platform modifier (Cmd on Mac, Ctrl elsewhere)
-if (e.metaKey || e.ctrlKey) {
-}
-
-// With Shift
-if ((e.metaKey || e.ctrlKey) && e.shiftKey) {
-}
-
-// Function keys (no modifier needed)
-if (e.key === 'F1') {
-}
-```
-
-**Always call `e.preventDefault()`** to prevent browser defaults (like Cmd+, opening browser settings).
-
-## Why Native DOM Events
-
-Native DOM event listeners are used instead of libraries like `react-hotkeys-hook` because they provide more reliable execution in the Tauri environment.
-
-## Conventions
-
-| Pattern         | Keys                |
-| --------------- | ------------------- |
-| Preferences     | Cmd/Ctrl + ,        |
-| Search/Command  | Cmd/Ctrl + K        |
-| Panel toggles   | Cmd/Ctrl + 1,2,3... |
-| File operations | Cmd/Ctrl + N,O,S    |
-| Undo            | Cmd/Ctrl + Z        |
-| Redo            | Cmd/Ctrl + Shift+Z  |
+1. Pick the hook by concern (global chord, list navigation, history) and add
+   a `case` there; keep the doc comment at the top of the hook in step.
+2. Check the conflicts above: text fields, modals, the detail pane, the
+   board, macOS Option characters.
+3. Add `aria-keyshortcuts` to the control, a translated label in
+   `locales/{en,de,fr}.json` if the control is new, and the key to the user
+   guide tables.
+4. Test the hook with dispatched `KeyboardEvent`s (see
+   `use-keyboard-navigation.pane.test.ts`, `use-history-navigation.test.ts`)
+   and the flow in an E2E spec with `browser.keys` (see
+   `tests/e2e/w1-detail-pane.spec.ts`, `w2-areas`, `w3-find-again`).
 
 ## Troubleshooting
 
-| Issue                             | Check                                              |
-| --------------------------------- | -------------------------------------------------- |
-| Shortcuts not firing              | `useMainWindowEventListeners` called in MainWindow |
-| Browser intercepts shortcut       | Add `e.preventDefault()`                           |
-| Different behavior Mac vs Windows | Test `e.metaKey \|\| e.ctrlKey`                    |
+| Issue                                          | Check                                                           |
+| ---------------------------------------------- | --------------------------------------------------------------- |
+| Shortcut fires while typing                    | The handler's text-field check                                  |
+| Shortcut does nothing on a Swiss/German layout | Match `event.code`, not `event.key`                             |
+| Two features react to one chord                | `data-owns-alt-arrows`-style marker on the control that owns it |
+| j/k do nothing                                 | Rows lack `data-kbd-nav="row"`, or a dialog has focus           |
+| Browser default runs as well                   | `e.preventDefault()`                                            |

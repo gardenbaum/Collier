@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The work surface (Work-01).** The issue detail opens beside the
+  table and follows j/k; Enter moves into it, Escape returns to the
+  row, F6 moves between sidebar, list and detail, Cmd/Ctrl+. hides it.
+  The sidebar is bundled into five areas (Work, Plan, Agents,
+  Repository, Tools; Cmd/Ctrl+Shift+1…5), and the command palette finds
+  issues by id and title. Back and forward through opened issues and
+  views (Cmd/Ctrl+[ / ], Alt+← / →, mouse side buttons), favourites
+  (`s`, the star in the detail) and saved filters by keyboard (Alt+1…9,
+  F2, Alt+↑/↓) are kept per workspace over a restart. Rows with a write
+  in flight show a spinner. At 10,000 issues switching issues in the
+  detail takes 57 ms (j/k, median; p95 80 ms). See
+  `docs/specs/work-01-release-note.md`.
+
 - **Live updates for Dolt server workspaces.** When a workspace's
   issues live on a Dolt SQL server (bd server mode), the watcher now
   polls every 5 s, so changes made by other people or machines show up
@@ -84,6 +97,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     endpoint / pubkey fingerprint without parsing the binary.
 
 ### Changed
+
+- **Detail from the snapshot again (Work-01).** `bd show` rewriting
+  `.beads/last-touched`, read-only commands such as `bd lint`, and
+  every `bd --readonly …` call (the sync status) no longer mark the
+  watcher's snapshot stale, so the detail no longer asks bd each time
+  (10,000 issues: about 1.5 s before, 4 ms now). The column sort is
+  kept per workspace.
 
 - **One state, owned by Rust (Native-02).** The issue list is no
   longer a query cache entry that several places patch. Rust sends
