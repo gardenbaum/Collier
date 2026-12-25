@@ -395,7 +395,13 @@
     "savedViews": {
       "save": "Save current view",
       "namePlaceholder": "View name",
-      "delete": "Delete view {{name}}"
+      "delete": "Delete view {{name}}",
+      "rename": "Rename {{name}}",
+      "renameLabel": "New name for the saved filter",
+      "hint": "F2 renames, Alt+Up or Alt+Down moves, Delete removes"
+    },
+    "favorites": {
+      "label": "Favorites"
     }
   },
   "titlebar": {
@@ -1200,5 +1206,11 @@
   "beads.issueDetail.resize": "Resize the detail",
   "commands.goToView.connections.label": "Go to Connections",
   "commands.goToView.reports.label": "Go to Reports",
-  "commandPalette.issues": "Issues"
+  "commandPalette.issues": "Issues",
+  "history": {
+    "back": "Back",
+    "forward": "Forward"
+  },
+  "beads.issueDetail.favorite.add": "Add to favorites",
+  "beads.issueDetail.favorite.remove": "Remove from favorites"
 }

@@ -13,7 +13,14 @@ import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
 import type { SortState } from '@/lib/issue-sort'
 import type { TableConfig } from '@/lib/table-columns'
-import { migrateStoredFilter, type IssueFilter } from './issue-filter-store'
+import {
+  migrateStoredFilter,
+  useIssueFilterStore,
+  type IssueFilter,
+} from './issue-filter-store'
+import { useIssueSortStore } from './issue-sort-store'
+import { useIssueTableStore } from './issue-table-store'
+import { useWorkspaceStore } from './workspace-store'
 
 export interface SavedView {
   id: string
@@ -34,6 +41,10 @@ interface SavedViewsState {
     table?: TableConfig
   ) => SavedView
   deleteView: (repo: string, id: string) => void
+  /** Rename a view; an empty name or one another view has is ignored. */
+  renameView: (repo: string, id: string, name: string) => boolean
+  /** Move a view one place up (-1) or down (+1) in the list. */
+  moveView: (repo: string, id: string, delta: -1 | 1) => void
 }
 
 const newId = (): string =>
@@ -42,7 +53,7 @@ const newId = (): string =>
 export const useSavedViewsStore = create<SavedViewsState>()(
   devtools(
     persist(
-      set => ({
+      (set, get) => ({
         byRepo: {},
         saveView: (repo, name, filter, sort, table) => {
           const view: SavedView = { id: newId(), name, filter, sort }
@@ -70,6 +81,39 @@ export const useSavedViewsStore = create<SavedViewsState>()(
             false,
             'deleteView'
           ),
+        renameView: (repo, id, name) => {
+          const trimmed = name.trim()
+          const views = get().byRepo[repo] ?? []
+          if (trimmed === '') return false
+          if (views.some(v => v.id !== id && v.name === trimmed)) return false
+          set(
+            state => ({
+              byRepo: {
+                ...state.byRepo,
+                [repo]: views.map(v =>
+                  v.id === id ? { ...v, name: trimmed } : v
+                ),
+              },
+            }),
+            false,
+            'renameView'
+          )
+          return true
+        },
+        moveView: (repo, id, delta) => {
+          const views = [...(get().byRepo[repo] ?? [])]
+          const from = views.findIndex(v => v.id === id)
+          const to = from + delta
+          if (from < 0 || to < 0 || to >= views.length) return
+          const [view] = views.splice(from, 1)
+          if (view === undefined) return
+          views.splice(to, 0, view)
+          set(
+            state => ({ byRepo: { ...state.byRepo, [repo]: views } }),
+            false,
+            'moveView'
+          )
+        },
       }),
       {
         name: 'collier-saved-views',
@@ -103,4 +147,25 @@ export function useSavedViews(repo: string | null): SavedView[] {
   return useSavedViewsStore(s =>
     repo === null ? NO_VIEWS : (s.byRepo[repo] ?? NO_VIEWS)
   )
+}
+
+/** Restore a saved view's filter, sort and table, and show the list. */
+export function applySavedView(view: SavedView): void {
+  useIssueFilterStore.getState().setFilter(view.filter)
+  useIssueSortStore.getState().setSort(view.sort)
+  if (view.table) useIssueTableStore.getState().setTable(view.table)
+  useWorkspaceStore.getState().setActiveView('list')
+}
+
+/**
+ * Apply the `n`-th (1-based) saved view of the open workspace
+ * (Alt+1…9, Work-01 D). Returns whether there was one.
+ */
+export function applySavedViewAt(n: number): boolean {
+  const repo = useWorkspaceStore.getState().repoPath
+  if (repo === null) return false
+  const view = useSavedViewsStore.getState().byRepo[repo]?.[n - 1]
+  if (view === undefined) return false
+  applySavedView(view)
+  return true
 }

@@ -34,6 +34,7 @@ import { primaryButtonStyle, textareaStyle } from '@/lib/form-styles'
 import { formatBdError, formatError } from '@/lib/error-format'
 import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { HistoryTab } from './HistoryTab'
+import { FavoriteToggle } from './FavoriteToggle'
 import { TypeIcon } from './badges/TypeIcon'
 import { DependencyBadge } from './badges/DependencyBadge'
 import { ScheduleBadge } from './badges/ScheduleBadge'
@@ -180,6 +181,7 @@ export function IssueDetailView({
           <span style={idStyle}>
             <span data-testid="issue-detail-id">{issueId}</span>
             <CopyIssueLink cwd={cwd} issueId={issueId} />
+            <FavoriteToggle cwd={cwd} issueId={issueId} />
             <IssueRenameId
               key={`${cwd}|${issueId}`}
               cwd={cwd}

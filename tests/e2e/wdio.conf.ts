@@ -34,7 +34,11 @@ const tauriExecutable = process.env.E2E_TAURI_EXECUTABLE
 // alone is missing the `capabilities` field per wdio 9's split
 // types (Capabilities.d.ts / Options.d.ts).
 /** localStorage entries a spec must not leave to the next one. */
-const PER_SPEC_STORAGE_KEYS = ['collier-issue-sort']
+const PER_SPEC_STORAGE_KEYS = [
+  'collier-issue-sort',
+  'collier-favorites',
+  'collier-history',
+]
 
 export const config: WebdriverIO.Config = {
   // tauri-driver is a W3C WebDriver server.

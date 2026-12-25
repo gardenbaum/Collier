@@ -14,6 +14,7 @@
  *                   input
  *   - `h`           collapse the current epic (epic view only)
  *   - `l`           expand the current epic (epic view only)
+ *   - `s`           star or unstar the cursor row as a favourite
  *
  * Since Work-01 the detail sits beside the table (`IssueDetailPane`)
  * and is not modal: the table stays navigable. Below 1000 px it is
@@ -51,6 +52,7 @@
  */
 import { useEffect } from 'react'
 import { useUIStore } from '@/store/ui-store'
+import { useFavoritesStore } from '@/store/favorites-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { activeRowNavigator, stepRow } from '@/lib/row-navigator'
 import { isWideWindow } from '@/hooks/use-wide-window'
@@ -502,6 +504,16 @@ export function useKeyboardNavigation(): void {
         }
         case 'l': {
           if (selectedRowId !== null) toggleEpicAt(selectedRowId, true)
+          break
+        }
+        case 's': {
+          // Star the cursor row (or the open issue) as a favourite
+          // (Work-01 D). A local setting, never bd state.
+          const id = selectedRowId ?? selectedIssueId
+          const repo = useWorkspaceStore.getState().repoPath
+          if (id === null || repo === null) return
+          event.preventDefault()
+          useFavoritesStore.getState().toggle(repo, id)
           break
         }
         default:

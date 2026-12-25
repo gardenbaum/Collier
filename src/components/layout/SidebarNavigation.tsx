@@ -28,6 +28,8 @@ import {
   Database,
   ListTodo,
   Map as MapIcon,
+  Pencil,
+  Star,
   Plus,
   Wrench,
   X,
@@ -41,6 +43,7 @@ import { useIssueTableStore } from '@/store/issue-table-store'
 import { isDefaultTable } from '@/lib/table-columns'
 import { useIssueSortStore } from '@/store/issue-sort-store'
 import {
+  applySavedView,
   useSavedViews,
   useSavedViewsStore,
   type SavedView,
@@ -49,11 +52,14 @@ import { isEmptySelection } from '@/lib/issue-filter'
 import { useAttention } from '@/hooks/useAttention'
 import { useUIStore } from '@/store/ui-store'
 import { goToArea, useActiveArea } from '@/store/area-store'
+import { useFavorites } from '@/store/favorites-store'
+import { useWorkspaceRows } from '@/lib/workspace-rows'
 import {
   AREA_IDS,
   AREA_LABEL_KEYS,
   AREA_VIEWS,
   NAV_VIEW_LABEL_KEYS,
+  areaOf,
   type AreaId,
 } from '@/lib/navigation'
 
@@ -107,7 +113,10 @@ export function SidebarNavigation() {
       >
         {AREA_VIEWS[area].map(view => viewButton(view))}
         {area === 'work' && repoPath !== null ? (
-          <SavedViews repo={repoPath} />
+          <>
+            <Favorites repo={repoPath} />
+            <SavedViews repo={repoPath} />
+          </>
         ) : null}
         {area === 'tools' ? (
           <li>
@@ -204,10 +213,20 @@ interface NavButtonProps {
   testid: string
   active: boolean
   onClick: () => void
+  onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void
+  /** Extra attributes (data-*, aria-*, title). */
+  extra?: Record<string, string | undefined>
   children: ReactNode
 }
 
-function NavButton({ testid, active, onClick, children }: NavButtonProps) {
+function NavButton({
+  testid,
+  active,
+  onClick,
+  onKeyDown,
+  extra,
+  children,
+}: NavButtonProps) {
   return (
     <button
       type="button"
@@ -216,6 +235,8 @@ function NavButton({ testid, active, onClick, children }: NavButtonProps) {
       data-active={active}
       data-testid={testid}
       onClick={onClick}
+      onKeyDown={onKeyDown}
+      {...extra}
       className={cn(
         'flex w-full min-w-0 items-center gap-1.5 h-7 px-2 rounded-[var(--radius)] text-[12px] transition-colors',
         active
@@ -242,11 +263,37 @@ function SavedViews({ repo }: { repo: string }) {
   const canSave =
     activeView === 'list' && (hasFilter || sort !== null || tableChanged)
 
-  const apply = (view: SavedView) => {
-    useIssueFilterStore.getState().setFilter(view.filter)
-    useIssueSortStore.getState().setSort(view.sort)
-    if (view.table) useIssueTableStore.getState().setTable(view.table)
-    useWorkspaceStore.getState().setActiveView('list')
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const focusView = (id: string) => {
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(`[data-saved-view-id="${CSS.escape(id)}"]`)
+        ?.focus()
+    })
+  }
+
+  // F2 renames, Alt+↑/↓ reorders (Work-01 D); Delete removes.
+  const onViewKeyDown = (event: KeyboardEvent, view: SavedView) => {
+    if (event.key === 'F2') {
+      event.preventDefault()
+      setRenaming(view.id)
+      return
+    }
+    if (
+      event.altKey &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+    ) {
+      event.preventDefault()
+      useSavedViewsStore
+        .getState()
+        .moveView(repo, view.id, event.key === 'ArrowUp' ? -1 : 1)
+      focusView(view.id)
+      return
+    }
+    if (event.key === 'Delete') {
+      event.preventDefault()
+      useSavedViewsStore.getState().deleteView(repo, view.id)
+    }
   }
 
   const save = (e: FormEvent) => {
@@ -270,29 +317,64 @@ function SavedViews({ repo }: { repo: string }) {
 
   return (
     <>
-      {views.map(view => (
-        <li key={view.id} className="group flex items-center">
-          <NavButton
-            testid={`sidebar-saved-view-${view.name}`}
-            active={false}
-            onClick={() => apply(view)}
-          >
-            <Bookmark className="size-3 shrink-0" aria-hidden="true" />
-            <span className="truncate">{view.name}</span>
-          </NavButton>
-          <button
-            type="button"
-            data-testid={`sidebar-saved-view-${view.name}-delete`}
-            aria-label={t('sidebar.savedViews.delete', { name: view.name })}
-            onClick={() =>
-              useSavedViewsStore.getState().deleteView(repo, view.id)
-            }
-            className="ml-0.5 flex size-6 shrink-0 items-center justify-center rounded-[var(--radius)] text-[color:var(--muted-foreground)] opacity-0 hover:text-[color:var(--foreground)] group-hover:opacity-100 focus-visible:opacity-100"
-          >
-            <X size={10} aria-hidden="true" />
-          </button>
-        </li>
-      ))}
+      {views.map((view, index) =>
+        renaming === view.id ? (
+          <li key={view.id}>
+            <RenameField
+              initial={view.name}
+              onDone={name => {
+                if (name !== null) {
+                  useSavedViewsStore.getState().renameView(repo, view.id, name)
+                }
+                setRenaming(null)
+                focusView(view.id)
+              }}
+            />
+          </li>
+        ) : (
+          <li key={view.id} className="group flex items-center">
+            <NavButton
+              testid={`sidebar-saved-view-${view.name}`}
+              active={false}
+              onClick={() => applySavedView(view)}
+              onKeyDown={event => onViewKeyDown(event, view)}
+              extra={{
+                'data-saved-view-id': view.id,
+                'aria-keyshortcuts': index < 9 ? `Alt+${index + 1}` : undefined,
+                'aria-description': t('sidebar.savedViews.hint'),
+              }}
+            >
+              <Bookmark className="size-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{view.name}</span>
+              {index < 9 ? (
+                <kbd className="ml-auto text-[10px] text-[color:var(--muted-foreground)] opacity-0 group-hover:opacity-100">
+                  {`⌥${index + 1}`}
+                </kbd>
+              ) : null}
+            </NavButton>
+            <button
+              type="button"
+              data-testid={`sidebar-saved-view-${view.name}-rename`}
+              aria-label={t('sidebar.savedViews.rename', { name: view.name })}
+              onClick={() => setRenaming(view.id)}
+              className="ml-0.5 flex size-6 shrink-0 items-center justify-center rounded-[var(--radius)] text-[color:var(--muted-foreground)] opacity-0 hover:text-[color:var(--foreground)] group-hover:opacity-100 focus-visible:opacity-100"
+            >
+              <Pencil size={10} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              data-testid={`sidebar-saved-view-${view.name}-delete`}
+              aria-label={t('sidebar.savedViews.delete', { name: view.name })}
+              onClick={() =>
+                useSavedViewsStore.getState().deleteView(repo, view.id)
+              }
+              className="ml-0.5 flex size-6 shrink-0 items-center justify-center rounded-[var(--radius)] text-[color:var(--muted-foreground)] opacity-0 hover:text-[color:var(--foreground)] group-hover:opacity-100 focus-visible:opacity-100"
+            >
+              <X size={10} aria-hidden="true" />
+            </button>
+          </li>
+        )
+      )}
       {naming ? (
         <li>
           <form onSubmit={save} className="pr-1">
@@ -332,5 +414,101 @@ function SavedViews({ repo }: { repo: string }) {
         </li>
       ) : null}
     </>
+  )
+}
+
+/** Inline name field for renaming a saved view (Enter saves, Escape cancels). */
+function RenameField({
+  initial,
+  onDone,
+}: {
+  initial: string
+  onDone: (name: string | null) => void
+}) {
+  const { t } = useTranslation()
+  const [value, setValue] = useState(initial)
+  // Enter or Escape end the edit; the blur that follows must not
+  // end it a second time (Escape would rename after all).
+  const done = useRef(false)
+  const finish = (name: string | null) => {
+    if (done.current) return
+    done.current = true
+    onDone(name)
+  }
+  return (
+    <form
+      className="pr-1"
+      onSubmit={e => {
+        e.preventDefault()
+        finish(value)
+      }}
+    >
+      <input
+        // Opened by F2 or the rename button: typing is the next step.
+        autoFocus
+        data-testid="sidebar-saved-view-rename-input"
+        value={value}
+        onChange={e => setValue(e.target.value)}
+        onFocus={e => e.target.select()}
+        onKeyDown={e => {
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            e.stopPropagation()
+            finish(null)
+          }
+        }}
+        onBlur={() => finish(value)}
+        aria-label={t('sidebar.savedViews.renameLabel')}
+        className="h-7 w-full rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-[12px]"
+      />
+    </form>
+  )
+}
+
+/**
+ * Starred issues of the workspace (Work-01 D, Collier-3jg.12). A
+ * local setting (`favorites-store.ts`); titles come from the rows
+ * store. Enter opens the issue beside the list.
+ */
+function Favorites({ repo }: { repo: string }) {
+  const { t } = useTranslation()
+  const ids = useFavorites(repo)
+  const rows = useWorkspaceRows(ids.length === 0 ? null : repo)
+  const selectedIssueId = useWorkspaceStore(s => s.selectedIssueId)
+  if (ids.length === 0) return null
+  const titleOf = (id: string) =>
+    rows.rows.find(row => row.id === id)?.title ?? id
+  return (
+    <li>
+      <SectionLabel>{t('sidebar.favorites.label')}</SectionLabel>
+      <ul
+        role="list"
+        data-testid="sidebar-favorites"
+        className="flex flex-col gap-0.5"
+      >
+        {ids.map(id => (
+          <li key={id}>
+            <NavButton
+              testid={`sidebar-favorite-${id}`}
+              active={id === selectedIssueId}
+              onClick={() => {
+                const workspace = useWorkspaceStore.getState()
+                if (areaOf(workspace.activeView) !== 'work') {
+                  workspace.setActiveView('list')
+                }
+                workspace.openIssue(id)
+              }}
+              extra={{ title: id }}
+            >
+              <Star
+                className="size-3 shrink-0 fill-current text-amber-500"
+                aria-hidden="true"
+              />
+              <span className="truncate">{titleOf(id)}</span>
+            </NavButton>
+          </li>
+        ))}
+      </ul>
+    </li>
   )
 }
