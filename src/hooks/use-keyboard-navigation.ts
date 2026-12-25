@@ -3,15 +3,21 @@
  *
  * Wires up the global keyboard shortcuts that drive the active list
  * view:
- *   - `j`           select next visible row
- *   - `k`           select previous visible row
- *   - `Enter`       open the selected row's issue (IssueDetailDrawer)
- *   - `Escape`      close the open drawer, or clear the row cursor
- *                   when no drawer is open
+ *   - `j` / `↓`     select the next row (the detail follows it)
+ *   - `k` / `↑`     select the previous row (the detail follows it)
+ *   - `Enter`       open the selected row's issue; on the row the
+ *                   detail already shows, move focus into the detail
+ *   - `Escape`      inside the detail: back to the cursor row; in the
+ *                   table: close the detail, else clear the cursor
+ *   - `F6`          cycle sidebar, view and detail (Shift+F6 back)
  *   - `/`           switch to the search view and focus the search
  *                   input
  *   - `h`           collapse the current epic (epic view only)
  *   - `l`           expand the current epic (epic view only)
+ *
+ * Since Work-01 the detail sits beside the table (`IssueDetailPane`)
+ * and is not modal: the table stays navigable. Below 1000 px it is
+ * the modal `IssueDetailDrawer`, which owns its keys.
  *
  * Design rules:
  *   1. **Input guard.** When focus is inside an `<input>`, `<textarea>`
@@ -22,16 +28,15 @@
  *      shortcut is the single exception because it specifically means
  *      "leave the current input and go search" (matches GitHub /
  *      Linear / vim conventions).
- *   2. **Overlay guard.** When the command palette or the issue
- *      detail drawer is open, the j/k navigation passes through to
- *      the overlay's own list widget. Esc is owned by the overlay.
+ *   2. **Overlay guard.** When the command palette, a dialog or the
+ *      modal detail drawer is open, the keys pass through to the
+ *      overlay. Esc is owned by the overlay.
  *   3. **Cursor lifecycle.** The keyboard cursor lives in
  *      `useWorkspaceStore.selectedRowId`. Each view (list, epic,
- *      dep-graph, …) reads it and highlights its own row. j/k find
- *      the next/prev rendered row by walking the DOM in document
- *      order — the virtualizer only mounts ~15 rows at a time so a
- *      single j/k always lands on an adjacent mounted row, never
- *      requiring the virtualizer to scroll.
+ *      dep-graph, …) reads it and highlights its own row. The issue
+ *      table registers a row navigator (`row-navigator.ts`), so j/k
+ *      walk the whole list and the table scrolls the row into view;
+ *      other views fall back to the mounted rows in document order.
  *   4. **No globals leakage.** The hook does not register a
  *      global event listener beyond the document keydown handler
  *      used by every other shortcut in the app. Listeners are
@@ -47,6 +52,8 @@
 import { useEffect } from 'react'
 import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
+import { activeRowNavigator, stepRow } from '@/lib/row-navigator'
+import { isWideWindow } from '@/hooks/use-wide-window'
 
 /**
  * Selector shared by every list view: the elements that participate
@@ -257,12 +264,110 @@ function moveCursor(
   return row.id
 }
 
+/** The detail pane beside the table (Work-01 B), when it is shown. */
+function detailPane(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-detail-pane="true"]')
+}
+
+function isInsideDetailPane(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest('[data-detail-pane="true"]') !== null
+  )
+}
+
+/**
+ * Move the cursor one row in `direction`. With a registered row
+ * navigator (the issue table) through the whole list, scrolling the
+ * row into view; otherwise through the mounted rows.
+ */
+function step(currentId: string | null, direction: 1 | -1): string | null {
+  const navigator = activeRowNavigator()
+  if (navigator !== null) {
+    const next = stepRow(navigator.ids(), currentId, direction)
+    if (next !== null) navigator.reveal(next)
+    return next
+  }
+  return moveCursor(currentId, direction)
+}
+
+/** Give the cursor row (or the first row) keyboard focus. */
+export function focusCursorRow(): void {
+  const { selectedRowId } = useWorkspaceStore.getState()
+  const navigator = activeRowNavigator()
+  if (selectedRowId !== null && navigator !== null) {
+    navigator.reveal(selectedRowId)
+    return
+  }
+  const rows = collectRows()
+  const row =
+    rows.find(r => r.id === selectedRowId) ??
+    (selectedRowId === null ? rows[0] : undefined)
+  if (row !== undefined) {
+    row.element.focus({ preventScroll: true })
+    if (selectedRowId === null) {
+      useWorkspaceStore.getState().setSelectedRowId(row.id)
+    }
+  }
+}
+
+/** The regions F6 cycles through: sidebar, the view, the detail. */
+const REGION_SELECTORS = [
+  '[data-region="sidebar"]',
+  '[data-region="main"]',
+  '[data-detail-pane="true"]',
+] as const
+
+function cycleRegion(direction: 1 | -1): void {
+  const regions = REGION_SELECTORS.map(sel =>
+    document.querySelector<HTMLElement>(sel)
+  ).filter((el): el is HTMLElement => el !== null && el.offsetParent !== null)
+  if (regions.length === 0) return
+  const current = regions.findIndex(r => r.contains(document.activeElement))
+  const next =
+    regions[(current + direction + regions.length) % regions.length] ??
+    regions[0]
+  if (next === undefined) return
+  if (next.getAttribute('data-region') === 'main' && collectRows().length > 0) {
+    focusCursorRow()
+    return
+  }
+  next.focus({ preventScroll: true })
+}
+
 /**
  * Mount the global keydown handler. Returns nothing — the hook is
  * fire-and-forget; `MainWindowContent` calls it exactly once.
  */
 export function useKeyboardNavigation(): void {
   useEffect(() => {
+    // Enter on the cursor row while the pane already shows it moves
+    // focus into the pane. Capture phase: the row's own Enter handler
+    // (which opens the issue) must not run first.
+    const handleEnterCapture = (event: KeyboardEvent): void => {
+      if (
+        event.key !== 'Enter' ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      )
+        return
+      const { selectedIssueId, selectedRowId } = useWorkspaceStore.getState()
+      if (selectedIssueId === null || selectedIssueId !== selectedRowId) return
+      if (!(event.target instanceof Element)) return
+      // The row itself (or the page), not a control inside the row:
+      // Enter on an inline select must stay with the select.
+      const onRow =
+        event.target === document.body ||
+        event.target.matches('[data-kbd-nav="row"]')
+      if (!onRow) return
+      const pane = detailPane()
+      if (pane === null) return
+      event.preventDefault()
+      event.stopPropagation()
+      pane.focus({ preventScroll: true })
+    }
+
     const handleKeyDown = (event: KeyboardEvent): void => {
       // Modifier-laden keystrokes are owned by other shortcuts
       // (Cmd+K = palette, Cmd+, = preferences, Cmd+1 = sidebar,
@@ -277,17 +382,39 @@ export function useKeyboardNavigation(): void {
       const setSelectedRowId = useWorkspaceStore.getState().setSelectedRowId
       const openIssue = useWorkspaceStore.getState().openIssue
 
-      // The drawer + the command palette own their own keydown
-      // handling (Drawer swallows Escape to close itself; the
-      // palette swallows everything while open). Don't fight them.
-      const drawerOpen = selectedIssueId !== null
-      if (drawerOpen) return
+      // A narrow window shows the detail as a modal drawer, which
+      // owns its keys (Escape closes it). Beside the table (Work-01)
+      // the detail is a pane and the table stays navigable.
+      const detailOpen = selectedIssueId !== null
+      const paneMode = detailOpen && isWideWindow() && detailPane() !== null
+      if (detailOpen && !paneMode) return
       if (commandPaletteOpen) return
       // The create-issue dialog (and any other modal) owns Enter/j/k
       // too: Enter must submit the dialog's focused button, not open
       // the row the list cursor still points at (Collier-m24).
       if (createIssueOpen) return
       if (isInsideDialog(event.target)) return
+
+      if (event.key === 'F6') {
+        event.preventDefault()
+        cycleRegion(event.shiftKey ? -1 : 1)
+        return
+      }
+
+      // Inside the pane the keys belong to the detail's controls;
+      // Escape hands focus back to the table at the cursor row.
+      if (isInsideDetailPane(event.target)) {
+        // A text field keeps Escape (it cancels the edit); a closed
+        // select or a button hands focus back.
+        const textField =
+          isTypingTarget(event.target) &&
+          !(event.target instanceof HTMLSelectElement)
+        if (event.key === 'Escape' && !textField) {
+          event.preventDefault()
+          focusCursorRow()
+        }
+        return
+      }
 
       const typing = isTypingTarget(event.target)
 
@@ -309,13 +436,14 @@ export function useKeyboardNavigation(): void {
         return
       }
 
-      // Escape is the second exception: even when typing, we still
-      // clear the keyboard cursor on Escape (matches the convention
-      // that Escape always means "back out of the current mode").
-      // The browser's default Escape behaviour on an input is to
-      // blur it; we don't preventDefault, so both happen — the
-      // field blurs AND the cursor clears.
+      // Escape backs out one step: it closes the pane first (the
+      // cursor stays), then clears the cursor. Even when typing
+      // (outside the pane): the browser blurs the field as well.
       if (event.key === 'Escape') {
+        if (paneMode) {
+          useWorkspaceStore.getState().closeIssue()
+          return
+        }
         if (selectedRowId !== null) {
           setSelectedRowId(null)
         }
@@ -325,21 +453,42 @@ export function useKeyboardNavigation(): void {
       // For every other shortcut, bail when the user is typing.
       if (typing) return
 
+      // Arrow keys move the cursor only from a row (or the page);
+      // elsewhere they belong to the focused control.
+      const onRowOrBody =
+        event.target === document.body ||
+        (event.target instanceof Element &&
+          event.target.closest('[data-kbd-nav="row"]') !== null)
+
+      const move = (direction: 1 | -1) => {
+        event.preventDefault()
+        const next = step(selectedRowId, direction)
+        if (next === null) return
+        setSelectedRowId(next)
+        // The pane follows the cursor (Work-01 decision 3).
+        if (paneMode && next !== selectedIssueId) openIssue(next)
+      }
+
       switch (event.key) {
         case 'j': {
-          event.preventDefault()
-          const next = moveCursor(selectedRowId, 1)
-          if (next !== null) setSelectedRowId(next)
+          move(1)
           break
         }
         case 'k': {
-          event.preventDefault()
-          const prev = moveCursor(selectedRowId, -1)
-          if (prev !== null) setSelectedRowId(prev)
+          move(-1)
+          break
+        }
+        case 'ArrowDown': {
+          if (onRowOrBody) move(1)
+          break
+        }
+        case 'ArrowUp': {
+          if (onRowOrBody) move(-1)
           break
         }
         case 'Enter': {
           if (selectedRowId === null) return
+          if (event.defaultPrevented) return
           event.preventDefault()
           openIssue(selectedRowId)
           break
@@ -360,8 +509,10 @@ export function useKeyboardNavigation(): void {
       }
     }
 
+    document.addEventListener('keydown', handleEnterCapture, true)
     document.addEventListener('keydown', handleKeyDown)
     return () => {
+      document.removeEventListener('keydown', handleEnterCapture, true)
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [])

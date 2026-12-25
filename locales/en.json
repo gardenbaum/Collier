@@ -1190,5 +1190,10 @@
   "beads.wisps.hint": "Agents and bd create --ephemeral write short-lived issues that are not versioned and not in the issue list; bd removes them after a while. Keep one to make it a normal issue with the same id.",
   "beads.wisps.empty": "No ephemeral issues.",
   "beads.wisps.promote": "Keep",
-  "beads.wisps.promoted": "{{id}} is now a normal issue"
+  "beads.wisps.promoted": "{{id}} is now a normal issue",
+  "sidebar.label": "Sidebar",
+  "beads.issueDetail.closePane": "Close detail (Esc)",
+  "beads.issueDetail.resize": "Resize the detail",
+  "commands.goToView.connections.label": "Go to Connections",
+  "commands.goToView.reports.label": "Go to Reports"
 }

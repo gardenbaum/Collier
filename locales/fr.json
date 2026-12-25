@@ -1190,5 +1190,10 @@
   "beads.wisps.hint": "Les agents et bd create --ephemeral écrivent des tickets éphémères, non versionnés et absents de la liste ; bd les supprime après un moment. « Garder » en fait un ticket normal avec le même identifiant.",
   "beads.wisps.empty": "Aucun ticket éphémère.",
   "beads.wisps.promote": "Garder",
-  "beads.wisps.promoted": "{{id}} est maintenant un ticket normal"
+  "beads.wisps.promoted": "{{id}} est maintenant un ticket normal",
+  "sidebar.label": "Barre latérale",
+  "beads.issueDetail.closePane": "Fermer le détail (Échap)",
+  "beads.issueDetail.resize": "Redimensionner le détail",
+  "commands.goToView.connections.label": "Aller aux connexions",
+  "commands.goToView.reports.label": "Aller aux rapports"
 }

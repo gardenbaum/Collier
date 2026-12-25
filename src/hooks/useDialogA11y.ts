@@ -153,7 +153,9 @@ export function useDialogA11y({
         document.body.contains(trigger) &&
         typeof trigger.focus === 'function'
       ) {
-        trigger.focus()
+        // preventScroll: a list row as the trigger must not scroll
+        // the list when the dialog closes (Work-01, Collier-mro.2.4).
+        trigger.focus({ preventScroll: true })
       }
     }
   }, [panelRef, initialFocusRef, onClose, enabled])

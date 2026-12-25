@@ -35,12 +35,15 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { useQueryClient } from '@tanstack/react-query'
+import { prefetchRowUnderPointer } from '@/lib/issue-show-query'
 import { formatBdError } from '@/lib/error-format'
 import { sortIssues, type SortKey } from '@/lib/issue-sort'
 import { useIssueSortStore } from '@/store/issue-sort-store'
 import { useFilteredIssues } from '@/hooks/useFilteredIssues'
 import { GateQueryNotice } from './GateQueryNotice'
 import { useScrollPositionStore } from '@/store/scroll-position-store'
+import { registerRowNavigator } from '@/lib/row-navigator'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { palette, radius, space, type } from '@/lib/design-tokens'
 import { BulkActionBar } from './BulkActionBar'
@@ -106,6 +109,7 @@ export function IssueListView({
   // via a single selector keeps the re-render surface minimal —
   // only the rows that match the cursor change.
   const selectedRowId = useWorkspaceStore(s => s.selectedRowId)
+  const queryClient = useQueryClient()
 
   // The sort lives in `useIssueSortStore` so a saved view can carry
   // it. Clicking the active header toggles asc/desc; another header
@@ -172,6 +176,28 @@ export function IssueListView({
   //      scroll element; cleaned up on cwd change.
   const virtualizerRef = useRef(rowVirtualizer)
   virtualizerRef.current = rowVirtualizer
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+
+  // Work-01 B: j/k walk the whole list, not only the mounted window.
+  useEffect(
+    () =>
+      registerRowNavigator({
+        ids: () =>
+          rowsRef.current.flatMap(r =>
+            r.kind === 'issue' ? [r.issue.id] : []
+          ),
+        reveal: id => {
+          const index = rowsRef.current.findIndex(
+            r => r.kind === 'issue' && r.issue.id === id
+          )
+          if (index === -1) return
+          virtualizerRef.current.scrollToIndex(index, { align: 'auto' })
+          focusRowSoon(id)
+        },
+      }),
+    []
+  )
 
   // A density change resizes every row: drop the cached sizes.
   useEffect(() => {
@@ -260,6 +286,14 @@ export function IssueListView({
           style={{ ...scrollContainerStyle, height: containerHeight }}
           data-testid="issue-list-scroll"
           role="rowgroup"
+          onPointerOver={e =>
+            prefetchRowUnderPointer(
+              queryClient,
+              cwd,
+              useWorkspaceStore.getState().selectedIssueId !== null,
+              e.target
+            )
+          }
           aria-label={t('beads.issueList.rows')}
         >
           {query.isLoading ? (
@@ -371,6 +405,21 @@ const gridWrapperStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   minHeight: 0,
+}
+
+/**
+ * Focus the row of `id` once it is mounted: right away when it is,
+ * else after the virtualizer rendered the scrolled window.
+ */
+function focusRowSoon(id: string, attempts = 3): void {
+  const row = document.getElementById(`${id}-row`)
+  if (row !== null) {
+    if (document.activeElement !== row) row.focus({ preventScroll: true })
+    return
+  }
+  if (attempts > 0) {
+    requestAnimationFrame(() => focusRowSoon(id, attempts - 1))
+  }
 }
 
 const scrollContainerStyle: CSSProperties = {

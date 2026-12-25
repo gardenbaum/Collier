@@ -614,7 +614,17 @@ mod tests {
         fs::write(&manifest, "5:__DOLT__:root-c").expect("commit");
         assert_eq!(fires(&[&touched, &manifest]), StoreWrite);
         assert_eq!(fires(&[&manifest]), Quiet, "root-c recorded");
-        assert_eq!(fires(&[&manifest, &touched]), Touched);
+        // With embedded Dolt, `last-touched` alone is a read (`bd show`
+        // writes the id it showed): quiet, so the snapshot stays current.
+        assert_eq!(fires(&[&manifest, &touched]), Quiet);
+        assert_eq!(fires(&[&touched]), Quiet, "bd show in embedded mode");
+
+        // Without embedded Dolt (server mode) it still means a re-read.
+        let server = tmp.path().join("server/.beads");
+        fs::create_dir_all(&server).expect("mkdir server");
+        let server_touched = server.join("last-touched");
+        fs::write(&server_touched, "id").expect("write last-touched");
+        assert_eq!(fires(&[&server_touched]), Touched, "server mode");
 
         let jsonl = beads.join("issues.jsonl");
         let swap = beads.join("issues.jsonl.swp");

@@ -27,6 +27,14 @@ import { commands } from '@/lib/tauri-bindings'
 import { ViewsRouter } from '@/components/beads/ViewsRouter'
 import { BdCompatibilityBanner } from '@/components/beads/bootstrap/BdCompatibilityBanner'
 import { IssueDetailDrawer } from '@/components/beads/IssueDetailDrawer'
+import { IssueDetailPane } from '@/components/beads/IssueDetailPane'
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from '@/components/ui/resizable'
+import { useDefaultLayout } from 'react-resizable-panels'
+import { useWideWindow } from '@/hooks/use-wide-window'
 import { IssueCreateForm } from '@/components/beads/issues/IssueCreateForm'
 import { Button } from '@/components/ui/button'
 import { executeCommand, useCommandContext } from '@/lib/commands'
@@ -70,6 +78,14 @@ export function MainWindowContent() {
   const createIssueParent = useUIStore(s => s.createIssueParent)
   const queryClient = useQueryClient()
   const commandContext = useCommandContext()
+  const wide = useWideWindow()
+  // Work-01 B: the detail sits beside the view; its width is kept.
+  const { defaultLayout, onLayoutChanged } = useDefaultLayout({
+    id: 'collier-detail-split',
+    panelIds: ['view', 'detail'],
+    onlySaveAfterUserInteractions: true,
+  })
+  const paneIssueId = wide ? selectedIssueId : null
 
   // Single fs-watch subscription per main window. Views / drawer all
   // benefit from the invalidation without each one re-subscribing.
@@ -156,18 +172,51 @@ export function MainWindowContent() {
 
       <BdCompatibilityBanner cwd={repoPath} />
 
-      <div
-        className="flex flex-1 flex-col overflow-hidden"
-        data-testid="main-viewport"
+      <ResizablePanelGroup
+        direction="horizontal"
+        className="min-h-0 flex-1"
+        defaultLayout={defaultLayout}
+        onLayoutChanged={onLayoutChanged}
       >
-        {setupPlan.data ? (
-          <WorkspaceSetupPanel cwd={repoPath} plan={setupPlan.data} />
-        ) : (
-          <ViewsRouter cwd={repoPath} onOpenIssue={openIssue} />
-        )}
-      </div>
+        <ResizablePanel id="view" minSize="380px">
+          <div
+            className="flex h-full flex-col overflow-hidden"
+            data-testid="main-viewport"
+            data-region="main"
+            tabIndex={-1}
+            aria-label={t(PAGE_TITLE_KEYS[activeView])}
+          >
+            {setupPlan.data ? (
+              <WorkspaceSetupPanel cwd={repoPath} plan={setupPlan.data} />
+            ) : (
+              <ViewsRouter cwd={repoPath} onOpenIssue={openIssue} />
+            )}
+          </div>
+        </ResizablePanel>
+        {paneIssueId !== null ? (
+          <>
+            <ResizableHandle
+              aria-label={t('beads.issueDetail.resize')}
+              data-testid="issue-detail-resize"
+            />
+            <ResizablePanel
+              id="detail"
+              defaultSize={38}
+              minSize="340px"
+              maxSize={60}
+            >
+              <IssueDetailPane
+                cwd={repoPath}
+                issueId={paneIssueId}
+                onClose={closeIssue}
+                onOpenIssue={openIssue}
+              />
+            </ResizablePanel>
+          </>
+        ) : null}
+      </ResizablePanelGroup>
 
-      {selectedIssueId !== null ? (
+      {selectedIssueId !== null && !wide ? (
         <IssueDetailDrawer
           cwd={repoPath}
           issueId={selectedIssueId}

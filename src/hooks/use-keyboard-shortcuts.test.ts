@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useUIStore } from '@/store/ui-store'
+import { useWorkspaceStore } from '@/store/workspace-store'
 import type { CommandContext } from '@/lib/commands/types'
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts'
 
@@ -155,5 +156,16 @@ describe('useKeyboardShortcuts (kebab-case module)', () => {
     pressKey('o')
 
     expect(mockExecuteCommand).not.toHaveBeenCalled()
+  })
+
+  it('toggles the detail on Cmd/Ctrl+. (Work-01)', () => {
+    useWorkspaceStore.setState({ selectedIssueId: null, selectedRowId: 'r-1' })
+    renderHook(() => useKeyboardShortcuts(makeContext()))
+
+    pressKey('.', { ctrl: true })
+    expect(useWorkspaceStore.getState().selectedIssueId).toBe('r-1')
+
+    pressKey('.', { meta: true })
+    expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
   })
 })

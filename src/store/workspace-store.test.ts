@@ -97,6 +97,40 @@ describe('useWorkspaceStore', () => {
       expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
     })
 
+    it('openIssue moves the cursor to the opened issue (Work-01)', () => {
+      useWorkspaceStore.getState().openIssue('ISSUE-42')
+      expect(useWorkspaceStore.getState().selectedRowId).toBe('ISSUE-42')
+    })
+
+    it('toggleDetail closes an open detail and reopens the last one', () => {
+      const store = useWorkspaceStore.getState()
+      store.openIssue('ISSUE-1')
+      store.toggleDetail()
+      expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
+      expect(useWorkspaceStore.getState().lastIssueId).toBe('ISSUE-1')
+      useWorkspaceStore.setState({ selectedRowId: null })
+      store.toggleDetail()
+      expect(useWorkspaceStore.getState().selectedIssueId).toBe('ISSUE-1')
+    })
+
+    it('toggleDetail opens the cursor row first', () => {
+      useWorkspaceStore.setState({ selectedRowId: 'ROW-3', lastIssueId: 'OLD' })
+      useWorkspaceStore.getState().toggleDetail()
+      expect(useWorkspaceStore.getState().selectedIssueId).toBe('ROW-3')
+    })
+
+    it('toggleDetail does nothing with neither cursor nor history', () => {
+      useWorkspaceStore.setState({ selectedRowId: null, lastIssueId: null })
+      useWorkspaceStore.getState().toggleDetail()
+      expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
+    })
+
+    it('closeIssue without an open detail keeps the last issue', () => {
+      useWorkspaceStore.setState({ selectedIssueId: null, lastIssueId: 'KEEP' })
+      useWorkspaceStore.getState().closeIssue()
+      expect(useWorkspaceStore.getState().lastIssueId).toBe('KEEP')
+    })
+
     it('setSelectedIssueId sets the id directly', () => {
       useWorkspaceStore.getState().setSelectedIssueId('ISSUE-7')
       expect(useWorkspaceStore.getState().selectedIssueId).toBe('ISSUE-7')
