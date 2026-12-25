@@ -137,10 +137,10 @@ export function CommandPalette() {
                 data-issue-id={issue.id}
                 onSelect={() => handleIssueSelect(issue.id)}
               >
-                <span className="font-mono text-[11px] text-muted-foreground">
+                <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
                   {issue.id}
                 </span>
-                <span className="ml-2 truncate">{issue.title}</span>
+                <span className="ml-2 min-w-0 truncate">{issue.title}</span>
               </CommandItem>
             ))}
           </CommandGroup>
