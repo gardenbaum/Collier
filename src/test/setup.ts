@@ -20,6 +20,22 @@ Object.defineProperty(window, 'matchMedia', {
   })),
 })
 
+// jsdom has no ResizeObserver; react-resizable-panels (the main
+// window's table/detail split) and others observe sizes with one.
+if (!globalThis.ResizeObserver) {
+  globalThis.ResizeObserver = class {
+    observe(): void {
+      /* no-op */
+    }
+    unobserve(): void {
+      /* no-op */
+    }
+    disconnect(): void {
+      /* no-op */
+    }
+  } as unknown as typeof ResizeObserver
+}
+
 // ponytail: jsdom does not lay out elements, so `offsetWidth`,
 // `offsetHeight`, and `getBoundingClientRect` all return 0 by default.
 // `@tanstack/react-virtual` measures the scroll container via

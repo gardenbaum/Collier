@@ -33,6 +33,9 @@ const tauriExecutable = process.env.E2E_TAURI_EXECUTABLE
 // WithRequestedTestrunnerCapabilities). Using `Options.Testrunner`
 // alone is missing the `capabilities` field per wdio 9's split
 // types (Capabilities.d.ts / Options.d.ts).
+/** localStorage entries a spec must not leave to the next one. */
+const PER_SPEC_STORAGE_KEYS = ['collier-issue-sort']
+
 export const config: WebdriverIO.Config = {
   // tauri-driver is a W3C WebDriver server.
   hostname: process.env.E2E_WDIO_HOSTNAME ?? '127.0.0.1',
@@ -120,6 +123,15 @@ export const config: WebdriverIO.Config = {
 
   // Capture a screenshot on any failed test, plus the wdio log
   // directory, for post-mortem debugging in CI.
+  // Each spec file is a fresh app session, but localStorage outlives
+  // it. Work-01 persists the list sort per workspace; drop it so the
+  // next spec starts in bd's native order, as it did before.
+  after: async () => {
+    await browser.execute((keys: string[]) => {
+      for (const key of keys) localStorage.removeItem(key)
+    }, PER_SPEC_STORAGE_KEYS)
+  },
+
   afterTest: async (test, _context, { error }) => {
     if (!error) {
       return

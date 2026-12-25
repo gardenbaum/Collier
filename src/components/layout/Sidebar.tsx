@@ -140,6 +140,9 @@ export function Sidebar() {
     <aside
       className="flex h-full w-full flex-col border-r border-[color:var(--border)] bg-[color:var(--sidebar)] backdrop-blur-xl"
       data-testid="sidebar"
+      data-region="sidebar"
+      tabIndex={-1}
+      aria-label={t('sidebar.label')}
     >
       <div className="flex-1 overflow-y-auto px-2 py-3">
         <SidebarNavigation />

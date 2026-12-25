@@ -794,7 +794,18 @@ fn is_read_only_command(args: &[&str]) -> bool {
     match command {
         "list" | "show" | "ready" | "blocked" | "search" | "stats" | "status" | "count"
         | "info" | "help" | "version" | "where" | "graph" | "stale" | "orphans" | "statuses"
-        | "history" | "diff" => true,
+        | "history" | "diff" | "lint" | "query" | "children" | "memories" => true,
+        // Work-01: reads the detail and the tool views run. Listed so
+        // they share flights and, above all, do not bump the workspace
+        // generation: a bump marks the watcher's snapshot stale, and
+        // every detail after it had to ask bd (`bd lint` runs on each
+        // detail open).
+        "provenance" => matches!(sub, Some("log" | "by-ref")),
+        "vc" => matches!(sub, Some("status" | "log")),
+        "state" => matches!(sub, Some("list")),
+        "formula" => matches!(sub, Some("list" | "show")),
+        "backup" | "federation" => matches!(sub, Some("status")),
+        "events" => matches!(sub, Some("tail")),
         "dep" => matches!(sub, Some("list" | "tree" | "cycles")),
         "gate" => matches!(sub, Some("list" | "show")),
         "label" => matches!(sub, Some("list" | "list-all")),
@@ -876,6 +887,12 @@ mod tests {
             vec!["dep", "tree", "c-1"],
             vec!["comments", "c-1"],
             vec!["--version"],
+            // Work-01: the detail's `bd lint` must not mark the snapshot stale.
+            vec!["lint", "c-1", "--json"],
+            vec!["provenance", "log", "c-1", "--json"],
+            vec!["--readonly", "vc", "status"],
+            vec!["state", "list", "c-1"],
+            vec!["events", "tail"],
         ] {
             assert!(is_read_only_command(&read), "{read:?}");
         }
@@ -889,6 +906,10 @@ mod tests {
             vec!["config", "set", "k", "v"],
             vec!["dolt", "push"],
             vec!["--db", "/x", "list"],
+            vec!["provenance", "record", "--issue", "c-1"],
+            vec!["vc", "commit"],
+            vec!["formula", "pour", "f"],
+            vec!["backup", "create"],
         ] {
             assert!(!is_read_only_command(&write), "{write:?}");
         }

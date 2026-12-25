@@ -46,7 +46,10 @@ pub(super) fn batch_signal(
 /// `.beads/embeddeddolt/...`). Signals:
 ///
 /// - `.beads/last-touched`, which most bd commands rewrite (reads
-///   like `bd show` included, writes like `bd comments add` not);
+///   like `bd show` included, writes like `bd comments add` not).
+///   Only without embedded Dolt (server mode, JSONL): with it, the
+///   manifest below reports every write, and a `last-touched` of its
+///   own is a read;
 /// - any `*.jsonl` in `.beads/` (JSONL-only workspaces, exports);
 /// - a changed embedded Dolt manifest (`embeddeddolt/**/manifest`).
 ///   It names the database root, so its content changes on every
@@ -91,11 +94,25 @@ pub(super) fn path_signal(path: &Path, manifests: &mut ManifestCache) -> ChangeS
             ChangeSignal::None
         };
     }
-    if name == "last-touched" || name.ends_with(".jsonl") {
+    if name == "last-touched" && is_embedded_store(path) {
+        // Work-01: in an embedded workspace every bd write commits, so
+        // the manifest above reports it. `last-touched` alone is a read
+        // (`bd show` writes the id it showed): counting it would mark
+        // the snapshot stale after every detail bd answered, and the
+        // next detail would ask bd again (~1.5 s at 10,000 issues).
+        ChangeSignal::None
+    } else if name == "last-touched" || name.ends_with(".jsonl") {
         ChangeSignal::Touched
     } else {
         ChangeSignal::None
     }
+}
+
+/// `true` when the `.beads/` directory holding `path` stores its data
+/// in embedded Dolt (`.beads/embeddeddolt/`).
+fn is_embedded_store(path: &Path) -> bool {
+    path.parent()
+        .is_some_and(|beads| beads.join("embeddeddolt").is_dir())
 }
 
 /// Compare the manifest at `path` with its last seen content. A

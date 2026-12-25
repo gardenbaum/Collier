@@ -724,6 +724,14 @@ describe('InlineIssueEdit — hover + pending state', () => {
     await waitFor(() => {
       expect(screen.getByTestId('inline-status-pending')).toBeInTheDocument()
     })
+    // Work-01: still enabled (focus stays), marked busy, and a second
+    // change during the write is ignored.
+    expect(select.disabled).toBe(false)
+    expect(select).toHaveAttribute('aria-disabled', 'true')
+    act(() => {
+      setNativeSelect(select, 'closed')
+    })
+    expect(mockBdUpdate).toHaveBeenCalledTimes(1)
   })
 
   it('InlinePriorityEdit shows a pending badge while the mutation is in flight', async () => {
@@ -744,6 +752,14 @@ describe('InlineIssueEdit — hover + pending state', () => {
     await waitFor(() => {
       expect(screen.getByTestId('inline-priority-pending')).toBeInTheDocument()
     })
+    // Work-01: still enabled (focus stays), marked busy, and a second
+    // change during the write is ignored.
+    expect(select.disabled).toBe(false)
+    expect(select).toHaveAttribute('aria-disabled', 'true')
+    act(() => {
+      setNativeSelect(select, '3')
+    })
+    expect(mockBdUpdate).toHaveBeenCalledTimes(1)
   })
 
   it('InlineAssigneeEdit shows a pending badge while the mutation is in flight', async () => {
@@ -767,6 +783,14 @@ describe('InlineIssueEdit — hover + pending state', () => {
     await waitFor(() => {
       expect(screen.getByTestId('inline-assignee-pending')).toBeInTheDocument()
     })
+    // Work-01: still enabled (focus stays), marked busy, and a second
+    // change during the write is ignored.
+    expect(select.disabled).toBe(false)
+    expect(select).toHaveAttribute('aria-disabled', 'true')
+    act(() => {
+      setNativeSelect(select, 'alice')
+    })
+    expect(mockBdUpdate).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -41,6 +41,7 @@ import { useSquareCornersEffect } from './hooks/useSquareCornersEffect'
 import { useWorkspaceStore } from './store/workspace-store'
 import { useIssueFilterStore } from './store/issue-filter-store'
 import { useScrollPositionStore } from './store/scroll-position-store'
+import { useIssueSortStore } from './store/issue-sort-store'
 import { attachToWorkspaceStore } from './store/attach-to-workspace-store'
 import { useDeepLinks } from './hooks/useDeepLinks'
 
@@ -140,7 +141,7 @@ function App() {
   // `collier://issue/<id>` links, on the start screen too.
   useDeepLinks()
 
-  // M4: wire the per-workspace stores (filter + scroll position)
+  // M4: wire the per-workspace stores (filter, sort, scroll position)
   // to the workspace-store so a `switchWorkspace` / `setRepoPath`
   // call swaps the active filter / scroll offset to the new repo's
   // saved values. Idempotent — both `attach*` helpers replace any
@@ -149,9 +150,11 @@ function App() {
   useEffect(() => {
     const u1 = attachToWorkspaceStore(useWorkspaceStore, useIssueFilterStore)
     const u2 = attachToWorkspaceStore(useWorkspaceStore, useScrollPositionStore)
+    const u3 = attachToWorkspaceStore(useWorkspaceStore, useIssueSortStore)
     return () => {
       u1()
       u2()
+      u3()
     }
   }, [])
 

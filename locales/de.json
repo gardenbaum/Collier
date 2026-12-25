@@ -1190,5 +1190,10 @@
   "beads.wisps.hint": "Agenten und bd create --ephemeral schreiben kurzlebige Issues, die nicht versioniert sind und nicht in der Issue-Liste stehen; bd entfernt sie nach einer Weile. «Behalten» macht daraus ein normales Issue mit derselben ID.",
   "beads.wisps.empty": "Keine flüchtigen Issues.",
   "beads.wisps.promote": "Behalten",
-  "beads.wisps.promoted": "{{id}} ist jetzt ein normales Issue"
+  "beads.wisps.promoted": "{{id}} ist jetzt ein normales Issue",
+  "sidebar.label": "Seitenleiste",
+  "beads.issueDetail.closePane": "Detail schliessen (Esc)",
+  "beads.issueDetail.resize": "Breite des Details ändern",
+  "commands.goToView.connections.label": "Zu Verbindungen",
+  "commands.goToView.reports.label": "Zu Berichten"
 }

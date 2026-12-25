@@ -89,6 +89,11 @@ interface WorkspaceState {
    * without an open drawer.
    */
   selectedRowId: string | null
+  /**
+   * Work-01: the issue the detail showed last, so Ctrl+. can bring
+   * the detail back after it was closed. Runtime only.
+   */
+  lastIssueId: string | null
 
   setRepoPath: (path: string | null) => void
   setActiveView: (view: WorkspaceView) => void
@@ -99,8 +104,15 @@ interface WorkspaceState {
    * mutation — never affects `selectedIssueId` or the open drawer.
    */
   setSelectedRowId: (id: string | null) => void
+  /**
+   * Show issue `id` in the detail. Also moves the keyboard cursor to
+   * it (Work-01: the detail follows the cursor and the other way
+   * round), so the list highlights the open issue.
+   */
   openIssue: (id: string) => void
   closeIssue: () => void
+  /** Ctrl+.: close the detail, or open it on the cursor row or the last issue. */
+  toggleDetail: () => void
   reset: () => void
   /**
    * Switch to a different Beads workspace in-place. Updates
@@ -150,12 +162,18 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         activeView: 'list',
         selectedIssueId: null,
         selectedRowId: null,
+        lastIssueId: null,
 
         setRepoPath: path =>
           set(state =>
             state.repoPath === path
               ? state
-              : { repoPath: path, selectedIssueId: null, selectedRowId: null }
+              : {
+                  repoPath: path,
+                  selectedIssueId: null,
+                  selectedRowId: null,
+                  lastIssueId: null,
+                }
           ),
         setActiveView: view => set({ activeView: view }),
         setSelectedIssueId: id => set({ selectedIssueId: id }),
@@ -163,14 +181,28 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           set(state =>
             state.selectedRowId === id ? state : { selectedRowId: id }
           ),
-        openIssue: id => set({ selectedIssueId: id }),
-        closeIssue: () => set({ selectedIssueId: null }),
+        openIssue: id => set({ selectedIssueId: id, selectedRowId: id }),
+        closeIssue: () =>
+          set(state => ({
+            selectedIssueId: null,
+            lastIssueId: state.selectedIssueId ?? state.lastIssueId,
+          })),
+        toggleDetail: () => {
+          const { selectedIssueId, selectedRowId, lastIssueId } = get()
+          if (selectedIssueId !== null) {
+            get().closeIssue()
+            return
+          }
+          const id = selectedRowId ?? lastIssueId
+          if (id !== null) get().openIssue(id)
+        },
         reset: () =>
           set({
             repoPath: null,
             activeView: 'list',
             selectedIssueId: null,
             selectedRowId: null,
+            lastIssueId: null,
           }),
         switchWorkspace: path => {
           if (path.length === 0) return
@@ -200,6 +232,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             repoPath: path,
             selectedIssueId: null,
             selectedRowId: null,
+            lastIssueId: null,
           })
           // Keep the data of the last few workspaces, not all of
           // them (`workspace-cache`).

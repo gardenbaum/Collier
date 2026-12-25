@@ -26,6 +26,7 @@
 import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { issueShowQuery } from '@/lib/issue-show-query'
 import { commands } from '@/lib/tauri-bindings'
 import type { Comment, Issue } from '@/lib/bindings'
 import { palette, space, type } from '@/lib/design-tokens'
@@ -114,35 +115,10 @@ export function IssueDetailView({
   const queryClient = useQueryClient()
 
   // Description tab query — fires on mount. Issue is the core data
-  // shared by the header and the Description tab body.
-  //
-  // It also seeds the Deps tab's cache: `bd_dep_list` runs the very
-  // same `bd show <id> --json` and returns its `dependencies`, so
-  // pushing them here spares DependencyListView its own subprocess.
-  // That one used to start only on the tab click and, with embedded
-  // Dolt serialising every bd process on one lock, could queue behind
-  // the watcher's `bd list` and the baseline's `show` refetch for
-  // seconds while the tab showed nothing but "Loading…" (Collier-40m).
-  // Seeding happens only from a real `bd show` result: the `show`
-  // cache itself is also overwritten by the answers of writes
-  // (inline edits, the drawer's actions), whose dependency lists
-  // are not authoritative. List rows (`IssueRow`) never go in here.
-  const showQuery = useQuery({
-    queryKey: ['beads', 'show', cwd, issueId],
-    queryFn: async () => {
-      const result = await commands.bdShow(cwd, issueId)
-      if (result.status === 'ok') {
-        queryClient.setQueryData(
-          ['beads', 'depList', cwd, issueId],
-          // `?.`: the view renders a falsy issue as "no data" (see
-          // the header / DescriptionTab branches), so don't crash here.
-          result.data?.dependencies ?? []
-        )
-        return result.data
-      }
-      throw result.error
-    },
-  })
+  // shared by the header and the Description tab body. The options
+  // (and the Deps-tab seeding) live in `issue-show-query`, which the
+  // pane's neighbour prefetch shares.
+  const showQuery = useQuery(issueShowQuery(queryClient, cwd, issueId))
 
   // Comments tab query — lazy. The `enabled` gate keeps the request
   // from firing until the user actually opens the tab.
@@ -662,6 +638,9 @@ const metaStyle: CSSProperties = {
 
 const tabsRowStyle: CSSProperties = {
   display: 'flex',
+  // The pane beside the table can be narrow: wrap the tabs rather
+  // than scroll the whole detail sideways.
+  flexWrap: 'wrap',
   gap: 0,
   borderBottom: `1px solid ${palette.border}`,
   backgroundColor: palette.bg,

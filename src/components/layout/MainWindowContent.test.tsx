@@ -35,7 +35,7 @@
  *     to silence the otherwise-spammy output and keep the toast
  *     assertion channel narrow.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, act } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
 import { useWorkspaceStore, type WorkspaceView } from '@/store/workspace-store'
@@ -183,6 +183,22 @@ vi.mock('@/components/beads/ViewsRouter', () => ({
 
 vi.mock('@/components/beads/IssueDetailDrawer', () => ({
   IssueDetailDrawer: mockIssueDetailDrawer,
+}))
+
+const { mockIssueDetailPane } = vi.hoisted(() => ({
+  mockIssueDetailPane: vi.fn(
+    ({ issueId, onClose }: { issueId: string; onClose: () => void }) => (
+      <section data-testid="issue-detail-pane" data-issue-id={issueId}>
+        <button type="button" onClick={onClose}>
+          pane-close
+        </button>
+      </section>
+    )
+  ),
+}))
+
+vi.mock('@/components/beads/IssueDetailPane', () => ({
+  IssueDetailPane: mockIssueDetailPane,
 }))
 
 beforeEach(() => {
@@ -612,5 +628,57 @@ describe('MainWindowContent — create-issue dialog (Collier-k7h)', () => {
       expect(useWorkspaceStore.getState().selectedIssueId).toBe('new-1')
     )
     expect(useUIStore.getState().createIssueOpen).toBe(false)
+  })
+})
+
+describe('MainWindowContent — detail pane beside the table (Work-01)', () => {
+  function wide(matches: boolean) {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      query =>
+        ({
+          matches,
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }) as unknown as MediaQueryList
+    )
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('shows the pane and a labelled resize handle in a wide window', () => {
+    wide(true)
+    useWorkspaceStore.setState({ selectedIssueId: 'beads-7' })
+    render(<MainWindowContent />)
+
+    expect(screen.getByTestId('issue-detail-pane')).toHaveAttribute(
+      'data-issue-id',
+      'beads-7'
+    )
+    expect(screen.getByTestId('issue-detail-resize')).toBeInTheDocument()
+    expect(screen.queryByTestId('issue-detail-drawer')).not.toBeInTheDocument()
+    expect(screen.getByTestId('main-viewport')).toHaveAttribute(
+      'data-region',
+      'main'
+    )
+  })
+
+  it('has no pane and no handle while no issue is open', () => {
+    wide(true)
+    useWorkspaceStore.setState({ selectedIssueId: null })
+    render(<MainWindowContent />)
+
+    expect(screen.queryByTestId('issue-detail-pane')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('issue-detail-resize')).not.toBeInTheDocument()
+  })
+
+  it('closes through the workspace store', async () => {
+    wide(true)
+    useWorkspaceStore.setState({ selectedIssueId: 'beads-8' })
+    render(<MainWindowContent />)
+
+    await userEvent.click(screen.getByText('pane-close'))
+
+    expect(useWorkspaceStore.getState().selectedIssueId).toBeNull()
   })
 })

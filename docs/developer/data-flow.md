@@ -93,6 +93,28 @@ real tracker.
   of the samples. A local 2-minute run with the 25-issue fixture (24.12.2026): app
   about 185 MB, WebKit about 460 MB, no growth.
 
+## The detail beside the table (Work-01)
+
+The detail (`IssueDetailPane`) reads `bd_show`, which Rust answers from the watcher
+snapshot when the snapshot is current, and otherwise with `bd show` plus
+`bd dep list` (about 1.5 s at 10,000 issues on embedded Dolt). Two rules keep the
+snapshot current while you browse:
+
+- Reads do not bump the watcher generation. `runner::is_read_only_command` lists
+  every read subcommand, including `lint` (run on each detail open), `query`,
+  `children`, `provenance log`, `vc status` and `state list`. A read that is missing
+  there makes every following detail open fall back to `bd show`.
+- In an embedded workspace `.beads/last-touched` is not a change signal. bd writes it
+  on reads such as `bd show`; the Dolt manifest reports real writes. Server mode
+  still uses it.
+
+A switch that is not cached renders twice ("Loading…", then the issue), and each
+commit costs a layout of the detail. So the pane prefetches the two rows on each side
+of the open issue (`issue-show-query.ts`, via the list's `row-navigator`), and the
+list prefetches the row under the pointer while the detail is open. `j`/`k` then land
+on cached data and render once. Measured at 10,000 issues under Xvfb (25.12.2026):
+24 to 41 ms per switch with `j`, against 1,480 ms (median) before Work-01.
+
 ## Historical notes (not current)
 
 - Before Native-01 B, the watcher sent one Tauri event per created, updated or deleted

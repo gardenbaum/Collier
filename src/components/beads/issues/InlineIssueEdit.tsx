@@ -222,6 +222,10 @@ export function InlineStatusEdit({
   // positioned at 0/0 with width:100% so it covers the pill on
   // hover; opacity 0 keeps the pill visible by default.
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    // Not `disabled` while a write runs: disabling the focused select
+    // would drop keyboard focus to the page (Work-01). A change made
+    // meanwhile is ignored; the controlled value snaps back.
+    if (mutation.isPending) return
     const next = e.target.value
     if (next === issue.status) return
     // Toast only once bd confirmed the write; a failed write already
@@ -256,7 +260,7 @@ export function InlineStatusEdit({
         aria-label={t('beads.inlineEdit.changeStatus')}
         value={issue.status}
         onChange={handleChange}
-        disabled={mutation.isPending}
+        aria-disabled={mutation.isPending}
         style={{
           ...selectOverlayStyle,
           opacity: hovered || mutation.isPending ? 1 : 0,
@@ -298,6 +302,10 @@ export function InlinePriorityEdit({
   const guard = hostGuardProps(swallowHostEvents)
 
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    // Not `disabled` while a write runs: disabling the focused select
+    // would drop keyboard focus to the page (Work-01). A change made
+    // meanwhile is ignored; the controlled value snaps back.
+    if (mutation.isPending) return
     // The <option value> is the priority as a decimal string.
     const next = Number(e.target.value) as IssuePriority
     if (next === issue.priority) return
@@ -331,7 +339,7 @@ export function InlinePriorityEdit({
         aria-label={t('beads.inlineEdit.changePriority')}
         value={issue.priority}
         onChange={handleChange}
-        disabled={mutation.isPending}
+        aria-disabled={mutation.isPending}
         style={{
           ...selectOverlayStyle,
           opacity: hovered || mutation.isPending ? 1 : 0,
@@ -379,6 +387,10 @@ export function InlineAssigneeEdit({
   const assigneesQuery = useAssigneeFacets(cwd)
 
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    // Not `disabled` while a write runs: disabling the focused select
+    // would drop keyboard focus to the page (Work-01). A change made
+    // meanwhile is ignored; the controlled value snaps back.
+    if (mutation.isPending) return
     const raw = e.target.value
     // ponytail: the special sentinel `__unassigned__` means "no
     // assignee". We send `null` to bd (which writes an empty
@@ -432,7 +444,8 @@ export function InlineAssigneeEdit({
         aria-label={t('beads.inlineEdit.changeAssignee')}
         value={currentValue}
         onChange={handleChange}
-        disabled={mutation.isPending || assigneesQuery.isLoading}
+        disabled={assigneesQuery.isLoading}
+        aria-disabled={mutation.isPending}
         style={{
           ...selectOverlayStyle,
           opacity: hovered || mutation.isPending ? 1 : 0,

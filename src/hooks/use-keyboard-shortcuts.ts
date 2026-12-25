@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useUIStore } from '@/store/ui-store'
 import type { CommandContext } from '@/lib/commands/types'
 import { executeCommand } from '@/lib/commands/registry'
+import { useWorkspaceStore } from '@/store/workspace-store'
 
 /**
  * Handles global keyboard shortcuts for the application.
@@ -11,6 +12,7 @@ import { executeCommand } from '@/lib/commands/registry'
  * - Cmd/Ctrl+1 : Toggle sidebar
  * - Cmd/Ctrl+O : Open a workspace folder
  * - Cmd/Ctrl+Shift+O : Open the workspace switcher
+ * - Cmd/Ctrl+. : Show or hide the issue detail (Work-01)
  */
 export function useKeyboardShortcuts(commandContext: CommandContext) {
   useEffect(() => {
@@ -26,6 +28,11 @@ export function useKeyboardShortcuts(commandContext: CommandContext) {
             e.preventDefault()
             const { sidebarVisible, setSidebarVisible } = useUIStore.getState()
             setSidebarVisible(!sidebarVisible)
+            break
+          }
+          case '.': {
+            e.preventDefault()
+            useWorkspaceStore.getState().toggleDetail()
             break
           }
           case 'o':
