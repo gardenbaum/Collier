@@ -1,0 +1,173 @@
+# E2E on Windows (Tempo-02 package 7).
+#
+# The Linux suite (e2e.yml) drives WebKitGTK; users on Windows get
+# WebView2 (Chromium), which differs in layout, focus and timing. This
+# job runs the specs that need no Unix paths or second workspaces
+# against the real WebView2 through tauri-driver and msedgedriver.
+#
+# msedgedriver must match the runner's WebView2 runtime (not the Edge
+# browser), or no session starts; see the driver step.
+#
+# Called from ci.yml; also runnable by hand.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  BEADS_VERSION: v1.4.2
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  e2e-windows:
+    name: e2e (windows, WebView2 + tauri-driver)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.101
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install Beads (bd)
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bd-bin"
+          url="https://github.com/steveyegge/beads/releases/download/${BEADS_VERSION}/beads_${BEADS_VERSION#v}_windows_amd64.zip"
+          curl -sSL --fail -o "$RUNNER_TEMP/bd.zip" "$url"
+          # Git Bash has no unzip; PowerShell does.
+          pwsh -NoProfile -Command "Expand-Archive -Force -Path '$RUNNER_TEMP/bd.zip' -DestinationPath '$RUNNER_TEMP/bd'"
+          find "$RUNNER_TEMP/bd" -name bd.exe -exec cp {} "$HOME/bd-bin/" \;
+          cygpath -w "$HOME/bd-bin" >> "$GITHUB_PATH"
+          "$HOME/bd-bin/bd.exe" --version
+
+      # msedgedriver has to match the WebView2 runtime the app runs on,
+      # which on the runner can differ from the installed Edge browser
+      # (a driver for Edge 158 against an older WebView2 fails with
+      # "DevToolsActivePort file doesn't exist"). Read the runtime's
+      # version from EdgeUpdate and fetch exactly that driver.
+      - name: Install msedgedriver matching WebView2
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $version = (Get-ItemProperty -Path $key).pv
+          Write-Output "WebView2 runtime $version"
+          $dir = Join-Path $env:RUNNER_TEMP 'edgedriver'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $zip = Join-Path $dir 'edgedriver.zip'
+          Invoke-WebRequest -Uri "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile $zip
+          Expand-Archive -Force -Path $zip -DestinationPath $dir
+          & (Join-Path $dir 'msedgedriver.exe') --version
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --version "^2.0" --locked
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      # Same build as the Linux suite, plus a debugging port for WebView2:
+      # wry passes its own browser arguments, which replace the
+      # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS that msedgedriver relies on,
+      # so without it no session starts ("DevToolsActivePort file
+      # doesn't exist"). Port 0 lets WebView2 pick one and write it to
+      # DevToolsActivePort. Only this build gets it.
+      - name: Build the app (debug, no bundle)
+        env:
+          VITE_E2E: '1'
+        run: bun run tauri build --debug --no-bundle --config src-tauri/tauri.e2e-windows.conf.json
+
+      - name: Generate E2E fixture workspace
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/e2e-workspace"
+          scripts/make-fixture.sh "$RUNNER_TEMP/e2e-workspace"
+          (cd "$RUNNER_TEMP/e2e-workspace" && bd list --json | head -c 200 && echo)
+
+      # The runner's desktop is 1024x768, smaller than the 1200x800
+      # window: the footer and the detail pane end up clipped, and
+      # WebDriver's getText() returns "" for clipped elements.
+      - name: Set the screen resolution
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
+
+      # The app opens the workspace in its working directory, which it
+      # inherits from tauri-driver, so the driver starts in the fixture.
+      - name: Start tauri-driver
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/e2e-workspace"
+          nohup tauri-driver --port 4444 > "$RUNNER_TEMP/tauri-driver.log" 2>&1 &
+          for _ in $(seq 1 120); do
+            if curl -sf http://127.0.0.1:4444/status > /dev/null; then
+              echo "tauri-driver is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "tauri-driver failed to start within 120s" >&2
+          cat "$RUNNER_TEMP/tauri-driver.log" >&2 || true
+          exit 1
+
+      # Specs without Unix paths, `bd` calls from the spec, second
+      # workspaces or remotes; those stay on Linux.
+      - name: Run E2E specs
+        env:
+          E2E_TAURI_EXECUTABLE: ${{ github.workspace }}\src-tauri\target\debug\collier.exe
+          E2E_FIXTURE_DIR: ${{ runner.temp }}\e2e-workspace
+        run: |
+          set -euo pipefail
+          # w3-find-again stays on Linux: it restarts the app with
+          # reloadSession(), and msedgedriver gives every session a
+          # fresh WebView2 profile, so localStorage does not survive.
+          specs=(
+            smoke r1-sort r2-filters r3-inline-edit r4-detail r5-epic-tree
+            r6-status-overview r7-dep-graph w1-detail-pane w2-areas
+            w4-issue-tabs w5-split-view m5-accessibility m5-keyboard-nav
+          )
+          args=()
+          for spec in "${specs[@]}"; do args+=(--spec "tests/e2e/$spec.spec.ts"); done
+          bun run test:e2e "${args[@]}"
+
+      - name: Stop tauri-driver
+        if: always()
+        run: |
+          taskkill //F //IM tauri-driver.exe 2>/dev/null || true
+          taskkill //F //IM msedgedriver.exe 2>/dev/null || true
+          taskkill //F //IM collier.exe 2>/dev/null || true
+          echo "----- tauri-driver.log -----"
+          tail -100 "$RUNNER_TEMP/tauri-driver.log" 2>/dev/null || true
+
+      - name: Upload E2E screenshots and logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-windows-diagnostics
+          path: |
+            tests/e2e/.artifacts
+            ~/AppData/Roaming/com.gardenbaum.collier/logs
+            ~/AppData/Local/com.gardenbaum.collier/logs
+            ${{ runner.temp }}/tauri-driver.log
+          include-hidden-files: true
+          if-no-files-found: ignore

@@ -1,0 +1,21 @@
+id: no-destructure-zustand
+message: |
+  Never destructure from Zustand stores. Use selector syntax instead.
+
+  BAD: const { sidebarVisible } = useUIStore()
+  GOOD: const sidebarVisible = useUIStore(state => state.sidebarVisible)
+
+  For multiple values, use multiple selectors or useShallow.
+severity: error
+language: Tsx
+rule:
+  pattern: const { $$$PROPS } = $STORE($$$ARGS)
+constraints:
+  # Every Zustand store hook (useUIStore, useHistoryStore, …).
+  STORE:
+    regex: ^use[A-Z]\w*Store$
+note: |
+  Destructuring causes render cascades - every store update triggers re-renders
+  even if destructured values haven't changed.
+
+  See: docs/developer/architecture-guide.md (Performance Patterns)

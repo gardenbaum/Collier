@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "project": ["src/**/*.{ts,tsx,css}!", "!src/test/**!"],
+  "ignore": ["**/index.ts"],
+  "ignoreDependencies": ["@tauri-apps/*"],
+  "ignoreBinaries": ["bd"],
+  "ignoreExportsUsedInFile": true,
+  "ignoreIssues": {
+    "src/lib/bindings.ts": ["exports"],
+    "src/components/ui/**": ["exports"]
+  }
+}

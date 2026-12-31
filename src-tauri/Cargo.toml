@@ -1,0 +1,132 @@
+[package]
+name = "collier"
+version = "0.7.6"
+description = "A desktop graphical user interface for Beads."
+authors = ["Fabian Baumgartner"]
+edition = "2021"
+rust-version = "1.82"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "tauri_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_repr = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+# `bd serve` on loopback (beads/serve.rs). Already in the tree through
+# tauri-plugin-updater; plain HTTP, so no extra features.
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+# The updater turns on reqwest's rustls without a crypto provider and
+# installs ring before its first request; a client built earlier needs
+# the same provider (beads/serve.rs), or reqwest panics.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-log = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-persisted-scope = "2"
+tauri-plugin-process = "2"
+tauri-plugin-os = "2"
+tauri-plugin-global-shortcut = "2"
+# Dev-only: MCP bridge so the @hypothesi/tauri-mcp-server can drive
+# the running app for live verification. Plugin registration is
+# gated by #[cfg(debug_assertions)] in lib.rs so release builds
+# don't expose the WebSocket server.
+tauri-plugin-mcp-bridge = "0.13"
+log = "0.4"
+regex = "1"
+
+# SHA-256 fingerprint for the updater pubkey (commands/app_metadata.rs).
+# Used to assert "a pubkey is configured" from the E2E suite without
+# ever returning the raw signing material to the webview. `sha2` is
+# already in the build tree via tauri-codegen, but a build dep is not
+# visible to the lib target — declare it explicitly here.
+sha2 = "0.11"
+
+# Async runtime for the bd CLI runner (T3): spawn `bd` as a child
+# process, wait with a 10s timeout, and pipe stdin for `bd init`.
+# `process` for tokio::process::Command, `time` for timeout, `io-util`
+# for stdin writing, `rt` + `macros` for #[tokio::test] in unit tests.
+# `sync` for the per-repo write mutex in `beads::lock`.
+tokio = { version = "1", features = ["process", "time", "io-util", "rt", "macros", "sync"] }
+
+# PATH lookup for the `bd` binary (first step of `runner::resolve_bd_path`).
+# Picked over a hand-rolled PATH walk — the crate handles platform quirks
+# (PATHEXT on Windows, etc.) and is the de-facto Rust answer.
+which = "8"
+glob = "0.3"
+
+# Filesystem watcher for the Beads `.beads/` directory. Justification: no
+# reliable cross-platform fs-watch exists in JS, and the watcher must
+# survive a JS panic (it lives on the Rust side as a tauri-managed state).
+# `notify-debouncer-mini` provides a fixed-window debounce on top of
+# `notify::RecommendedWatcher`, which is the simplest debouncer that
+# meets our 250ms requirement without bringing in the larger
+# `notify-debouncer-full` rename-detection machinery we don't need.
+notify = "9"
+notify-debouncer-mini = "0.8"
+
+# Type-safe Tauri command bindings
+# All three Specta crates must move together: tauri-specta 2.0.0-rc.30 and
+# specta-typescript 0.0.16 both pin specta =2.0.0-rc.29 exactly. Feature names
+# carry the supported dependency version since specta rc.29 (`serde_json1`,
+# `chrono04`). tauri-specta rc.30 types commands from Tauri's own command
+# metadata (needs tauri >= 2.13), so commands carry only `#[tauri::command]`.
+# Do not go back to specta rc.25: it registers `serde_json::Value` as an
+# *inline* type and the recursive definition overflows `export_bindings`.
+specta = { version = "=2.0.0-rc.29", features = ["derive", "serde_json1", "chrono04"] }
+tauri-specta = { version = "=2.0.0-rc.30", features = ["typescript"] }
+specta-typescript = "=0.0.16"
+
+# Transitive-dependency pin (NOT used directly in our code). `cookie 0.18.1` —
+# pulled in by Tauri core — fails to compile against `time` >= 0.3.48 due to an
+# E0119 coherence conflict. Constraining `time` here makes Cargo's resolver
+# refuse the broken version, so a plain `cargo update` stays safe and green.
+# Remove this line once `cookie` (or `time`) ships a compatible release.
+time = "=0.3.55"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"
+
+# macOS-only: NSPanel for native panel behavior (fullscreen overlay, click-outside dismiss)
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }
+
+# `setsid` for the login-shell probe in `beads::runner` (detaches the
+# probing shell from the terminal Collier may have been started from).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
+
+# Optimize for smaller binary size in release builds
+divan = "0.1.21"
+proptest = "1.9.0"
+
+[profile.release]
+codegen-units = 1        # Better LLVM optimization (slower build, smaller binary)
+lto = true               # Link-time optimizations
+opt-level = "s"          # Optimize for size over speed
+panic = "abort"          # Don't include panic unwinding code
+strip = true             # Remove debug symbols
+
+[[bench]]
+name = "core"
+harness = false

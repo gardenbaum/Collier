@@ -1,0 +1,169 @@
+name: perf reference
+
+# Native-01 A01 (Collier-67a): reference run for large, active
+# workspaces. Seeds a deterministic fixture (scripts/make-large-
+# fixture.sh), then measures cold and warm full reads, the watcher
+# diff for 0/1/500 changes and real external writes with the
+# production runner (src-tauri/tests/perf_reference.rs). The JSON
+# report is uploaded as an artifact; the same inputs before and after
+# a change make two runs comparable. Hardware-dependent times only
+# compare between runs on the same runner type. The visible update
+# needs the desktop app and is marked "open" in the report.
+
+on:
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: 'Issue counts to measure (JSON array). 50000 is a measuring point, not a target.'
+        default: '[1200, 10000]'
+        required: false
+  schedule:
+    # Mondays 04:23 UTC, before the weekly quality run.
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-reference-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  BEADS_VERSION: v1.4.2
+
+jobs:
+  reference:
+    name: reference (${{ matrix.issues }} issues)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        issues: ${{ fromJSON(github.event.inputs.issues || '[1200, 10000]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.101
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: perf-reference
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install Linux Tauri v2 dependencies
+        uses: ./.github/actions/setup-linux-deps
+
+      - name: Install Beads (bd)
+        run: |
+          set -euo pipefail
+          url="https://github.com/steveyegge/beads/releases/download/${BEADS_VERSION}/beads_${BEADS_VERSION#v}_linux_amd64.tar.gz"
+          curl -sSL --fail "$url" | sudo tar xz -C /usr/local/bin bd
+          bd --version
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+
+      # Tempo-01 (Collier-4fh.1): the seeded workspace is kept until the script or bd
+      # changes. The run measures on a copy, so the cache stays clean.
+      - name: Cache seeded fixture
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/fixture-${{ matrix.issues }}
+          key: perf-fixture-${{ matrix.issues }}-${{ env.BEADS_VERSION }}-${{ hashFiles('scripts/make-large-fixture.sh') }}
+
+      - name: Reference run
+        working-directory: src-tauri
+        env:
+          COLLIER_PERF_FIXTURE: ${{ runner.temp }}/fixture-${{ matrix.issues }}
+          COLLIER_PERF_ISSUES: ${{ matrix.issues }}
+          COLLIER_PERF_RUNS: '30'
+          COLLIER_PERF_OUT: ${{ runner.temp }}/perf-reference-${{ matrix.issues }}.json
+        run: cargo test --release --test perf_reference -- --ignored --nocapture
+
+      - name: Summary
+        if: always()
+        run: |
+          f="${{ runner.temp }}/perf-reference-${{ matrix.issues }}.json"
+          if [ -f "$f" ]; then
+            {
+              echo "### Reference run, ${{ matrix.issues }} issues"
+              python3 - "$f" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print("| target | p50 | limit | result |")
+          print("| --- | --- | --- | --- |")
+          for t in r.get("targets", []):
+              result = "met" if t["met"] else ("MISSED" if t["gate"] else "over (measuring point)")
+              print(f"| {t['name']} | {t['p50_ms']:.1f} ms | < {t['target_ms']:.0f} ms | {result} |")
+          PY
+              echo '```json'
+              cat "$f"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No report: the run failed before writing it." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-reference-${{ matrix.issues }}
+          path: ${{ runner.temp }}/perf-reference-${{ matrix.issues }}.json
+          if-no-files-found: warn
+
+  benchmarks:
+    # Native-02 H1: the core without bd (parse, fold, snapshot
+    # projection) for 1200 and 10000 issues, see src-tauri/benches.
+    name: core benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.101
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: perf-reference
+          save-if: false
+
+      - name: Install Linux Tauri v2 dependencies
+        uses: ./.github/actions/setup-linux-deps
+
+      - name: Run benchmarks
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo bench --bench core | tee "$RUNNER_TEMP/core-benchmarks.txt"
+
+      - name: Summary
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/core-benchmarks.txt"
+          if [ -f "$f" ]; then
+            {
+              echo "### Core benchmarks"
+              echo '```'
+              cat "$f"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No benchmark output." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload benchmarks
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-benchmarks
+          path: ${{ runner.temp }}/core-benchmarks.txt
+          if-no-files-found: warn

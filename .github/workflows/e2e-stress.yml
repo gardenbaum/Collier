@@ -1,0 +1,25 @@
+name: e2e stress
+
+# Collier-Native-01 F03: run one E2E spec many times in a row (default
+# the concurrent-edit scenario, ten times). Each run gets its own seed,
+# listed in the job summary; a failing seed replays with F03_SEED.
+
+on:
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: Spec file under tests/e2e
+        default: f03-concurrent-edits.spec.ts
+      repeat:
+        description: Number of runs
+        default: '10'
+
+permissions:
+  contents: read
+
+jobs:
+  stress:
+    uses: ./.github/workflows/e2e.yml
+    with:
+      stress_spec: ${{ inputs.spec }}
+      repeat: ${{ fromJSON(inputs.repeat) }}

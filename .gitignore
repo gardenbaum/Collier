@@ -1,0 +1,56 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+*.local.*
+jscpd-report
+jscpd-report-tests
+jscpd-report.bak
+
+# Coverage output from `bun run test:coverage`
+coverage
+
+# OMO session state + Claude AI artifacts (agents, hooks, skills, rules)
+.omo/
+.claude/
+# Visual brainstorming artifacts
+.superpowers/
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+
+# E2E screenshots and downloaded test artifacts (from CI / local wdio runs)
+Collier-*.png
+tests/e2e/.artifacts/
+e2e-screenshots/
+*.spec-*.log
+wdio.log
+
+# beads gate lock written next to .beads/ by bd 1.3
+.beads.gate.lock
+
+# Python bytecode
+__pycache__/

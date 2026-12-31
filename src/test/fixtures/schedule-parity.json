@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "name": "passed due date is overdue",
+      "status": "open",
+      "due_at": "2026-12-20T12:00:00Z",
+      "now": "2026-12-26T12:00:00Z",
+      "due_soon_hours": 48,
+      "expect": "overdue"
+    },
+    {
+      "name": "one millisecond past is overdue",
+      "status": "in_progress",
+      "due_at": "2026-12-26T11:59:59Z",
+      "now": "2026-12-26T12:00:00Z",
+      "due_soon_hours": 48,
+      "expect": "overdue"
+    },
+    {
+      "name": "due right now is due soon",
+      "status": "open",
+      "due_at": "2026-12-26T12:00:00Z",
+      "now": "2026-12-26T12:00:00Z",
+      "due_soon_hours": 48,
+      "expect": "dueSoon"
+    },
+    {
+      "name": "exactly at the threshold is due soon",
+      "status": "open",
+      "due_at": "2026-12-28T12:00:00Z",
+      "now": "2026-12-26T12:00:00Z",
+      "due_soon_hours": 48,
+      "expect": "dueSoon"
+    },
+    {
+      "name": "one second beyond the threshold is later",
+      "status": "open",
+      "due_at": "2026-12-28T12:00:01Z",
+      "now": "2026-12-26T12:00:00Z",
+      "due_soon_hours": 48,
+      "expect": "later"
+    },
+    {
+      "name": "a shorter threshold moves due soon",
+      "status": "open",
+      "due_at": "2026-12-27T12:00:00Z",
+      "now": "2026-12-26T12:00:00Z",
+      "due_soon_hours": 12,
+      "expect": "later"
+    },
+    {
+      "name": "a closed issue is never overdue",
+      "status": "closed",
+      "due_at": "2026-12-20T12:00:00Z",
+      "now": "2026-12-26T12:00:00Z",
+      "due_soon_hours": 48,
+      "expect": "later"
+    },
+    {
+      "name": "a closed issue is never due soon",
+      "status": "closed",
+      "due_at": "2026-12-27T12:00:00Z",
+      "now": "2026-12-26T12:00:00Z",
+      "due_soon_hours": 48,
+      "expect": "later"
+    }
+  ]
+}

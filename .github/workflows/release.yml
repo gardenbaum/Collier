@@ -1,0 +1,597 @@
+name: 'Release Collier'
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version, e.g. v1.0.0 (leading v optional, must match tauri.conf.json)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Dry run: check the signing key, the audit and the existing release of this version (smoke tests, updater) without building or publishing'
+        required: false
+        type: boolean
+        default: false
+
+# One release run per tag; a re-pushed tag waits instead of racing.
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+# Read-only by default; jobs that write the release opt in to
+# `contents: write` themselves.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Normalises and validates the release tag before anything expensive
+  # runs. Manual input is forgiving: surrounding whitespace and trailing
+  # dots are stripped and the leading `v` is optional (`0.1.0`,
+  # ` v0.1.0. ` -> `v0.1.0`). The result must be semver and equal the
+  # version in tauri.conf.json, package.json and Cargo.toml.
+  resolve-tag:
+    name: resolve release tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Normalise and verify tag
+        id: tag
+        shell: bash
+        env:
+          RAW_TAG: ${{ inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG="$RAW_TAG"
+          # Trim whitespace, then trailing dots (and whitespace after them).
+          TAG="$(printf '%s' "$TAG" | sed -E 's/^[[:space:]]+//; s/[[:space:].]+$//')"
+          case "$TAG" in
+            v* | V*) TAG="v${TAG:1}" ;;
+            *) TAG="v$TAG" ;;
+          esac
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$RAW_TAG' is not a valid release version. Use the form v1.2.3 (or 1.2.3)."
+            exit 1
+          fi
+          APP_VERSION=$(jq -r .version src-tauri/tauri.conf.json)
+          PKG_VERSION=$(jq -r .version package.json)
+          CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -n 1)
+          echo "input='$RAW_TAG' tag=$TAG tauri.conf=$APP_VERSION package.json=$PKG_VERSION Cargo.toml=$CARGO_VERSION"
+          if [ "$PKG_VERSION" != "$APP_VERSION" ] || [ "$CARGO_VERSION" != "$APP_VERSION" ]; then
+            echo "::error::App versions disagree (tauri.conf.json $APP_VERSION, package.json $PKG_VERSION, Cargo.toml $CARGO_VERSION). Start releases with 'bun run release vX.Y.Z', which bumps all of them."
+            exit 1
+          fi
+          if [ "$TAG" != "v$APP_VERSION" ]; then
+            echo "::error::Release version $TAG does not match the app version v$APP_VERSION. Use v$APP_VERSION, or run 'bun run release $TAG' locally, which bumps, pushes and starts this workflow."
+            exit 1
+          fi
+          if [ "$TAG" != "$RAW_TAG" ]; then
+            echo "::notice::Normalised release version '$RAW_TAG' to '$TAG'."
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  # Release safeguards that need no build (see docs/developer/releases.md,
+  # "Release safeguards"): the signing key secret must match the updater
+  # pubkey the app embeds, otherwise every installed copy rejects the
+  # update with "Invalid signature". Warns when the key differs from the
+  # last release (installed copies cannot auto-update across a rotation).
+  signing-key:
+    name: signing key matches updater pubkey
+    needs: [resolve-tag]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Check signing key
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Last published release other than this one (none for a first release).
+          PREVIOUS=$(gh api "repos/$REPO/releases?per_page=100" \
+            --jq "map(select(.draft | not) | select(.tag_name != \"$TAG\")) | first | .tag_name // empty")
+          ARGS=()
+          if [ -n "$PREVIOUS" ] && git show "$PREVIOUS:src-tauri/tauri.conf.json" > "$RUNNER_TEMP/previous.conf.json" 2>/dev/null; then
+            echo "Comparing with the updater key of $PREVIOUS"
+            ARGS=(--previous "$RUNNER_TEMP/previous.conf.json")
+          fi
+          bun scripts/release-check.ts signing-key "${ARGS[@]}"
+
+  # bun audit (shipped packages, high+) and cargo audit (audit.toml policy).
+  audit:
+    name: dependency audit
+    needs: [resolve-tag]
+    uses: ./.github/workflows/audit.yml
+
+  # Static quality gate. Equivalent to running `bun run check:all`
+  # locally — typecheck, lint, ast-grep, format check, rustfmt,
+  # clippy -D warnings, vitest, cargo test. A tagged release that
+  # violates any of these is rejected before we burn the
+  # cross-platform build matrix on it.
+  check-all:
+    name: check:all (bun + rust)
+    needs: [resolve-tag]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.101
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install Linux Tauri v2 build dependencies
+        uses: ./.github/actions/setup-linux-deps
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run check:all
+        run: bun run check:all
+
+  # Behavioural gate. The xvfb + tauri-driver + WebdriverIO harness
+  # lives in `.github/workflows/e2e.yml` so ci.yml and release.yml
+  # share the exact same setup — when a fixture seeder or the
+  # WebKit env-var set changes, only one file moves. A tagged
+  # release that breaks the smoke contract is rejected before any
+  # platform-specific build runs.
+  e2e:
+    name: e2e (xvfb + tauri-driver)
+    needs: [resolve-tag]
+    if: ${{ !inputs.dry_run }}
+    uses: ./.github/workflows/e2e.yml
+
+  # Creates the GitHub Release as a draft once both gates are green.
+  # The platform builds upload into this draft; only `publish-release`
+  # makes it public, so users never see a half-filled release.
+  create-release:
+    name: create draft release
+    needs: [resolve-tag, signing-key, audit, check-all, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.release.outputs.release_id }}
+    steps:
+      - name: Create or reuse draft release
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Reuse an existing draft for this tag (re-run after a failed build).
+          ID=$(gh api "repos/$REPO/releases?per_page=100" \
+            --jq "map(select(.tag_name == \"$TAG\" and .draft)) | first | .id // empty")
+          if [ -z "$ID" ]; then
+            if gh api "repos/$REPO/releases/tags/$TAG" >/dev/null 2>&1; then
+              echo "::error::A published release for $TAG already exists. Bump the version instead of re-releasing."
+              exit 1
+            fi
+            cat > "$RUNNER_TEMP/release-body.md" <<'BODY'
+          ## Installation
+
+          - **macOS (Apple Silicon)**: open `Collier_*_aarch64.dmg` and drag Collier into Applications.
+          - **Windows**: run `Collier_*_x64-setup.exe` (recommended) or `Collier_*_x64_en-US.msi`.
+          - **Linux**: `Collier_*_amd64.AppImage` (`chmod +x`, then run) or `Collier_*_amd64.deb` (`sudo apt install ./Collier_*_amd64.deb`).
+
+          > The installers are not signed with a paid Apple / Microsoft certificate.
+          > macOS: right-click the app → Open on first launch, or run
+          > `xattr -dr com.apple.quarantine /Applications/Collier.app`.
+          > Windows: SmartScreen → "More info" → "Run anyway".
+
+          BODY
+            ID=$(gh api -X POST "repos/$REPO/releases" \
+              -f tag_name="$TAG" \
+              -f target_commitish="$SHA" \
+              -f name="Collier $TAG" \
+              -F draft=true \
+              -F generate_release_notes=true \
+              -F body=@"$RUNNER_TEMP/release-body.md" \
+              --jq .id)
+          fi
+          echo "release_id=$ID" >> "$GITHUB_OUTPUT"
+          echo "::notice::Draft release $ID for $TAG"
+
+  publish-tauri:
+    # Both gates must succeed before any platform build starts.
+    # A failing check:all or a failing e2e halts the matrix
+    # (fail-fast: false on the matrix itself is intentional — we
+    # still want to see all platform failures in one CI log even
+    # if one fails first).
+    needs: [resolve-tag, signing-key, audit, check-all, e2e, create-release]
+    name: build (${{ matrix.name }})
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 'macOS arm64'
+            platform: 'macos-latest'
+            rust_targets: 'aarch64-apple-darwin'
+            args: '--target aarch64-apple-darwin --bundles app,dmg'
+          - name: 'Windows x64'
+            platform: 'windows-latest'
+            rust_targets: ''
+            args: '--bundles msi,nsis'
+          - name: 'Linux x64'
+            platform: 'ubuntu-22.04'
+            rust_targets: ''
+            args: '--bundles appimage,deb'
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@1.101
+        with:
+          components: rustfmt, clippy
+          targets: ${{ matrix.rust_targets }}
+
+      # rust-toolchain.toml pins the exact channel, which overrides the
+      # toolchain dtolnay installed above (and its `targets:`). Add the
+      # explicit `--target` to the pinned toolchain so those builds work.
+      - name: Add Rust target to pinned toolchain
+        if: matrix.rust_targets != ''
+        run: rustup target add ${{ matrix.rust_targets }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          key: ${{ matrix.rust_targets }}
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        uses: ./.github/actions/setup-linux-deps
+        with:
+          extra-packages: libappindicator3-dev patchelf
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      # Without an updater signing key, `createUpdaterArtifacts: true`
+      # makes `tauri build` abort. Fall back to a release without
+      # updater artefacts (installers only) instead of failing.
+      - name: Disable updater artefacts when no signing key exists
+        shell: bash
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' || secrets.TAURI_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_SIGNING_KEY" = "true" ]; then
+            echo "Updater signing key present -- building signed updater artefacts."
+            exit 0
+          fi
+          echo "::warning::No updater signing key secret found -- building without updater artefacts (no auto-update for this release)."
+          jq '.bundle.createUpdaterArtifacts = false' src-tauri/tauri.conf.json > "$RUNNER_TEMP/tauri.conf.json"
+          mv "$RUNNER_TEMP/tauri.conf.json" src-tauri/tauri.conf.json
+
+      # Tauri signing-key plumbing:
+      #
+      #   `secrets.TAURI_PRIVATE_KEY`           (GH secret, repo setting)
+      #       │
+      #       └── mapped to `env.TAURI_SIGNING_PRIVATE_KEY`
+      #           (env name `tauri-action` consumes)
+      #
+      # `tauri-action` reads `TAURI_SIGNING_PRIVATE_KEY` /
+      # `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` directly from the
+      # process env, NOT from the `with:` block. The pubkey in
+      # `tauri.conf.json::plugins.updater.pubkey` MUST be the
+      # matching public half, or every existing user gets an
+      # "Invalid signature" error on the next update check.
+      # See `docs/developer/releases.md`.
+      - name: Build and upload to release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Accept either secret name (docs and workflows historically disagreed).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+          tagName: ${{ needs.resolve-tag.outputs.tag }}
+          releaseDraft: true
+          updaterJsonPreferNsis: true
+          retryAttempts: 1
+          args: ${{ matrix.args }}
+
+  # The release the checks below run against: the fresh draft, or in a
+  # dry run the already published release of this version. The jobs
+  # after it test its result explicitly: in a dry run its skipped
+  # ancestors would otherwise skip them too.
+  target-release:
+    name: locate release
+    needs: [resolve-tag, create-release, publish-tauri]
+    if: ${{ !cancelled() && needs.resolve-tag.result == 'success' && (inputs.dry_run || needs.publish-tauri.result == 'success') }}
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.locate.outputs.release_id }}
+    steps:
+      - name: Locate release
+        id: locate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          DRAFT_ID: ${{ needs.create-release.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          ID="$DRAFT_ID"
+          if [ -z "$ID" ]; then
+            ID=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .id 2>/dev/null || true)
+            if [ -z "$ID" ]; then
+              echo "::error::Dry run: there is no published release $TAG to check."
+              exit 1
+            fi
+            echo "::notice::Dry run against the published release $TAG ($ID)."
+          fi
+          echo "release_id=$ID" >> "$GITHUB_OUTPUT"
+
+  # Installs and starts the packaged Linux builds on a clean runner: the
+  # deb through apt (declared dependencies must resolve) on the build
+  # image and the current LTS, the AppImage on both as well.
+  smoke-linux:
+    name: smoke test (${{ matrix.os }})
+    needs: [target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    # Draft releases and their assets are only visible to a token with
+    # write access; `contents: read` gets HTTP 403 before publishing.
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    # apt mirrors are sometimes very slow; the WebKit stack alone is ~60 MB.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download Linux bundles
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/release-smoke/download-assets.sh \
+            "${{ needs.target-release.outputs.release_id }}" "$RUNNER_TEMP/bundles" \
+            '_amd64[.]deb$' '_amd64[.]AppImage$'
+
+      - name: Install display tools
+        run: |
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get install -y --no-install-recommends xvfb x11-utils xdotool dbus imagemagick
+
+      - name: deb
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke
+          DEBIAN_FRONTEND: noninteractive
+        run: bash scripts/release-smoke/linux.sh deb "$RUNNER_TEMP"/bundles/*_amd64.deb
+
+      - name: AppImage
+        if: ${{ !cancelled() }}
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke
+        run: bash scripts/release-smoke/linux.sh appimage "$RUNNER_TEMP"/bundles/*_amd64.AppImage
+
+      - name: Upload smoke output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-${{ matrix.os }}
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore
+
+  # Silent install, start and uninstall of both Windows installers.
+  smoke-windows:
+    name: smoke test (windows)
+    needs: [target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    # Draft releases and their assets are only visible to a token with
+    # write access; `contents: read` gets HTTP 403 before publishing.
+    permissions:
+      contents: write
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download Windows installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/release-smoke/download-assets.sh \
+            "${{ needs.target-release.outputs.release_id }}" "$RUNNER_TEMP/bundles" \
+            '_x64-setup[.]exe$' '_x64_[^_]+[.]msi$'
+
+      - name: NSIS installer
+        shell: pwsh
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke
+        run: |
+          $file = Get-ChildItem "$env:RUNNER_TEMP/bundles/*_x64-setup.exe" | Select-Object -First 1
+          ./scripts/release-smoke/windows.ps1 -Kind nsis -File $file.FullName
+
+      - name: MSI installer
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke
+        run: |
+          $file = Get-ChildItem "$env:RUNNER_TEMP/bundles/*.msi" | Select-Object -First 1
+          ./scripts/release-smoke/windows.ps1 -Kind msi -File $file.FullName
+
+      - name: Upload smoke output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-windows
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore
+
+  # Checks latest.json the way an installed app uses it: every platform
+  # present, each bundle downloadable and signed for this version with the
+  # key in tauri.conf.json.
+  updater:
+    name: updater manifest
+    needs: [resolve-tag, target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    # Draft releases and their assets are only visible to a token with
+    # write access; `contents: read` gets HTTP 403 before publishing.
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      # Without a signing key secret, publish-tauri builds installers only
+      # (no latest.json); there is then nothing to verify.
+      - name: Verify latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' || secrets.TAURI_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_SIGNING_KEY" != "true" ]; then
+            echo "::warning::No updater signing key secret -- installer-only release, skipping the updater check."
+            exit 0
+          fi
+          bash scripts/release-smoke/download-assets.sh \
+            "${{ needs.target-release.outputs.release_id }}" "$RUNNER_TEMP/updater" '^latest[.]json$'
+          bun scripts/release-check.ts updater "$RUNNER_TEMP/updater/latest.json" "$TAG"
+
+  # CycloneDX SBOMs (Rust crates and shipped frontend packages), attached
+  # to the release and kept as a workflow artifact. In a dry run only the
+  # artifact is written.
+  sbom:
+    name: SBOM
+    needs: [resolve-tag, target-release]
+    if: ${{ !cancelled() && needs.target-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install cargo-cyclonedx
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cyclonedx
+
+      - name: Generate SBOMs
+        shell: bash
+        env:
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          mkdir -p "$RUNNER_TEMP/sbom"
+          (cd src-tauri && cargo cyclonedx -f json --spec-version 1.6 --target all \
+            --no-build-deps --override-filename "Collier_${VERSION}_sbom-rust.cdx")
+          mv "src-tauri/Collier_${VERSION}_sbom-rust.cdx.json" "$RUNNER_TEMP/sbom/"
+          bun scripts/release-check.ts sbom-js "$RUNNER_TEMP/sbom/Collier_${VERSION}_sbom-frontend.cdx.json"
+          jq -r '"Rust SBOM: \(.components | length) components"' "$RUNNER_TEMP/sbom/Collier_${VERSION}_sbom-rust.cdx.json"
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/sbom
+
+      - name: Attach SBOMs to the draft release
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.target-release.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          for file in "$RUNNER_TEMP"/sbom/*.cdx.json; do
+            name=$(basename "$file")
+            # Replace an asset left over from an earlier attempt of this run.
+            OLD=$(gh api "repos/$REPO/releases/$RELEASE_ID/assets?per_page=100" \
+              --jq ".[] | select(.name == \"$name\") | .id")
+            if [ -n "$OLD" ]; then gh api -X DELETE "repos/$REPO/releases/assets/$OLD"; fi
+            curl -fsSL -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Content-Type: application/json' \
+              --data-binary @"$file" \
+              "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=$name" \
+              -o /dev/null
+            echo "Attached $name"
+          done
+
+  # Publishes the draft only after every platform uploaded its
+  # installers and the smoke tests, the updater check and the SBOM
+  # succeeded. A failure leaves the draft in place so the run can be
+  # re-tried without a public half-release. Never runs in a dry run.
+  publish-release:
+    name: publish release
+    needs:
+      [create-release, publish-tauri, smoke-linux, smoke-windows, updater, sbom]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" \
+            -F draft=false -f make_latest=true \
+            --jq '"Published \(.tag_name): \(.html_url)"'
+          gh api "repos/$REPO/releases/$RELEASE_ID" \
+            --jq '.assets[] | "  \(.name) (\(.size) bytes)"'

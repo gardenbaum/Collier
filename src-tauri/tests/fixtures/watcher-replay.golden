@@ -1,0 +1,17 @@
+# step 0: Touched
+beads-watcher-batch baseline r1 up=[r-a] created=[] deleted=[] activity=[] categories={"comments":true,"dependencies":true,"labels":true,"rows":true,"store":true} facets=true
+# step 1: Touched
+beads-watcher-batch delta r2 up=[r-b] created=[r-b] deleted=[] activity=[r-b:created] categories={"comments":false,"dependencies":true,"labels":false,"rows":true,"store":false} facets=true
+# step 2: Touched
+beads-watcher-batch delta r3 up=[r-a] created=[] deleted=[] activity=[r-a:updated] categories={"comments":false,"dependencies":false,"labels":false,"rows":true,"store":false} facets=false
+# step 3: Touched
+# step 4: StoreWrite
+beads-watcher-batch store r4 up=[] created=[] deleted=[] activity=[] categories={"comments":false,"dependencies":false,"labels":false,"rows":false,"store":true} facets=false
+# step 5: Touched
+beads-watcher-batch delta r5 up=[r-b,r-c] created=[r-c] deleted=[] activity=[r-b:updated,r-c:created] categories={"comments":false,"dependencies":true,"labels":true,"rows":true,"store":false} facets=true
+# step 6: StoreWrite
+beads-watcher-batch delta r6 up=[] created=[] deleted=[r-a] activity=[r-a:deleted] categories={"comments":false,"dependencies":true,"labels":false,"rows":true,"store":false} facets=true
+# step 7: Touched
+beads-watcher-batch delta r7 up=[] created=[] deleted=[r-b,r-c] activity=[r-b:deleted,r-c:deleted] categories={"comments":false,"dependencies":true,"labels":false,"rows":true,"store":false} facets=true
+# resync
+beads-watcher-batch baseline r7 up=[] created=[] deleted=[] activity=[] categories={"comments":true,"dependencies":true,"labels":true,"rows":true,"store":true} facets=true
