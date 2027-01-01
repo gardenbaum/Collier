@@ -15,7 +15,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { commands } from '@/lib/tauri-bindings'
-import { formatError } from '@/lib/error-format'
+import { explainServerText, formatError } from '@/lib/error-format'
 import { logger } from '@/lib/logger'
 import { syncRemotesQueryKey } from '@/lib/remote-sync'
 
@@ -149,11 +149,19 @@ export function ServerConnectionPanel({ cwd }: { cwd: string }) {
           {data.error ? (
             <p
               data-testid="server-error"
-              className="font-mono text-xs text-[color:var(--danger)]"
+              className="text-xs text-[color:var(--danger)]"
             >
-              {data.error}
+              {explainServerText(data.error)}
             </p>
           ) : null}
+          {data.reachable ? null : (
+            <p
+              data-testid="server-unreachable-hint"
+              className="text-xs text-[color:var(--muted-foreground)]"
+            >
+              {t('beads.connect.unreachableHint')}
+            </p>
+          )}
           <p className="text-xs text-[color:var(--muted-foreground)]">
             {t('beads.connect.hint')}
           </p>

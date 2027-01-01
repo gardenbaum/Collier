@@ -23,9 +23,34 @@ import type { BdError } from '@/lib/tauri-bindings'
  * copies missing the Tauri-union handling). Extracted so error
  * formatting is consistent across all views.
  */
+/**
+ * bd 1.5 talking to a server (`bd connect`, `bd remote`): the server
+ * does not answer, or it refused the login. Both get a sentence that
+ * says what to do instead of bd's transport text.
+ */
+function serverProblem(texts: (string | undefined)[]): string | null {
+  const text = texts.filter(Boolean).join('\n')
+  const url = /bd serve at (https?:\/\/[^\s:]+(?::\d+)?)/.exec(text)?.[1]
+  if (!url) return null
+  if (/answered 401|unauthenticated|answered 403/.test(text))
+    return i18n.t('errors.bd.serverLogin', { url })
+  if (
+    /cannot reach bd serve|connection refused|timed out|no such host/.test(text)
+  )
+    return i18n.t('errors.bd.serverUnreachable', { url })
+  return null
+}
+
+/** A bd server text (`bd_connection`'s `error`), explained when known. */
+export function explainServerText(text: string): string {
+  return serverProblem([text]) ?? text
+}
+
 export function formatError(err: unknown, fallback?: string): string {
   if (err && typeof err === 'object' && 'type' in err) {
     const e = err as BdErrorFields & { type: string }
+    const server = serverProblem([e.stderr, e.stdout, e.message])
+    if (server) return server
     // bd 1.5 over `bd connect`: some operations (Dolt history, branches,
     // remotes, the events journal) need a local database.
     if (

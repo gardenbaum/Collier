@@ -283,6 +283,11 @@ that find no change. Run it after touching the watcher's poll,
 workspace on bd's own Dolt server, `bd serve --addr 127.0.0.1:<port>` in
 front of it, a second folder connected to that URL; a `bd create` in the
 server workspace must reach the client's watcher through the HTTP poll.
+`http_clients_see_each_others_claims` uses the same pair: one client
+claims an issue, the other's `bd update --assignee` comes back as
+`ClaimHeld` (the «Take over» toast), and with `take_over` it goes
+through and the server keeps it. Both run in the e2e workflow's sync
+job; locally they need `COLLIER_BD_PATH` pointing at bd 1.5.
 
 To check the same path in the running app: start a `dolt sql-server` the
 same way, `bd init --server --external --server-host 127.0.0.1

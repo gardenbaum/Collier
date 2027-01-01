@@ -30,6 +30,7 @@ import { setupPlanQueryKey } from '@/lib/remote-sync'
 import { commands } from '@/lib/tauri-bindings'
 import { StoreSizeNotice } from '@/components/diagnostics/StoreSizeNotice'
 import { CachedRowsNotice } from '@/features/bootstrap/CachedRowsNotice'
+import { ServerStateNotice } from '@/features/bootstrap/ServerStateNotice'
 import { BdCompatibilityBanner } from '@/features/bootstrap/BdCompatibilityBanner'
 import { SchemaGateDialog } from '@/features/bootstrap/SchemaGateDialog'
 import { AgentNotifier } from '@/features/agents/AgentNotifier'
@@ -245,6 +246,7 @@ export function MainWindowContent() {
       <AgentNotifier cwd={repoPath} />
       <CachedRowsNotice cwd={repoPath} />
       <StoreSizeNotice cwd={repoPath} />
+      <ServerStateNotice cwd={repoPath} />
 
       <ResizablePanelGroup
         direction="horizontal"

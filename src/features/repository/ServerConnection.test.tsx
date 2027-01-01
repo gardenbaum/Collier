@@ -59,13 +59,15 @@ describe('ServerConnectionPanel', () => {
         authActive: 'credentials_file',
         protocol: null,
         projectId: null,
-        error: 'cannot reach bd serve',
+        error:
+          'cannot reach bd serve at http://127.0.0.1:47990: connection refused',
       },
     })
     render(<ServerConnectionPanel cwd="/w" />)
     expect(await screen.findByTestId('server-error')).toHaveTextContent(
-      'cannot reach bd serve'
+      'The bd server at http://127.0.0.1:47990 does not answer'
     )
+    expect(screen.getByTestId('server-unreachable-hint')).toBeInTheDocument()
     expect(screen.getByTestId('server-connection-state')).toHaveTextContent(
       'does not answer'
     )
@@ -140,7 +142,7 @@ describe('ConnectToServer', () => {
     )
     await user.click(submit)
     expect(await screen.findByTestId('server-connect-error')).toHaveTextContent(
-      'cannot reach bd serve'
+      'does not answer'
     )
     await user.click(screen.getByTestId('server-connect-submit'))
     await waitFor(() =>

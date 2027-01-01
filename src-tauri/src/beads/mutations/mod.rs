@@ -100,7 +100,7 @@ pub async fn bd_update(
 }
 
 /// `bd update <id> <flags> --json` under the write lock.
-async fn update_via_bd(
+pub(crate) async fn update_via_bd(
     cwd: &str,
     id: &str,
     input: &UpdateInput,

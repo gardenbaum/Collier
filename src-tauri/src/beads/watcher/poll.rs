@@ -159,7 +159,9 @@ pub(super) fn http_poll_action(
 
 /// The newest change on the server: id, time and revision of the issue
 /// updated last (`bd list --sort updated --limit 1`, one HTTP request).
-async fn http_newest_change(repo_path: &Path) -> Option<String> {
+/// `Err` carries bd's text (server gone, login refused) for the
+/// reachability event.
+async fn http_newest_change(repo_path: &Path) -> Result<String, String> {
     let output = crate::beads::runner::run_bd_background(
         &[
             "list", "--all", "--sort", "updated", "--limit", "1", "--json",
@@ -167,26 +169,72 @@ async fn http_newest_change(repo_path: &Path) -> Option<String> {
         repo_path,
     )
     .await
-    .ok()?;
+    .map_err(|e| match e {
+        BdError::NonZeroExit { stderr, stdout, .. } => {
+            let text = if stderr.trim().is_empty() {
+                stdout
+            } else {
+                stderr
+            };
+            text.trim().to_owned()
+        }
+        other => format!("{other:?}"),
+    })?;
     let crate::beads::runner::BdOutput::Json { value } = output else {
-        return None;
+        return Err("bd answered without JSON".to_owned());
     };
     let rows = value.get("data").unwrap_or(&value);
     let Some(first) = rows.as_array().and_then(|a| a.first()) else {
         // An empty server is a state too.
-        return Some(String::new());
+        return Ok(String::new());
     };
     let field = |k: &str| match &first[k] {
         serde_json::Value::String(s) => s.clone(),
         serde_json::Value::Null => String::new(),
-        other => other.to_string(),
+        other => format!("{other:?}"),
     };
-    Some(format!(
+    Ok(format!(
         "{}|{}|{}",
         field("id"),
         field("updated_at"),
         field("revision")
     ))
+}
+
+/// Sent when a `bd connect` workspace's server stops or starts
+/// answering (wave 2027 A5); the app shows a notice meanwhile.
+pub(crate) const SERVER_STATE_EVENT: &str = "beads-server-state";
+
+/// Payload of [`SERVER_STATE_EVENT`].
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ServerState {
+    pub repo_path: String,
+    pub reachable: bool,
+    pub error: Option<String>,
+}
+
+/// Longest wait between probes of a server that does not answer: one
+/// HTTP request is cheap, and the notice should go soon after the
+/// server is back.
+const HTTP_MAX_BACKOFF: Duration = Duration::from_secs(16);
+
+/// Failed probes in a row before the app hears the server is gone (one
+/// can be a blip).
+const UNREACHABLE_AFTER: u32 = 2;
+
+/// What to tell the app after a probe, if anything: `reachable` is what
+/// it last heard (`None`: nothing yet, which reads as reachable).
+pub(super) fn server_state_change(
+    reachable: Option<bool>,
+    failures: u32,
+    ok: bool,
+) -> Option<bool> {
+    match (reachable, ok) {
+        (Some(false), true) => Some(true),
+        (None | Some(true), false) if failures >= UNREACHABLE_AFTER => Some(false),
+        _ => None,
+    }
 }
 
 /// Poll a `bd connect` workspace: other clients write on the server,
@@ -201,10 +249,10 @@ pub(super) fn spawn_http_poll<S: EventSink>(refresher: Refresher<S>) {
         let mut last: Option<String> = None;
         let mut last_full = Instant::now();
         let mut failures: u32 = 0;
+        let mut reachable: Option<bool> = None;
         loop {
             let wait = (failures > 0).then(|| {
-                Duration::from_secs(2u64.saturating_pow(failures.min(6)))
-                    .min(remote_poll::MAX_BACKOFF)
+                Duration::from_secs(2u64.saturating_pow(failures.min(4))).min(HTTP_MAX_BACKOFF)
             });
             tokio::select! {
                 () = remote_poll::wait_for_next_poll(wait) => {}
@@ -217,11 +265,24 @@ pub(super) fn spawn_http_poll<S: EventSink>(refresher: Refresher<S>) {
                 p = http_newest_change(&refresher.inner.repo_path) => p,
                 () = refresher.until_stopped() => return,
             };
-            failures = if probe.is_some() {
+            failures = if probe.is_ok() {
                 0
             } else {
                 failures.saturating_add(1)
             };
+            if let Some(now) = server_state_change(reachable, failures, probe.is_ok()) {
+                reachable = Some(now);
+                log::info!("bd server reachable: {now}");
+                refresher.inner.sink.send(
+                    SERVER_STATE_EVENT,
+                    ServerState {
+                        repo_path: refresher.inner.repo_path_str.clone(),
+                        reachable: now,
+                        error: probe.as_ref().err().cloned(),
+                    },
+                );
+            }
+            let probe = probe.ok();
             let action = http_poll_action(last.as_deref(), probe.as_deref(), last_full.elapsed());
             if action != HttpPollAction::Idle {
                 log::debug!("http poll: newest {probe:?} → {action:?}");
@@ -247,6 +308,18 @@ pub(super) fn spawn_http_poll<S: EventSink>(refresher: Refresher<S>) {
 #[cfg(test)]
 mod http_poll_tests {
     use super::*;
+
+    #[test]
+    fn tells_the_app_once_when_the_server_goes_and_comes_back() {
+        // One failed probe is a blip.
+        assert_eq!(server_state_change(None, 1, false), None);
+        assert_eq!(server_state_change(None, 2, false), Some(false));
+        assert_eq!(server_state_change(Some(true), 3, false), Some(false));
+        assert_eq!(server_state_change(Some(false), 4, false), None);
+        assert_eq!(server_state_change(Some(false), 0, true), Some(true));
+        assert_eq!(server_state_change(None, 0, true), None);
+        assert_eq!(server_state_change(Some(true), 0, true), None);
+    }
 
     const SOON: Duration = Duration::from_secs(1);
 
