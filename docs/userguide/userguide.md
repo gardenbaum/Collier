@@ -136,6 +136,18 @@ can run it:
   from other clients appear without a sync. While the window is in the
   background it checks every 10 seconds, while it is hidden or
   minimised every 30 seconds, and right away when you return to it.
+- **bd server over HTTP** (`bd connect`, bd 1.5): the folder keeps no
+  database of its own and every change goes straight to a `bd serve`
+  or a hosted beads service. Collier asks the server for its newest
+  change at the same intervals and re-reads when it moved. In
+  **Sync status**, **Connect to a server** takes the server's URL; bd
+  checks it first and changes nothing if it does not answer. The
+  folder's own database stays in place: **Disconnect** brings it back.
+  While connected, Sync status shows the server, the protocol, the
+  project and which credential bd sends (`BEADS_HTTP_TOKEN`,
+  `BEADS_HTTP_TOKEN_COMMAND` or `~/.config/beads/credentials`; Collier
+  never stores a token). Dolt history, branches, remotes and the
+  events journal need a local database and say so while connected.
 
 A database can sync with one or more Dolt remotes: a git repository
 (Dolt keeps its data on `refs/dolt/data`, next to your code), a

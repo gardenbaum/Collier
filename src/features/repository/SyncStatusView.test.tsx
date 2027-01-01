@@ -40,6 +40,20 @@ vi.mock('@/lib/tauri-bindings', () => ({
     bdSyncStatus: mockBdSyncStatus,
     bdSyncCheckRemotes: mockBdSyncCheckRemotes,
     bdSyncRun: mockBdSyncRun,
+    bdConnection: () =>
+      Promise.resolve({
+        status: 'ok',
+        data: {
+          connected: true,
+          url: 'http://127.0.0.1:47990',
+          protocol: 'v0',
+          projectId: 'p',
+          authActive: 'none',
+          authRungs: [],
+          reachable: true,
+          error: null,
+        },
+      }),
     loadPreferences: vi.fn().mockResolvedValue({
       status: 'ok',
       data: {
@@ -79,6 +93,7 @@ function status(overrides: Partial<SyncStatus> = {}) {
       serverHost: null,
       serverPort: null,
       database: 'Collier',
+      httpUrl: null,
     },
     ...overrides,
   } satisfies SyncStatus
@@ -312,6 +327,35 @@ describe('SyncStatusView', () => {
     })
   })
 
+  it('shows a bd connect workspace as its server connection', async () => {
+    mockBdSyncStatus.mockResolvedValue({
+      status: 'ok',
+      data: status({
+        branch: '',
+        commit: '',
+        remotes: [],
+        lastPush: null,
+        storage: {
+          mode: 'http',
+          serverHost: null,
+          serverPort: null,
+          database: null,
+          httpUrl: 'http://127.0.0.1:47990',
+        },
+      }),
+    })
+    render(<SyncStatusView cwd="/repo" />)
+    await waitFor(() =>
+      expect(screen.getByTestId('sync-storage').textContent).toBe(
+        'Storage: bd server http://127.0.0.1:47990'
+      )
+    )
+    expect(await screen.findByTestId('server-url')).toHaveTextContent(
+      'http://127.0.0.1:47990'
+    )
+    expect(screen.queryByTestId('sync-summary')).not.toBeInTheDocument()
+  })
+
   it('shows server storage with host, port and database', async () => {
     mockBdSyncStatus.mockResolvedValue({
       status: 'ok',
@@ -321,6 +365,7 @@ describe('SyncStatusView', () => {
           serverHost: 'db.example',
           serverPort: 3307,
           database: 'beads',
+          httpUrl: null,
         },
       }),
     })
@@ -444,6 +489,7 @@ describe('SyncStatusView', () => {
           serverHost: '127.0.0.1',
           serverPort: 3307,
           database: 'beads',
+          httpUrl: null,
         },
       }),
     })

@@ -6,9 +6,9 @@ pub mod types;
 
 pub fn generate_bindings() -> Builder<tauri::Wry> {
     use crate::beads::{
-        audit, compact, detect, duplicates, facets, gates, github, graph, human, hygiene, insights,
-        journal, jsonl, list, maintenance, memories, merge_slot, migrate, molecules, mutations,
-        provenance, ready_blocked, reports, runner, safety, search_query, show_history,
+        audit, compact, connect, detect, duplicates, facets, gates, github, graph, human, hygiene,
+        insights, journal, jsonl, list, maintenance, memories, merge_slot, migrate, molecules,
+        mutations, provenance, ready_blocked, reports, runner, safety, search_query, show_history,
         start_cache, states, stats, statuses, summary, swarm, sync, templates, time_travel,
         watcher, worktree,
     };
@@ -134,6 +134,9 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             merge_slot::bd_merge_slot,
             audit::bd_audit_log,
             audit::bd_audit_enable,
+            connect::bd_connection,
+            connect::bd_connect,
+            connect::bd_disconnect,
             molecules::bd_mol_runs,
             molecules::bd_mol_steps,
             human::bd_human_respond,

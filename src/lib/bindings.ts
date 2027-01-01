@@ -779,6 +779,17 @@ export const commands = {
 	bdAuditLog: (cwd: string, issueId: string | null, limit: number, options?: InvokeOptions) => typedError<AuditLog, BdError>(__TAURI_INVOKE("bd_audit_log", { cwd, issueId, limit }, options)),
 	/** Turn the sidecar on or off (`bd config set audit.enabled`). */
 	bdAuditEnable: (cwd: string, on: boolean, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_audit_enable", { cwd, on }, options)),
+	/** The workspace's server connection, and whether the server answers. */
+	bdConnection: (cwd: string, options?: InvokeOptions) => typedError<ServerConnection, BdError>(__TAURI_INVOKE("bd_connection", { cwd }, options)),
+	/**
+	 * `bd connect <url>`: bd checks the server first and changes nothing
+	 * unless the handshake succeeds. `--force` because a workspace with
+	 * its own database needs it: bd leaves that database in place, and
+	 * `bd disconnect` brings it back.
+	 */
+	bdConnect: (cwd: string, url: string, options?: InvokeOptions) => typedError<ConnectResult, BdError>(__TAURI_INVOKE("bd_connect", { cwd, url }, options)),
+	/** `bd disconnect`: the workspace uses its local backend again. */
+	bdDisconnect: (cwd: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_disconnect", { cwd }, options)),
 	/** Open formula runs with their progress. */
 	bdMolRuns: (cwd: string, options?: InvokeOptions) => typedError<MolRuns, BdError>(__TAURI_INVOKE("bd_mol_runs", { cwd }, options)),
 	/** The steps of one run. */
@@ -1131,6 +1142,14 @@ export type AuditLog = {
 	truncated: boolean,
 };
 
+/**  One rung of bd's credential ladder, in bd's words. */
+export type AuthRung = {
+	/**  `env_token`, `env_command`, `credentials_file`. */
+	rung: string,
+	/**  `unset`, `set`, `not_found`, `found`, `no_section`, … */
+	state: string,
+};
+
 /**
  *  Which on-disk store the workspace uses. `Unknown` means we found
  *  `.beads/` (or its directory is missing) but couldn't classify it
@@ -1355,6 +1374,15 @@ export type CompactPreview = {
 	oldCommits: number,
 	recentCommits: number,
 	totalCommits: number,
+};
+
+/**  What `bd connect <url>` learnt from the server's handshake. */
+export type ConnectResult = {
+	url: string,
+	protocol?: string | null,
+	projectId?: string | null,
+	issuePrefix?: string | null,
+	serverVersion?: string | null,
 };
 
 /**
@@ -2422,6 +2450,24 @@ proxied: boolean } |
 /**  A newer bd migrated the database: the installed bd is too old. */
 { kind: "ahead"; database_version: number; bd_version: number };
 
+export type ServerConnection = {
+	connected: boolean,
+	url?: string | null,
+	/**  `v0` or `bdp`. */
+	protocol?: string | null,
+	projectId?: string | null,
+	/**
+	 *  The rung bd would send a credential from; `none` when it sends
+	 *  none (right for a loopback `bd serve` without a token file).
+	 */
+	authActive?: string | null,
+	authRungs: AuthRung[],
+	/**  Whether the server answered a read just now. */
+	reachable: boolean,
+	/**  What went wrong when it did not, in bd's words. */
+	error?: string | null,
+};
+
 /**
  *  What `bd bootstrap` would do for a workspace without a local
  *  database (`bd bootstrap --dry-run --json`).
@@ -2511,6 +2557,11 @@ export type StorageInfo = {
 	serverHost?: string | null,
 	serverPort?: number | null,
 	database?: string | null,
+	/**
+	 *  The server a `bd connect` workspace talks to
+	 *  (`.beads/http_target.json`), for [`StorageMode::Http`] only.
+	 */
+	httpUrl?: string | null,
 };
 
 /**  How the workspace's Dolt database is run. */
@@ -2522,7 +2573,13 @@ export type StorageMode =
 /**  One shared server for all projects (`~/.beads/shared-server/`). */
 "shared_server" | 
 /**  bd's per-workspace proxy in front of a child or external server. */
-"proxied_server";
+"proxied_server" | 
+/**
+ *  No local database: `bd connect` pointed the workspace at a
+ *  `bd serve` (or hosted beads) URL, and every bd call goes over
+ *  HTTP (bd 1.5, `metadata.json` backend `http`).
+ */
+"http";
 
 /**
  *  Size of the workspace's embedded store. `None` for server modes

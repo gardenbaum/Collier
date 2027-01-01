@@ -49,6 +49,18 @@ describe('formatError', () => {
       expect(formatError({ type: 'ClaimHeld' })).toContain('?')
     })
 
+    it('explains operations a bd server connection cannot do', () => {
+      expect(
+        formatError({
+          type: 'NonZeroExit',
+          code: 1,
+          stderr: '',
+          stdout:
+            '{"error":"failed to get history: operation \\"History\\" not supported by the http backend"}',
+        })
+      ).toContain('connected to a bd server')
+    })
+
     it('returns the type discriminator for unknown variants', () => {
       expect(formatError({ type: 'SomethingNew' })).toBe('SomethingNew')
     })

@@ -122,3 +122,157 @@ pub(super) async fn probe_table_hashes(repo_path: &Path, set: usize) -> remote_p
     }
     outcome
 }
+
+/// True for a `bd connect` workspace: no local database, every bd call
+/// goes to a `bd serve` over HTTP (wave 2027 A1).
+pub(super) fn is_http_workspace(repo_path: &Path) -> bool {
+    storage::read_storage(repo_path).mode == storage::StorageMode::Http
+}
+
+/// What one poll of a `bd connect` workspace asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum HttpPollAction {
+    Idle,
+    /// The newest change on the server moved: re-read and report it.
+    Changed,
+    /// Nothing moved, but the last full read is old (a deletion or a
+    /// comment does not move the newest change).
+    FullRead,
+}
+
+/// Decide a poll from the server's newest change (`None` when the
+/// probe failed) against the last one seen.
+pub(super) fn http_poll_action(
+    last: Option<&str>,
+    probe: Option<&str>,
+    since_full_read: Duration,
+) -> HttpPollAction {
+    match (last, probe) {
+        (Some(before), Some(now)) if before != now => HttpPollAction::Changed,
+        // The first answer: the attach read may have started before a
+        // write that this probe already sees.
+        (None, Some(_)) => HttpPollAction::FullRead,
+        (_, Some(_)) if since_full_read >= remote_poll::FULL_READ_EVERY => HttpPollAction::FullRead,
+        _ => HttpPollAction::Idle,
+    }
+}
+
+/// The newest change on the server: id, time and revision of the issue
+/// updated last (`bd list --sort updated --limit 1`, one HTTP request).
+async fn http_newest_change(repo_path: &Path) -> Option<String> {
+    let output = crate::beads::runner::run_bd_background(
+        &[
+            "list", "--all", "--sort", "updated", "--limit", "1", "--json",
+        ],
+        repo_path,
+    )
+    .await
+    .ok()?;
+    let crate::beads::runner::BdOutput::Json { value } = output else {
+        return None;
+    };
+    let rows = value.get("data").unwrap_or(&value);
+    let Some(first) = rows.as_array().and_then(|a| a.first()) else {
+        // An empty server is a state too.
+        return Some(String::new());
+    };
+    let field = |k: &str| match &first[k] {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Null => String::new(),
+        other => other.to_string(),
+    };
+    Some(format!(
+        "{}|{}|{}",
+        field("id"),
+        field("updated_at"),
+        field("revision")
+    ))
+}
+
+/// Poll a `bd connect` workspace: other clients write on the server,
+/// nothing local changes, so ask the server for its newest change at
+/// the window's poll interval and re-read when it moved.
+pub(super) fn spawn_http_poll<S: EventSink>(refresher: Refresher<S>) {
+    log::info!(
+        "bd connect workspace detected, polling the server: {}",
+        refresher.inner.repo_path_str
+    );
+    tauri::async_runtime::spawn(async move {
+        let mut last: Option<String> = None;
+        let mut last_full = Instant::now();
+        let mut failures: u32 = 0;
+        loop {
+            let wait = (failures > 0).then(|| {
+                Duration::from_secs(2u64.saturating_pow(failures.min(6)))
+                    .min(remote_poll::MAX_BACKOFF)
+            });
+            tokio::select! {
+                () = remote_poll::wait_for_next_poll(wait) => {}
+                () = refresher.until_stopped() => return,
+            }
+            if refresher.is_stopped() {
+                return;
+            }
+            let probe = tokio::select! {
+                p = http_newest_change(&refresher.inner.repo_path) => p,
+                () = refresher.until_stopped() => return,
+            };
+            failures = if probe.is_some() {
+                0
+            } else {
+                failures.saturating_add(1)
+            };
+            let action = http_poll_action(last.as_deref(), probe.as_deref(), last_full.elapsed());
+            if action != HttpPollAction::Idle {
+                log::debug!("http poll: newest {probe:?} → {action:?}");
+            }
+            match action {
+                HttpPollAction::Idle => {}
+                HttpPollAction::Changed => {
+                    last_full = Instant::now();
+                    refresher.request(ChangeSignal::StoreWrite);
+                }
+                HttpPollAction::FullRead => {
+                    last_full = Instant::now();
+                    refresher.request(ChangeSignal::Touched);
+                }
+            }
+            if probe.is_some() {
+                last = probe;
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod http_poll_tests {
+    use super::*;
+
+    const SOON: Duration = Duration::from_secs(1);
+
+    #[test]
+    fn rereads_when_the_newest_change_moves() {
+        assert_eq!(
+            http_poll_action(None, Some("a|1|r"), SOON),
+            HttpPollAction::FullRead
+        );
+        assert_eq!(
+            http_poll_action(Some("a|1|r"), Some("a|1|r"), SOON),
+            HttpPollAction::Idle
+        );
+        assert_eq!(
+            http_poll_action(Some("a|1|r"), Some("b|2|s"), SOON),
+            HttpPollAction::Changed
+        );
+    }
+
+    #[test]
+    fn reads_in_full_now_and_then_but_not_while_the_server_is_away() {
+        let old = remote_poll::FULL_READ_EVERY;
+        assert_eq!(
+            http_poll_action(Some("a"), Some("a"), old),
+            HttpPollAction::FullRead
+        );
+        assert_eq!(http_poll_action(Some("a"), None, old), HttpPollAction::Idle);
+    }
+}
