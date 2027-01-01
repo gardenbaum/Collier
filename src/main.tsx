@@ -63,6 +63,9 @@ void migrateLegacyAgentPrefs()
 if (import.meta.env.VITE_E2E === '1') {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).__collierQueryClient__ = queryClient
+  // The visual regression spec switches the language in place.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ;(globalThis as any).__collierI18n__ = i18n
   // The list rows are not in the query cache but in the rows store
   // (`lib/workspace-rows`): the rows of `cwd`, or of every workspace
   // kept when no path is given.
