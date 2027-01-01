@@ -13,8 +13,8 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         watcher, worktree,
     };
     use crate::commands::{
-        app_metadata, deep_link, diagnostic_log, notifications, preferences, quick_pane,
-        recent_repos, recovery, schema_migration, workspace_list,
+        app_metadata, deep_link, diagnostic_log, mcp_server, notifications, preferences,
+        quick_pane, recent_repos, recovery, schema_migration, workspace_list,
     };
 
     Builder::<tauri::Wry>::new()
@@ -78,6 +78,10 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             jsonl::read_issues_jsonl,
             detect::detect_bd,
             schema_migration::bd_migrate_schema,
+            mcp_server::mcp_server_status,
+            mcp_server::mcp_server_start,
+            mcp_server::mcp_server_stop,
+            mcp_server::mcp_set_context,
             migrate::bd_migrate_adopt,
             recent_repos::add_recent_repo,
             recent_repos::get_current_dir,

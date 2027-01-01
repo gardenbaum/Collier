@@ -27,6 +27,7 @@ import { toast } from 'sonner'
 import { commands } from '@/lib/tauri-bindings'
 import { logger } from '@/lib/logger'
 import { SettingsField, SettingsSection } from '../shared/SettingsComponents'
+import { McpServerSettings } from './McpServerSettings'
 
 const DIAGNOSTIC_LOGGING_KEY = ['diagnostic-logging-enabled'] as const
 
@@ -161,6 +162,10 @@ export function AdvancedPane() {
               : t('preferences.advanced.clearRecoveryFiles')}
           </Button>
         </SettingsField>
+      </SettingsSection>
+
+      <SettingsSection title={t('preferences.advanced.mcp.section')}>
+        <McpServerSettings />
       </SettingsSection>
     </div>
   )

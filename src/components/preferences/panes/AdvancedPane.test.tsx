@@ -38,6 +38,8 @@ const { mockCommands } = vi.hoisted(() => ({
     isDiagnosticLoggingEnabled: vi.fn(),
     setDiagnosticLogging: vi.fn(),
     cleanupOldRecoveryFiles: vi.fn(),
+    loadPreferences: vi.fn(),
+    mcpServerStatus: vi.fn(),
   },
 }))
 
@@ -110,6 +112,16 @@ beforeEach(() => {
     status: 'ok',
     data: 0,
   })
+  mockCommands.loadPreferences.mockResolvedValue({
+    status: 'ok',
+    data: { theme: 'system', recent_repos: [] },
+  })
+  mockCommands.mcpServerStatus.mockResolvedValue({
+    running: false,
+    port: null,
+    url: null,
+    token: null,
+  })
   mockAppLocalDataDir.mockResolvedValue(
     '/Users/me/Library/Application Support/Collier'
   )
@@ -154,7 +166,7 @@ describe('AdvancedPane', () => {
       // The accompanying label switches on the resolved query value -
       // we land on the "Disabled" fallback string for the i18n key
       // 'common.disabled' in en.json.
-      expect(screen.getByText('Disabled')).toBeInTheDocument()
+      expect(screen.getAllByText('Disabled')[0]).toBeInTheDocument()
     })
 
     it('reflects the loaded isDiagnosticLoggingEnabled value (true => Enabled label, checked state)', async () => {

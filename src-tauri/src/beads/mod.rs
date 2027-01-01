@@ -16,6 +16,7 @@ pub mod jsonl;
 pub mod list;
 pub mod lock;
 pub mod maintenance;
+pub mod mcp;
 pub mod memories;
 pub mod merge_slot;
 pub mod migrate;

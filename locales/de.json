@@ -1362,5 +1362,16 @@
   "preferences.general.agentNotificationsDescription": "Eine Desktop-Benachrichtigung, wenn ein Agent eine Frage stellt (bd human), eine Übernahme verwaist oder ein Tor aufgeht.",
   "preferences.general.agentNotifications.off": "Aus",
   "preferences.general.agentNotifications.background": "Nur wenn Collier im Hintergrund ist",
-  "preferences.general.agentNotifications.always": "Immer"
+  "preferences.general.agentNotifications.always": "Immer",
+  "preferences.advanced.mcp.section": "Agenten",
+  "preferences.advanced.mcp.title": "MCP-Server für Agenten",
+  "preferences.advanced.mcp.description": "Agenten wie Claude Code können lesen, was du in Collier offen hast und was auf dich wartet (nur lesend). Hört nur auf diesem Computer (127.0.0.1) und verlangt ein Token.",
+  "preferences.advanced.mcp.port": "Port",
+  "preferences.advanced.mcp.badPort": "Nimm einen Port von 1024 bis 65535.",
+  "preferences.advanced.mcp.failed": "Der MCP-Server konnte nicht starten",
+  "preferences.advanced.mcp.connect": "Agent verbinden",
+  "preferences.advanced.mcp.connectDescription": "Einmal im Terminal ausführen. Das Token bleibt über Neustarts gleich.",
+  "preferences.advanced.mcp.copyCommand": "Befehl kopieren",
+  "preferences.advanced.mcp.copyToken": "Token kopieren",
+  "preferences.advanced.mcp.copied": "Kopiert"
 }

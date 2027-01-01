@@ -1362,5 +1362,16 @@
   "preferences.general.agentNotificationsDescription": "Une notification de bureau quand un agent pose une question (bd human), qu'une prise en charge devient orpheline ou qu'une porte s'ouvre.",
   "preferences.general.agentNotifications.off": "Désactivées",
   "preferences.general.agentNotifications.background": "Seulement quand Collier est en arrière-plan",
-  "preferences.general.agentNotifications.always": "Toujours"
+  "preferences.general.agentNotifications.always": "Toujours",
+  "preferences.advanced.mcp.section": "Agents",
+  "preferences.advanced.mcp.title": "Serveur MCP pour les agents",
+  "preferences.advanced.mcp.description": "Permet à des agents comme Claude Code de lire ce que vous avez ouvert dans Collier et ce qui vous attend (lecture seule). N'écoute que sur cet ordinateur (127.0.0.1) et demande un jeton.",
+  "preferences.advanced.mcp.port": "Port",
+  "preferences.advanced.mcp.badPort": "Choisissez un port entre 1024 et 65535.",
+  "preferences.advanced.mcp.failed": "Le serveur MCP n'a pas pu démarrer",
+  "preferences.advanced.mcp.connect": "Connecter un agent",
+  "preferences.advanced.mcp.connectDescription": "À lancer une fois dans un terminal. Le jeton reste le même après un redémarrage.",
+  "preferences.advanced.mcp.copyCommand": "Copier la commande",
+  "preferences.advanced.mcp.copyToken": "Copier le jeton",
+  "preferences.advanced.mcp.copied": "Copié"
 }

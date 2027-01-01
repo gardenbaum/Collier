@@ -1362,5 +1362,16 @@
   "preferences.general.agentNotificationsDescription": "A desktop notification when an agent asks a question (bd human), a claim becomes orphaned or a gate opens.",
   "preferences.general.agentNotifications.off": "Off",
   "preferences.general.agentNotifications.background": "Only when Collier is in the background",
-  "preferences.general.agentNotifications.always": "Always"
+  "preferences.general.agentNotifications.always": "Always",
+  "preferences.advanced.mcp.section": "Agents",
+  "preferences.advanced.mcp.title": "MCP server for agents",
+  "preferences.advanced.mcp.description": "Lets agents such as Claude Code read what you have open in Collier and what waits for you (read only). Listens on this computer only (127.0.0.1) and asks for a token.",
+  "preferences.advanced.mcp.port": "Port",
+  "preferences.advanced.mcp.badPort": "Use a port from 1024 to 65535.",
+  "preferences.advanced.mcp.failed": "The MCP server could not start",
+  "preferences.advanced.mcp.connect": "Connect an agent",
+  "preferences.advanced.mcp.connectDescription": "Run this once in a terminal. The token stays the same across restarts.",
+  "preferences.advanced.mcp.copyCommand": "Copy command",
+  "preferences.advanced.mcp.copyToken": "Copy token",
+  "preferences.advanced.mcp.copied": "Copied"
 }

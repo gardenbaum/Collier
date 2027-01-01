@@ -146,6 +146,7 @@ vi.mock('@/lib/tauri-bindings', () => ({
       status: 'ok',
       data: { id: 'new-1', title: 'Fresh' },
     }),
+    mcpSetContext: vi.fn().mockResolvedValue(null),
   },
 }))
 

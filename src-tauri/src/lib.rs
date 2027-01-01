@@ -226,6 +226,7 @@ pub fn run() {
             // managed instance is safe to share across every command
             // that takes `tauri::State<'_, WriteLock>`.
             app.manage(beads::lock::WriteLock::new());
+            app.manage(commands::mcp_server::McpServerState::default());
 
             // `collier://issue/<id>` deep links (commands::deep_link).
             #[cfg(desktop)]
