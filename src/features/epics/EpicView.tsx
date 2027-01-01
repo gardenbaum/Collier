@@ -51,6 +51,7 @@ import {
   estimateRowHeight,
 } from './epicViewSizing'
 import { EpicTreeRow } from './EpicTreeRow'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
 
 export interface EpicViewProps {
   /** Repository root passed to `bd list`. */
@@ -85,12 +86,6 @@ const containerStyle: CSSProperties = {
   minHeight: 0,
   color: palette.textPrimary,
   fontFamily: type.fontFamily.sans,
-}
-
-const errorStyle: CSSProperties = {
-  fontSize: type.fontSize.sm,
-  color: palette.danger,
-  padding: space[4],
 }
 
 const loadingRowStyle: CSSProperties = {
@@ -238,9 +233,9 @@ export function EpicView({
   if (error) {
     return (
       <section data-testid="epic-view" style={containerStyle}>
-        <div data-testid="epic-error" style={errorStyle} role="alert">
+        <ErrorNotice data-testid="epic-error" className="m-4">
           {formatError(error, t('beads.views.epic.loadFailed'))}
-        </div>
+        </ErrorNotice>
       </section>
     )
   }

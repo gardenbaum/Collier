@@ -17,6 +17,8 @@ import { formatError } from '@/lib/error-format'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/atoms'
 import { Button } from '@/components/ui/button'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 export interface SwarmViewProps {
   /** Repository root passed to `bd swarm`. */
@@ -36,20 +38,6 @@ const GROUP_TITLE_KEYS: Record<Group, string> = {
 }
 
 /** Placeholder rows while bd runs (same pattern as GatesView). */
-function SkeletonRows({ testId }: { testId: string }) {
-  return (
-    <div data-testid={testId} className="flex min-h-0 flex-1 flex-col">
-      {[0, 1, 2].map(i => (
-        <div
-          key={i}
-          data-testid="swarm-skeleton"
-          className="m-2 h-9 rounded-[var(--radius)] bg-[color:var(--surface-high)]"
-        />
-      ))}
-    </div>
-  )
-}
-
 function ProgressBar({ percent, label }: { percent: number; label: string }) {
   const value = Math.round(percent)
   return (
@@ -186,22 +174,16 @@ function SwarmStatusPanel({
   })
 
   if (isLoading) {
-    return <SkeletonRows testId="swarm-status-loading" />
+    return <LoadingRows data-testid="swarm-status-loading" />
   }
   if (error || !data) {
     return (
-      <div
-        data-testid="swarm-status-error"
-        role="alert"
-        className="flex flex-col gap-1 p-4 text-sm"
-      >
-        <span className="font-medium text-[color:var(--danger)]">
-          {t('beads.views.swarm.statusError')}
-        </span>
-        <span className="font-mono text-xs text-[color:var(--muted-foreground)]">
+      <ErrorNotice data-testid="swarm-status-error" className="m-4">
+        <p className="font-medium">{t('beads.views.swarm.statusError')}</p>
+        <p className="mt-0.5 font-mono text-2xs opacity-80">
           {formatError(error)}
-        </span>
-      </div>
+        </p>
+      </ErrorNotice>
     )
   }
 
@@ -292,20 +274,20 @@ export function SwarmView({ cwd, onOpenIssue }: SwarmViewProps) {
         </Button>
       </div>
       {isLoading ? (
-        <SkeletonRows testId="swarm-loading" />
+        <LoadingRows data-testid="swarm-loading" />
       ) : error ? (
-        <div
+        <ErrorNotice
           data-testid="swarm-error"
-          role="alert"
-          className="flex flex-col gap-1 p-4 text-sm"
+          className="m-4"
+          onRetry={() =>
+            void queryClient.invalidateQueries({ queryKey: swarmsKey })
+          }
         >
-          <span className="font-medium text-[color:var(--danger)]">
-            {t('beads.views.swarm.error')}
-          </span>
-          <span className="font-mono text-xs text-[color:var(--muted-foreground)]">
+          <p className="font-medium">{t('beads.views.swarm.error')}</p>
+          <p className="mt-0.5 font-mono text-2xs opacity-80">
             {formatError(error)}
-          </span>
-        </div>
+          </p>
+        </ErrorNotice>
       ) : !selected ? (
         <div
           data-testid="swarm-empty"

@@ -17,6 +17,8 @@ import type { DuplicatePair } from '@/lib/bindings'
 import { commands } from '@/lib/tauri-bindings'
 import { formatBdError } from '@/lib/error-format'
 import { useCloseAsReplaced } from '@/hooks/useCloseAsReplaced'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 export interface DuplicatesViewProps {
   cwd: string
@@ -156,14 +158,18 @@ export function DuplicatesView({ cwd, onOpenIssue }: DuplicatesViewProps) {
           </select>
         </label>
       </div>
+      {query.isLoading ? (
+        <LoadingRows data-testid="duplicates-loading" />
+      ) : null}
+
       {query.isError ? (
-        <p
-          role="alert"
+        <ErrorNotice
           data-testid="duplicates-error"
-          className="text-xs text-[color:var(--danger)]"
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
         >
           {formatBdError(query.error)}
-        </p>
+        </ErrorNotice>
       ) : null}
       {query.isSuccess && pairs.length === 0 ? (
         <EmptyState

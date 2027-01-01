@@ -45,11 +45,8 @@ import { EmptyState } from '@/components/atoms'
 import type { IssueRow, Result } from '@/lib/tauri-bindings'
 import { IssueSummaryRow } from './IssueSummaryRow'
 import { IssueSummarySkeleton } from './IssueSummarySkeleton'
-import {
-  containerStyle,
-  headingStyle,
-  errorStyle,
-} from './issue-summary-styles'
+import { containerStyle, headingStyle } from './issue-summary-styles'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
 
 const NO_ISSUES: readonly IssueRow[] = []
 
@@ -176,13 +173,9 @@ export function StatusListView({
       {isLoading ? <IssueSummarySkeleton testidPrefix={testidPrefix} /> : null}
 
       {error ? (
-        <div
-          data-testid={`${testidPrefix}-error`}
-          style={errorStyle}
-          role="alert"
-        >
+        <ErrorNotice data-testid={`${testidPrefix}-error`} className="m-3">
           {formatError(error, errorFallback)}
-        </div>
+        </ErrorNotice>
       ) : null}
 
       {!isLoading && !error && count === 0 ? (

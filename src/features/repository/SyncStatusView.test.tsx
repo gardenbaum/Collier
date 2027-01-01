@@ -293,6 +293,7 @@ describe('SyncStatusView', () => {
     const alert = await screen.findByTestId('sync-error', undefined, {
       timeout: 3000,
     })
+    screen.getByTestId('sync-error-retry').click()
     expect(alert.textContent).toContain('Could not read the sync status')
     expect(alert.textContent).toContain('no beads database found')
   })
@@ -302,7 +303,7 @@ describe('SyncStatusView', () => {
 
     render(<SyncStatusView cwd="/repo" />)
 
-    expect(screen.getAllByTestId('sync-skeleton')).toHaveLength(3)
+    expect(screen.getAllByTestId('loading-row')).toHaveLength(3)
   })
 
   it('names the storage and the remote kind', async () => {

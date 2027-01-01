@@ -66,14 +66,6 @@ export const idStyle: CSSProperties = {
   flexShrink: 1,
 }
 
-export const errorStyle: CSSProperties = {
-  fontSize: type.fontSize.sm,
-  color: palette.textPrimary,
-  padding: space[4],
-  backgroundColor: palette.bg,
-  borderTop: `1px solid ${palette.border}`,
-}
-
 export const skeletonStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',

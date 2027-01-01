@@ -27,6 +27,8 @@ import {
   usePour,
 } from '@/hooks/useTemplates'
 import { WispList } from './WispList'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 export interface TemplatesViewProps {
   cwd: string
@@ -49,14 +51,18 @@ export function TemplatesView({ cwd, onOpenIssue }: TemplatesViewProps) {
         {t('beads.views.templates.hint')}
       </p>
 
+      {formulas.isLoading ? (
+        <LoadingRows data-testid="templates-loading" />
+      ) : null}
+
       {formulas.isError ? (
-        <p
-          role="alert"
+        <ErrorNotice
           data-testid="templates-error"
-          className="text-xs text-[color:var(--danger)]"
+          onRetry={() => void formulas.refetch()}
+          retrying={formulas.isFetching}
         >
           {formatBdError(formulas.error)}
-        </p>
+        </ErrorNotice>
       ) : null}
 
       {formulas.isSuccess && all.length === 0 ? (

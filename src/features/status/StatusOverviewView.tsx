@@ -48,6 +48,7 @@ import { EmptyState } from '@/components/atoms'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useIssueFilterStore } from '@/store/issue-filter-store'
 import { useBeadList } from '@/hooks/useBeadList'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
 
 export interface StatusOverviewViewProps {
   /** Repository root passed to `bd list`. */
@@ -180,12 +181,6 @@ const percentStyle: CSSProperties = {
   fontVariantNumeric: 'tabular-nums',
 }
 
-const errorStyle: CSSProperties = {
-  fontSize: type.fontSize.sm,
-  color: palette.danger,
-  padding: space[4],
-}
-
 const loadingStyle: CSSProperties = {
   padding: space[4],
   display: 'grid',
@@ -305,9 +300,9 @@ export function StatusOverviewView({ cwd }: StatusOverviewViewProps) {
   if (error) {
     return (
       <section data-testid="status-view" style={containerStyle}>
-        <div data-testid="status-error" style={errorStyle} role="alert">
+        <ErrorNotice data-testid="status-error" className="m-4">
           {formatError(error)}
-        </div>
+        </ErrorNotice>
       </section>
     )
   }

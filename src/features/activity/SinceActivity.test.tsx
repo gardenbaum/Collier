@@ -90,6 +90,7 @@ describe('Activity — Since last visit', () => {
     expect(await screen.findByTestId('since-error')).toHaveTextContent(
       'I/O error: no diff'
     )
+    screen.getByTestId('since-error-retry').click()
   })
 })
 

@@ -21,6 +21,7 @@ import { commands } from '@/lib/tauri-bindings'
 import type { Report, ReportRequest } from '@/lib/bindings'
 import { formatBdError } from '@/lib/error-format'
 import { useMinuteClock } from '@/hooks/useClock'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
 
 const RANGES = [4, 12, 26] as const
 const AGE_KEYS = ['week', 'month', 'quarter', 'older'] as const
@@ -102,9 +103,13 @@ export function ReportsView({
       </div>
 
       {query.isError ? (
-        <p role="alert" data-testid="reports-error" className="text-ui">
+        <ErrorNotice
+          data-testid="reports-error"
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        >
           {formatBdError(query.error)}
-        </p>
+        </ErrorNotice>
       ) : null}
       {query.data ? (
         <ReportBody report={query.data} onOpenIssue={onOpenIssue} />

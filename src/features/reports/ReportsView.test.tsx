@@ -88,6 +88,7 @@ describe('ReportsView', () => {
     expect(await screen.findByTestId('reports-error')).toHaveTextContent(
       'I/O error: gone'
     )
+    screen.getByTestId('reports-error-retry').click()
     expect(screen.getByTestId('reports-export')).toBeDisabled()
   })
 

@@ -110,6 +110,8 @@
   --warning-muted: rgba(251, 146, 60, 0.1);
   --warning-border: rgba(251, 146, 60, 0.28);
   --danger: #f25555;
+  --danger-muted: rgba(242, 85, 85, 0.1);
+  --danger-border: rgba(242, 85, 85, 0.32);
   --status-closed: #737373;
   --status-deferred: #8a8a8a;
 }
@@ -154,6 +156,8 @@
   --warning-muted: rgba(194, 65, 12, 0.08);
   --warning-border: rgba(194, 65, 12, 0.28);
   --danger: #b91c1c;
+  --danger-muted: rgba(185, 28, 28, 0.06);
+  --danger-border: rgba(185, 28, 28, 0.28);
   --status-closed: #8a8a8a;
   --status-deferred: #737373;
 }

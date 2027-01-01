@@ -43,6 +43,18 @@ themes (`design-tokens.test.ts`).
 - Sentence case for titles, labels and buttons («Create merge slot»,
   not «Create Merge Slot»).
 
+## Loading, empty and error states
+
+Every view that reads from bd shows the same three states, from `src/components/atoms`:
+
+| State       | Component     | Notes                                                                                                                                                                        |
+| ----------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loading     | `LoadingRows` | `role="status"` named «Loading…», pulses only without reduced motion. Keep the view's `aria-busy` as well.                                                                   |
+| Empty       | `EmptyState`  | Icon, title, one sentence on what would fill the view, optional call to action.                                                                                              |
+| Read failed | `ErrorNotice` | `role="alert"`, red outlined box with the `formatBdError` text. Pass `onRetry={() => void query.refetch()}` and `retrying={query.isFetching}` when the read can be repeated. |
+
+Show exactly one of them at a time. A failed action inside a form (save, add, remove) stays a short inline message next to the control; `ErrorNotice` is for a view or panel that could not load. Colours come from `--danger`, `--danger-muted` and `--danger-border`.
+
 ## Keyboard shortcuts
 
 Every shortcut is listed once in `src/lib/shortcuts.ts` (`SHORTCUTS`)

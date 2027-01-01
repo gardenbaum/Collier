@@ -36,6 +36,7 @@ import { IssueSummarySkeleton } from './IssueSummarySkeleton'
 import { KeyboardNavRow } from './KeyboardNavRow'
 import { titleStyle, idStyle } from './issue-summary-styles'
 import { hasQueryOperator } from './search-syntax'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
 
 const RECENT_KEY = 'collier-recent-searches'
 const RECENT_MAX = 5
@@ -126,14 +127,6 @@ const headingStyle: CSSProperties = {
   fontWeight: type.fontWeight.bold,
   lineHeight: type.lineHeight.tight,
   margin: 0,
-}
-
-const errorStyle: CSSProperties = {
-  fontSize: type.fontSize.sm,
-  color: palette.textPrimary,
-  padding: space[4],
-  backgroundColor: palette.bg,
-  borderTop: `1px solid ${palette.border}`,
 }
 
 export interface SearchViewProps {
@@ -292,9 +285,9 @@ export function SearchView({ cwd, onOpenIssue }: SearchViewProps) {
         ) : isLoading ? (
           <IssueSummarySkeleton testidPrefix="search" />
         ) : error ? (
-          <div data-testid="search-error" style={errorStyle} role="alert">
+          <ErrorNotice data-testid="search-error" className="m-3">
             {t('beads.search.failed', { error: formatError(error, '') })}
-          </div>
+          </ErrorNotice>
         ) : issues.length === 0 ? (
           <div data-testid="search-empty">
             <EmptyState

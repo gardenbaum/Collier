@@ -27,6 +27,8 @@ import {
   useMemories,
   useRemember,
 } from '@/hooks/useMemories'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 export function MemoriesView({ cwd }: { cwd: string }) {
   const { t } = useTranslation()
@@ -152,14 +154,16 @@ export function MemoriesView({ cwd }: { cwd: string }) {
         style={inputStyle}
       />
 
+      {query.isLoading ? <LoadingRows data-testid="memories-loading" /> : null}
+
       {query.isError ? (
-        <p
-          role="alert"
+        <ErrorNotice
           data-testid="memories-error"
-          className="text-xs text-[color:var(--danger)]"
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
         >
           {formatBdError(query.error)}
-        </p>
+        </ErrorNotice>
       ) : null}
 
       {query.isSuccess && shown.length === 0 ? (

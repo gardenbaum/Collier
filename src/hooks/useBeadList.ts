@@ -49,6 +49,10 @@ export interface BeadListState {
   /** The rows come from the start cache and wait for the first real
    *  read: when they were saved (ISO time), else `null`. */
   cachedAt: string | null
+  /** Reads the rows again, e.g. from «Try again» after a failure. */
+  refetch: () => Promise<unknown>
+  /** True while a read of the rows runs. */
+  isFetching: boolean
 }
 
 /**
@@ -101,5 +105,7 @@ export function useBeadList(cwd: string | null): BeadListState {
     isError: loader.isError,
     error: loader.error,
     cachedAt,
+    refetch: loader.refetch,
+    isFetching: loader.isFetching,
   }
 }

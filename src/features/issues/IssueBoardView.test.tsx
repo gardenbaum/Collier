@@ -373,6 +373,7 @@ describe('IssueBoardView', () => {
     mockBdList.mockResolvedValue({ status: 'error', error: 'boom' })
     render(<IssuesArea cwd={REPO} onOpenIssue={vi.fn()} />)
     expect(await screen.findByTestId('board-error')).toBeInTheDocument()
+    screen.getByTestId('board-error-retry').click()
   })
 
   it('switches between list and board', async () => {

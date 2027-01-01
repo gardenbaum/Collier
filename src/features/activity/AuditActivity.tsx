@@ -18,6 +18,8 @@ import { selectStyle } from '@/lib/form-styles'
 import { statusLabel } from '@/lib/issue-labels'
 import { useAuditLog, useEnableAudit } from '@/hooks/useAuditLog'
 import { dayRows } from '@/lib/journal-rows'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 const KNOWN_KINDS = [
   'field_change',
@@ -92,17 +94,17 @@ export function AuditActivity({
 
   if (log.isError) {
     return (
-      <p
-        role="alert"
+      <ErrorNotice
         data-testid="audit-error"
-        className="text-xs text-[color:var(--danger)]"
+        onRetry={() => void log.refetch()}
+        retrying={log.isFetching}
       >
         {formatBdError(log.error)}
-      </p>
+      </ErrorNotice>
     )
   }
   const page = log.data
-  if (!page) return null
+  if (!page) return <LoadingRows data-testid="audit-loading" />
 
   const actors = [
     ...new Set(

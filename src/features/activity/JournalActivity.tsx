@@ -16,6 +16,8 @@ import { formatBdError } from '@/lib/error-format'
 import { statusLabel } from '@/lib/issue-labels'
 import { useEnableJournal, useJournal } from '@/hooks/useJournal'
 import { dayRows } from '@/lib/journal-rows'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 const KNOWN_OPS = new Set([
   'create',
@@ -56,16 +58,16 @@ export function JournalActivity({
 
   if (journal.isError) {
     return (
-      <p
-        role="alert"
+      <ErrorNotice
         data-testid="journal-error"
-        className="text-xs text-[color:var(--danger)]"
+        onRetry={() => void journal.refetch()}
+        retrying={journal.isFetching}
       >
         {formatBdError(journal.error)}
-      </p>
+      </ErrorNotice>
     )
   }
-  if (!page) return null
+  if (!page) return <LoadingRows data-testid="journal-loading" />
 
   const rows = dayRows(page.entries, i18n.language, e => e.at)
   return (

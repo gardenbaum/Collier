@@ -1492,5 +1492,7 @@
   "shortcuts.items.reopenTab": "Rouvrir le dernier onglet fermé",
   "commands.showShortcuts.label": "Raccourcis clavier",
   "commands.showShortcuts.description": "Afficher tous les raccourcis clavier",
-  "menu.keyboardShortcuts": "Raccourcis clavier"
+  "menu.keyboardShortcuts": "Raccourcis clavier",
+  "common.loading": "Chargement…",
+  "common.tryAgain": "Réessayer"
 }

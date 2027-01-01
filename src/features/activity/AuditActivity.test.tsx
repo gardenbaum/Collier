@@ -162,6 +162,7 @@ describe('Activity — Agent log tab', () => {
     const { unmount } = render(<ActivityView cwd="/r" onOpenIssue={vi.fn()} />)
     openLog()
     expect(await screen.findByTestId('audit-error')).toBeInTheDocument()
+    screen.getByTestId('audit-error-retry').click()
     unmount()
 
     cmd.bdAuditLog.mockResolvedValue({

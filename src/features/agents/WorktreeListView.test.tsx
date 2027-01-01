@@ -100,7 +100,7 @@ describe('WorktreeListView', () => {
     render(<WorktreeListView cwd="/repo" />)
 
     expect(screen.getByTestId('worktree-loading')).toBeInTheDocument()
-    expect(screen.getAllByTestId('worktree-skeleton')).toHaveLength(3)
+    expect(screen.getAllByTestId('loading-row')).toHaveLength(3)
     expect(screen.queryByTestId('worktree-empty')).not.toBeInTheDocument()
   })
 
@@ -136,6 +136,7 @@ describe('WorktreeListView', () => {
     const alert = await screen.findByTestId('worktree-error', undefined, {
       timeout: 3000,
     })
+    screen.getByTestId('worktree-error-retry').click()
     expect(alert.textContent).toContain('Could not list worktrees')
     expect(alert.textContent).toContain('not in a git repository')
     expect(screen.queryByTestId('worktree-list')).not.toBeInTheDocument()

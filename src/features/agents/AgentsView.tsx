@@ -29,6 +29,8 @@ import { MergeSlotCard } from './MergeSlotCard'
 import { FormulaRunsCard } from './FormulaRunsCard'
 import { AgentTimeline } from './AgentTimeline'
 import { useBeadList } from '@/hooks/useBeadList'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 export interface AgentsViewProps {
   cwd: string
@@ -216,14 +218,12 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
         onOpenIssue={onOpenIssue}
       />
 
+      {isLoading ? <LoadingRows data-testid="agents-loading" /> : null}
+
       {error != null ? (
-        <p
-          role="alert"
-          data-testid="agents-error"
-          className="text-xs text-[color:var(--danger)]"
-        >
+        <ErrorNotice data-testid="agents-error">
           {t('beads.views.agents.loadFailed', { error: formatBdError(error) })}
-        </p>
+        </ErrorNotice>
       ) : null}
 
       <VirtualRows
