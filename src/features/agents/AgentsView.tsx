@@ -25,6 +25,7 @@ import { formatBdError } from '@/lib/error-format'
 import { formatUntouched } from '@/lib/untouched-format'
 import { useAgentOverview } from '@/hooks/useAgentOverview'
 import { ReleaseClaim } from './ReleaseClaim'
+import { MergeSlotCard } from './MergeSlotCard'
 
 export interface AgentsViewProps {
   cwd: string
@@ -202,6 +203,8 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
           {t('beads.views.agents.hint', { hours: orphanHours })}
         </p>
       ) : null}
+
+      <MergeSlotCard cwd={cwd} />
 
       {error != null ? (
         <p

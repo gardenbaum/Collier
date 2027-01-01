@@ -19,6 +19,7 @@ pub mod beads_export_for_tests {
     pub use crate::beads::adapter;
     pub use crate::beads::adapter::FULL_LIST_ARGV;
     pub use crate::beads::envelope;
+    pub use crate::beads::merge_slot;
     pub use crate::beads::migrate;
     pub use crate::beads::ready_blocked;
     pub use crate::beads::ready_model;

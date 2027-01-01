@@ -1275,5 +1275,19 @@
   "beads.schemaGate.aheadTitle": "bd est trop ancien pour cette base",
   "beads.schemaGate.aheadBody": "Un bd plus récent a mis cette base au schéma v{{database}} ; le bd installé connaît au plus le schéma v{{bd}}. Mettez bd à jour, puis vérifiez à nouveau.",
   "beads.schemaGate.recheck": "Vérifier à nouveau",
-  "errors.bd.schemaGated": "bd refuse cette base tant que son schéma n’est pas mis à jour."
+  "errors.bd.schemaGated": "bd refuse cette base tant que son schéma n’est pas mis à jour.",
+  "beads.views.agents.mergeSlot.title": "Slot de fusion",
+  "beads.views.agents.mergeSlot.none": "Cet espace de travail n’a pas encore de slot de fusion.",
+  "beads.views.agents.mergeSlot.explain": "Un slot de fusion ne laisse qu’un agent à la fois résoudre les conflits de fusion, pour qu’ils ne défassent pas leurs rebases mutuels. Les agents le prennent avec bd merge-slot acquire.",
+  "beads.views.agents.mergeSlot.free": "Libre : le prochain agent peut le prendre.",
+  "beads.views.agents.mergeSlot.held": "Tenu par {{holder}}.",
+  "beads.views.agents.mergeSlot.waiters_one": "En attente : {{names}}",
+  "beads.views.agents.mergeSlot.waiters_other": "En attente ({{count}}) : {{names}}",
+  "beads.views.agents.mergeSlot.create": "Créer le slot de fusion",
+  "beads.views.agents.mergeSlot.acquire": "Le prendre moi-même",
+  "beads.views.agents.mergeSlot.wait": "Se mettre en file",
+  "beads.views.agents.mergeSlot.release": "Libérer",
+  "beads.views.agents.mergeSlot.releaseConfirm": "Libérer maintenant",
+  "beads.views.agents.mergeSlot.releaseHint": "Libère le slot quel que soit son détenteur, par exemple après le plantage d’un agent. Le détenteur n’est pas prévenu.",
+  "beads.views.agents.mergeSlot.failed": "Impossible de lire le slot de fusion : {{error}}"
 }

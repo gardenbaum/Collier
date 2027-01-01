@@ -8,7 +8,8 @@ use std::process::Command;
 
 use serde_json::Value;
 use tauri_app_lib::beads_export_for_tests::{
-    envelope, ready_blocked, remote_poll, runner, show_history, watch_batch, FULL_LIST_ARGV,
+    envelope, merge_slot, ready_blocked, remote_poll, runner, show_history, watch_batch,
+    FULL_LIST_ARGV,
 };
 use tempfile::TempDir;
 
@@ -184,4 +185,43 @@ async fn detail_blocks_count_leaves_out_children_and_state_events() {
     let snapshot = watch_batch::fold(None, 1, &cwd, read, false).snapshot;
     let held = snapshot.detail(&epic).expect("the snapshot holds the epic");
     assert_eq!(held.dependent_count, 1, "the snapshot's detail agrees");
+}
+
+/// `bd merge-slot`: missing, created, held, released (Wave C, package 1).
+#[tokio::test]
+async fn merge_slot_round_trip_parses() {
+    if common::skip_if_no_bd() {
+        return;
+    }
+    let tmp = TempDir::new().expect("tempdir");
+    let dir = common::run_fixture(&tmp);
+    let check = || async {
+        merge_slot::parse_check(&bd_json(&dir, &["merge-slot", "check"]).await)
+            .expect("merge-slot check parses")
+    };
+    assert!(!check().await.exists, "no slot before create");
+    bd_json(&dir, &["merge-slot", "create"]).await;
+    let free = check().await;
+    assert!(free.exists && free.holder.is_none(), "{free:?}");
+    bd_json(&dir, &["merge-slot", "acquire", "--holder", "agent-a"]).await;
+    merge_slot::settle(
+        runner::run_bd(
+            &[
+                "merge-slot",
+                "acquire",
+                "--holder",
+                "agent-b",
+                "--wait",
+                "--json",
+            ],
+            &dir,
+        )
+        .await,
+    )
+    .expect("queued behind agent-a");
+    let held = check().await;
+    assert_eq!(held.holder.as_deref(), Some("agent-a"));
+    assert_eq!(held.waiters, vec!["agent-b".to_owned()]);
+    bd_json(&dir, &["merge-slot", "release"]).await;
+    assert!(check().await.holder.is_none(), "released");
 }

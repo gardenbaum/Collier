@@ -73,6 +73,7 @@ pub(super) fn is_read_only_command(args: &[&str]) -> bool {
         "config" => matches!(sub, Some("get" | "list")),
         "comments" => !matches!(sub, Some("add" | "delete" | "edit")),
         "swarm" => matches!(sub, Some("list" | "status")),
+        "merge-slot" => matches!(sub, Some("check")),
         "worktree" => matches!(sub, Some("list" | "info")),
         _ => false,
     }

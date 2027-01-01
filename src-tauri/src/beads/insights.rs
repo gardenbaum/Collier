@@ -151,7 +151,13 @@ fn assignee_of(issue: &Issue) -> String {
 }
 
 fn is_work(issue: &Issue) -> bool {
-    !matches!(issue.issue_type, IssueType::Epic | IssueType::Gate)
+    !matches!(issue.issue_type, IssueType::Epic | IssueType::Gate) && !is_merge_slot(issue)
+}
+
+/// The slot issue of `bd merge-slot` (label `gt:slot`): coordination
+/// state, not work. Its holder shows on the merge slot card instead.
+pub fn is_merge_slot(issue: &Issue) -> bool {
+    issue.labels.iter().any(|l| l.name == "gt:slot")
 }
 
 fn priority(issue: &Issue) -> u8 {
@@ -191,7 +197,7 @@ pub fn evaluate(
             .clone()
     };
 
-    for issue in issues {
+    for issue in issues.iter().filter(|i| !is_merge_slot(i)) {
         if let Some(due) = issue.due_at {
             let closed = crate::beads::issue_status_is_closed(&issue.status);
             let state = crate::beads::rules::due_state(due, closed, now_ms, rules.due_soon_hours);
@@ -409,6 +415,23 @@ mod tests {
             i.assignee = assignee.map(str::to_owned);
             i.updated_at = Some(hours_ago(hours));
         })
+    }
+
+    #[test]
+    fn the_merge_slot_issue_is_neither_work_nor_orphaned() {
+        let slot = |status: &str| {
+            with(issue("ws-merge-slot", status), |i| {
+                i.labels = vec![crate::beads::Label {
+                    name: "gt:slot".into(),
+                    color: None,
+                }];
+                i.updated_at = Some(hours_ago(99));
+            })
+        };
+        let out = evaluate(&[slot("in_progress")], &req(&[]), &rules(24), None);
+        assert!(out.agents.is_empty() && out.attention.is_empty());
+        let out = evaluate(&[slot("open")], &req(&["ws-merge-slot"]), &rules(24), None);
+        assert!(out.parallel.is_empty());
     }
 
     #[test]

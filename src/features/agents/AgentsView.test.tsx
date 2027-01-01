@@ -20,6 +20,11 @@ vi.mock('@/lib/tauri-bindings', () => ({
     bdReady: mockBdReady,
     bdAgentInsights: mockInsights,
     loadPreferences: mockPrefs,
+    bdMergeSlot: () =>
+      Promise.resolve({
+        status: 'ok',
+        data: { id: 'x-merge-slot', exists: false, holder: null, waiters: [] },
+      }),
   },
 }))
 

@@ -1275,5 +1275,19 @@
   "beads.schemaGate.aheadTitle": "bd is too old for this database",
   "beads.schemaGate.aheadBody": "This database was updated to schema v{{database}} by a newer bd; the installed bd knows schema v{{bd}} at most. Update bd, then check again.",
   "beads.schemaGate.recheck": "Check again",
-  "errors.bd.schemaGated": "bd refuses this database until its schema is updated."
+  "errors.bd.schemaGated": "bd refuses this database until its schema is updated.",
+  "beads.views.agents.mergeSlot.title": "Merge slot",
+  "beads.views.agents.mergeSlot.none": "This workspace has no merge slot yet.",
+  "beads.views.agents.mergeSlot.explain": "A merge slot lets only one agent at a time resolve merge conflicts, so they don't undo each other's rebases. Agents take it with bd merge-slot acquire.",
+  "beads.views.agents.mergeSlot.free": "Free: the next agent can take it.",
+  "beads.views.agents.mergeSlot.held": "Held by {{holder}}.",
+  "beads.views.agents.mergeSlot.waiters_one": "Waiting: {{names}}",
+  "beads.views.agents.mergeSlot.waiters_other": "Waiting ({{count}}): {{names}}",
+  "beads.views.agents.mergeSlot.create": "Create merge slot",
+  "beads.views.agents.mergeSlot.acquire": "Take it myself",
+  "beads.views.agents.mergeSlot.wait": "Queue up",
+  "beads.views.agents.mergeSlot.release": "Free",
+  "beads.views.agents.mergeSlot.releaseConfirm": "Free now",
+  "beads.views.agents.mergeSlot.releaseHint": "Frees the slot whoever holds it, for example after an agent crashed. The holder is not told.",
+  "beads.views.agents.mergeSlot.failed": "Could not read the merge slot: {{error}}"
 }
