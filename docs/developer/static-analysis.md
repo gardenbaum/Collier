@@ -159,10 +159,11 @@ Use the `/cleanup` command for guided analysis and cleanup of both knip and jscp
 
 `bun run build:analyze` builds the frontend with the bundle visualizer
 (`dist/stats.json`) and runs `scripts/check-bundle-size.js`, which fails when
-a gzipped budget is exceeded: initial payload 425 KB, total 540 KB, single
+a gzipped budget is exceeded: initial payload 425 KB, total 580 KB, single
 chunk 300 KB. The budgets started about 25 % above the v0.2.0 baseline
 (340 / 341 / 223 KB); the total went from 450 to 500 KB with v0.5.0
-(453 KB), and to 540 KB with the issue tabs of Tempo-01 (501 KB); new
+(453 KB), to 540 KB with the issue tabs of Tempo-01 (501 KB), and to
+580 KB with the agent cockpit of wave 2027 (542 KB); new
 tool views load lazily so the initial payload stays under 425 KB. Raise them deliberately, in the PR that causes the
 growth, and say why.
 

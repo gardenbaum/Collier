@@ -19,7 +19,10 @@ export function useJournal(cwd: string) {
       if (result.status === 'ok') return result.data
       throw result.error
     },
-    refetchInterval: JOURNAL_REFRESH_MS,
+    // Nothing new arrives while the journal is off; turning it on
+    // invalidates the query.
+    refetchInterval: query =>
+      query.state.data?.enabled === false ? false : JOURNAL_REFRESH_MS,
   })
 }
 

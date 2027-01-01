@@ -27,6 +27,13 @@ vi.mock('@/lib/tauri-bindings', () => ({
       }),
     bdMolRuns: () =>
       Promise.resolve({ status: 'ok', data: { runs: [], truncated: false } }),
+    bdJournal: () =>
+      Promise.resolve({ status: 'ok', data: { enabled: false, entries: [] } }),
+    bdAuditLog: () =>
+      Promise.resolve({
+        status: 'ok',
+        data: { enabled: false, entries: [], truncated: false },
+      }),
   },
 }))
 
