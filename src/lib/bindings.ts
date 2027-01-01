@@ -763,6 +763,10 @@ export const commands = {
 	bdSwarmList: (cwd: string, options?: InvokeOptions) => typedError<SwarmSummary[], BdError>(__TAURI_INVOKE("bd_swarm_list", { cwd }, options)),
 	/** `bd merge-slot check --json`. */
 	bdMergeSlot: (cwd: string, options?: InvokeOptions) => typedError<MergeSlot, BdError>(__TAURI_INVOKE("bd_merge_slot", { cwd }, options)),
+	/** Answer a human-needed issue: comment + close. */
+	bdHumanRespond: (cwd: string, id: string, response: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_human_respond", { cwd, id, response }, options)),
+	/** Dismiss a human-needed issue: close with an optional reason. */
+	bdHumanDismiss: (cwd: string, id: string, reason: string | null, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_human_dismiss", { cwd, id, reason }, options)),
 	/**
 	 * Run `action` on the slot under the write lock and return its state
 	 * afterwards.
@@ -1057,7 +1061,12 @@ export type AttentionIssue = {
 	days: number,
 };
 
-export type AttentionKind = "overdue" | "blocked" | "orphaned";
+export type AttentionKind = 
+/**
+ *  An agent labelled the issue `human`: it waits for a person's
+ *  answer (`bd human`).
+ */
+"human" | "overdue" | "blocked" | "orphaned";
 
 /**
  *  Which on-disk store the workspace uses. `Unknown` means we found

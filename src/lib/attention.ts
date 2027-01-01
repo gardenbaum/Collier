@@ -5,6 +5,8 @@
  *     (`useSyncStore`, frontend state);
  *   - open gates (`bd gate list`): a human decision, a timer or a CI
  *     wait holds a workflow step;
+ *   - issues an agent labelled `human` (`bd human`): answered or
+ *     dismissed right in the list;
  *   - overdue issues (`due_at` passed, not closed), issues stuck in
  *     `blocked` too long, and orphaned claims: decided in Rust
  *     (`beads/insights.rs`, Native-01 D04) with the thresholds of
@@ -23,6 +25,7 @@ export type AttentionItem =
   | { kind: 'overdue'; issue: IssueRow; days: number }
   | { kind: 'blocked'; issue: IssueRow; days: number }
   | { kind: 'orphaned'; issue: IssueRow; hours: number }
+  | { kind: 'human'; issue: IssueRow; hours: number }
 
 export interface AttentionInput {
   /** Rust's overdue, long-blocked and orphaned issues, in its order. */
@@ -62,8 +65,8 @@ export function collectAttention({
     const issue = byId.get(entry.id)
     if (issue === undefined) continue
     items.push(
-      entry.kind === 'orphaned'
-        ? { kind: 'orphaned', issue, hours: entry.hours }
+      entry.kind === 'orphaned' || entry.kind === 'human'
+        ? { kind: entry.kind, issue, hours: entry.hours }
         : { kind: entry.kind, issue, days: entry.days }
     )
   }
