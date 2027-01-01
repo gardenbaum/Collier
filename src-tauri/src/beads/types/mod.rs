@@ -679,7 +679,8 @@ mod tests {
             | BdError::NotARepo { .. }
             | BdError::WriteUnclear { .. }
             | BdError::InvalidInput { .. }
-            | BdError::SchemaGated { .. } => {}
+            | BdError::SchemaGated { .. }
+            | BdError::ClaimHeld { .. } => {}
         }
     }
 

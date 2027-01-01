@@ -408,6 +408,36 @@ describe('useIssueFieldUpdate — the detail', () => {
     )
   })
 
+  it('offers to take over a claim another actor holds', async () => {
+    const { Wrapper } = makeWrapper()
+    const held = { type: 'ClaimHeld', id: 'task-1', holder: 'agent-ada' }
+    mockBdUpdate
+      .mockResolvedValueOnce({ status: 'error', error: held })
+      .mockResolvedValueOnce(ok(makeIssue('task-1', { assignee: 'bob' })))
+    const { result } = renderUpdate(Wrapper)
+    await act(() => result.current.mutateAsync('bob').catch(() => undefined))
+    expect(mockBdUpdate).toHaveBeenLastCalledWith(
+      CWD,
+      'task-1',
+      { assignee: 'bob' },
+      null
+    )
+    const [message, options] = mockToast.error.mock.calls[0] as [
+      string,
+      { action: { label: string; onClick: () => void } },
+    ]
+    expect(message).toContain('agent-ada')
+    expect(options.action.label).toBe('Take over')
+    act(() => options.action.onClick())
+    await waitFor(() => expect(mockBdUpdate).toHaveBeenCalledTimes(2))
+    expect(mockBdUpdate).toHaveBeenLastCalledWith(
+      CWD,
+      'task-1',
+      { assignee: 'bob', takeOver: true },
+      null
+    )
+  })
+
   it('falls back to errorFallback when the error has no extractable message', async () => {
     const { Wrapper } = makeWrapper()
     mockBdUpdate.mockRejectedValue(undefined)

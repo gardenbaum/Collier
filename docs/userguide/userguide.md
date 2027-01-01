@@ -97,6 +97,11 @@ Press **Cmd+,** to open preferences:
 - **Theme**: Light, Dark, or System
 - **Language**: Select your preferred language
 - **Keyboard Shortcuts**: Customize the Quick Pane shortcut
+- **Agent notifications**: a desktop notification when an agent asks a
+  person a question (`bd human`), a claim becomes orphaned, or a gate
+  opens. **Only when Collier is in the background** (the default),
+  **Always**, or **Off**. What was already there when a workspace
+  opened is not announced.
 
 ### Native Menus
 
@@ -272,6 +277,13 @@ orphaned right away and offers **Reclaim** (`bd reclaim`). Orphaned
 work without a lease offers **Release** (`bd unclaim`), which only
 takes effect while the same assignee still holds it. Both ask for a
 second click and put the issue back to open without an assignee.
+
+With bd 1.5, changing the assignee of an issue someone else is working
+on (in progress, claim still live) is refused, so a person doesn't pull
+work out from under a running agent by accident. Collier then names the
+holder and offers **Take over**, which sends the same change with
+`--force`. Use it only when that work stopped, for example after an
+agent crashed.
 
 The **Merge slot** card at the top shows the workspace's merge slot
 (`bd merge-slot`): agents take it before they resolve merge conflicts,

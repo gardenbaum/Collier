@@ -39,6 +39,10 @@
  *     dependency arrays, so a write to one of those leaves it out
  *     and the list shows no optimistic value.
  *
+ * bd 1.5 refuses to reassign another actor's live claim
+ * (`ClaimHeld`). The toast then offers **Take over**, which sends the
+ * same change again with `takeOver` (`bd update --force`).
+ *
  * These functions are passed fresh on every render. The React
  * Compiler memoises the mutation hook, so callers don't wrap them.
  */
@@ -56,6 +60,19 @@ import {
   rowsLoaderKey,
   rowsMark,
 } from '@/lib/workspace-rows'
+
+/** Writes the person confirmed to send with `takeOver` (cwd + id). */
+const takeOvers = new Set<string>()
+
+function isClaimHeld(
+  err: unknown
+): err is { type: 'ClaimHeld'; id: string; holder: string } {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { type?: unknown }).type === 'ClaimHeld'
+  )
+}
 
 /** The writes to one issue that have not settled. */
 interface IssueWrites {
@@ -177,7 +194,7 @@ export function useIssueFieldUpdate<V>({
 
   const showKey = (id: string) => ['beads', 'show', cwd, id]
 
-  return useMutation<Issue, unknown, V, IssueFieldUpdateContext>({
+  const mutation = useMutation<Issue, unknown, V, IssueFieldUpdateContext>({
     mutationFn: async (value: V) => {
       const id = idOf(value)
       const state = writes.get(keyOf(cwd, id))
@@ -189,10 +206,12 @@ export function useIssueFieldUpdate<V>({
           ? applyToRow(current, value)
           : null
       if (state !== undefined && optimistic !== null) state.row = optimistic
+      const takeOver = takeOvers.delete(keyOf(cwd, id))
+      const input = buildInput(value)
       const result = await commands.bdUpdate(
         cwd,
         id,
-        buildInput(value),
+        takeOver ? { ...input, takeOver: true } : input,
         optimistic
       )
       if (result.status === 'ok') return result.data
@@ -227,6 +246,19 @@ export function useIssueFieldUpdate<V>({
         queryClient.setQueryData<Issue>(key, detail.before)
       }
       logger.error(errorLogMessage, { err })
+      if (isClaimHeld(err)) {
+        const id = idOf(value)
+        toast.error(formatError(err, errorFallback), {
+          action: {
+            label: i18n.t('beads.common.takeOver'),
+            onClick: () => {
+              takeOvers.add(keyOf(cwd, id))
+              mutation.mutate(value)
+            },
+          },
+        })
+        return
+      }
       toast.error(formatError(err, errorFallback))
     },
     onSuccess: (updated, _value, context) => {
@@ -256,4 +288,5 @@ export function useIssueFieldUpdate<V>({
       }
     },
   })
+  return mutation
 }

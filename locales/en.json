@@ -1348,5 +1348,19 @@
   "beads.views.agents.runs.state.current": "in progress",
   "beads.views.agents.runs.state.ready": "ready",
   "beads.views.agents.runs.state.blocked": "blocked",
-  "beads.views.agents.runs.state.pending": "waiting"
+  "beads.views.agents.runs.state.pending": "waiting",
+  "errors.bd.claimHeld": "{{id}} is being worked on by {{holder}}. Changing its assignee takes the claim away from them; do it only if their work stopped (crashed agent, expired lease).",
+  "beads.common.takeOver": "Take over",
+  "agentNotifications.human": "An agent asks you",
+  "agentNotifications.orphaned": "A claim is orphaned",
+  "agentNotifications.gate": "A gate waits",
+  "agentNotifications.many_one": "{{count}} new item needs you",
+  "agentNotifications.many_other": "{{count}} new items need you",
+  "agentNotifications.more_one": "and {{count}} more",
+  "agentNotifications.more_other": "and {{count}} more",
+  "preferences.general.agentNotifications": "Agent notifications",
+  "preferences.general.agentNotificationsDescription": "A desktop notification when an agent asks a question (bd human), a claim becomes orphaned or a gate opens.",
+  "preferences.general.agentNotifications.off": "Off",
+  "preferences.general.agentNotifications.background": "Only when Collier is in the background",
+  "preferences.general.agentNotifications.always": "Always"
 }

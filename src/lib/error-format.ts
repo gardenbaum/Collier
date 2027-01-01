@@ -51,6 +51,7 @@ type BdErrorFields = Partial<{
   code: number
   stdout: string
   stderr: string
+  holder: string
 }>
 
 // Keyed by the full `BdError['type']` union: adding a variant on the
@@ -75,6 +76,11 @@ const BD_ERROR_MESSAGES: Record<BdError['type'], (e: BdErrorFields) => string> =
     DoltOnly: e => i18n.t('errors.bd.doltOnly', { message: e.message ?? '' }),
     InvalidInput: e => e.message ?? '',
     SchemaGated: () => i18n.t('errors.bd.schemaGated'),
+    ClaimHeld: e =>
+      i18n.t('errors.bd.claimHeld', {
+        id: e.id ?? '?',
+        holder: e.holder ?? '?',
+      }),
     NonZeroExit: e => {
       const output = (e.stderr ?? '').trim() || (e.stdout ?? '').trim()
       const code = e.code ?? '?'

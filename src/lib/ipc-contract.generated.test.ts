@@ -407,7 +407,8 @@ const updateInput = {
   "notes": "Notes",
   "claim": true,
   "due": "2026-02-01",
-  "defer": "2026-01-15"
+  "defer": "2026-01-15",
+  "takeOver": true
 } satisfies UpdateInput
 
 const listFilters = {

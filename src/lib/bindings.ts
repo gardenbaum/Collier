@@ -1029,6 +1029,13 @@ export type AppPreferences = {
 	 *  issues, due soon), held in force by `beads::rules`.
 	 */
 	rules?: RuleSettings,
+	/**
+	 *  Desktop notifications for agent events (a new question for a
+	 *  person, an orphaned claim, a new open gate): `"off"`,
+	 *  `"background"` (only while Collier has no focus) or `"always"`.
+	 *  `None` means `"background"` (wave 2027 C6).
+	 */
+	agent_notifications?: string | null,
 };
 
 /**
@@ -1209,7 +1216,13 @@ export type BdError = { type: "NotFound"; id: string } | { type: "SchemaMismatch
  *  bd 1.5+ refuses the database until its schema is migrated, or
  *  a newer bd migrated it (`beads::migrate`).
  */
-{ type: "SchemaGated"; gate: SchemaGate };
+{ type: "SchemaGated"; gate: SchemaGate } | 
+/**
+ *  bd 1.5+ refused to reassign an issue another actor holds as a
+ *  live in-progress claim. Retrying with `take_over` passes
+ *  `--force` (wave 2027 C5).
+ */
+{ type: "ClaimHeld"; id: string; holder: string };
 
 /**
  *  Aggregated facts about a Beads workspace, returned by `detect`.
@@ -2717,6 +2730,12 @@ export type UpdateInput = {
 	 *  Empty string clears it (and bd reopens the issue).
 	 */
 	defer?: string | null,
+	/**
+	 *  `true` passes `--force`, so a new assignee replaces another
+	 *  actor's live in-progress claim (bd 1.5 refuses it otherwise,
+	 *  see `BdError::ClaimHeld`). Only after the person confirmed.
+	 */
+	takeOver?: boolean | null,
 };
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };

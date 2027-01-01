@@ -89,6 +89,7 @@ fn update_input() -> UpdateInput {
         claim: Some(true),
         due: Some("2026-02-01".to_string()),
         defer: Some("2026-01-15".to_string()),
+        take_over: Some(true),
     }
 }
 
