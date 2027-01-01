@@ -8,6 +8,7 @@ import { useWorkspaceStore } from '@/store/workspace-store'
 import { useWorkspaceRows } from '@/lib/workspace-rows'
 import { searchIssues } from '@/lib/palette-issue-search'
 import { areaOf } from '@/lib/navigation'
+import { useFormatKeys } from '@/hooks/use-shortcut-label'
 import {
   CommandDialog,
   CommandInput,
@@ -20,6 +21,7 @@ import {
 
 export function CommandPalette() {
   const { t } = useTranslation()
+  const formatShortcut = useFormatKeys()
   const commandPaletteOpen = useUIStore(state => state.commandPaletteOpen)
   const setCommandPaletteOpen = useUIStore(state => state.setCommandPaletteOpen)
   const toggleCommandPalette = useUIStore(state => state.toggleCommandPalette)
@@ -116,7 +118,7 @@ export function CommandPalette() {
         </span>
         {/* mr-8 keeps the hint clear of the dialog's close button. */}
         <span className="ml-auto mr-8 text-3xs font-mono text-[color:var(--muted-foreground)]">
-          ⌘K
+          {formatShortcut('Mod+K')}
         </span>
       </div>
       <CommandInput
@@ -162,7 +164,9 @@ export function CommandPalette() {
                   </span>
                 )}
                 {command.shortcut && (
-                  <CommandShortcut>{command.shortcut}</CommandShortcut>
+                  <CommandShortcut>
+                    {formatShortcut(command.shortcut)}
+                  </CommandShortcut>
                 )}
               </CommandItem>
             ))}

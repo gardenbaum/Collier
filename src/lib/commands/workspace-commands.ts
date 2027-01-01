@@ -19,7 +19,7 @@ export const workspaceCommands: AppCommand[] = [
     icon: FolderInput,
     group: 'workspace',
     keywords: ['workspace', 'project', 'folder', 'open', 'add', 'repo'],
-    shortcut: '⌘+O',
+    shortcut: 'Mod+O',
     execute: async context => {
       try {
         await pickWorkspaceFolder()
@@ -36,7 +36,7 @@ export const workspaceCommands: AppCommand[] = [
     icon: FolderOpen,
     group: 'workspace',
     keywords: ['workspace', 'project', 'switch', 'change', 'recent', 'repo'],
-    shortcut: '⇧+⌘+O',
+    shortcut: 'Mod+Shift+O',
     execute: () => {
       useUIStore.getState().setWorkspaceSwitcherOpen(true)
     },

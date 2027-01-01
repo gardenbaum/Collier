@@ -51,26 +51,22 @@ describe('windowCommands', () => {
     ])
   })
 
-  it('binds the documented translation keys and shortcut hints', () => {
+  it('binds the documented translation keys and no shortcut the app does not handle', () => {
     const expected: Record<string, { labelKey: string; shortcut?: string }> = {
       'window-close': {
         labelKey: 'commands.windowClose.label',
-        shortcut: '⌘+W',
       },
       'window-minimize': {
         labelKey: 'commands.windowMinimize.label',
-        shortcut: '⌘+M',
       },
       'window-toggle-maximize': {
         labelKey: 'commands.windowToggleMaximize.label',
       },
       'window-fullscreen': {
         labelKey: 'commands.windowFullscreen.label',
-        shortcut: 'F11',
       },
       'window-exit-fullscreen': {
         labelKey: 'commands.windowExitFullscreen.label',
-        shortcut: 'Escape',
       },
     }
     for (const [id, expectation] of Object.entries(expected)) {

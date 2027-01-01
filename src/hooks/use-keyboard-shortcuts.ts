@@ -30,10 +30,27 @@ function isTextField(target: EventTarget | null): boolean {
  *   Tools area (Work-01)
  * - Alt+1…9 : Apply the first to ninth saved filter (Work-01); not in
  *   a text field, where Option+digit types a character on macOS
+ * - Cmd/Ctrl+N : New issue (wave 2027 B2)
+ * - ? : Keyboard shortcuts overview, outside text fields (wave 2027 B2)
+ *
+ * The overview's list is `SHORTCUTS` in `src/lib/shortcuts.ts`; keep it
+ * in step when adding a key here.
  */
 export function useKeyboardShortcuts(commandContext: CommandContext) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === '?' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !isTextField(e.target) &&
+        !e.defaultPrevented
+      ) {
+        e.preventDefault()
+        useUIStore.getState().setShortcutsOpen(true)
+        return
+      }
       if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
         const n = /^Digit([1-9])$/.exec(e.code)?.[1]
         if (n !== undefined && !isTextField(e.target)) {
@@ -91,6 +108,13 @@ export function useKeyboardShortcuts(commandContext: CommandContext) {
           case '.': {
             e.preventDefault()
             useWorkspaceStore.getState().toggleDetail()
+            break
+          }
+          case 'n':
+          case 'N': {
+            if (e.shiftKey || e.altKey) break
+            e.preventDefault()
+            void executeCommand('create-issue', commandContext)
             break
           }
           case 'o':

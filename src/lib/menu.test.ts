@@ -312,6 +312,21 @@ describe('menu item action handlers', () => {
     expect(setPreferencesOpen).toHaveBeenCalledWith(true)
   })
 
+  it('opens the keyboard shortcuts overview from the View menu', async () => {
+    const setShortcutsOpen = vi.fn()
+    const state = {
+      preferencesOpen: false,
+      sidebarVisible: true,
+      toggleSidebar: vi.fn(),
+      setPreferencesOpen: vi.fn(),
+      setShortcutsOpen,
+    }
+    mockUIStore.getState.mockReturnValue(state)
+    await buildAppMenu()
+    getMenuItemConfig('keyboard-shortcuts')?.action?.()
+    expect(setShortcutsOpen).toHaveBeenCalledWith(true)
+  })
+
   it('handleToggleSidebar: invokes toggleSidebar on the UI store', async () => {
     const toggleSidebar = vi.fn()
     mockUIStore.getState.mockReturnValue({

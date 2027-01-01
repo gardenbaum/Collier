@@ -1,4 +1,11 @@
-import { Activity, ArrowRight, Search, Sidebar, Settings } from 'lucide-react'
+import {
+  Activity,
+  ArrowRight,
+  Keyboard,
+  Search,
+  Sidebar,
+  Settings,
+} from 'lucide-react'
 import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore, WORKSPACE_VIEWS } from '@/store/workspace-store'
 import { focusSearchInput } from '@/hooks/use-keyboard-navigation'
@@ -11,7 +18,7 @@ export const navigationCommands: AppCommand[] = [
     descriptionKey: 'commands.showLeftSidebar.description',
     icon: Sidebar,
     group: 'navigation',
-    shortcut: '⌘+1',
+    shortcut: 'Mod+B',
     keywords: ['sidebar', 'panel', 'show'],
 
     execute: () => {
@@ -27,7 +34,7 @@ export const navigationCommands: AppCommand[] = [
     descriptionKey: 'commands.hideLeftSidebar.description',
     icon: Sidebar,
     group: 'navigation',
-    shortcut: '⌘+1',
+    shortcut: 'Mod+B',
     keywords: ['sidebar', 'panel', 'hide'],
 
     execute: () => {
@@ -38,12 +45,26 @@ export const navigationCommands: AppCommand[] = [
   },
 
   {
+    id: 'show-shortcuts',
+    labelKey: 'commands.showShortcuts.label',
+    descriptionKey: 'commands.showShortcuts.description',
+    icon: Keyboard,
+    group: 'settings',
+    shortcut: '?',
+    keywords: ['keyboard', 'shortcuts', 'keys', 'hotkeys', 'help'],
+
+    execute: () => {
+      useUIStore.getState().setShortcutsOpen(true)
+    },
+  },
+
+  {
     id: 'open-preferences',
     labelKey: 'commands.openPreferences.label',
     descriptionKey: 'commands.openPreferences.description',
     icon: Settings,
     group: 'settings',
-    shortcut: '⌘+,',
+    shortcut: 'Mod+,',
     keywords: ['preferences', 'settings', 'config', 'options'],
 
     execute: context => {

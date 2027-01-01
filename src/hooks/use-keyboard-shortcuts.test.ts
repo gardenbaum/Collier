@@ -53,6 +53,30 @@ describe('useKeyboardShortcuts (kebab-case module)', () => {
     vi.restoreAllMocks()
   })
 
+  it('opens the shortcuts overview on ? outside text fields', () => {
+    useUIStore.setState({ shortcutsOpen: false })
+    renderHook(() => useKeyboardShortcuts(makeContext()))
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '?', shiftKey: true, bubbles: true })
+    )
+    expect(useUIStore.getState().shortcutsOpen).toBe(false)
+    input.remove()
+    pressKey('?', { shift: true })
+    expect(useUIStore.getState().shortcutsOpen).toBe(true)
+  })
+
+  it('starts a new issue on Cmd/Ctrl+N, not on Shift+Cmd+N', () => {
+    mockExecuteCommand.mockClear()
+    const ctx = makeContext()
+    renderHook(() => useKeyboardShortcuts(ctx))
+    pressKey('n', { meta: true, shift: true })
+    expect(mockExecuteCommand).not.toHaveBeenCalled()
+    pressKey('n', { ctrl: true })
+    expect(mockExecuteCommand).toHaveBeenCalledWith('create-issue', ctx)
+  })
+
   it('opens preferences when Cmd+, is pressed', () => {
     const ctx = makeContext()
     renderHook(() => useKeyboardShortcuts(ctx))

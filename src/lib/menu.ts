@@ -104,6 +104,11 @@ export async function buildAppMenu(): Promise<Menu> {
           accelerator: 'CmdOrCtrl+B',
           action: handleToggleSidebar,
         }),
+        await MenuItem.new({
+          id: 'keyboard-shortcuts',
+          text: t('menu.keyboardShortcuts'),
+          action: handleKeyboardShortcuts,
+        }),
       ],
     })
 
@@ -141,6 +146,10 @@ export function setupMenuLanguageListener(): () => void {
 }
 
 // Menu action handlers
+
+function handleKeyboardShortcuts(): void {
+  useUIStore.getState().setShortcutsOpen(true)
+}
 
 function handleAbout(): void {
   logger.info('About menu item clicked')

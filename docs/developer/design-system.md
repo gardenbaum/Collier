@@ -43,6 +43,16 @@ themes (`design-tokens.test.ts`).
 - Sentence case for titles, labels and buttons («Create merge slot»,
   not «Create Merge Slot»).
 
+## Keyboard shortcuts
+
+Every shortcut is listed once in `src/lib/shortcuts.ts` (`SHORTCUTS`)
+with platform-neutral keys (`Mod+Shift+O`). Show keys with
+`useShortcutLabel(id)` or `useFormatKeys()`, never with a literal ⌘: on
+Windows and Linux they read `Ctrl+Shift+O`. A palette command's
+`shortcut` uses the same notation, and `shortcuts.test.ts` checks that
+each one is in the catalog. Add a new key to the handler and to
+`SHORTCUTS`; the overview (`?`) picks it up.
+
 ## Checking
 
 - `bun run ast:lint` enforces the type scale.

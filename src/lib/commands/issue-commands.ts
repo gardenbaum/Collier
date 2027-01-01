@@ -66,6 +66,7 @@ export const issueCommands: AppCommand[] = [
     descriptionKey: 'commands.createIssue.description',
     icon: Plus,
     group: 'issues',
+    shortcut: 'Mod+N',
     keywords: ['new', 'create', 'issue', 'add', 'bead'],
 
     execute: () => {
