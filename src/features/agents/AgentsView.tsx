@@ -26,6 +26,7 @@ import { formatUntouched } from '@/lib/untouched-format'
 import { useAgentOverview } from '@/hooks/useAgentOverview'
 import { ReleaseClaim } from './ReleaseClaim'
 import { MergeSlotCard } from './MergeSlotCard'
+import { FormulaRunsCard } from './FormulaRunsCard'
 
 export interface AgentsViewProps {
   cwd: string
@@ -205,6 +206,7 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
       ) : null}
 
       <MergeSlotCard cwd={cwd} />
+      <FormulaRunsCard cwd={cwd} onOpenIssue={onOpenIssue} />
 
       {error != null ? (
         <p

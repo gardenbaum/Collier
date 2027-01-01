@@ -282,6 +282,15 @@ a free slot under your bd name, **Queue up** joins the queue, and
 example after an agent crashed while holding it. The slot's own issue
 is left out of the agent cards and the ready work.
 
+Below it, **Formula runs** lists the open molecules poured from a
+formula (`bd mol pour`, see Templates): how many steps are done, how
+many are in progress, and, once two steps have closed, an estimate of
+the time left at the pace so far. Click a run to see its steps with
+their state (done, in progress, ready, blocked, waiting) and who works
+on them; click a step to open it. When every step is done but the run
+itself is still open (`bd mol stale`), **Close run** closes its root
+issue. The card is hidden while no run is open.
+
 **All issues** shows the filtered issues as a **List** or a **Board**
 (switch above the issues; Collier remembers the choice). The board has
 one column per status, custom statuses included. Drag a card to

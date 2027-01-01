@@ -25,6 +25,8 @@ vi.mock('@/lib/tauri-bindings', () => ({
         status: 'ok',
         data: { id: 'x-merge-slot', exists: false, holder: null, waiters: [] },
       }),
+    bdMolRuns: () =>
+      Promise.resolve({ status: 'ok', data: { runs: [], truncated: false } }),
   },
 }))
 
