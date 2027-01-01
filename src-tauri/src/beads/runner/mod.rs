@@ -589,6 +589,9 @@ mod tests {
             vec!["--readonly", "diff", "HEAD", "WORKING", "--json"],
             vec!["state", "list", "c-1"],
             vec!["events", "tail"],
+            vec!["repo", "list", "--json"],
+            vec!["remote", "list", "--json"],
+            vec!["remote", "status", "team", "--check", "--json"],
         ] {
             assert!(is_read_only_command(&read), "{read:?}");
         }
@@ -607,6 +610,8 @@ mod tests {
             vec!["vc", "commit"],
             vec!["formula", "pour", "f"],
             vec!["backup", "create"],
+            vec!["repo", "sync", "--json"],
+            vec!["remote", "login", "team", "--with-token"],
         ] {
             assert!(!is_read_only_command(&write), "{write:?}");
         }

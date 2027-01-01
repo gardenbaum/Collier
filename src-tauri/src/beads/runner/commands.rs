@@ -79,6 +79,13 @@ pub(super) fn is_read_only_command(args: &[&str]) -> bool {
             Some("progress" | "current" | "stale" | "show" | "last-activity")
         ),
         "worktree" => matches!(sub, Some("list" | "info")),
+        // Wave 2027 A2/A4: the service registry lives outside the
+        // workspace; `bd repo list` only reads config.yaml.
+        "remote" => matches!(
+            sub,
+            Some("list" | "show" | "status" | "whoami" | "providers")
+        ),
+        "repo" => matches!(sub, Some("list")),
         _ => false,
     }
 }

@@ -802,6 +802,14 @@ export const commands = {
 	bdServiceLogout: (cwd: string, name: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_service_logout", { cwd, name }, options)),
 	/** One issue from another service: `bd show //NAME/ID`. */
 	bdShowQualified: (cwd: string, reference: string, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_show_qualified", { cwd, reference }, options)),
+	bdRepos: (cwd: string, options?: InvokeOptions) => typedError<RepoList, BdError>(__TAURI_INVOKE("bd_repos", { cwd }, options)),
+	bdRepoAdd: (cwd: string, path: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_repo_add", { cwd, path }, options)),
+	/**
+	 * Removes the repository and the issues imported from it; returns how
+	 * many issues left this workspace.
+	 */
+	bdRepoRemove: (cwd: string, path: string, options?: InvokeOptions) => typedError<number, BdError>(__TAURI_INVOKE("bd_repo_remove", { cwd, path }, options)),
+	bdRepoSync: (cwd: string, options?: InvokeOptions) => typedError<RepoSyncOutcome, BdError>(__TAURI_INVOKE("bd_repo_sync", { cwd }, options)),
 	/** Open formula runs with their progress. */
 	bdMolRuns: (cwd: string, options?: InvokeOptions) => typedError<MolRuns, BdError>(__TAURI_INVOKE("bd_mol_runs", { cwd }, options)),
 	/** The steps of one run. */
@@ -2413,6 +2421,18 @@ export type RemoteKind =
 "local_folder" | 
 /**  Object storage (`aws://`, `gs://`, `oci://`, `az://`). */
 "cloud_storage" | "other";
+
+/**  `repos` from `.beads/config.yaml`: this folder and the others. */
+export type RepoList = {
+	primary: string,
+	additional: string[],
+};
+
+export type RepoSyncOutcome = {
+	imported: number,
+	synced: number,
+	skipped: number,
+};
 
 export type Report = {
 	/**  Oldest week first. */

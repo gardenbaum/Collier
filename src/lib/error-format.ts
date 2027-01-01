@@ -29,8 +29,10 @@ export function formatError(err: unknown, fallback?: string): string {
     // bd 1.5 over `bd connect`: some operations (Dolt history, branches,
     // remotes, the events journal) need a local database.
     if (
-      [e.stderr, e.stdout, e.message].some(text =>
-        text?.includes('not supported by the http backend')
+      [e.stderr, e.stdout, e.message].some(
+        text =>
+          text?.includes('not supported by the http backend') ||
+          text?.includes('not supported on a connected workspace')
       )
     ) {
       return i18n.t('errors.bd.notOnServer')

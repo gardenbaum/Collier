@@ -47,6 +47,16 @@ the workspace. A service name works for `bd connect NAME`, for
 - Names follow bd's rule (`services::valid_name`); subcommand names are
   reserved.
 
+## Other repositories
+
+`bd repo add/remove/list/sync` (`beads/repos.rs`, `OtherRepositories`)
+keeps other beads folders in `.beads/config.yaml` under
+`repos.additional`. `bd repo sync` imports their `issues.jsonl` into
+this workspace's database; `bd repo remove` deletes the imported issues
+again (`issues_deleted`). bd refuses both on a connected workspace.
+`bd repo list` and the `bd remote` reads count as reads in
+`runner/commands.rs`, so they don't mark the snapshot stale.
+
 ## Testing
 
 - Rust unit tests in `connect.rs`, `services.rs`, `watcher/poll.rs`.

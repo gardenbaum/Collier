@@ -8,9 +8,9 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
     use crate::beads::{
         audit, compact, connect, detect, duplicates, facets, gates, github, graph, human, hygiene,
         insights, journal, jsonl, list, maintenance, memories, merge_slot, migrate, molecules,
-        mutations, provenance, ready_blocked, reports, runner, safety, search_query, services,
-        show_history, start_cache, states, stats, statuses, summary, swarm, sync, templates,
-        time_travel, watcher, worktree,
+        mutations, provenance, ready_blocked, reports, repos, runner, safety, search_query,
+        services, show_history, start_cache, states, stats, statuses, summary, swarm, sync,
+        templates, time_travel, watcher, worktree,
     };
     use crate::commands::{
         app_metadata, deep_link, diagnostic_log, mcp_server, notifications, preferences,
@@ -145,6 +145,10 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             services::bd_service_login,
             services::bd_service_logout,
             services::bd_show_qualified,
+            repos::bd_repos,
+            repos::bd_repo_add,
+            repos::bd_repo_remove,
+            repos::bd_repo_sync,
             molecules::bd_mol_runs,
             molecules::bd_mol_steps,
             human::bd_human_respond,
