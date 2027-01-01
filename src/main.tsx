@@ -1,4 +1,5 @@
 import ReactDOM from 'react-dom/client'
+import { installGlobalErrorLogging } from './lib/global-errors'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { i18n } from './i18n/config'
@@ -44,6 +45,9 @@ installWorkspacePruning(queryClient)
 // (Tempo-01 package 5).
 void installPreferencesSync(queryClient)
 void migrateLegacyAgentPrefs()
+// Crash protection (wave 2027 B8): errors that reach the window are
+// logged (and so kept for an error report) instead of vanishing.
+installGlobalErrorLogging()
 
 // ponytail: E2E hook — expose the queryClient on `window` so the
 // wdio specs can read cache state directly via `page-context`

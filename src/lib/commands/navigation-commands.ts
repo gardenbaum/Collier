@@ -1,6 +1,8 @@
 import {
   Activity,
   ArrowRight,
+  Bug,
+  Compass,
   Keyboard,
   Search,
   Sidebar,
@@ -55,6 +57,32 @@ export const navigationCommands: AppCommand[] = [
 
     execute: () => {
       useUIStore.getState().setShortcutsOpen(true)
+    },
+  },
+
+  {
+    id: 'create-error-report',
+    labelKey: 'commands.errorReport.label',
+    descriptionKey: 'commands.errorReport.description',
+    icon: Bug,
+    group: 'settings',
+    keywords: ['bug', 'error', 'crash', 'report', 'problem', 'feedback'],
+
+    execute: () => {
+      useUIStore.getState().setErrorReport({})
+    },
+  },
+
+  {
+    id: 'show-welcome-tour',
+    labelKey: 'commands.showTour.label',
+    descriptionKey: 'commands.showTour.description',
+    icon: Compass,
+    group: 'settings',
+    keywords: ['tour', 'welcome', 'help', 'introduction', 'getting started'],
+
+    execute: () => {
+      useUIStore.getState().setTourOpen(true)
     },
   },
 

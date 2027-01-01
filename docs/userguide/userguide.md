@@ -4,6 +4,14 @@
 
 Welcome! This guide covers the core features available in the app.
 
+The first start shows three ways in:
+
+- **Open a project**: a folder that already has a `.beads` directory. If the app was started inside one, «Open …» below the three choices opens it directly.
+- **Start a new project**: pick a folder; Collier runs `bd init` there (with a prefix made from the folder's name, e.g. `my-app`) and opens it. bd also runs `git init` when the folder is no git repository.
+- **Try the sample project**: twelve example issues with an epic, blockers, work in progress and closed work, kept in the app's data folder on this computer (no remote). A short tour of four cards follows; the command palette reopens it any time («Welcome tour»).
+
+If bd is not installed, Collier says so first, with the install command and a field for the path to an existing bd.
+
 ## Keyboard Shortcuts
 
 Press **?** anywhere outside a text field (or pick **Keyboard
@@ -95,29 +103,51 @@ switches to it.
 
 The Quick Pane is a small floating window that can be summoned with a global keyboard shortcut, even when the app is in the background. Use it for quick data entry or actions without switching to the main window.
 
-Configure the Quick Pane shortcut in **Preferences → Keyboard Shortcuts**.
+Configure the Quick Pane shortcut in **Preferences → Keyboard**.
 
 ### Preferences
 
-Press **Cmd+,** to open preferences:
+Press **Cmd+,** to open preferences. They have five pages:
 
-- **Theme**: Light, Dark, or System
-- **Language**: Select your preferred language
-- **Keyboard Shortcuts**: Customize the Quick Pane shortcut
-- **Agent notifications**: a desktop notification when an agent asks a
-  person a question (`bd human`), a claim becomes orphaned, or a gate
-  opens. **Only when Collier is in the background** (the default),
-  **Always**, or **Off**. What was already there when a workspace
-  opened is not announced.
-- **Advanced → Agents → MCP server for agents**: lets agents such as
-  Claude Code ask Collier, over MCP, what you have open (workspace,
-  view, selected issue), what waits for you («Needs you»), who works
-  on what, and one issue as Collier holds it. Read only; to change
-  issues agents keep using bd. It listens on this computer only
-  (`127.0.0.1`, port 47931 unless you pick another) and every request
-  needs the token shown there; **Copy command** gives the
-  `claude mcp add …` line to connect Claude Code once. Off by default;
-  when on, it starts again with Collier.
+- **General**: the `bd` executable (empty = detect automatically),
+  automatic sync, the settings file and reset to defaults.
+  **Export…** saves all settings to a JSON file, **Import…** loads
+  such a file, for example on another computer. The file leaves out
+  your recent folders and the MCP token; an import keeps the ones of
+  this computer.
+- **Appearance**: theme (Light, Dark or System) and language.
+- **Agents**:
+  - **Agent notifications**: a desktop notification when an agent asks
+    a person a question (`bd human`), a claim becomes orphaned, or a
+    gate opens. **Only when Collier is in the background** (the
+    default), **Always**, or **Off**. What was already there when a
+    workspace opened is not announced.
+  - **Issue rules**: when a claim counts as orphaned, an issue as
+    blocked too long and a due date as due soon.
+  - **MCP server for agents**: lets agents such as Claude Code ask
+    Collier, over MCP, what you have open (workspace, view, selected
+    issue), what waits for you («Needs you»), who works on what, and
+    one issue as Collier holds it. Read only; to change issues agents
+    keep using bd. It listens on this computer only (`127.0.0.1`, port
+    47931 unless you pick another) and every request needs the token
+    shown there; **Copy command** gives the `claude mcp add …` line to
+    connect Claude Code once. Off by default; when on, it starts again
+    with Collier.
+- **Keyboard**: the Quick Pane shortcut and **Show all shortcuts**
+  (also with **?**).
+- **Advanced**: diagnostic logging, the log file and recovery files.
+
+### Error reports
+
+When something goes wrong, **Create error report** (command palette,
+or the button on the crash screen) puts together what helps to find
+the problem: the versions of Collier, your system and bd, the crash if
+there was one and the last errors of this session. Collier sends
+nothing by itself. You see the whole text, can change it and then
+**Copy** it, **Save…** it or **Open issue on GitHub**. Your home folder
+shows as `~`, and the MCP token and passwords in remote addresses are
+hidden. If Collier closed unexpectedly, the next start offers such a
+report once.
 
 ### Native Menus
 
@@ -287,7 +317,7 @@ left edge until bd has written it.
 **Needs you** collects what waits for you, with a counter in the
 sidebar: questions from agents, open gates, a failed or conflicting sync, overdue issues,
 issues blocked for 7 days or more, and orphaned claims: work in progress nobody touched
-for 24 hours (change the threshold under Settings → General →
+for 24 hours (change the threshold under Preferences →
 Agents). A click opens the issue (or the sync view). **All gates**
 there opens the full gate list, which is also in the command palette.
 

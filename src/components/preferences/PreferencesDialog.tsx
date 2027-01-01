@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Settings, Palette, Zap } from 'lucide-react'
+import { Settings, Palette, Zap, Bot, Keyboard } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -11,13 +11,17 @@ import { useUIStore } from '@/store/ui-store'
 import { GeneralPane } from './panes/GeneralPane'
 import { AppearancePane } from './panes/AppearancePane'
 import { AdvancedPane } from './panes/AdvancedPane'
+import { AgentsPane } from './panes/AgentsPane'
+import { KeyboardPane } from './panes/KeyboardPane'
 import { cn } from '@/lib/utils'
 
-type Pane = 'general' | 'appearance' | 'advanced'
+type Pane = 'general' | 'appearance' | 'agents' | 'keyboard' | 'advanced'
 
 const nav: { id: Pane; icon: typeof Settings; labelKey: string }[] = [
   { id: 'general', icon: Settings, labelKey: 'preferences.general' },
   { id: 'appearance', icon: Palette, labelKey: 'preferences.appearance' },
+  { id: 'agents', icon: Bot, labelKey: 'preferences.agents' },
+  { id: 'keyboard', icon: Keyboard, labelKey: 'preferences.keyboard' },
   { id: 'advanced', icon: Zap, labelKey: 'preferences.advanced' },
 ]
 
@@ -71,6 +75,8 @@ export function PreferencesDialog() {
             <div className="p-4">
               {pane === 'general' && <GeneralPane />}
               {pane === 'appearance' && <AppearancePane />}
+              {pane === 'agents' && <AgentsPane />}
+              {pane === 'keyboard' && <KeyboardPane />}
               {pane === 'advanced' && <AdvancedPane />}
             </div>
           </div>

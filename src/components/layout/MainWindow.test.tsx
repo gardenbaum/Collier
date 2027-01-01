@@ -152,6 +152,9 @@ vi.mock('@/components/ui/resizable', () => ({
   ),
 }))
 
+vi.mock('@/components/error-report/ErrorReportHost', () => ({
+  ErrorReportHost: () => null,
+}))
 vi.mock('@/components/titlebar/TitleBar', () => ({
   TitleBar: mockTitleBar,
 }))

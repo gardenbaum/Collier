@@ -156,6 +156,7 @@ pub fn run() {
     app_builder
         .setup(|app| {
             log::info!("Application starting up");
+            commands::error_report::install_panic_hook(app.handle());
             log::debug!(
                 "App handle initialized for package: {}",
                 app.package_info().name

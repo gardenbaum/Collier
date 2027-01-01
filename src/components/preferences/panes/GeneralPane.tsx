@@ -1,26 +1,24 @@
 /**
  * GeneralPane — Collier's "General" preferences page.
  *
- * Persistent settings: the Quick Pane keyboard shortcut and the
- * optional path to the `bd` executable (empty = auto-detect).
+ * The `bd` executable (empty = auto-detect), automatic sync, the
+ * settings file (export/import) and reset to defaults. The Quick Pane
+ * shortcut lives in KeyboardPane, the agent settings in AgentsPane.
  */
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ShortcutPicker } from '../ShortcutPicker'
+import { SettingsFileField } from './SettingsFileField'
 import { SettingsField, SettingsSection } from '../shared/SettingsComponents'
 import { usePreferences, useSavePreferences } from '@/services/preferences'
+import { useSavePatch } from '../shared/use-save-patch'
 import { commands } from '@/lib/tauri-bindings'
-import {
-  normalizeMode,
-  type AgentNotificationMode,
-} from '@/lib/agent-notifications'
 import { logger } from '@/lib/logger'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import type { AppPreferences, RuleSettings } from '@/lib/tauri-bindings'
+import type { AppPreferences } from '@/lib/tauri-bindings'
 
 const BD_EXECUTABLE_QUERY_KEY = ['bd-executable-path'] as const
 
@@ -99,70 +97,8 @@ function BdPathField({ preferences, disabled, onSave }: BdPathFieldProps) {
   )
 }
 
-/** The offered choices plus `current` when it is not one of them. */
-function withCurrent(choices: readonly number[], current: number): number[] {
-  return choices.includes(current)
-    ? [...choices]
-    : [...choices, current].sort((a, b) => a - b)
-}
-
-/** Thresholds offered for the issue rules (`beads/rules.rs`). */
-const ORPHAN_HOUR_CHOICES = [4, 8, 12, 24, 48, 72, 168] as const
-const STALE_BLOCKED_DAY_CHOICES = [1, 3, 7, 14, 30] as const
-const DUE_SOON_HOUR_CHOICES = [12, 24, 48, 72, 168] as const
-
-/** One threshold of the issue rules as a select. */
-function RuleSelect({
-  rule,
-  choices,
-  label,
-  description,
-  choice,
-  testId,
-  preferences,
-  onSave,
-}: {
-  rule: keyof RuleSettings
-  choices: readonly number[]
-  label: string
-  description: string
-  choice: (count: number) => string
-  testId: string
-  preferences: AppPreferences | undefined
-  onSave: (rules: RuleSettings) => void
-}) {
-  const value = preferences?.rules?.[rule]
-  return (
-    <SettingsField label={label} description={description}>
-      <NativeSelect
-        data-testid={testId}
-        aria-label={label}
-        value={value === undefined ? '' : String(value)}
-        disabled={preferences === undefined}
-        onChange={e =>
-          onSave({ ...preferences?.rules, [rule]: Number(e.target.value) })
-        }
-      >
-        {(value === undefined ? choices : withCurrent(choices, value)).map(
-          count => (
-            <NativeSelectOption key={count} value={String(count)}>
-              {choice(count)}
-            </NativeSelectOption>
-          )
-        )}
-      </NativeSelect>
-    </SettingsField>
-  )
-}
-
 /** Auto-sync intervals offered in minutes; 0 = off. */
 const AUTO_SYNC_CHOICES = [0, 1, 5, 15, 30, 60] as const
-
-const AGENT_NOTIFICATION_MODES: readonly AgentNotificationMode[] = [
-  'off',
-  'background',
-  'always',
-]
 
 export function GeneralPane() {
   const { t } = useTranslation()
@@ -173,92 +109,19 @@ export function GeneralPane() {
   const refreshBdExecutablePath = () =>
     queryClient.invalidateQueries({ queryKey: BD_EXECUTABLE_QUERY_KEY })
 
-  const handleRulesSave = (rules: RuleSettings) => {
-    if (!preferences) return
-    savePreferences
-      .mutateAsync({ ...preferences, rules })
-      .catch((error: unknown) => {
-        // useSavePreferences already surfaced the error toast.
-        logger.error('Failed to save the rule thresholds', { error })
-      })
-  }
+  const save = useSavePatch()
 
   const handleBdPathSave = async (bdPath: string | null) => {
-    if (!preferences) return
-    try {
-      await savePreferences.mutateAsync({ ...preferences, bd_path: bdPath })
-    } catch (error) {
-      // useSavePreferences already surfaced the error toast.
-      logger.error('Failed to save bd path', { error })
-    }
+    await save({ bd_path: bdPath }, 'bd path')
     await refreshBdExecutablePath()
   }
 
-  const handleAutoSyncChange = async (value: string) => {
-    if (!preferences) return
+  const handleAutoSyncChange = (value: string) => {
     const minutes = Number(value)
-    try {
-      await savePreferences.mutateAsync({
-        ...preferences,
-        auto_sync_minutes: minutes > 0 ? minutes : null,
-      })
-    } catch (error) {
-      logger.error('Failed to save auto-sync interval', { error })
-    }
-  }
-
-  const handleAgentNotificationsChange = async (value: string) => {
-    if (!preferences) return
-    try {
-      await savePreferences.mutateAsync({
-        ...preferences,
-        agent_notifications: value === 'background' ? null : value,
-      })
-    } catch (error) {
-      logger.error('Failed to save agent notifications', { error })
-    }
-  }
-
-  // Get the default shortcut from the backend
-  const { data: defaultShortcut } = useQuery({
-    queryKey: ['default-quick-pane-shortcut'],
-    queryFn: async () => {
-      return await commands.getDefaultQuickPaneShortcut()
-    },
-    staleTime: Infinity, // Never refetch - this is a constant
-  })
-
-  const handleShortcutChange = async (newShortcut: string | null) => {
-    if (!preferences) return
-
-    // Capture old shortcut for rollback if save fails
-    const oldShortcut = preferences.quick_pane_shortcut ?? null
-
-    logger.info('Updating quick pane shortcut', { oldShortcut, newShortcut })
-
-    // First, try to register the new shortcut
-    const result = await commands.updateQuickPaneShortcut(newShortcut)
-    if (result.status === 'error') {
-      logger.error('Failed to register shortcut', { error: result.error })
-      toast.error(t('toast.error.shortcutFailed'), {
-        description: result.error,
-      })
-      return
-    }
-
-    // If registration succeeded, try to save the preference
-    try {
-      await savePreferences.mutateAsync({
-        ...preferences,
-        quick_pane_shortcut: newShortcut,
-      })
-      toast.success(t('toast.success.shortcutUpdated'))
-    } catch (error) {
-      // Roll back the registration if save failed
-      logger.error('Save failed after registration, rolling back', { error })
-      await commands.updateQuickPaneShortcut(oldShortcut)
-      toast.error(t('toast.error.shortcutSaveFailed'))
-    }
+    return save(
+      { auto_sync_minutes: minutes > 0 ? minutes : null },
+      'auto-sync interval'
+    )
   }
 
   const handleResetToDefaults = async () => {
@@ -304,21 +167,6 @@ export function GeneralPane() {
 
   return (
     <div className="space-y-6">
-      <SettingsSection title={t('preferences.general.keyboardShortcuts')}>
-        <SettingsField
-          label={t('preferences.general.quickPaneShortcut')}
-          description={t('preferences.general.quickPaneShortcutDescription')}
-        >
-          <ShortcutPicker
-            value={preferences?.quick_pane_shortcut ?? null}
-            // Fallback matches DEFAULT_QUICK_PANE_SHORTCUT in src-tauri/src/lib.rs
-            defaultValue={defaultShortcut ?? 'CommandOrControl+Shift+.'}
-            onChange={handleShortcutChange}
-            disabled={!preferences || savePreferences.isPending}
-          />
-        </SettingsField>
-      </SettingsSection>
-
       <SettingsSection title={t('preferences.general.beadsCli')}>
         <SettingsField
           label={t('preferences.general.bdPath')}
@@ -356,63 +204,9 @@ export function GeneralPane() {
         </SettingsField>
       </SettingsSection>
 
-      <SettingsSection title={t('preferences.general.agentNotifications')}>
-        <SettingsField
-          label={t('preferences.general.agentNotifications')}
-          description={t('preferences.general.agentNotificationsDescription')}
-        >
-          <NativeSelect
-            data-testid="agent-notifications"
-            aria-label={t('preferences.general.agentNotifications')}
-            value={normalizeMode(preferences?.agent_notifications)}
-            disabled={!preferences || savePreferences.isPending}
-            onChange={e => void handleAgentNotificationsChange(e.target.value)}
-          >
-            {AGENT_NOTIFICATION_MODES.map(mode => (
-              <NativeSelectOption key={mode} value={mode}>
-                {t(`preferences.general.agentNotifications.${mode}`)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </SettingsField>
-      </SettingsSection>
-
-      <SettingsSection title={t('preferences.general.rules')}>
-        <RuleSelect
-          rule="orphan_hours"
-          choices={ORPHAN_HOUR_CHOICES}
-          label={t('preferences.general.orphanHours')}
-          description={t('preferences.general.orphanHoursDescription')}
-          choice={count =>
-            t('preferences.general.orphanHoursChoice', { count })
-          }
-          testId="orphan-hours"
-          preferences={preferences}
-          onSave={handleRulesSave}
-        />
-        <RuleSelect
-          rule="stale_blocked_days"
-          choices={STALE_BLOCKED_DAY_CHOICES}
-          label={t('preferences.general.staleBlockedDays')}
-          description={t('preferences.general.staleBlockedDaysDescription')}
-          choice={count =>
-            t('preferences.general.staleBlockedDaysChoice', { count })
-          }
-          testId="stale-blocked-days"
-          preferences={preferences}
-          onSave={handleRulesSave}
-        />
-        <RuleSelect
-          rule="due_soon_hours"
-          choices={DUE_SOON_HOUR_CHOICES}
-          label={t('preferences.general.dueSoonHours')}
-          description={t('preferences.general.dueSoonHoursDescription')}
-          choice={count =>
-            t('preferences.general.dueSoonHoursChoice', { count })
-          }
-          testId="due-soon-hours"
-          preferences={preferences}
-          onSave={handleRulesSave}
+      <SettingsSection title={t('preferences.general.settingsFile')}>
+        <SettingsFileField
+          disabled={!preferences || savePreferences.isPending}
         />
       </SettingsSection>
 
