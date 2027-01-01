@@ -267,6 +267,15 @@ work without a lease offers **Release** (`bd unclaim`), which only
 takes effect while the same assignee still holds it. Both ask for a
 second click and put the issue back to open without an assignee.
 
+The **Merge slot** card at the top shows the workspace's merge slot
+(`bd merge-slot`): agents take it before they resolve merge conflicts,
+so only one of them rebases at a time. The card names the holder and
+the queue. **Create merge slot** sets one up, **Take it myself** takes
+a free slot under your bd name, **Queue up** joins the queue, and
+**Free** (second click to confirm) frees the slot whoever holds it, for
+example after an agent crashed while holding it. The slot's own issue
+is left out of the agent cards and the ready work.
+
 **All issues** shows the filtered issues as a **List** or a **Board**
 (switch above the issues; Collier remembers the choice). The board has
 one column per status, custom statuses included. Drag a card to

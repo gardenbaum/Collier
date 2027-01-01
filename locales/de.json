@@ -1275,5 +1275,19 @@
   "beads.schemaGate.aheadTitle": "bd ist zu alt für diese Datenbank",
   "beads.schemaGate.aheadBody": "Ein neueres bd hat diese Datenbank auf Schema v{{database}} aktualisiert, das installierte bd kennt höchstens v{{bd}}. Aktualisiere bd und prüfe dann erneut.",
   "beads.schemaGate.recheck": "Erneut prüfen",
-  "errors.bd.schemaGated": "bd verweigert diese Datenbank, bis ihr Schema aktualisiert ist."
+  "errors.bd.schemaGated": "bd verweigert diese Datenbank, bis ihr Schema aktualisiert ist.",
+  "beads.views.agents.mergeSlot.title": "Merge-Slot",
+  "beads.views.agents.mergeSlot.none": "Dieser Workspace hat noch keinen Merge-Slot.",
+  "beads.views.agents.mergeSlot.explain": "Ein Merge-Slot lässt immer nur einen Agenten Merge-Konflikte lösen, damit sie sich ihre Rebases nicht gegenseitig zunichtemachen. Agenten nehmen ihn mit bd merge-slot acquire.",
+  "beads.views.agents.mergeSlot.free": "Frei: Der nächste Agent kann ihn nehmen.",
+  "beads.views.agents.mergeSlot.held": "Gehalten von {{holder}}.",
+  "beads.views.agents.mergeSlot.waiters_one": "Wartet: {{names}}",
+  "beads.views.agents.mergeSlot.waiters_other": "Warten ({{count}}): {{names}}",
+  "beads.views.agents.mergeSlot.create": "Merge-Slot anlegen",
+  "beads.views.agents.mergeSlot.acquire": "Selbst übernehmen",
+  "beads.views.agents.mergeSlot.wait": "Einreihen",
+  "beads.views.agents.mergeSlot.release": "Freigeben",
+  "beads.views.agents.mergeSlot.releaseConfirm": "Jetzt freigeben",
+  "beads.views.agents.mergeSlot.releaseHint": "Gibt den Slot frei, egal wer ihn hält, etwa nach dem Absturz eines Agenten. Der Halter erfährt davon nichts.",
+  "beads.views.agents.mergeSlot.failed": "Merge-Slot konnte nicht gelesen werden: {{error}}"
 }

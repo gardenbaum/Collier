@@ -761,6 +761,13 @@ export const commands = {
 	 * `{ "data": { "swarms": [...] } }`.
 	 */
 	bdSwarmList: (cwd: string, options?: InvokeOptions) => typedError<SwarmSummary[], BdError>(__TAURI_INVOKE("bd_swarm_list", { cwd }, options)),
+	/** `bd merge-slot check --json`. */
+	bdMergeSlot: (cwd: string, options?: InvokeOptions) => typedError<MergeSlot, BdError>(__TAURI_INVOKE("bd_merge_slot", { cwd }, options)),
+	/**
+	 * Run `action` on the slot under the write lock and return its state
+	 * afterwards.
+	 */
+	bdMergeSlotAct: (cwd: string, action: MergeSlotAction, options?: InvokeOptions) => typedError<MergeSlot, BdError>(__TAURI_INVOKE("bd_merge_slot_act", { cwd, action }, options)),
 	/**
 	 * Run `bd swarm status <id> --json` in `cwd`. `id` is a swarm
 	 * molecule id or an epic id; bd resolves either.
@@ -2004,6 +2011,29 @@ export type Memory = {
 	key: string,
 	content: string,
 };
+
+/**  State of the workspace's merge slot (`bd merge-slot check`). */
+export type MergeSlot = {
+	/**  Id of the slot issue, also when it doesn't exist yet. */
+	id: string,
+	/**  `false` until `bd merge-slot create` ran. */
+	exists: boolean,
+	/**  Who holds the slot; `None` when it is free. */
+	holder?: string | null,
+	/**  Queue of agents waiting for the slot, first in line first. */
+	waiters: string[],
+};
+
+/**  What to do with the slot. */
+export type MergeSlotAction = 
+/**  Create the slot issue. */
+"create" | 
+/**  Take the free slot as the bd actor (git user.name by default). */
+"acquire" | 
+/**  Join the queue while someone else holds it. */
+"wait" | 
+/**  Free the slot, whoever holds it (for a crashed agent, too). */
+"release";
 
 /**  What [`bd_migrate_schema`] did. */
 export type MigrationOutcome = {
