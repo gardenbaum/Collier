@@ -30,6 +30,7 @@ Technical documentation for building and extending this app. These docs describe
 | [Internationalization](./i18n-patterns.md) | Translation system, adding languages        |
 | [Notifications](./notifications.md)        | Toast and native notifications              |
 | [MCP server](./mcp-server.md)              | Read-only MCP server for agents             |
+| [Beads servers](./beads-servers.md)        | bd connect, services, qualified ids         |
 | [Cross-Platform](./cross-platform.md)      | Platform detection, OS-specific adaptations |
 
 ## Data & Storage

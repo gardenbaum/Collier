@@ -131,7 +131,7 @@ fn failure_text(error: &BdError) -> String {
 }
 
 /// Only http(s) URLs with a host; bd checks the rest in its handshake.
-fn valid_url(url: &str) -> bool {
+pub fn valid_url(url: &str) -> bool {
     let Some(rest) = url
         .strip_prefix("http://")
         .or_else(|| url.strip_prefix("https://"))

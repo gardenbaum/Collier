@@ -10,6 +10,7 @@ const { cmd, mockToast } = vi.hoisted(() => ({
     bdGithubSetRepository: vi.fn(),
     bdGithubSync: vi.fn(),
     bdProvenanceByRef: vi.fn(),
+    bdServices: vi.fn(async () => ({ status: 'ok', data: [] })),
   },
   mockToast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }))
