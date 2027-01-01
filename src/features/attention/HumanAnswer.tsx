@@ -13,8 +13,9 @@ import { Button } from '@/components/ui/button'
 import { commands } from '@/lib/tauri-bindings'
 import { formatBdError } from '@/lib/error-format'
 import { inputStyle, textareaStyle } from '@/lib/form-styles'
+import { humanDrafts, type HumanMode } from './human-drafts'
 
-type Mode = 'idle' | 'respond' | 'dismiss'
+type Mode = HumanMode
 
 export interface HumanAnswerProps {
   cwd: string
@@ -26,8 +27,23 @@ export interface HumanAnswerProps {
 export function HumanAnswer({ cwd, id, row }: HumanAnswerProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [mode, setMode] = useState<Mode>('idle')
-  const [text, setText] = useState('')
+  const key = `${cwd}\u0000${id}`
+  const [mode, setModeState] = useState<Mode>(
+    () => humanDrafts.get(key)?.mode ?? 'idle'
+  )
+  const [text, setTextState] = useState(() => humanDrafts.get(key)?.text ?? '')
+  const remember = (next: { mode: Mode; text: string }) => {
+    if (next.mode === 'idle' && next.text === '') humanDrafts.delete(key)
+    else humanDrafts.set(key, next)
+  }
+  const setMode = (next: Mode) => {
+    setModeState(next)
+    remember({ mode: next, text })
+  }
+  const setText = (next: string) => {
+    setTextState(next)
+    remember({ mode, text: next })
+  }
   const send = useMutation({
     mutationFn: async (kind: Exclude<Mode, 'idle'>) => {
       const result =
@@ -38,8 +54,9 @@ export function HumanAnswer({ cwd, id, row }: HumanAnswerProps) {
       return kind
     },
     onSuccess: kind => {
-      setMode('idle')
-      setText('')
+      setModeState('idle')
+      setTextState('')
+      humanDrafts.delete(key)
       void queryClient.invalidateQueries({ queryKey: ['beads'] })
       toast.success(
         kind === 'respond'
@@ -119,8 +136,9 @@ export function HumanAnswer({ cwd, id, row }: HumanAnswerProps) {
             data-testid={`human-cancel-${id}`}
             disabled={send.isPending}
             onClick={() => {
-              setMode('idle')
-              setText('')
+              setModeState('idle')
+              setTextState('')
+              humanDrafts.delete(key)
             }}
           >
             {t('beads.views.attention.human.cancel')}

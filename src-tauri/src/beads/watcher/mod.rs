@@ -191,6 +191,19 @@ impl WatcherState {
         Ok(())
     }
 
+    /// Replace the watcher for `repo_path` even when a live one covers
+    /// it: after `bd connect`/`disconnect` the workspace reads from
+    /// another backend, so the old baseline, poller and served reader
+    /// are of no use (wave 2027 A1 review).
+    pub fn restart(&self, app: AppHandle, repo_path: PathBuf) -> Result<(), String> {
+        let old = self.inner.lock().expect("watcher mutex poisoned").take();
+        if let Some(old) = old {
+            old.stop();
+        }
+        crate::beads::serve::forget(&repo_path);
+        self.attach(app, repo_path)
+    }
+
     fn has_live_watcher_for(&self, repo_path: &Path) -> bool {
         self.inner
             .lock()
@@ -497,6 +510,17 @@ pub async fn attach_watch_repo(
     repo_path: String,
 ) -> Result<(), String> {
     state.attach(app, PathBuf::from(repo_path))
+}
+
+/// Tauri command: start the watcher for `repo_path` afresh after its
+/// backend changed ([`WatcherState::restart`]).
+#[tauri::command]
+pub async fn restart_watch_repo(
+    app: AppHandle,
+    state: tauri::State<'_, WatcherState>,
+    repo_path: String,
+) -> Result<(), String> {
+    state.restart(app, PathBuf::from(repo_path))
 }
 
 /// Tauri command: send the active watcher's current snapshot again as

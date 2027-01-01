@@ -438,6 +438,40 @@ describe('useIssueFieldUpdate — the detail', () => {
     )
   })
 
+  it('takes over the issue that failed, even after the view moved on', async () => {
+    const { Wrapper } = makeWrapper()
+    const held = { type: 'ClaimHeld', id: 'task-1', holder: 'agent-ada' }
+    mockBdUpdate
+      .mockResolvedValueOnce({ status: 'error', error: held })
+      .mockResolvedValueOnce({ status: 'error', error: held })
+    const { result, rerender } = renderHook(
+      ({ id }: { id: string }) =>
+        useIssueFieldUpdate({
+          cwd: CWD,
+          issueId: id,
+          buildInput: assigneeBuildInput,
+          applyToRow: assigneeApplyToRow,
+          applyToIssue: assigneeApplyToIssue,
+        }),
+      { wrapper: Wrapper, initialProps: { id: 'task-1' } }
+    )
+    await act(() => result.current.mutateAsync('bob').catch(() => undefined))
+    rerender({ id: 'task-2' })
+    const [, options] = mockToast.error.mock.calls[0] as [
+      string,
+      { action: { onClick: () => void } },
+    ]
+    act(() => options.action.onClick())
+    await waitFor(() => expect(mockBdUpdate).toHaveBeenCalledTimes(2))
+    expect(mockBdUpdate).toHaveBeenLastCalledWith(
+      CWD,
+      'task-1',
+      { assignee: 'bob', takeOver: true },
+      null
+    )
+    await waitFor(() => expect(mockToast.error).toHaveBeenCalledTimes(2))
+  })
+
   it('falls back to errorFallback when the error has no extractable message', async () => {
     const { Wrapper } = makeWrapper()
     mockBdUpdate.mockRejectedValue(undefined)

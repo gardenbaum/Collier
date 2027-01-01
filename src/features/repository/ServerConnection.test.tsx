@@ -9,7 +9,7 @@ const cmd = vi.hoisted(() => ({
   bdConnection: vi.fn(),
   bdConnect: vi.fn(),
   bdDisconnect: vi.fn(),
-  attachWatchRepo: vi.fn(),
+  restartWatchRepo: vi.fn(),
 }))
 vi.mock('@/lib/tauri-bindings', () => ({ commands: cmd }))
 
@@ -32,7 +32,7 @@ describe('ServerConnectionPanel', () => {
     for (const f of Object.values(cmd)) f.mockReset()
     toast.success.mockReset()
     toast.error.mockReset()
-    cmd.attachWatchRepo.mockResolvedValue({ status: 'ok', data: null })
+    cmd.restartWatchRepo.mockResolvedValue({ status: 'ok', data: null })
   })
 
   it('shows the server, the credential and that it answers', async () => {
@@ -97,9 +97,9 @@ describe('ServerConnectionPanel', () => {
     render(<ServerConnectionPanel cwd="/w" />)
     await user.click(await screen.findByTestId('server-disconnect'))
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
-    expect(cmd.attachWatchRepo).not.toHaveBeenCalled()
+    expect(cmd.restartWatchRepo).not.toHaveBeenCalled()
     await user.click(screen.getByTestId('server-disconnect'))
-    await waitFor(() => expect(cmd.attachWatchRepo).toHaveBeenCalledWith('/w'))
+    await waitFor(() => expect(cmd.restartWatchRepo).toHaveBeenCalledWith('/w'))
     expect(toast.success).toHaveBeenCalled()
   })
 })
@@ -107,7 +107,7 @@ describe('ServerConnectionPanel', () => {
 describe('ConnectToServer', () => {
   beforeEach(() => {
     for (const f of Object.values(cmd)) f.mockReset()
-    cmd.attachWatchRepo.mockRejectedValue(new Error('no watcher'))
+    cmd.restartWatchRepo.mockRejectedValue(new Error('no watcher'))
   })
 
   it('connects after bd checked the server, shows a refusal', async () => {
@@ -151,7 +151,7 @@ describe('ConnectToServer', () => {
         'http://127.0.0.1:47990'
       )
     )
-    await waitFor(() => expect(cmd.attachWatchRepo).toHaveBeenCalled())
+    await waitFor(() => expect(cmd.restartWatchRepo).toHaveBeenCalled())
     expect(screen.queryByTestId('server-connect-form')).not.toBeInTheDocument()
   })
 

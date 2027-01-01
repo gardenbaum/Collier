@@ -20,7 +20,11 @@ const mergeSlotQueryKey = (cwd: string) => ['beads', 'merge-slot', cwd] as const
 export function MergeSlotCard({ cwd }: { cwd: string }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [confirmRelease, setConfirmRelease] = useState(false)
+  // The slot a first click on Free armed: a second click frees only
+  // that slot (same workspace, same holder), never another one.
+  const [armed, setArmed] = useState<{ cwd: string; holder: string } | null>(
+    null
+  )
   const slot = useQuery({
     queryKey: mergeSlotQueryKey(cwd),
     queryFn: async () => {
@@ -36,12 +40,12 @@ export function MergeSlotCard({ cwd }: { cwd: string }) {
       throw result.error
     },
     onSuccess: data => {
-      setConfirmRelease(false)
+      setArmed(null)
       queryClient.setQueryData(mergeSlotQueryKey(cwd), data)
       void queryClient.invalidateQueries({ queryKey: ['beads'] })
     },
     onError: error => {
-      setConfirmRelease(false)
+      setArmed(null)
       toast.error(formatBdError(error))
     },
   })
@@ -63,6 +67,8 @@ export function MergeSlotCard({ cwd }: { cwd: string }) {
   if (!data) return null
   const busy = act.isPending
 
+  const confirmRelease =
+    armed !== null && armed.cwd === cwd && armed.holder === (data.holder ?? '')
   let status: string
   if (!data.exists) status = t('beads.views.agents.mergeSlot.none')
   else if (data.holder === null) status = t('beads.views.agents.mergeSlot.free')
@@ -140,7 +146,7 @@ export function MergeSlotCard({ cwd }: { cwd: string }) {
                 onClick={() =>
                   confirmRelease
                     ? act.mutate('release')
-                    : setConfirmRelease(true)
+                    : setArmed({ cwd, holder: data.holder ?? '' })
                 }
               >
                 {confirmRelease

@@ -68,6 +68,7 @@ vi.mock('@/lib/tauri-bindings', () => ({
       .mockResolvedValue({ status: 'ok', data: null }),
     attachWatchRepo: vi.fn().mockResolvedValue({ status: 'ok', data: null }),
     detachWatchRepo: vi.fn().mockResolvedValue({ status: 'ok', data: null }),
+    mcpSetContext: vi.fn().mockResolvedValue(null),
   },
 }))
 

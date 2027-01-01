@@ -67,6 +67,16 @@ describe('MergeSlotCard', () => {
     expect(mockAct).toHaveBeenCalledWith('/repo', 'release')
   })
 
+  it('forgets a pending confirmation when the workspace changes', async () => {
+    const user = userEvent.setup()
+    mockSlot.mockResolvedValue({ status: 'ok', data: slot({ holder: 'a' }) })
+    const { rerender } = render(<MergeSlotCard cwd="/repo" />)
+    await user.click(await screen.findByTestId('merge-slot-release'))
+    rerender(<MergeSlotCard cwd="/other" />)
+    await user.click(await screen.findByTestId('merge-slot-release'))
+    expect(mockAct).not.toHaveBeenCalled()
+  })
+
   it('queues up behind the holder and reports a failure', async () => {
     const user = userEvent.setup()
     mockSlot.mockResolvedValue({ status: 'ok', data: slot({ holder: 'a' }) })

@@ -10,8 +10,10 @@
  *   record (opt-in per workspace).
  *
  * The same event from two sources (a close in the snapshot and in the
- * journal) shows once: points with the same actor, kind and issue
- * within a minute are one point.
+ * journal) shows once: a point with the same actor, kind and issue
+ * within a minute as a point from another source is that point. Within
+ * one source every entry stays its own point (two tool calls in the
+ * same minute are two points).
  */
 import type { AuditEntry, IssueRow, JournalEntry } from '@/lib/bindings'
 
@@ -80,8 +82,12 @@ export function buildTimeline(input: TimelineInput): TimelineLane[] {
   const start = input.now - input.windowMs
   const titles = new Map(input.rows.map(row => [row.id, row.title]))
   const lanes = new Map<string, Map<string, TimelinePoint>>()
+  /** Which sources gave a point for a cross-source key. */
+  const sources = new Map<string, Set<string>>()
 
   const add = (
+    source: string,
+    uid: string,
     actor: string | null | undefined,
     time: string | null | undefined,
     kind: TimelineKind,
@@ -93,14 +99,17 @@ export function buildTimeline(input: TimelineInput): TimelineLane[] {
     if (!Number.isFinite(at) || at < start || at > input.now + FUTURE_SLACK_MS)
       return
     const id = issueId || null
-    const key = `${kind}|${id ?? ''}|${Math.floor(at / 60_000)}`
+    const same = `${actor}|${kind}|${id ?? ''}|${Math.floor(at / 60_000)}`
+    const from = sources.get(same)
+    if (from && [...from].some(other => other !== source)) return
+    if (from) from.add(source)
+    else sources.set(same, new Set([source]))
     let lane = lanes.get(actor)
     if (!lane) {
       lane = new Map()
       lanes.set(actor, lane)
     }
-    if (lane.has(key)) return
-    lane.set(key, {
+    lane.set(`${source}|${uid}`, {
       at,
       kind,
       issueId: id,
@@ -110,6 +119,8 @@ export function buildTimeline(input: TimelineInput): TimelineLane[] {
 
   for (const entry of input.journal)
     add(
+      'journal',
+      String(entry.seq),
       entry.actor,
       entry.at,
       journalKind(entry.op),
@@ -118,6 +129,8 @@ export function buildTimeline(input: TimelineInput): TimelineLane[] {
     )
   for (const entry of input.audit)
     add(
+      'audit',
+      entry.id,
       entry.actor,
       entry.createdAt,
       auditKind(entry),
@@ -125,9 +138,26 @@ export function buildTimeline(input: TimelineInput): TimelineLane[] {
       entry.toolName ?? entry.model
     )
   for (const row of input.rows) {
-    if (row.closed_at) add(row.assignee, row.closed_at, 'close', row.id, null)
+    if (row.closed_at)
+      add(
+        'rows',
+        `close|${row.id}`,
+        row.assignee,
+        row.closed_at,
+        'close',
+        row.id,
+        null
+      )
     if (row.heartbeat_at)
-      add(row.assignee, row.heartbeat_at, 'heartbeat', row.id, null)
+      add(
+        'rows',
+        `heartbeat|${row.id}`,
+        row.assignee,
+        row.heartbeat_at,
+        'heartbeat',
+        row.id,
+        null
+      )
   }
 
   const result: TimelineLane[] = []

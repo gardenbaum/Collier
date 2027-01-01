@@ -61,9 +61,6 @@ import {
   rowsMark,
 } from '@/lib/workspace-rows'
 
-/** Writes the person confirmed to send with `takeOver` (cwd + id). */
-const takeOvers = new Set<string>()
-
 function isClaimHeld(
   err: unknown
 ): err is { type: 'ClaimHeld'; id: string; holder: string } {
@@ -194,6 +191,23 @@ export function useIssueFieldUpdate<V>({
 
   const showKey = (id: string) => ['beads', 'show', cwd, id]
 
+  const takeOver = async (
+    writeCwd: string,
+    id: string,
+    input: UpdateInput
+  ): Promise<void> => {
+    const result = await commands.bdUpdate(writeCwd, id, input, null)
+    if (result.status === 'error') {
+      toast.error(formatError(result.error, errorFallback))
+      return
+    }
+    queryClient.setQueryData<Issue>(
+      ['beads', 'show', writeCwd, id],
+      result.data
+    )
+    void queryClient.invalidateQueries({ queryKey: ['beads'] })
+  }
+
   const mutation = useMutation<Issue, unknown, V, IssueFieldUpdateContext>({
     mutationFn: async (value: V) => {
       const id = idOf(value)
@@ -206,12 +220,10 @@ export function useIssueFieldUpdate<V>({
           ? applyToRow(current, value)
           : null
       if (state !== undefined && optimistic !== null) state.row = optimistic
-      const takeOver = takeOvers.delete(keyOf(cwd, id))
-      const input = buildInput(value)
       const result = await commands.bdUpdate(
         cwd,
         id,
-        takeOver ? { ...input, takeOver: true } : input,
+        buildInput(value),
         optimistic
       )
       if (result.status === 'ok') return result.data
@@ -247,13 +259,17 @@ export function useIssueFieldUpdate<V>({
       }
       logger.error(errorLogMessage, { err })
       if (isClaimHeld(err)) {
+        // The retry is bound to this write's workspace, issue and
+        // input, not to the hook: the view may show another issue by
+        // the time the person clicks.
         const id = idOf(value)
+        const input = { ...buildInput(value), takeOver: true }
+        const writeCwd = cwd
         toast.error(formatError(err, errorFallback), {
           action: {
             label: i18n.t('beads.common.takeOver'),
             onClick: () => {
-              takeOvers.add(keyOf(cwd, id))
-              mutation.mutate(value)
+              void takeOver(writeCwd, id, input)
             },
           },
         })

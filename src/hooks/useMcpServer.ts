@@ -56,15 +56,19 @@ export function useApplyMcpServer() {
   })
 }
 
-/** At launch: start the server when the preferences say it was on. */
+/** At launch: start the server when the preferences say it was on.
+ *  Only the first load of the preferences counts: a later change
+ *  (the person turning the server on) starts it through
+ *  `useApplyMcpServer`, and a second start here would replace it. */
 export function useMcpServerStartup() {
   const preferences = usePreferences().data
   const queryClient = useQueryClient()
   const started = useRef(false)
   useEffect(() => {
-    const settings = preferences?.mcp_server
-    if (started.current || !settings?.enabled) return
+    if (started.current || preferences === undefined) return
     started.current = true
+    const settings = preferences.mcp_server
+    if (!settings?.enabled) return
     void commands
       .mcpServerStart(settings.port, settings.token ?? null)
       .then(result => {
@@ -76,7 +80,9 @@ export function useMcpServerStartup() {
   }, [preferences, queryClient])
 }
 
-/** Tell the server which workspace, view and issue are open. */
+/** Tell the server which workspace, view and issue are open. Mounted
+ *  in `App`, which stays while a workspace closes, so a closed
+ *  workspace is reported as none. */
 export function useMcpContext() {
   const workspace = useWorkspaceStore(s => s.repoPath)
   const view = useWorkspaceStore(s => s.activeView)

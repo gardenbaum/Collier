@@ -260,9 +260,20 @@ async fn run_tool(app: &AppHandle, name: &str, args: &Value) -> Result<Value, St
             serde_json::to_value(issue.as_ref()).map_err(|e| e.to_string())
         }
         "collier_attention" | "collier_agents" => {
+            // `next` and agents with only ready work come from the
+            // ready set, resolved as the Ready view does (snapshot
+            // model where it is trusted, bd otherwise).
+            let now = chrono::Utc::now();
+            let ready_ids =
+                crate::beads::ready_blocked::ready_for(&app.state::<WatcherState>(), &workspace)
+                    .await
+                    .map_err(|e| format!("{e:?}"))?
+                    .into_iter()
+                    .map(|row| row.id)
+                    .collect();
             let request = InsightsRequest {
-                ready_ids: Vec::new(),
-                now_ms: chrono::Utc::now().timestamp_millis() as f64,
+                ready_ids,
+                now_ms: now.timestamp_millis() as f64,
                 next_limit: 3,
             };
             let rules = crate::beads::rules::current();

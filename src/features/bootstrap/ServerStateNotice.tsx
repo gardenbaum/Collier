@@ -26,6 +26,14 @@ export function ServerStateNotice({ cwd }: { cwd: string }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [down, setDown] = useState<{ cwd: string; error: string } | null>(null)
+  // A switch starts a new watcher, whose poll only reports a server
+  // that is (still) down. A notice kept from before could outlive the
+  // outage, so a switch forgets it.
+  const [shownCwd, setShownCwd] = useState(cwd)
+  if (shownCwd !== cwd) {
+    setShownCwd(cwd)
+    setDown(null)
+  }
 
   useEffect(() => {
     let active = true
@@ -46,7 +54,6 @@ export function ServerStateNotice({ cwd }: { cwd: string }) {
     }
   }, [cwd, queryClient])
 
-  // A notice from another workspace must not linger after a switch.
   if (!down || down.cwd !== cwd) return null
   return (
     <div

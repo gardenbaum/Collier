@@ -21,14 +21,16 @@ import { syncRemotesQueryKey } from '@/lib/remote-sync'
 
 const connectionKey = (cwd: string) => ['beads', 'connection', cwd] as const
 
-/** After bd switched the backend: watch again and read everything anew. */
+/** After bd switched the backend: start the watcher afresh (a live
+ *  one for the same folder would otherwise be kept with its old
+ *  poller and served reader) and read everything anew. */
 async function reattach(
   cwd: string,
   queryClient: ReturnType<typeof useQueryClient>
 ) {
   await commands
-    .attachWatchRepo(cwd)
-    .catch(err => logger.warn('Failed to re-attach watcher', { err }))
+    .restartWatchRepo(cwd)
+    .catch(err => logger.warn('Failed to restart watcher', { err }))
   await queryClient.invalidateQueries({ queryKey: ['beads'] })
   await queryClient.invalidateQueries({ queryKey: syncRemotesQueryKey(cwd) })
 }

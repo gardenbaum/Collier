@@ -20,11 +20,13 @@ const sleep = (ms: number) =>
  * Views that change outside what the watcher reads: remotes and sync
  * state, worktrees, gates (`bd list --all` hides them), swarm status
  * and provenance links (their own table, which neither the watcher nor
- * the server poll reads). Window focus rereads them for the active
- * workspace.
+ * the server poll reads), and the other repositories (`repos.additional`
+ * in config.yaml, which the watcher ignores). Window focus rereads them
+ * for the active workspace.
  */
 const OUTSIDE_WATCHER = new Set([
   'sync-status',
+  'repos',
   'worktrees',
   'gates',
   'swarms',

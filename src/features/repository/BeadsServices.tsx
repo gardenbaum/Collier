@@ -340,16 +340,20 @@ function AddService({ cwd }: { cwd: string }) {
 function SharedIssue({ cwd }: { cwd: string }) {
   const { t } = useTranslation()
   const [reference, setReference] = useState('')
-  const [issue, setIssue] = useState<Issue | null>(null)
+  // The card shows the reference that was looked up, not the field,
+  // which the person may have changed since.
+  const [shown, setShown] = useState<{ ref: string; issue: Issue } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const issue = shown?.issue ?? null
   const open = async () => {
+    const ref = reference.trim()
     setBusy(true)
     setError(null)
-    setIssue(null)
+    setShown(null)
     try {
-      const result = await commands.bdShowQualified(cwd, reference.trim())
-      if (result.status === 'ok') setIssue(result.data)
+      const result = await commands.bdShowQualified(cwd, ref)
+      if (result.status === 'ok') setShown({ ref, issue: result.data })
       else setError(formatError(result.error))
     } finally {
       setBusy(false)
@@ -375,6 +379,7 @@ function SharedIssue({ cwd }: { cwd: string }) {
             placeholder="//team/sv-12"
             autoComplete="off"
             spellCheck={false}
+            readOnly={busy}
             onChange={event => setReference(event.target.value)}
           />
         </label>
@@ -402,7 +407,9 @@ function SharedIssue({ cwd }: { cwd: string }) {
           className="flex flex-col gap-1 rounded-[var(--radius)] border border-[color:var(--border)] p-2"
         >
           <header className="flex flex-wrap items-center gap-2">
-            <span className="font-mono">{reference.trim()}</span>
+            <span data-testid="shared-issue-ref-shown" className="font-mono">
+              {shown?.ref}
+            </span>
             <span data-testid="shared-issue-status">{issue.status}</span>
             <span className="text-[color:var(--muted-foreground)]">
               P{issue.priority}

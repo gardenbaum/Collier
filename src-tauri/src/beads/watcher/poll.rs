@@ -295,7 +295,10 @@ pub(super) fn spawn_http_poll<S: EventSink>(refresher: Refresher<S>) {
                 }
                 HttpPollAction::FullRead => {
                     last_full = Instant::now();
-                    refresher.request(ChangeSignal::Touched);
+                    // A store write, so an empty diff still goes out as
+                    // a `store` batch: gates and other data outside the
+                    // issue list may have changed on the server.
+                    refresher.request(ChangeSignal::StoreWrite);
                 }
             }
             if probe.is_some() {

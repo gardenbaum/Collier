@@ -34,7 +34,6 @@ import { ServerStateNotice } from '@/features/bootstrap/ServerStateNotice'
 import { BdCompatibilityBanner } from '@/features/bootstrap/BdCompatibilityBanner'
 import { SchemaGateDialog } from '@/features/bootstrap/SchemaGateDialog'
 import { AgentNotifier } from '@/features/agents/AgentNotifier'
-import { useMcpContext } from '@/hooks/useMcpServer'
 import { IssueDetailDrawer } from '@/features/issues/IssueDetailDrawer'
 import { IssueDetailPane } from '@/features/issues/IssueDetailPane'
 import {
@@ -101,7 +100,6 @@ export function MainWindowContent() {
   // the detail opens as a drawer over the right half.
   const split = useSplitViewStore(s => splitOf(s, repoPath) !== null)
   const splitWide = useSplitWideWindow()
-  useMcpContext()
   const wide = wideWindow && (!split || splitWide)
   // Work-01 B: the detail sits beside the view; its width is kept.
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({

@@ -150,7 +150,20 @@ async function capture(name: string) {
 
 async function showView(view: string) {
   await (await sidebarView(view)).click()
-  await browser.pause(1200)
+  await browser.pause(300)
+  // Each view starts its own queries on mount; capture its loaded or
+  // empty state, not the loading placeholder, however slow the runner.
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        () =>
+          document.querySelector(
+            '[data-testid="loading-row"], [aria-busy="true"]'
+          ) === null
+      ),
+    { timeout: 20_000, timeoutMsg: `${view} kept loading` }
+  )
+  await browser.pause(900)
 }
 
 describe('visual regression', () => {
