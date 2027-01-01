@@ -327,6 +327,17 @@ cd src-tauri
 cargo test --lib embedded_writes -- --ignored --nocapture
 ```
 
+## End-to-end: simulated agents
+
+`tests/e2e/c9-simulated-agents.spec.ts` plays a coding agent against
+the E2E fixture while Collier is open: `bd` calls with
+`BD_ACTOR=agent-sim` claim an issue, label it `human`, then close it,
+and the spec waits for each step to show in the Agents view, «Needs
+you» and the timeline, with no click in between. Follow it for new
+agent features: drive bd from the test process, assert what the
+person sees, and put the issue back in `after` so the fixture's
+status counts stay the same for the other specs.
+
 ## Adding New Command Mocks
 
 When adding new Tauri commands, update `src/test/setup.ts`:

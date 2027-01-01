@@ -27,6 +27,8 @@ import { useAgentOverview } from '@/hooks/useAgentOverview'
 import { ReleaseClaim } from './ReleaseClaim'
 import { MergeSlotCard } from './MergeSlotCard'
 import { FormulaRunsCard } from './FormulaRunsCard'
+import { AgentTimeline } from './AgentTimeline'
+import { useBeadList } from '@/hooks/useBeadList'
 
 export interface AgentsViewProps {
   cwd: string
@@ -104,6 +106,7 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
   const { t } = useTranslation()
   const { agents, parallel, isLoading, error, now, orphanHours } =
     useAgentOverview(cwd)
+  const list = useBeadList(cwd)
   const idle = !isLoading && error == null
   const rows = toRows(agents, parallel, idle)
 
@@ -207,6 +210,11 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
 
       <MergeSlotCard cwd={cwd} />
       <FormulaRunsCard cwd={cwd} onOpenIssue={onOpenIssue} />
+      <AgentTimeline
+        cwd={cwd}
+        rows={list.data ?? []}
+        onOpenIssue={onOpenIssue}
+      />
 
       {error != null ? (
         <p

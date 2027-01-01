@@ -312,6 +312,14 @@ on them; click a step to open it. When every step is done but the run
 itself is still open (`bd mol stale`), **Close run** closes its root
 issue. The card is hidden while no run is open.
 
+**Timeline** shows who did what in the last hour, 8 hours, 24 hours or
+7 days: one lane per person or agent, with a dot for each claim,
+close, comment, other change, heartbeat and tool call (red when the
+tool call failed). Point at a dot to see what it was and when; click
+it to open the issue. Closes and heartbeats come from the issues
+themselves; claims, comments and tool calls appear once the journal
+or the agent log is on (Activity view).
+
 **All issues** shows the filtered issues as a **List** or a **Board**
 (switch above the issues; Collier remembers the choice). The board has
 one column per status, custom statuses included. Drag a card to
