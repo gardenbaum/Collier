@@ -2,7 +2,7 @@
   "name": "collier",
   "description": "A desktop graphical user interface for Beads.",
   "private": true,
-  "version": "0.7.6",
+  "version": "0.7.7",
   "type": "module",
   "author": "Fabian Baumgartner",
   "copyright": "Copyright © 2025-2026 Fabian Baumgartner and Collier contributors. MIT License.",
