@@ -49,6 +49,7 @@ import { useUIStore } from '@/store/ui-store'
 import { EmptyState } from '@/components/atoms'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ConnectToServer, ServerConnectionPanel } from './ServerConnection'
 
 export interface SyncStatusViewProps {
   /** Repository root passed to bd. */
@@ -208,7 +209,9 @@ function storageLabel(
   const host = storage.serverHost
     ? `${storage.serverHost}${storage.serverPort != null ? `:${storage.serverPort}` : ''}`
     : null
-  const target = [host, storage.database].filter(Boolean).join(' · ')
+  const target = [host ?? storage.httpUrl, storage.database]
+    .filter(Boolean)
+    .join(' · ')
   return t(`beads.sync.storage.${storage.mode}`, { target })
 }
 
@@ -413,8 +416,13 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
             {formatError(error)}
           </span>
         </div>
+      ) : data.storage.mode === 'http' ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <ServerConnectionPanel cwd={cwd} />
+        </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <ConnectToServer cwd={cwd} />
           <dl
             data-testid="sync-summary"
             className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4 border-b border-[color:var(--border)] p-4"

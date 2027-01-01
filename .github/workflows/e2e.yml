@@ -492,6 +492,7 @@ jobs:
           cargo test --lib -- --ignored
           sync_round_trip
           server_mode_poll_reports_a_remote_write
+          http_poll_reports_a_write_from_another_client
           embedded_writes_are_reported
 
       - name: Endurance short run (F04 structural limits)

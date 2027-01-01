@@ -136,6 +136,19 @@ struct RawPushState {
 #[tauri::command]
 pub async fn bd_sync_status(cwd: String) -> BdResult<SyncStatus> {
     let path = PathBuf::from(&cwd);
+    let storage = storage::read_storage(&path);
+    if storage.mode == storage::StorageMode::Http {
+        // A `bd connect` workspace has no Dolt of its own: no branch,
+        // no working set, no remotes. The server is the state.
+        return Ok(SyncStatus {
+            branch: String::new(),
+            commit: String::new(),
+            uncommitted_issues: 0,
+            remotes: Vec::new(),
+            last_push: None,
+            storage,
+        });
+    }
     let vc: RawVcStatus =
         runner::run_bd_envelope(&["--readonly", "vc", "status", "--json"], &path).await?;
     let remotes: Option<Vec<RawRemote>> =
@@ -147,7 +160,7 @@ pub async fn bd_sync_status(cwd: String) -> BdResult<SyncStatus> {
         uncommitted_issues: count_uncommitted(diff)?,
         remotes: remotes_from_raw(remotes),
         last_push: read_last_push(&path),
-        storage: storage::read_storage(&path),
+        storage,
     })
 }
 
@@ -156,6 +169,9 @@ pub async fn bd_sync_status(cwd: String) -> BdResult<SyncStatus> {
 /// only need to know whether and where to sync.
 #[tauri::command]
 pub async fn bd_sync_remotes(cwd: String) -> BdResult<Vec<SyncRemote>> {
+    if storage::read_storage(Path::new(&cwd)).mode == storage::StorageMode::Http {
+        return Ok(Vec::new());
+    }
     let remotes: Option<Vec<RawRemote>> = runner::run_bd_envelope(
         &["--readonly", "dolt", "remote", "list", "--json"],
         Path::new(&cwd),

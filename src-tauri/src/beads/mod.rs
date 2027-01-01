@@ -1,6 +1,7 @@
 pub mod adapter;
 pub mod audit;
 pub mod compact;
+pub mod connect;
 pub mod detect;
 pub mod duplicates;
 pub mod envelope;

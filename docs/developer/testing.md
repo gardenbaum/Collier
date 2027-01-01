@@ -278,6 +278,12 @@ first one's watcher through the 5 s server poll alone: a
 that find no change. Run it after touching the watcher's poll,
 `read_issues_via_bd` or server-mode detection.
 
+`http_poll_reports_a_write_from_another_client` does the same for a
+`bd connect` workspace (bd ≥ 1.5 and `dolt`, about 6 s): a server
+workspace on bd's own Dolt server, `bd serve --addr 127.0.0.1:<port>` in
+front of it, a second folder connected to that URL; a `bd create` in the
+server workspace must reach the client's watcher through the HTTP poll.
+
 To check the same path in the running app: start a `dolt sql-server` the
 same way, `bd init --server --external --server-host 127.0.0.1
 --server-port <port>` in a scratch directory, open that directory in

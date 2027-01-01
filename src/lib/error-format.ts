@@ -26,6 +26,15 @@ import type { BdError } from '@/lib/tauri-bindings'
 export function formatError(err: unknown, fallback?: string): string {
   if (err && typeof err === 'object' && 'type' in err) {
     const e = err as BdErrorFields & { type: string }
+    // bd 1.5 over `bd connect`: some operations (Dolt history, branches,
+    // remotes, the events journal) need a local database.
+    if (
+      [e.stderr, e.stdout, e.message].some(text =>
+        text?.includes('not supported by the http backend')
+      )
+    ) {
+      return i18n.t('errors.bd.notOnServer')
+    }
     if (e.type === 'NonZeroExit' && e.stderr) {
       return i18n.t('errors.bdFailed', { stderr: e.stderr })
     }

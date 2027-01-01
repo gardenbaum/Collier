@@ -26,6 +26,10 @@ pub enum StorageMode {
     SharedServer,
     /// bd's per-workspace proxy in front of a child or external server.
     ProxiedServer,
+    /// No local database: `bd connect` pointed the workspace at a
+    /// `bd serve` (or hosted beads) URL, and every bd call goes over
+    /// HTTP (bd 1.5, `metadata.json` backend `http`).
+    Http,
 }
 
 /// Storage facts for the sync view. Host, port and database are only
@@ -37,6 +41,9 @@ pub struct StorageInfo {
     pub server_host: Option<String>,
     pub server_port: Option<u16>,
     pub database: Option<String>,
+    /// The server a `bd connect` workspace talks to
+    /// (`.beads/http_target.json`), for [`StorageMode::Http`] only.
+    pub http_url: Option<String>,
 }
 
 impl StorageInfo {
@@ -178,7 +185,9 @@ pub fn read_storage(repo_path: &Path) -> StorageInfo {
         || config_value(&config, "dolt.shared-server")
             .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
 
-    let mode = if !backend.is_empty() && backend != "dolt" {
+    let mode = if backend == "http" {
+        StorageMode::Http
+    } else if !backend.is_empty() && backend != "dolt" {
         StorageMode::Embedded
     } else if shared {
         StorageMode::SharedServer
@@ -198,7 +207,10 @@ pub fn read_storage(repo_path: &Path) -> StorageInfo {
         StorageMode::Embedded
     };
 
-    let server = mode != StorageMode::Embedded;
+    let server = !matches!(mode, StorageMode::Embedded | StorageMode::Http);
+    let http_url = (mode == StorageMode::Http)
+        .then(|| http_target_url(&beads_dir))
+        .flatten();
     StorageInfo {
         mode,
         server_host: if server {
@@ -207,8 +219,25 @@ pub fn read_storage(repo_path: &Path) -> StorageInfo {
             None
         },
         server_port: if server { port } else { None },
-        database,
+        database: if mode == StorageMode::Http {
+            None
+        } else {
+            database
+        },
+        http_url,
     }
+}
+
+/// `url` of `.beads/http_target.json`, which `bd connect` writes.
+fn http_target_url(beads_dir: &Path) -> Option<String> {
+    let raw = std::fs::read_to_string(beads_dir.join("http_target.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    value
+        .get("url")
+        .and_then(|u| u.as_str())
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(str::to_owned)
 }
 
 /// SQL user and password for the workspace's Dolt server, the way bd
@@ -278,6 +307,25 @@ mod tests {
     }
 
     #[test]
+    fn a_bd_connect_workspace_talks_http() {
+        let ws = workspace(Some(r#"{"database":"beads.db","backend":"http"}"#), None);
+        std::fs::write(
+            ws.path().join(".beads/http_target.json"),
+            r#"{"url":"http://127.0.0.1:47990","protocol":"v0"}"#,
+        )
+        .expect("write");
+        let info = read_storage(ws.path());
+        assert_eq!(info.mode, StorageMode::Http);
+        assert!(info.is_server());
+        assert_eq!(info.http_url.as_deref(), Some("http://127.0.0.1:47990"));
+        assert_eq!(info.server_host, None);
+        assert_eq!(info.database, None);
+        // Without the sidecar the mode stands, the URL is unknown.
+        std::fs::remove_file(ws.path().join(".beads/http_target.json")).expect("rm");
+        assert_eq!(read_storage(ws.path()).http_url, None);
+    }
+
+    #[test]
     fn classifies_remote_urls() {
         let cases = [
             ("git+https://github.com/me/repo.git", RemoteKind::Git),
@@ -315,6 +363,7 @@ mod tests {
         assert_eq!(info.server_host, None);
         assert_eq!(info.database.as_deref(), Some("Collier"));
         assert!(!info.is_server());
+        assert_eq!(info.http_url, None);
 
         let empty = workspace(None, None);
         assert_eq!(read_storage(empty.path()).mode, StorageMode::Embedded);

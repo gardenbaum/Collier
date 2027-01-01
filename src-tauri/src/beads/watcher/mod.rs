@@ -386,7 +386,11 @@ pub fn spawn_watcher(
     // produces a change tick, which the refresher runs after this read.
     refresher.request(ChangeSignal::Touched);
 
-    if is_remote_dolt_workspace(&repo_path) {
+    if is_http_workspace(&repo_path) {
+        // No local database and no `bd sql`: ask the server for its
+        // newest change instead of Dolt's table hashes (wave 2027 A1).
+        spawn_http_poll(refresher.clone());
+    } else if is_remote_dolt_workspace(&repo_path) {
         spawn_remote_poll(refresher.clone());
         // Tempo-01 package 3: full reads over `bd serve` from now on;
         // until it answers (or if it never does) the CLI reads.
@@ -1976,6 +1980,89 @@ mod tests {
         wait_for_event(&sink, interval + Duration::from_secs(10), |event, p| {
             event == WATCHER_BATCH_EVENT
                 && (p["kind"] == "store" || p["upserts"][0]["comment_count"] == 1)
+        });
+        refresher.inner.stopped.store(true, Ordering::SeqCst);
+    }
+
+    /// Wave 2027 A1: a `bd connect` workspace has no local database, so
+    /// a write by another client reaches Collier only through the HTTP
+    /// poll. Server workspace on bd's own Dolt server, `bd serve` in
+    /// front of it, a second folder connected to that URL. Ignored by
+    /// default (needs `dolt` and bd ≥ 1.5, ~20 s); see
+    /// docs/developer/testing.md.
+    #[test]
+    #[ignore = "needs dolt and bd >= 1.5 on PATH; see docs/developer/testing.md"]
+    fn http_poll_reports_a_write_from_another_client() {
+        use std::process::{Command, Stdio};
+        if which::which("dolt").is_err() || which::which("bd").is_err() {
+            eprintln!("SKIP: dolt or bd not on PATH");
+            return;
+        }
+        let bd_in = |dir: &Path| {
+            let mut cmd = Command::new("bd");
+            cmd.current_dir(dir).env_remove("BD_SYNC_REMOTE");
+            cmd
+        };
+        let tmp = TempDir::new().expect("tempdir");
+        let server = tmp.path().join("server");
+        let client = tmp.path().join("client");
+        for dir in [&server, &client] {
+            fs::create_dir_all(dir).expect("mkdir");
+            run_ok(Command::new("git").args(["init", "-q"]).current_dir(dir));
+        }
+        if !bd_in(&client)
+            .args(["connect", "--help"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            eprintln!("SKIP: this bd has no `bd connect` (needs 1.5)");
+            return;
+        }
+        run_ok(bd_in(&server).args(["init", "--server", "-p", "hp", "--quiet"]));
+        let id = run_ok(bd_in(&server).args(["create", "Served issue", "--silent"]));
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|l| l.local_addr())
+            .expect("free port")
+            .port();
+        let addr = format!("127.0.0.1:{port}");
+        let _serve = DoltServer(
+            bd_in(&server)
+                .args(["serve", "--addr", &addr])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("start bd serve"),
+        );
+        let up_by = Instant::now() + Duration::from_secs(30);
+        while std::net::TcpStream::connect(&addr).is_err() {
+            assert!(Instant::now() < up_by, "bd serve never listened on {addr}");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        run_ok(bd_in(&client).args(["connect", &format!("http://{addr}")]));
+        assert!(
+            is_http_workspace(&client),
+            "bd connect must switch to HTTP polling"
+        );
+
+        let (refresher, sink) = recording_refresher(&client);
+        refresher.request(ChangeSignal::Touched);
+        spawn_http_poll(refresher.clone());
+        wait_for_event(&sink, Duration::from_secs(30), |event, p| {
+            event == WATCHER_BATCH_EVENT
+                && p["kind"] == "baseline"
+                && p["upserts"][0]["id"] == id.as_str()
+        });
+        sink.take();
+
+        let other = run_ok(bd_in(&server).args(["create", "From another client", "--silent"]));
+        let interval = remote_poll::poll_interval(remote_poll::Activity::Background);
+        wait_for_event(&sink, interval + Duration::from_secs(15), |event, p| {
+            event == WATCHER_BATCH_EVENT
+                && p["upserts"]
+                    .as_array()
+                    .is_some_and(|rows| rows.iter().any(|r| r["id"] == other.as_str()))
         });
         refresher.inner.stopped.store(true, Ordering::SeqCst);
     }
