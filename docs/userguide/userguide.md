@@ -113,8 +113,9 @@ Press **Cmd+,** to open preferences. They have five pages:
   automatic sync, the settings file and reset to defaults.
   **Export…** saves all settings to a JSON file, **Import…** loads
   such a file, for example on another computer. The file leaves out
-  your recent folders and the MCP token; an import keeps the ones of
-  this computer.
+  your recent folders and the MCP token; an import keeps the recent
+  folders and the MCP server settings (on or off, port, token) of this
+  computer.
 - **Appearance**: theme (Light, Dark or System) and language.
 - **Agents**:
   - **Agent notifications**: a desktop notification when an agent asks

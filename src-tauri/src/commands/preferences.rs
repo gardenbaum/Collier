@@ -164,10 +164,9 @@ fn merge_imported(text: &str, current: &AppPreferences) -> Result<AppPreferences
     validate_agent_notifications(imported.agent_notifications.as_deref())?;
     imported.rules = imported.rules.sanitized();
     imported.recent_repos = current.recent_repos.clone();
-    let token = current.mcp_server.as_ref().and_then(|m| m.token.clone());
-    if let Some(mcp) = imported.mcp_server.as_mut() {
-        mcp.token = token;
-    }
+    // The MCP server is a listener on this machine (port, token, on or
+    // off): an import never starts, stops or moves it.
+    imported.mcp_server = current.mcp_server.clone();
     Ok(imported)
 }
 
@@ -229,6 +228,10 @@ mod tests {
     fn import_keeps_this_machines_folders_and_token() {
         let mut other = portable(with_token("theirs"));
         other.theme = "dark".into();
+        if let Some(mcp) = other.mcp_server.as_mut() {
+            mcp.enabled = !mcp.enabled;
+            mcp.port = 5000;
+        }
         other.language = Some("fr".into());
         let text = serde_json::to_string(&SettingsFile {
             collier_settings: 1,
@@ -239,7 +242,7 @@ mod tests {
         assert_eq!(merged.theme, "dark");
         assert_eq!(merged.language.as_deref(), Some("fr"));
         assert_eq!(merged.recent_repos, vec!["/here".to_string()]);
-        assert_eq!(merged.mcp_server.unwrap().token.as_deref(), Some("mine"));
+        assert_eq!(merged.mcp_server, with_token("mine").mcp_server);
     }
 
     #[test]

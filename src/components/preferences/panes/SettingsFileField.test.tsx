@@ -147,4 +147,21 @@ describe('SettingsFileField', () => {
     expect(mockToast.success).not.toHaveBeenCalled()
     expect(cmd.updateQuickPaneShortcut).not.toHaveBeenCalled()
   })
+
+  it('registers the old shortcut again when the import cannot be saved', async () => {
+    dialog.open.mockResolvedValue('/tmp/s.json')
+    cmd.importPreferences.mockResolvedValue({
+      status: 'ok',
+      data: { ...here, quick_pane_shortcut: 'CommandOrControl+Alt+K' },
+    })
+    save.mutateAsync.mockRejectedValueOnce(new Error('disk full'))
+    render(<SettingsFileField disabled={false} />)
+    await userEvent.click(screen.getByTestId('settings-import'))
+    await waitFor(() =>
+      expect(cmd.updateQuickPaneShortcut).toHaveBeenLastCalledWith(
+        'CommandOrControl+Shift+P'
+      )
+    )
+    expect(cmd.updateQuickPaneShortcut).toHaveBeenCalledTimes(2)
+  })
 })

@@ -16,6 +16,8 @@ use crate::beads::{runner, BdError, BdResult};
 /// The sample's issues, in `bd export` JSONL form.
 const SAMPLE_ISSUES: &str = include_str!("sample-project.jsonl");
 const SAMPLE_DIR: &str = "sample-project";
+/// Marker in the sample folder: the issues are in.
+const SAMPLE_DONE: &str = ".collier-sample-complete";
 const SAMPLE_PREFIX: &str = "demo";
 
 /// A prefix bd accepts: lowercase letters, digits and dashes, starting
@@ -117,8 +119,16 @@ pub async fn create_sample_in(
 ) -> BdResult<String> {
     let dir = base.join(SAMPLE_DIR);
     let path = dir.to_string_lossy().into_owned();
-    if dir.join(".beads").exists() {
+    // Written only after the import: a first attempt that stopped half
+    // way starts over instead of leaving an empty sample.
+    let done = dir.join(SAMPLE_DONE);
+    if done.exists() {
         return Ok(path);
+    }
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| BdError::IoError {
+            message: format!("clear unfinished {path}: {e}"),
+        })?;
     }
     std::fs::create_dir_all(&dir).map_err(|e| BdError::IoError {
         message: format!("create {path}: {e}"),
@@ -133,6 +143,9 @@ pub async fn create_sample_in(
     let imported = runner::run_bd_locked(write_lock, &["import", file_arg.as_str()], &dir).await;
     let _ = std::fs::remove_file(&file);
     imported?;
+    std::fs::write(&done, "").map_err(|e| BdError::IoError {
+        message: format!("mark {path} complete: {e}"),
+    })?;
     Ok(path)
 }
 

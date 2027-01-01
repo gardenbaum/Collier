@@ -53,6 +53,8 @@ export function SettingsFileField({ disabled }: { disabled: boolean }) {
     const file = await openDialog({ multiple: false, filters: JSON_FILTER })
     if (typeof file !== 'string') return
     setBusy(true)
+    const oldShortcut = preferences.quick_pane_shortcut ?? null
+    let reregistered = false
     try {
       const result = await commands.importPreferences(file)
       if (result.status === 'error') {
@@ -71,6 +73,8 @@ export function SettingsFileField({ disabled }: { disabled: boolean }) {
             error: registered.error,
           })
           imported.quick_pane_shortcut = preferences.quick_pane_shortcut
+        } else {
+          reregistered = true
         }
       }
       await savePreferences.mutateAsync(imported)
@@ -78,8 +82,10 @@ export function SettingsFileField({ disabled }: { disabled: boolean }) {
       await initializeLanguage(imported.language ?? null)
       toast.success(t('preferences.general.imported'))
     } catch (error) {
-      // useSavePreferences already surfaced the error toast.
+      // useSavePreferences already surfaced the error toast. The saved
+      // shortcut stays the old one, so the OS must use it again.
       logger.error('Failed to import settings', { error })
+      if (reregistered) await commands.updateQuickPaneShortcut(oldShortcut)
     } finally {
       setBusy(false)
     }
