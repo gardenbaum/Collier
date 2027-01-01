@@ -28,6 +28,7 @@ import {
 import { initializeCommandSystem } from './lib/commands'
 import { buildAppMenu, setupMenuLanguageListener } from './lib/menu'
 import { initializeLanguage } from './i18n/language-init'
+import { useMcpServerStartup } from './hooks/useMcpServer'
 import { logger } from './lib/logger'
 import { cleanupOldFiles } from './lib/recovery'
 import { commands } from './lib/tauri-bindings'
@@ -143,6 +144,8 @@ function App() {
   const setRepoPath = useWorkspaceStore(s => s.setRepoPath)
   // `collier://issue/<id>` links, on the start screen too.
   useDeepLinks()
+  // Wave 2027 C7: the MCP server comes back on when it was on.
+  useMcpServerStartup()
 
   // M4: wire the per-workspace stores (filter, sort, scroll position)
   // to the workspace-store so a `switchWorkspace` / `setRepoPath`

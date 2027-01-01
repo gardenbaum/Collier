@@ -268,6 +268,18 @@ export const commands = {
 	 * a remote-backed database (`push`).
 	 */
 	bdMigrateSchema: (cwd: string, force: boolean, push: boolean, options?: InvokeOptions) => typedError<MigrationOutcome, BdError>(__TAURI_INVOKE("bd_migrate_schema", { cwd, force, push }, options)),
+	/** Current status. */
+	mcpServerStatus: (options?: InvokeOptions) => __TAURI_INVOKE<McpServerStatus>("mcp_server_status", undefined, options),
+	/**
+	 * Start the server on `127.0.0.1:port` (restart if running). Without
+	 * a `token` a new one is made; the answer carries it so the
+	 * preferences can keep it.
+	 */
+	mcpServerStart: (port: number, token: string | null, options?: InvokeOptions) => typedError<McpServerStatus, BdError>(__TAURI_INVOKE("mcp_server_start", { port, token }, options)),
+	/** Stop the server. */
+	mcpServerStop: (options?: InvokeOptions) => __TAURI_INVOKE<McpServerStatus>("mcp_server_stop", undefined, options),
+	/** The frontend reports what the person has open. */
+	mcpSetContext: (context: UiContext, options?: InvokeOptions) => __TAURI_INVOKE<void>("mcp_set_context", { context }, options),
 	/** `bd dolt pull`: takes a migration another clone already pushed. */
 	bdMigrateAdopt: (cwd: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_migrate_adopt", { cwd }, options)),
 	/**
@@ -1036,6 +1048,11 @@ export type AppPreferences = {
 	 *  `None` means `"background"` (wave 2027 C6).
 	 */
 	agent_notifications?: string | null,
+	/**
+	 *  Collier's read-only MCP server for agents (wave 2027 C7).
+	 *  `None` = never set up (off).
+	 */
+	mcp_server?: McpServerSettings | null,
 };
 
 /**
@@ -2068,6 +2085,25 @@ export type LogLine = {
 	source?: string | null,
 };
 
+/**
+ *  Settings of the MCP server. The token is kept so agent configs
+ *  keep working across restarts; a new one is made when it is empty.
+ */
+export type McpServerSettings = {
+	enabled: boolean,
+	port: number,
+	token?: string | null,
+};
+
+/**  What the preferences show. */
+export type McpServerStatus = {
+	running: boolean,
+	port?: number | null,
+	/**  `http://127.0.0.1:<port>/mcp` while running. */
+	url?: string | null,
+	token?: string | null,
+};
+
 export type Memory = {
 	key: string,
 	content: string,
@@ -2636,6 +2672,13 @@ export type TokenSource =
 "github_cli" | 
 /**  `github.token` in bd's user config. */
 "bd_config" | "missing";
+
+/**  What the person has open in Collier, pushed by the frontend. */
+export type UiContext = {
+	workspace?: string | null,
+	view?: string | null,
+	selectedIssue?: string | null,
+};
 
 /**
  *  Input struct for `bd update <id> <flags> --json`.

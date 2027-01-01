@@ -48,6 +48,8 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-mcp-bridge = "0.13"
 log = "0.4"
 regex = "1"
+# Token of the MCP server (wave 2027 C7); already in the tree via tauri.
+getrandom = "0.3"
 
 # SHA-256 fingerprint for the updater pubkey (commands/app_metadata.rs).
 # Used to assert "a pubkey is configured" from the E2E suite without
@@ -61,7 +63,7 @@ sha2 = "0.11"
 # `process` for tokio::process::Command, `time` for timeout, `io-util`
 # for stdin writing, `rt` + `macros` for #[tokio::test] in unit tests.
 # `sync` for the per-repo write mutex in `beads::lock`.
-tokio = { version = "1", features = ["process", "time", "io-util", "rt", "macros", "sync"] }
+tokio = { version = "1", features = ["process", "time", "io-util", "rt", "macros", "sync", "net"] }
 
 # PATH lookup for the `bd` binary (first step of `runner::resolve_bd_path`).
 # Picked over a hand-rolled PATH walk — the crate handles platform quirks

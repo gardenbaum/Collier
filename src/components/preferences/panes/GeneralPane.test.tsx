@@ -306,6 +306,18 @@ describe('GeneralPane', () => {
       })
     })
 
+    it('logs a failed save of the agent notification mode', async () => {
+      const { user, saveMutation } = setupLoaded()
+      saveMutation.mutateAsync.mockRejectedValueOnce(new Error('disk full'))
+      await user.selectOptions(screen.getByTestId('agent-notifications'), 'off')
+      await waitFor(() =>
+        expect(saveMutation.mutateAsync).toHaveBeenCalledWith({
+          ...stablePreferences,
+          agent_notifications: 'off',
+        })
+      )
+    })
+
     it('saves null when switched off', async () => {
       const { user, saveMutation } = setupLoaded({
         ...stablePreferences,

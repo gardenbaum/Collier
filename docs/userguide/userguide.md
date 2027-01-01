@@ -102,6 +102,15 @@ Press **Cmd+,** to open preferences:
   opens. **Only when Collier is in the background** (the default),
   **Always**, or **Off**. What was already there when a workspace
   opened is not announced.
+- **Advanced → Agents → MCP server for agents**: lets agents such as
+  Claude Code ask Collier, over MCP, what you have open (workspace,
+  view, selected issue), what waits for you («Needs you»), who works
+  on what, and one issue as Collier holds it. Read only; to change
+  issues agents keep using bd. It listens on this computer only
+  (`127.0.0.1`, port 47931 unless you pick another) and every request
+  needs the token shown there; **Copy command** gives the
+  `claude mcp add …` line to connect Claude Code once. Off by default;
+  when on, it starts again with Collier.
 
 ### Native Menus
 

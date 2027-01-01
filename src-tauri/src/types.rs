@@ -60,6 +60,20 @@ pub struct AppPreferences {
     /// `None` means `"background"` (wave 2027 C6).
     #[serde(default)]
     pub agent_notifications: Option<String>,
+    /// Collier's read-only MCP server for agents (wave 2027 C7).
+    /// `None` = never set up (off).
+    #[serde(default)]
+    pub mcp_server: Option<McpServerSettings>,
+}
+
+/// Settings of the MCP server. The token is kept so agent configs
+/// keep working across restarts; a new one is made when it is empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct McpServerSettings {
+    pub enabled: bool,
+    pub port: u16,
+    #[serde(default)]
+    pub token: Option<String>,
 }
 
 impl Default for AppPreferences {
@@ -73,6 +87,7 @@ impl Default for AppPreferences {
             auto_sync_minutes: None,
             rules: crate::beads::rules::RuleSettings::default(),
             agent_notifications: None,
+            mcp_server: None,
         }
     }
 }

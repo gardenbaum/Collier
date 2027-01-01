@@ -42,6 +42,13 @@ describe('formatError', () => {
       expect(formatError(err)).toBe('Permission denied: /etc')
     })
 
+    it('names the holder of a claim bd refused to reassign', () => {
+      expect(
+        formatError({ type: 'ClaimHeld', id: 'ws-1', holder: 'agent-ada' })
+      ).toContain('agent-ada')
+      expect(formatError({ type: 'ClaimHeld' })).toContain('?')
+    })
+
     it('returns the type discriminator for unknown variants', () => {
       expect(formatError({ type: 'SomethingNew' })).toBe('SomethingNew')
     })

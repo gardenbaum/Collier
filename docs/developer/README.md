@@ -29,6 +29,7 @@ Technical documentation for building and extending this app. These docs describe
 | [UI Patterns](./ui-patterns.md)            | CSS architecture, shadcn/ui components      |
 | [Internationalization](./i18n-patterns.md) | Translation system, adding languages        |
 | [Notifications](./notifications.md)        | Toast and native notifications              |
+| [MCP server](./mcp-server.md)              | Read-only MCP server for agents             |
 | [Cross-Platform](./cross-platform.md)      | Platform detection, OS-specific adaptations |
 
 ## Data & Storage
