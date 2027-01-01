@@ -506,7 +506,7 @@ describe('EpicView', () => {
       }
     })
 
-    it('exposes the epic title via aria-label on the treeitem', async () => {
+    it('names the treeitem by the epic title', async () => {
       mockBdList.mockResolvedValue({
         status: 'ok',
         data: [makeEpic({ id: 'epic-auth', title: 'Authentication' })],
@@ -520,7 +520,7 @@ describe('EpicView', () => {
       })
 
       const row = screen.getByTestId('epic-row')
-      expect(row.getAttribute('aria-label')).toContain('Authentication')
+      expect(row).toHaveAccessibleName('Authentication')
     })
   })
 

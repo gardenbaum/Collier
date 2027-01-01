@@ -171,7 +171,6 @@ export function WorkspaceSwitcher({
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger
           data-testid="workspace-switcher-trigger"
-          aria-label={t('workspace.switcherLabel')}
           className={cn(
             'group flex items-center gap-1.5 rounded-[var(--radius)] px-2 py-1 text-left',
             'hover:bg-[color:var(--accent)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[color:var(--ring)]',
@@ -182,6 +181,7 @@ export function WorkspaceSwitcher({
             className="size-3.5 text-[color:var(--muted-foreground)] group-data-[state=open]:text-[color:var(--foreground)]"
             aria-hidden
           />
+          <span className="sr-only">{t('workspace.switcherLabel')}: </span>
           <div className="flex flex-col leading-tight">
             <span
               className="text-xs font-semibold text-[color:var(--foreground)] tracking-tight"

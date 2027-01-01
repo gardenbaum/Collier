@@ -139,7 +139,7 @@ export function CommandPalette() {
                 data-issue-id={issue.id}
                 onSelect={() => handleIssueSelect(issue.id)}
               >
-                <span className="shrink-0 whitespace-nowrap font-mono text-2xs text-muted-foreground">
+                <span className="shrink-0 whitespace-nowrap font-mono text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-[color:var(--accent-foreground)]">
                   {issue.id}
                 </span>
                 <span className="ml-2 min-w-0 truncate">{issue.title}</span>
@@ -159,7 +159,7 @@ export function CommandPalette() {
                 {command.icon && <command.icon className="mr-2 h-4 w-4" />}
                 <span>{t(command.labelKey)}</span>
                 {command.descriptionKey && (
-                  <span className="ml-auto text-xs text-muted-foreground">
+                  <span className="ml-auto text-xs text-muted-foreground group-data-[selected=true]/command-item:text-[color:var(--accent-foreground)]">
                     {t(command.descriptionKey)}
                   </span>
                 )}

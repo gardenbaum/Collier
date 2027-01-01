@@ -63,6 +63,11 @@ void migrateLegacyAgentPrefs()
 if (import.meta.env.VITE_E2E === '1') {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).__collierQueryClient__ = queryClient
+  // The WCAG spec runs axe-core in the real webview; the CSP forbids
+  // injecting its source, so the E2E build loads it itself.
+  void import('axe-core').then(({ default: axe }) => {
+    Object.assign(globalThis, { __collierAxe__: axe })
+  })
   // The visual regression spec switches the language in place.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).__collierI18n__ = i18n

@@ -377,11 +377,6 @@ interface StatusCardButtonProps {
 
 function StatusCardButton({ card, onActivate }: StatusCardButtonProps) {
   const { t } = useTranslation()
-  const ariaLabel = t('beads.views.status.filterAria', {
-    label: card.label,
-    count: card.count,
-  }) as string
-
   return (
     <button
       type="button"
@@ -389,7 +384,6 @@ function StatusCardButton({ card, onActivate }: StatusCardButtonProps) {
       data-status={card.key}
       data-count={card.count}
       data-percent={card.percent}
-      aria-label={ariaLabel}
       onClick={onActivate}
       style={cardStyle}
     >
@@ -414,6 +408,7 @@ function StatusCardButton({ card, onActivate }: StatusCardButtonProps) {
       <span data-testid="status-card-percent" style={percentStyle}>
         {card.percent}%
       </span>
+      <span className="sr-only">, {t('beads.views.status.filterHint')}</span>
     </button>
   )
 }

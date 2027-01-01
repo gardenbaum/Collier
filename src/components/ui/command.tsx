@@ -153,7 +153,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "data-[selected=true]:bg-[color:var(--accent)] data-[selected=true]:text-[color:var(--accent-foreground)] [&_svg:not([class*='text-'])]:text-[color:var(--muted-foreground)] relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/command-item data-[selected=true]:bg-[color:var(--accent)] data-[selected=true]:text-[color:var(--accent-foreground)] [&_svg:not([class*='text-'])]:text-[color:var(--muted-foreground)] relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
@@ -169,7 +169,9 @@ function CommandShortcut({
     <span
       data-slot="command-shortcut"
       className={cn(
-        'text-[color:var(--muted-foreground)] ml-auto text-xs tracking-widest',
+        // On the selected row's accent background muted grey falls
+        // below 4.5:1, so the shortcut takes the row's text colour.
+        'text-[color:var(--muted-foreground)] group-data-[selected=true]/command-item:text-[color:var(--accent-foreground)] ml-auto text-xs tracking-widest',
         className
       )}
       {...props}
