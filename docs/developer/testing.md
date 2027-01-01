@@ -370,3 +370,11 @@ vi.mock('@/lib/tauri-bindings', () => ({
 | Use `vi.mocked()` for type-safe mocks | Use untyped mock assertions   |
 | Test user-visible behavior            | Test implementation details   |
 | Use `tempfile` for Rust file tests    | Write to real file system     |
+
+## Visual regression
+
+`tests/e2e/v1-visual.spec.ts` runs in the E2E suite. It takes screenshots of ten views in light and dark and of two views in German and French, and compares each with `tests/e2e/visual-reference/<name>.png` (pixelmatch, threshold 0.1). More than 0.5 % changed pixels fails the spec; below that are relative times and the clock.
+
+- Every screenshot and every diff image lands in `tests/e2e/visual-output/`; CI uploads it as the `visual-1`/`visual-2` artifact.
+- A missing reference only warns. To add a view or accept an intended change, download the artifact of the PR's run and commit the images into `visual-reference/`. Only the CI image counts: fonts and the workspace path in the title bar differ on other machines.
+- `VISUAL_UPDATE=1` writes the references directly (for a run on the CI image).

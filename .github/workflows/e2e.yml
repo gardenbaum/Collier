@@ -399,6 +399,19 @@ jobs:
             echo "::endgroup::"
           done
 
+      # Visual regression (v1-visual.spec.ts): every screenshot, and a
+      # diff where one differs from tests/e2e/visual-reference/. A
+      # reference is updated by committing the image from this
+      # artifact (fonts differ between machines, so only the CI image
+      # counts).
+      - name: Upload visual regression screenshots
+        if: always() && inputs.stress_spec == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-${{ matrix.shard }}
+          path: tests/e2e/visual-output
+          if-no-files-found: ignore
+
       # Best-effort cleanup: kill the driver even if the test step
       # was skipped, so the runner can reclaim resources quickly.
       - name: Stop tauri-driver

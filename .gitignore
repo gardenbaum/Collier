@@ -54,3 +54,4 @@ wdio.log
 
 # Python bytecode
 __pycache__/
+tests/e2e/visual-output/
