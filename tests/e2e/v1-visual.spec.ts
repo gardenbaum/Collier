@@ -44,7 +44,11 @@ const LANGUAGE_VIEWS = ['list', 'status']
 
 /** No animation, transition or blinking caret in a screenshot. */
 const FREEZE_CSS =
-  '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}'
+  '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' +
+  // Rows of equal priority come in id order and the fixture's ids are
+  // random, so the list's rows keep their box but hide their content;
+  // the epic, agents and status views show row content in fixed order.
+  '[role="grid"] [data-issue-id] > *{visibility:hidden!important}'
 
 async function setTheme(theme: 'light' | 'dark') {
   await browser.execute((t: string) => {
