@@ -56,6 +56,7 @@ import {
 import { useUIStore } from '@/store/ui-store'
 import { cn } from '@/lib/utils'
 import { logger } from '@/lib/logger'
+import { useShortcutLabel } from '@/hooks/use-shortcut-label'
 import {
   closeWorkspace,
   openWorkspace,
@@ -109,6 +110,7 @@ export function WorkspaceSwitcher({
   onSwitch,
 }: WorkspaceSwitcherProps): React.JSX.Element {
   const { t } = useTranslation()
+  const openFolderKeys = useShortcutLabel('openFolder')
   // Resolve the active path: prop wins when supplied, otherwise read
   // from the workspace store. We use a getState() subscription via
   // a re-rendering selector so the dropdown updates when the user
@@ -327,7 +329,7 @@ export function WorkspaceSwitcher({
             <FolderInput className="size-3.5 shrink-0" aria-hidden />
             <span className="text-xs">{t('workspace.openFolder')}</span>
             <span className="ml-auto text-3xs font-mono text-[color:var(--muted-foreground)]">
-              ⌘O
+              {openFolderKeys}
             </span>
           </DropdownMenuItem>
           {active !== null ? (

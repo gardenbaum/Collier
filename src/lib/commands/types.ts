@@ -11,6 +11,7 @@ export interface AppCommand {
   keywords?: string[]
   execute: (context: CommandContext, args?: CommandArgs) => void | Promise<void>
   isAvailable?: (context: CommandContext, args?: CommandArgs) => boolean
+  /** Platform-neutral keys (`Mod+B`), formatted by `formatKeys`. */
   shortcut?: string
 }
 

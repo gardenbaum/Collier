@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useUIStore } from '@/store/ui-store'
 import { executeCommand, useCommandContext } from '@/lib/commands'
 import { Monogram } from '@/components/atoms'
+import { usePlatform } from '@/hooks/use-platform'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 export function TitleBarLeftActions() {
@@ -89,13 +90,14 @@ export function TitleBarTitle({
 
 export function CommandPaletteHint() {
   const { t } = useTranslation()
+  const mac = usePlatform() === 'macos'
   return (
     <kbd
       className="hidden sm:inline-flex items-center gap-1 px-2 h-6 text-3xs font-mono text-[color:var(--muted-foreground)] bg-[color:var(--secondary)] rounded-[var(--radius)] border border-[color:var(--border)]"
       title={t('titlebar.openCommandPalette')}
       data-testid="titlebar-cmdk-hint"
     >
-      <Command className="size-3" />K
+      {mac ? <Command className="size-3" aria-hidden /> : <span>Ctrl</span>}K
     </kbd>
   )
 }

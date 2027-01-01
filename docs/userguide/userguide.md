@@ -6,11 +6,18 @@ Welcome! This guide covers the core features available in the app.
 
 ## Keyboard Shortcuts
 
+Press **?** anywhere outside a text field (or pick **Keyboard
+shortcuts** in the command palette or the View menu) for an overview of
+every shortcut, written for your system: ⌘ on a Mac, Ctrl on Windows
+and Linux.
+
 ### Global Shortcuts
 
 | Shortcut         | Mac              | Windows/Linux  | Action                                         |
 | ---------------- | ---------------- | -------------- | ---------------------------------------------- |
 | Command Palette  | Cmd+K            | Ctrl+K         | Run a command or find an issue                 |
+| New issue        | Cmd+N            | Ctrl+N         | Open the new issue form                        |
+| Shortcuts        | ?                | ?              | Show every keyboard shortcut                   |
 | Preferences      | Cmd+,            | Ctrl+,         | Open preferences                               |
 | Quick Pane       | Configurable     | Configurable   | Open quick entry pane                          |
 | Sidebar          | Cmd+B            | Ctrl+B         | Show or hide the sidebar                       |

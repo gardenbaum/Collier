@@ -26,6 +26,8 @@ interface UIState {
   preferencesOpen: boolean
   /** Whether the diagnostics dialog (bd calls, caches) is open. */
   diagnosticsOpen: boolean
+  /** Whether the keyboard shortcuts overview (`?`) is open. */
+  shortcutsOpen: boolean
   /** Whether the "New issue" dialog (IssueCreateForm) is open. */
   createIssueOpen: boolean
   /** Parent preselected in the "New issue" dialog (e.g. the epic
@@ -43,6 +45,7 @@ interface UIState {
   togglePreferences: () => void
   setPreferencesOpen: (open: boolean) => void
   setDiagnosticsOpen: (open: boolean) => void
+  setShortcutsOpen: (open: boolean) => void
   setCreateIssueOpen: (open: boolean, parent?: string | null) => void
   setLastQuickPaneEntry: (text: string) => void
   requestIssueAction: (kind: IssueActionKind, issueId: string) => void
@@ -58,6 +61,7 @@ export const useUIStore = create<UIState>()(
       workspaceSwitcherOpen: false,
       preferencesOpen: false,
       diagnosticsOpen: false,
+      shortcutsOpen: false,
       createIssueOpen: false,
       createIssueParent: null,
       lastQuickPaneEntry: null,
@@ -102,6 +106,9 @@ export const useUIStore = create<UIState>()(
 
       setDiagnosticsOpen: open =>
         set({ diagnosticsOpen: open }, undefined, 'setDiagnosticsOpen'),
+
+      setShortcutsOpen: open =>
+        set({ shortcutsOpen: open }, undefined, 'setShortcutsOpen'),
 
       setCreateIssueOpen: (open, parent = null) =>
         set(

@@ -7,7 +7,6 @@ export const windowCommands: AppCommand[] = [
     id: 'window-close',
     labelKey: 'commands.windowClose.label',
     descriptionKey: 'commands.windowClose.description',
-    shortcut: '⌘+W',
 
     execute: async context => {
       try {
@@ -27,7 +26,6 @@ export const windowCommands: AppCommand[] = [
     id: 'window-minimize',
     labelKey: 'commands.windowMinimize.label',
     descriptionKey: 'commands.windowMinimize.description',
-    shortcut: '⌘+M',
 
     execute: async context => {
       try {
@@ -66,7 +64,6 @@ export const windowCommands: AppCommand[] = [
     id: 'window-fullscreen',
     labelKey: 'commands.windowFullscreen.label',
     descriptionKey: 'commands.windowFullscreen.description',
-    shortcut: 'F11',
 
     execute: async context => {
       try {
@@ -86,7 +83,6 @@ export const windowCommands: AppCommand[] = [
     id: 'window-exit-fullscreen',
     labelKey: 'commands.windowExitFullscreen.label',
     descriptionKey: 'commands.windowExitFullscreen.description',
-    shortcut: 'Escape',
 
     execute: async context => {
       try {

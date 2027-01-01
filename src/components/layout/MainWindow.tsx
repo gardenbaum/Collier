@@ -11,6 +11,7 @@ import { WorkspaceRail } from '@/components/layout/WorkspaceRail'
 import { MainWindowContent } from '@/components/layout/MainWindowContent'
 import { CommandPalette } from '@/components/command-palette/CommandPalette'
 import { PreferencesDialog } from '@/components/preferences/PreferencesDialog'
+import { KeyboardShortcutsDialog } from '@/components/shortcuts/KeyboardShortcutsDialog'
 import { AppToaster } from './AppToaster'
 import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
@@ -69,6 +70,7 @@ export function MainWindow() {
       </div>
       <CommandPalette />
       <PreferencesDialog />
+      <KeyboardShortcutsDialog />
       <DiagnosticsDialog />
       <AppToaster />
     </div>
