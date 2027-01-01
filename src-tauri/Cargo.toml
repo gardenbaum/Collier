@@ -1,6 +1,6 @@
 [package]
 name = "collier"
-version = "0.7.6"
+version = "0.7.7"
 description = "A desktop graphical user interface for Beads."
 authors = ["Fabian Baumgartner"]
 edition = "2021"
