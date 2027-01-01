@@ -63,10 +63,38 @@ async function setLanguage(language: string) {
 
 const failures: string[] = []
 
-async function capture(name: string) {
+/**
+ * Same text on every run: the fixture's issue ids are random hashes
+ * and times move, so both are replaced by fixed placeholders in the
+ * page before the screenshot (text nodes only, React keeps working).
+ * Scroll areas go back to the top.
+ */
+async function settle() {
   await browser.execute(() => {
     ;(document.activeElement as HTMLElement | null)?.blur()
+    const swaps: [RegExp, string][] = [
+      [/e2e-[a-z]+(?:-[a-z]+)?(?:…|-)[0-9a-z]{3,4}(?:\.\d+)*/g, 'e2e-ID'],
+      [/…[0-9a-z]{3,4}(?:\.\d+)*/g, '…ID'],
+      [/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?/g, '00:00'],
+      [/\b\d+\s?(?:s|m|h|d|min|hr?s?)\b(?= ago| her| ago\b)/g, 'N'],
+    ]
+    const walker = document.createTreeWalker(
+      document.body,
+      NodeFilter.SHOW_TEXT
+    )
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      let text = node.nodeValue ?? ''
+      for (const [pattern, fixed] of swaps) text = text.replace(pattern, fixed)
+      if (text !== node.nodeValue) node.nodeValue = text
+    }
+    for (const el of document.querySelectorAll<HTMLElement>('*')) {
+      if (el.scrollTop > 0) el.scrollTop = 0
+    }
   })
+}
+
+async function capture(name: string) {
+  await settle()
   await browser.pause(300)
   const actual = PNG.sync.read(
     Buffer.from(await browser.takeScreenshot(), 'base64')
