@@ -148,11 +148,21 @@ export async function openFixtureWorkspace(specLabel: string): Promise<void> {
   // up here with the right label, not buried in the row wait.
   // A fresh WebView2 session can attach before the first page has
   // loaded (title still ""), so give the page a moment.
+  // WebView2 can attach the session to the hidden Quick Pane window
+  // instead of the main one (seen on Windows): switch to the window
+  // whose title is Collier.
   let title: unknown = ''
   await browser
     .waitUntil(
       async () => {
         title = await browser.execute(() => document.title)
+        if (title === 'Quick Pane') {
+          for (const handle of await browser.getWindowHandles()) {
+            await browser.switchToWindow(handle)
+            title = await browser.execute(() => document.title)
+            if (title === 'Collier') break
+          }
+        }
         return title === 'Collier'
       },
       { timeout: 15_000, interval: 250 }
