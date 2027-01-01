@@ -27,6 +27,8 @@ const KNOWN_KINDS = [
   'label',
 ] as const
 
+const KNOWN_FIELDS = new Set(['status', 'assignee', 'priority'])
+
 function kindLabel(t: TFunction, kind: string): string {
   return (KNOWN_KINDS as readonly string[]).includes(kind)
     ? t(`beads.views.activity.audit.kind.${kind}`)
@@ -50,7 +52,9 @@ function describeAudit(t: TFunction, entry: AuditEntry): string {
     case 'field_change':
       if (entry.field) {
         return t('beads.views.activity.audit.change', {
-          field: entry.field,
+          field: KNOWN_FIELDS.has(entry.field)
+            ? t(`beads.views.activity.audit.field.${entry.field}`)
+            : entry.field,
           from: fieldValue(t, entry.field, entry.oldValue),
           to: fieldValue(t, entry.field, entry.newValue),
         })

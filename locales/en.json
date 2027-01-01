@@ -1324,5 +1324,8 @@
   "beads.views.activity.audit.kind.claimed": "claimed",
   "beads.views.activity.audit.kind.llm_call": "model call",
   "beads.views.activity.audit.kind.tool_call": "tool call",
-  "beads.views.activity.audit.kind.label": "label"
+  "beads.views.activity.audit.kind.label": "label",
+  "beads.views.activity.audit.field.status": "status",
+  "beads.views.activity.audit.field.assignee": "assignee",
+  "beads.views.activity.audit.field.priority": "priority"
 }

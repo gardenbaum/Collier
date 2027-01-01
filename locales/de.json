@@ -1324,5 +1324,8 @@
   "beads.views.activity.audit.kind.claimed": "übernommen",
   "beads.views.activity.audit.kind.llm_call": "Modellaufruf",
   "beads.views.activity.audit.kind.tool_call": "Werkzeugaufruf",
-  "beads.views.activity.audit.kind.label": "Label"
+  "beads.views.activity.audit.kind.label": "Label",
+  "beads.views.activity.audit.field.status": "Status",
+  "beads.views.activity.audit.field.assignee": "Zuständigkeit",
+  "beads.views.activity.audit.field.priority": "Priorität"
 }

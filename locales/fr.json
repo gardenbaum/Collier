@@ -1324,5 +1324,8 @@
   "beads.views.activity.audit.kind.claimed": "pris",
   "beads.views.activity.audit.kind.llm_call": "appel de modèle",
   "beads.views.activity.audit.kind.tool_call": "appel d'outil",
-  "beads.views.activity.audit.kind.label": "label"
+  "beads.views.activity.audit.kind.label": "label",
+  "beads.views.activity.audit.field.status": "statut",
+  "beads.views.activity.audit.field.assignee": "assignation",
+  "beads.views.activity.audit.field.priority": "priorité"
 }

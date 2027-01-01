@@ -101,4 +101,80 @@ describe('Activity — Agent log tab', () => {
     )
     expect(screen.queryByTestId('audit-empty')).not.toBeInTheDocument()
   })
+
+  it('describes every kind and notes a cut log', async () => {
+    cmd.bdAuditLog.mockResolvedValue({
+      status: 'ok',
+      data: {
+        enabled: true,
+        truncated: true,
+        entries: [
+          entry({
+            id: 'a',
+            kind: 'tool_call',
+            toolName: 'lint',
+            error: 'boom',
+          }),
+          entry({ id: 'b', kind: 'tool_call', toolName: 'fmt' }),
+          entry({ id: 'c', kind: 'label', text: 'needs-review', actor: null }),
+          entry({ id: 'd', kind: 'swarm_magic', issueId: null }),
+          entry({
+            id: 'e',
+            field: 'priority',
+            oldValue: '2',
+            newValue: '1',
+          }),
+          entry({
+            id: 'f',
+            field: 'assignee',
+            oldValue: null,
+            newValue: 'ada',
+          }),
+          entry({ id: 'g', kind: 'field_change', text: 'raw' }),
+        ],
+      },
+    })
+    render(<ActivityView cwd="/r" onOpenIssue={vi.fn()} />)
+    openLog()
+    expect(await screen.findByTestId('audit-item-a')).toHaveTextContent(
+      'lint · boom'
+    )
+    expect(screen.getByTestId('audit-item-b')).toHaveTextContent('fmt')
+    expect(screen.getByTestId('audit-item-c')).toHaveTextContent('needs-review')
+    expect(screen.getByTestId('audit-item-c')).toHaveTextContent('unknown')
+    expect(screen.getByTestId('audit-item-d')).toHaveTextContent('swarm_magic')
+    expect(screen.getByTestId('audit-item-d')).toBeDisabled()
+    expect(screen.getByTestId('audit-item-e')).toHaveTextContent(
+      'priority P2 → P1'
+    )
+    expect(screen.getByTestId('audit-item-f')).toHaveTextContent(
+      'assignee none → ada'
+    )
+    expect(screen.getByTestId('audit-item-g')).toHaveTextContent('raw')
+    expect(screen.getByTestId('audit-truncated')).toHaveTextContent('7')
+  })
+
+  it('shows read and enable errors', async () => {
+    cmd.bdAuditLog.mockResolvedValueOnce({
+      status: 'error',
+      error: { type: 'IoError', message: 'disk gone' },
+    })
+    const { unmount } = render(<ActivityView cwd="/r" onOpenIssue={vi.fn()} />)
+    openLog()
+    expect(await screen.findByTestId('audit-error')).toBeInTheDocument()
+    unmount()
+
+    cmd.bdAuditLog.mockResolvedValue({
+      status: 'ok',
+      data: { enabled: false, truncated: false, entries: [] },
+    })
+    cmd.bdAuditEnable.mockResolvedValue({
+      status: 'error',
+      error: { type: 'IoError', message: 'read-only' },
+    })
+    render(<ActivityView cwd="/r2" onOpenIssue={vi.fn()} />)
+    openLog()
+    fireEvent.click(await screen.findByTestId('audit-enable'))
+    expect(await screen.findByTestId('audit-enable-error')).toBeInTheDocument()
+  })
 })

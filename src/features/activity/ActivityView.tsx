@@ -16,7 +16,7 @@
  * (`SinceActivity`). «Agent log» (wave 2027 C3) reads bd's audit
  * sidecar with the actor of every change and agent call (`AuditActivity`).
  */
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { CirclePlus, History, PencilLine, Trash2 } from 'lucide-react'
@@ -32,8 +32,12 @@ import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { useActivity, useActivityStore } from '@/store/activity-store'
 import { JournalActivity } from './JournalActivity'
 import { SinceActivity } from './SinceActivity'
-import { AuditActivity } from './AuditActivity'
 import { SegmentedButton } from '../../components/beads/SegmentedButton'
+
+// The agent log loads on first use (initial bundle budget).
+const AuditActivity = lazy(() =>
+  import('./AuditActivity').then(m => ({ default: m.AuditActivity }))
+)
 
 export interface ActivityViewProps {
   cwd: string
@@ -75,7 +79,9 @@ export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
       ) : tab === 'since' ? (
         <SinceActivity key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
       ) : (
-        <AuditActivity cwd={cwd} onOpenIssue={onOpenIssue} />
+        <Suspense fallback={null}>
+          <AuditActivity cwd={cwd} onOpenIssue={onOpenIssue} />
+        </Suspense>
       )}
     </section>
   )
