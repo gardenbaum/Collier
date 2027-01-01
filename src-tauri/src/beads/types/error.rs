@@ -55,6 +55,11 @@ pub enum BdError {
     InvalidInput {
         message: String,
     },
+    /// bd 1.5+ refuses the database until its schema is migrated, or
+    /// a newer bd migrated it (`beads::migrate`).
+    SchemaGated {
+        gate: crate::beads::migrate::SchemaGate,
+    },
 }
 
 pub type BdResult<T> = Result<T, BdError>;

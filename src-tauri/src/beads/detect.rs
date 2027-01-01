@@ -52,6 +52,9 @@ pub struct BdInfo {
     pub jsonl_path: Option<PathBuf>,
     /// Detected on-disk store layout. See [`Backend`].
     pub backend: Backend,
+    /// bd refuses the database until it is migrated, or a newer bd
+    /// already migrated it (bd 1.5+). `None` when bd opens it.
+    pub schema_gate: Option<crate::beads::migrate::SchemaGate>,
 }
 
 // The version + schema predicates are exposed as public functions
@@ -89,7 +92,18 @@ pub async fn detect(cwd: &Path) -> BdResult<BdInfo> {
 
     // Probe 2: schema. Same rationale: a fresh or Dolt-only workspace
     // returns `None` here, not a hard error.
-    let schema_version = crate::beads::runner::check_schema_version(cwd).await.ok();
+    let schema = crate::beads::runner::check_schema_version(cwd).await;
+    let schema_gate = match &schema {
+        Err(BdError::SchemaGated { gate }) => match gate {
+            crate::beads::migrate::SchemaGate::Consent { .. } => {
+                // Fill in the storage mode the stderr can't tell.
+                crate::beads::migrate::with_storage(cwd, gate.clone())
+            }
+            ahead => Some(ahead.clone()),
+        },
+        _ => None,
+    };
+    let schema_version = schema.ok();
 
     // Probe 3: JSONL path. We use the glob directly (not `jsonl::read_jsonl`)
     // because `read_jsonl` reads the file — we only need the path here.
@@ -105,6 +119,7 @@ pub async fn detect(cwd: &Path) -> BdResult<BdInfo> {
         schema_version,
         jsonl_path,
         backend,
+        schema_gate,
     })
 }
 

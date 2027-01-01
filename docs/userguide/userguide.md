@@ -502,6 +502,24 @@ computer.
   Close as duplicate or replaced and, set apart in red, Delete. **+ Label**
   opens the label input.
 
+## Updating a database for bd 1.5
+
+bd 1.5 opens a database made with bd 1.4 only after a one-way schema
+update. When Collier meets such a workspace it shows **Update this
+Beads database?** and nothing else until you decide:
+
+- **Back up and update** copies the whole `.beads` folder to Collier's
+  data folder (`schema-backups`), then runs `bd migrate schema`. Tick
+  the box first: older bd releases cannot open the database afterwards.
+- A database with a Dolt remote is updated on **one** computer only;
+  Collier pushes it right after. On every other computer choose **Get
+  update from remote**, which pulls the updated database.
+- **Open another workspace** leaves it as it is, for example to keep
+  using bd 1.4 with it.
+
+If a newer bd already updated the database and the installed bd is
+older, Collier asks you to update bd and then **Check again**.
+
 ## Updates
 
 The app checks for updates automatically:

@@ -7,13 +7,13 @@ pub mod types;
 pub fn generate_bindings() -> Builder<tauri::Wry> {
     use crate::beads::{
         compact, detect, duplicates, facets, gates, github, graph, hygiene, insights, journal,
-        jsonl, list, maintenance, memories, mutations, provenance, ready_blocked, reports, runner,
-        safety, search_query, show_history, start_cache, states, stats, statuses, summary, swarm,
-        sync, templates, time_travel, watcher, worktree,
+        jsonl, list, maintenance, memories, migrate, mutations, provenance, ready_blocked, reports,
+        runner, safety, search_query, show_history, start_cache, states, stats, statuses, summary,
+        swarm, sync, templates, time_travel, watcher, worktree,
     };
     use crate::commands::{
         app_metadata, deep_link, diagnostic_log, notifications, preferences, quick_pane,
-        recent_repos, recovery, workspace_list,
+        recent_repos, recovery, schema_migration, workspace_list,
     };
 
     Builder::<tauri::Wry>::new()
@@ -76,6 +76,8 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             hygiene::bd_rename,
             jsonl::read_issues_jsonl,
             detect::detect_bd,
+            schema_migration::bd_migrate_schema,
+            migrate::bd_migrate_adopt,
             recent_repos::add_recent_repo,
             recent_repos::get_current_dir,
             workspace_list::list_workspaces,

@@ -15,6 +15,7 @@ pub mod list;
 pub mod lock;
 pub mod maintenance;
 pub mod memories;
+pub mod migrate;
 pub mod mutations;
 pub mod provenance;
 pub mod read_share;

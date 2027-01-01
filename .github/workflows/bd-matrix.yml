@@ -29,6 +29,8 @@ on:
       - src-tauri/tests/cli_contract.rs
       - src-tauri/tests/ready_parity.rs
       - src-tauri/src/beads/ready_model.rs
+      - src-tauri/src/beads/migrate.rs
+      - src-tauri/tests/schema_gate.rs
 
 permissions:
   contents: read
@@ -52,7 +54,7 @@ jobs:
         # Oldest bd the app keeps compatibility code for (1.3.4 JSON
         # shapes), the version PR CI and E2E pin (BEADS_VERSION in
         # ci.yml/e2e.yml; keep in step) and whatever upstream released last.
-        bd: [v1.3.4, v1.4.2, latest]
+        bd: [v1.3.4, v1.4.2, v1.5.1, latest]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -118,3 +120,44 @@ jobs:
       - name: Rust integration tests against real bd
         working-directory: src-tauri
         run: cargo test --test fixture --test graph --test blocked --test ready_parity --test cli_contract -- --nocapture
+
+  schema-gate:
+    # bd 1.5 refuses a 1.4 database until `bd migrate schema` runs, and
+    # 1.4 then refuses the migrated one (src-tauri/tests/schema_gate.rs).
+    name: schema gate 1.4.2 -> 1.5.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install both bd releases
+        run: |
+          set -euo pipefail
+          for v in 1.4.2 1.5.1; do
+            mkdir -p "$RUNNER_TEMP/bd-$v"
+            curl -sSL --fail "https://github.com/steveyegge/beads/releases/download/v$v/beads_${v}_linux_amd64.tar.gz" \
+              | tar xz -C "$RUNNER_TEMP/bd-$v" bd
+            "$RUNNER_TEMP/bd-$v/bd" --version
+          done
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.101
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install Linux Tauri v2 dependencies
+        uses: ./.github/actions/setup-linux-deps
+
+      - name: Schema gate against real bd
+        working-directory: src-tauri
+        env:
+          COLLIER_BD_OLD: ${{ runner.temp }}/bd-1.4.2/bd
+          COLLIER_BD_NEW: ${{ runner.temp }}/bd-1.5.1/bd
+        run: |
+          git config --global user.email ci@example.invalid
+          git config --global user.name CI
+          cargo test --test schema_gate -- --nocapture
