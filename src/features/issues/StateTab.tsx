@@ -14,7 +14,7 @@ import { formatBdError } from '@/lib/error-format'
 import { useIssueState, useSetState } from '@/hooks/useStates'
 
 const fieldClass =
-  'h-7 rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-[12px]'
+  'h-7 rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-xs'
 const ONE_WORD = /^[^\s=:]+$/
 
 export function StateTab({ cwd, issueId }: { cwd: string; issueId: string }) {
@@ -44,7 +44,7 @@ export function StateTab({ cwd, issueId }: { cwd: string; issueId: string }) {
 
   if (state.isError) {
     return (
-      <p role="alert" data-testid="state-error" className="p-2 text-[13px]">
+      <p role="alert" data-testid="state-error" className="p-2 text-ui">
         {formatBdError(state.error)}
       </p>
     )
@@ -54,11 +54,11 @@ export function StateTab({ cwd, issueId }: { cwd: string; issueId: string }) {
 
   return (
     <div data-testid="state-tab" className="flex flex-col gap-3 p-2">
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.state.hint')}
       </p>
       {state.data && values.length === 0 ? (
-        <p data-testid="state-empty" className="text-[13px]">
+        <p data-testid="state-empty" className="text-ui">
           {t('beads.state.empty')}
         </p>
       ) : null}
@@ -70,7 +70,7 @@ export function StateTab({ cwd, issueId }: { cwd: string; issueId: string }) {
                 type="button"
                 data-testid="state-chip"
                 title={t('beads.state.change')}
-                className="rounded-full border border-[color:var(--border)] px-2 py-0.5 text-[12px] hover:bg-[color:var(--accent)]"
+                className="rounded-full border border-[color:var(--border)] px-2 py-0.5 text-xs hover:bg-[color:var(--accent)]"
                 onClick={() => {
                   setDimension(v.dimension)
                   setValue('')
@@ -128,17 +128,15 @@ export function StateTab({ cwd, issueId }: { cwd: string; issueId: string }) {
 
       {history.length > 0 ? (
         <section className="flex flex-col gap-1">
-          <h3 className="text-[12px] font-semibold">
-            {t('beads.state.history')}
-          </h3>
+          <h3 className="text-xs font-semibold">{t('beads.state.history')}</h3>
           <ul data-testid="state-history" className="flex flex-col gap-1">
             {history.map(change => (
               <li
                 key={change.id}
                 data-testid="state-change"
-                className="flex flex-wrap items-baseline gap-2 border-l-2 border-[color:var(--border)] ps-2 text-[12px]"
+                className="flex flex-wrap items-baseline gap-2 border-l-2 border-[color:var(--border)] ps-2 text-xs"
               >
-                <span className="font-mono text-[11px] text-[color:var(--muted-foreground)]">
+                <span className="font-mono text-2xs text-[color:var(--muted-foreground)]">
                   {new Date(change.at).toLocaleString(i18n.language)}
                 </span>
                 <span>{change.summary}</span>
@@ -148,7 +146,7 @@ export function StateTab({ cwd, issueId }: { cwd: string; issueId: string }) {
                   </span>
                 ) : null}
                 {change.actor ? (
-                  <span className="font-mono text-[11px] text-[color:var(--muted-foreground)]">
+                  <span className="font-mono text-2xs text-[color:var(--muted-foreground)]">
                     {change.actor}
                   </span>
                 ) : null}

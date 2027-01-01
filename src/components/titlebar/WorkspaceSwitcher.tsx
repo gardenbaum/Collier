@@ -182,13 +182,13 @@ export function WorkspaceSwitcher({
           />
           <div className="flex flex-col leading-tight">
             <span
-              className="text-[12px] font-semibold text-[color:var(--foreground)] tracking-tight"
+              className="text-xs font-semibold text-[color:var(--foreground)] tracking-tight"
               data-testid="workspace-switcher-name"
             >
               {triggerLabel}
             </span>
             <span
-              className="text-[10px] text-[color:var(--muted-foreground)] font-mono truncate max-w-[260px]"
+              className="text-3xs text-[color:var(--muted-foreground)] font-mono truncate max-w-[260px]"
               data-testid="workspace-switcher-path"
               title={triggerSubtitle}
             >
@@ -215,7 +215,7 @@ export function WorkspaceSwitcher({
                 void refresh()
               }}
               className={cn(
-                'inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px]',
+                'inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-3xs',
                 'text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] hover:bg-[color:var(--accent)]',
                 'focus:outline-none focus-visible:ring-1 focus-visible:ring-[color:var(--ring)]'
               )}
@@ -260,7 +260,7 @@ export function WorkspaceSwitcher({
           ) : null}
 
           {currentEntry !== null ? (
-            <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-[color:var(--muted-foreground)] pt-2">
+            <DropdownMenuLabel className="text-3xs uppercase tracking-wider text-[color:var(--muted-foreground)] pt-2">
               {t('workspace.currentSection')}
             </DropdownMenuLabel>
           ) : null}
@@ -272,7 +272,7 @@ export function WorkspaceSwitcher({
           ) : null}
 
           {recents.length > 0 ? (
-            <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-[color:var(--muted-foreground)] pt-2">
+            <DropdownMenuLabel className="text-3xs uppercase tracking-wider text-[color:var(--muted-foreground)] pt-2">
               {t('workspace.recentsSection')}
             </DropdownMenuLabel>
           ) : null}
@@ -288,7 +288,7 @@ export function WorkspaceSwitcher({
           ))}
 
           {registryEntries.length > 0 ? (
-            <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-[color:var(--muted-foreground)] pt-2">
+            <DropdownMenuLabel className="text-3xs uppercase tracking-wider text-[color:var(--muted-foreground)] pt-2">
               {t('workspace.registrySection')}
             </DropdownMenuLabel>
           ) : null}
@@ -307,7 +307,7 @@ export function WorkspaceSwitcher({
           recents.length === 0 &&
           registryEntries.length === 0 ? (
             <p
-              className="px-2 py-1.5 text-[11px] text-[color:var(--muted-foreground)]"
+              className="px-2 py-1.5 text-2xs text-[color:var(--muted-foreground)]"
               data-testid="workspace-switcher-no-others"
             >
               {t('workspace.noOthers')}
@@ -325,8 +325,8 @@ export function WorkspaceSwitcher({
             }}
           >
             <FolderInput className="size-3.5 shrink-0" aria-hidden />
-            <span className="text-[12px]">{t('workspace.openFolder')}</span>
-            <span className="ml-auto text-[10px] font-mono text-[color:var(--muted-foreground)]">
+            <span className="text-xs">{t('workspace.openFolder')}</span>
+            <span className="ml-auto text-3xs font-mono text-[color:var(--muted-foreground)]">
               ⌘O
             </span>
           </DropdownMenuItem>
@@ -339,9 +339,7 @@ export function WorkspaceSwitcher({
               }}
             >
               <FolderX className="size-3.5 shrink-0" aria-hidden />
-              <span className="text-[12px]">
-                {t('workspace.closeWorkspace')}
-              </span>
+              <span className="text-xs">{t('workspace.closeWorkspace')}</span>
             </DropdownMenuItem>
           ) : null}
         </DropdownMenuContent>
@@ -441,9 +439,9 @@ function WorkspaceEntryLabel({
       : 'text-[color:var(--destructive)]'
 
   const nameClass = isCurrent
-    ? 'text-[12px] font-semibold text-[color:var(--foreground)] truncate'
+    ? 'text-xs font-semibold text-[color:var(--foreground)] truncate'
     : cn(
-        'text-[12px] truncate',
+        'text-xs truncate',
         entry.exists
           ? 'text-[color:var(--foreground)]'
           : 'text-[color:var(--muted-foreground)] line-through'
@@ -470,7 +468,7 @@ function WorkspaceEntryLabel({
           {entry.name}
         </span>
         <span
-          className="text-[10px] text-[color:var(--muted-foreground)] font-mono truncate"
+          className="text-3xs text-[color:var(--muted-foreground)] font-mono truncate"
           title={entry.path}
         >
           {entry.path}
@@ -479,7 +477,7 @@ function WorkspaceEntryLabel({
       {!entry.exists ? (
         <span
           className={cn(
-            'text-[10px] uppercase tracking-wider text-[color:var(--destructive)]',
+            'text-3xs uppercase tracking-wider text-[color:var(--destructive)]',
             !isCurrent && 'ml-auto'
           )}
         >

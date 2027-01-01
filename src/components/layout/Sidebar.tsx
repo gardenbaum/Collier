@@ -88,7 +88,7 @@ export function Sidebar() {
             <SectionLabel>{t('sidebar.sections.assignees')}</SectionLabel>
             {assigneesQuery.isLoading ? (
               <div
-                className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                className="px-2 py-1 text-2xs italic text-[color:var(--muted-foreground)]"
                 data-testid="sidebar-assignees-loading"
               >
                 …
@@ -96,7 +96,7 @@ export function Sidebar() {
             ) : null}
             {assigneesQuery.isError ? (
               <div
-                className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                className="px-2 py-1 text-2xs italic text-[color:var(--muted-foreground)]"
                 data-testid="sidebar-assignees-error"
               >
                 —
@@ -105,7 +105,7 @@ export function Sidebar() {
             {!assigneesQuery.isLoading && !assigneesQuery.isError ? (
               sortedAssignees.length === 0 ? (
                 <div
-                  className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                  className="px-2 py-1 text-2xs italic text-[color:var(--muted-foreground)]"
                   data-testid="sidebar-assignees-empty"
                 >
                   —
@@ -137,7 +137,7 @@ export function Sidebar() {
             <SectionLabel>{t('sidebar.sections.labels')}</SectionLabel>
             {labelsQuery.isLoading ? (
               <div
-                className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                className="px-2 py-1 text-2xs italic text-[color:var(--muted-foreground)]"
                 data-testid="sidebar-labels-loading"
               >
                 …
@@ -145,7 +145,7 @@ export function Sidebar() {
             ) : null}
             {labelsQuery.isError ? (
               <div
-                className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                className="px-2 py-1 text-2xs italic text-[color:var(--muted-foreground)]"
                 data-testid="sidebar-labels-error"
               >
                 —
@@ -154,7 +154,7 @@ export function Sidebar() {
             {!labelsQuery.isLoading && !labelsQuery.isError ? (
               sortedLabels.length === 0 ? (
                 <div
-                  className="px-2 py-1 text-[11px] italic text-[color:var(--muted-foreground)]"
+                  className="px-2 py-1 text-2xs italic text-[color:var(--muted-foreground)]"
                   data-testid="sidebar-labels-empty"
                 >
                   —
@@ -179,7 +179,7 @@ export function Sidebar() {
                           )}
                           onClick={() => toggleLabel(l.label)}
                           className={cn(
-                            'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-[12px]',
+                            'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-xs',
                             isActive
                               ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
                               : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
@@ -192,7 +192,7 @@ export function Sidebar() {
                           <span className="flex-1 text-start truncate">
                             {l.label}
                           </span>
-                          <span className="text-[10px] text-[color:var(--muted-foreground)] font-mono">
+                          <span className="text-3xs text-[color:var(--muted-foreground)] font-mono">
                             {l.count}
                           </span>
                         </button>
@@ -240,7 +240,7 @@ function AssigneeButton({
       title={entry.assignee}
       onClick={() => onToggle(entry.assignee)}
       className={cn(
-        'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-[12px] text-start',
+        'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-xs text-start',
         indent && 'ps-6',
         isActive
           ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
@@ -254,7 +254,7 @@ function AssigneeButton({
         />
       )}
       <span className="flex-1 truncate">{label}</span>
-      <span className="text-[10px] text-[color:var(--muted-foreground)] font-mono">
+      <span className="text-3xs text-[color:var(--muted-foreground)] font-mono">
         {entry.count}
       </span>
     </button>
@@ -314,14 +314,14 @@ function AssigneeGroupItem({
           )}
           onClick={toggleAll}
           className={cn(
-            'flex min-w-0 flex-1 items-center gap-2 h-7 pe-2 rounded-[var(--radius)] text-[12px] text-start',
+            'flex min-w-0 flex-1 items-center gap-2 h-7 pe-2 rounded-[var(--radius)] text-xs text-start',
             allActive
               ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
               : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
           )}
         >
           <span className="flex-1 truncate">{group.person}</span>
-          <span className="text-[10px] text-[color:var(--muted-foreground)] font-mono">
+          <span className="text-3xs text-[color:var(--muted-foreground)] font-mono">
             {group.total}
           </span>
         </button>

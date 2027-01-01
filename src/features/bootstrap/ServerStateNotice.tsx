@@ -52,7 +52,7 @@ export function ServerStateNotice({ cwd }: { cwd: string }) {
     <div
       role="alert"
       data-testid="server-state-notice"
-      className="flex shrink-0 items-start gap-2 border-b border-[color:var(--border)] bg-[color:var(--secondary)] px-6 py-1.5 text-[12px]"
+      className="flex shrink-0 items-start gap-2 border-b border-[color:var(--border)] bg-[color:var(--secondary)] px-6 py-1.5 text-xs"
     >
       <CloudOff
         className="mt-0.5 size-3.5 shrink-0 text-[color:var(--danger)]"

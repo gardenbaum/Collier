@@ -33,12 +33,12 @@ const containerClass =
   'flex flex-col gap-3 p-4 bg-[color:var(--background)] border border-[color:var(--border)] rounded-[var(--radius)]'
 const formClass = 'flex gap-2 items-center'
 const inputClass =
-  'flex-1 h-9 px-3 rounded-[var(--radius)] bg-[color:var(--secondary)] border border-[color:var(--border)] font-mono text-[12px] text-[color:var(--foreground)] placeholder:text-[color:var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)] focus:ring-offset-2 focus:ring-offset-[color:var(--background)]'
+  'flex-1 h-9 px-3 rounded-[var(--radius)] bg-[color:var(--secondary)] border border-[color:var(--border)] font-mono text-xs text-[color:var(--foreground)] placeholder:text-[color:var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)] focus:ring-offset-2 focus:ring-offset-[color:var(--background)]'
 const submitClass =
-  'h-9 px-4 rounded-[var(--radius)] bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--accent)] cursor-pointer font-sans text-[13px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed'
-const hintClass = 'font-sans text-[11px] text-[color:var(--muted-foreground)]'
+  'h-9 px-4 rounded-[var(--radius)] bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--accent)] cursor-pointer font-sans text-ui font-semibold disabled:opacity-50 disabled:cursor-not-allowed'
+const hintClass = 'font-sans text-2xs text-[color:var(--muted-foreground)]'
 const outputClass =
-  'bg-[color:var(--card)] border-l border-[color:var(--border)] font-mono text-[12px] p-3 overflow-y-auto rounded-[var(--radius)] min-h-[120px]'
+  'bg-[color:var(--card)] border-l border-[color:var(--border)] font-mono text-xs p-3 overflow-y-auto rounded-[var(--radius)] min-h-[120px]'
 
 /**
  * `commands.runBdCommand` returns a `Result<T, BdError>`. The

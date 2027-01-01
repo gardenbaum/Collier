@@ -16,7 +16,7 @@ export function GateQueryNotice({ gates }: { gates: GateQueryState | null }) {
       <p
         role="alert"
         data-testid="gates-error"
-        className="px-3 py-1 text-[12px] text-[color:var(--destructive)]"
+        className="px-3 py-1 text-xs text-[color:var(--destructive)]"
       >
         {t('beads.issueList.gatesLoadFailed', {
           error: formatBdError(gates.error),
@@ -29,7 +29,7 @@ export function GateQueryNotice({ gates }: { gates: GateQueryState | null }) {
       <p
         role="status"
         data-testid="gates-loading"
-        className="px-3 py-1 text-[12px] text-[color:var(--muted-foreground)]"
+        className="px-3 py-1 text-xs text-[color:var(--muted-foreground)]"
       >
         {t('beads.issueList.gatesLoading')}
       </p>

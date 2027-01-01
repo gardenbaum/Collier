@@ -69,14 +69,14 @@ export function SinceActivity({
 
   if (query.isError) {
     return (
-      <p role="alert" data-testid="since-error" className="text-[13px]">
+      <p role="alert" data-testid="since-error" className="text-ui">
         {formatBdError(query.error)}
       </p>
     )
   }
   if (!query.data) {
     return (
-      <p data-testid="since-loading" className="text-[13px]">
+      <p data-testid="since-loading" className="text-ui">
         {t('beads.issueDetail.loading')}
       </p>
     )
@@ -91,7 +91,7 @@ export function SinceActivity({
       className="flex min-h-0 flex-1 flex-col gap-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[12px] text-[color:var(--muted-foreground)]">
+        <p className="text-xs text-[color:var(--muted-foreground)]">
           {bookmark
             ? t('beads.views.activity.since.hint', {
                 date: formatDate(bookmark.at) || bookmark.hash.slice(0, 8),
@@ -150,11 +150,11 @@ function SinceRow({
       : ''
   const body = (
     <>
-      <span className="font-mono text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="font-mono text-2xs text-[color:var(--muted-foreground)]">
         {diff.issueId}
       </span>
       <span className="font-medium">{diff.title ?? diff.issueId}</span>
-      <span className="text-[12px] text-[color:var(--muted-foreground)]">
+      <span className="text-xs text-[color:var(--muted-foreground)]">
         {t(`beads.views.activity.since.kind.${diff.kind}`)}
         {details ? ` · ${details}` : ''}
       </span>
@@ -167,13 +167,13 @@ function SinceRow({
       data-kind={diff.kind}
     >
       {diff.kind === 'removed' ? (
-        <div className="flex flex-wrap items-baseline gap-2 px-2 py-1 text-[13px] line-through">
+        <div className="flex flex-wrap items-baseline gap-2 px-2 py-1 text-ui line-through">
           {body}
         </div>
       ) : (
         <button
           type="button"
-          className="flex w-full flex-wrap items-baseline gap-2 rounded px-2 py-1 text-start text-[13px] hover:bg-[color:var(--accent)]"
+          className="flex w-full flex-wrap items-baseline gap-2 rounded px-2 py-1 text-start text-ui hover:bg-[color:var(--accent)]"
           onClick={() => onOpenIssue(diff.issueId)}
         >
           {body}

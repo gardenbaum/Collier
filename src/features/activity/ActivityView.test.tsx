@@ -49,7 +49,7 @@ describe('ActivityView', () => {
     render(<ActivityView cwd={REPO} onOpenIssue={onOpenIssue} />)
 
     const row = screen.getByTestId('activity-item-c-1')
-    expect(row).toHaveTextContent('Open → In Progress')
+    expect(row).toHaveTextContent('Open → In progress')
     expect(row).toHaveTextContent('assignee none → alice')
     expect(row).toHaveTextContent('+ui −old')
     fireEvent.click(row)

@@ -28,7 +28,7 @@ describe('StatusDot', () => {
 
   it('labels built-in statuses with their translated name', () => {
     render(<StatusDot status="in_progress" />)
-    expect(screen.getByLabelText('In Progress')).toBeInTheDocument()
+    expect(screen.getByLabelText('In progress')).toBeInTheDocument()
   })
 
   it('shows the status name as a tooltip', () => {

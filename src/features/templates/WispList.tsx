@@ -28,17 +28,17 @@ export function WispList({
       data-testid="wisps"
       className="flex flex-col gap-2 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
     >
-      <h2 className="text-[13px] font-semibold">{t('beads.wisps.title')}</h2>
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <h2 className="text-ui font-semibold">{t('beads.wisps.title')}</h2>
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.wisps.hint')}
       </p>
       {wisps.isError ? (
-        <p role="alert" data-testid="wisps-error" className="text-[12px]">
+        <p role="alert" data-testid="wisps-error" className="text-xs">
           {formatBdError(wisps.error)}
         </p>
       ) : null}
       {wisps.isSuccess && rows.length === 0 ? (
-        <p data-testid="wisps-empty" className="text-[12px]">
+        <p data-testid="wisps-empty" className="text-xs">
           {t('beads.wisps.empty')}
         </p>
       ) : null}
@@ -48,9 +48,9 @@ export function WispList({
             <li
               key={w.id}
               data-testid="wisp-row"
-              className="flex flex-wrap items-center gap-2 text-[12px]"
+              className="flex flex-wrap items-center gap-2 text-xs"
             >
-              <span className="font-mono text-[11px] text-[color:var(--muted-foreground)]">
+              <span className="font-mono text-2xs text-[color:var(--muted-foreground)]">
                 {w.id}
               </span>
               <span className="min-w-0 flex-1 truncate">{w.title}</span>

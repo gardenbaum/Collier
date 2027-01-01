@@ -94,7 +94,7 @@ vi.mock('@tauri-apps/plugin-os', () => ({
 }))
 
 // react-i18next: keep the real `t` (so SelectItem children render
-// the en.json translations like "Dark", "System Default") but
+// the en.json translations like "Dark", "System default") but
 // stub `i18n.changeLanguage` to a controllable mock. We keep the
 // real module spread so the rest of react-i18next (Trans, etc.)
 // keeps working.
@@ -250,10 +250,10 @@ describe('AppearancePane', () => {
       expect(screen.getAllByRole('combobox')[1]).toHaveTextContent('Dark')
     })
 
-    it('falls back to "System Default" when preferences.language is null', () => {
+    it('falls back to "System default" when preferences.language is null', () => {
       setupLoaded({ ...stablePreferences, language: null })
       expect(screen.getAllByRole('combobox')[0]).toHaveTextContent(
-        'System Default'
+        'System default'
       )
     })
 
@@ -369,7 +369,7 @@ describe('AppearancePane', () => {
       const { user, saveMutation } = setupLoaded()
       mockLocale.mockResolvedValue('fr-FR')
 
-      await openSelectAndPick(user, 0, 'System Default')
+      await openSelectAndPick(user, 0, 'System default')
 
       await waitFor(() => expect(mockLocale).toHaveBeenCalled())
       await waitFor(() =>
@@ -387,7 +387,7 @@ describe('AppearancePane', () => {
       const { user, saveMutation } = setupLoaded()
       mockLocale.mockResolvedValue('zz-ZZ')
 
-      await openSelectAndPick(user, 0, 'System Default')
+      await openSelectAndPick(user, 0, 'System default')
 
       await waitFor(() => expect(mockLocale).toHaveBeenCalled())
       await waitFor(() =>
@@ -403,7 +403,7 @@ describe('AppearancePane', () => {
       const { user, saveMutation } = setupLoaded()
       mockLocale.mockResolvedValue(null)
 
-      await openSelectAndPick(user, 0, 'System Default')
+      await openSelectAndPick(user, 0, 'System default')
 
       await waitFor(() => expect(mockLocale).toHaveBeenCalled())
       await waitFor(() =>
@@ -419,7 +419,7 @@ describe('AppearancePane', () => {
       const { user, saveMutation } = setupLoaded()
       mockLocale.mockResolvedValue('de')
 
-      await openSelectAndPick(user, 0, 'System Default')
+      await openSelectAndPick(user, 0, 'System default')
 
       await waitFor(() => expect(mockLocale).toHaveBeenCalled())
       await waitFor(() =>
@@ -461,7 +461,7 @@ describe('AppearancePane', () => {
       mockLocale.mockRejectedValueOnce(localeError)
       const { user, saveMutation } = setupLoaded()
 
-      await openSelectAndPick(user, 0, 'System Default')
+      await openSelectAndPick(user, 0, 'System default')
 
       await waitFor(() => expect(mockLocale).toHaveBeenCalled())
       await waitFor(() =>

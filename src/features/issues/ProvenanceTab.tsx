@@ -29,7 +29,7 @@ const REF_KINDS: readonly RefKind[] = [
 ]
 
 const fieldClass =
-  'h-7 rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-[12px]'
+  'h-7 rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-xs'
 
 function open(url: string) {
   openUrl(url).catch((err: unknown) => {
@@ -56,7 +56,7 @@ function Reference({ event }: { event: ProvenanceEvent }) {
     )
   }
   return (
-    <code title={event.reference} className="text-[12px]">
+    <code title={event.reference} className="text-xs">
       {text}
     </code>
   )
@@ -74,19 +74,19 @@ export function ProvenanceTab({
   const events = log.data ?? []
   return (
     <div data-testid="provenance-tab" className="flex flex-col gap-3">
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.provenance.hint')}
       </p>
       {log.isError ? (
-        <p role="alert" data-testid="provenance-error" className="text-[12px]">
+        <p role="alert" data-testid="provenance-error" className="text-xs">
           {formatBdError(log.error)}
         </p>
       ) : null}
       {log.isLoading ? (
-        <p className="text-[12px]">{t('beads.issueDetail.loading')}</p>
+        <p className="text-xs">{t('beads.issueDetail.loading')}</p>
       ) : null}
       {log.isSuccess && events.length === 0 ? (
-        <p data-testid="provenance-empty" className="text-[12px]">
+        <p data-testid="provenance-empty" className="text-xs">
           {t('beads.provenance.empty')}
         </p>
       ) : null}
@@ -96,7 +96,7 @@ export function ProvenanceTab({
             <li
               key={event.id}
               data-testid="provenance-row"
-              className="flex flex-wrap items-baseline gap-2 text-[12px]"
+              className="flex flex-wrap items-baseline gap-2 text-xs"
             >
               <span className="font-medium">
                 {t(`beads.provenance.kind.${event.kind}`, {
@@ -149,7 +149,7 @@ function RecordForm({ cwd, issueId }: { cwd: string; issueId: string }) {
         )
       }}
     >
-      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
         <select
           aria-label={t('beads.provenance.kindLabel')}
           data-testid="provenance-kind"
@@ -198,7 +198,7 @@ function RecordForm({ cwd, issueId }: { cwd: string; issueId: string }) {
         <p
           role="alert"
           data-testid="provenance-add-error"
-          className="text-[12px] text-[color:var(--danger)]"
+          className="text-xs text-[color:var(--danger)]"
         >
           {formatBdError(record.error)}
         </p>

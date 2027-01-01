@@ -193,7 +193,7 @@ export function IssueFilterPanel({
               data-testid={`${idp}-clear-all`}
               onClick={() => clearAll()}
               aria-label={t('sidebar.clearAllFilters')}
-              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius)] px-2 text-[11px] text-[color:var(--muted-foreground)] hover:bg-[color:var(--accent)]/10 hover:text-[color:var(--foreground)]"
+              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius)] px-2 text-2xs text-[color:var(--muted-foreground)] hover:bg-[color:var(--accent)]/10 hover:text-[color:var(--foreground)]"
             >
               <X size={10} aria-hidden="true" />
               <span>{t('beads.filters.clearAll')}</span>
@@ -228,11 +228,11 @@ function FilterGroup({
   return (
     <div className="flex flex-col gap-1" data-testid={testidPrefix}>
       <div className="flex items-center gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-wider text-[color:var(--muted-foreground)]">
+        <span className="text-3xs font-medium uppercase tracking-wider text-[color:var(--muted-foreground)]">
           {label}
         </span>
         {count > 0 ? (
-          <span className="text-[10px] text-[color:var(--muted-foreground)] font-mono">
+          <span className="text-3xs text-[color:var(--muted-foreground)] font-mono">
             ({count})
           </span>
         ) : null}
@@ -302,7 +302,7 @@ function ToggleChip({
       )}
       onClick={onToggle}
       className={cn(
-        'inline-flex items-center h-6 px-2 rounded-[var(--radius)] text-[11px] border',
+        'inline-flex items-center h-6 px-2 rounded-[var(--radius)] text-2xs border',
         isActive
           ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] border-[color:var(--accent)]/40 font-medium'
           : 'bg-transparent text-[color:var(--foreground)] border-[color:var(--border)] hover:bg-[color:var(--accent)]/10'

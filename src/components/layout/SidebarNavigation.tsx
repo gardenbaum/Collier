@@ -92,7 +92,7 @@ export function SidebarNavigation() {
             aria-label={t('beads.views.attention.badge', {
               count: attentionCount,
             })}
-            className="ml-auto rounded-full bg-[color:var(--accent)]/25 px-1.5 text-[10px] font-medium tabular-nums"
+            className="ml-auto rounded-full bg-[color:var(--accent)]/25 px-1.5 text-3xs font-medium tabular-nums"
           >
             {attentionCount}
           </span>
@@ -239,7 +239,7 @@ function NavButton({
       onKeyDown={onKeyDown}
       {...extra}
       className={cn(
-        'flex w-full min-w-0 items-center gap-1.5 h-7 px-2 rounded-[var(--radius)] text-[12px] transition-colors',
+        'flex w-full min-w-0 items-center gap-1.5 h-7 px-2 rounded-[var(--radius)] text-xs transition-colors',
         active
           ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)] font-medium'
           : 'text-[color:var(--foreground)] hover:bg-[color:var(--sidebar-accent)]'
@@ -353,7 +353,7 @@ function SavedViews({ repo }: { repo: string }) {
               <Bookmark className="size-3 shrink-0" aria-hidden="true" />
               <span className="truncate">{view.name}</span>
               {index < 9 ? (
-                <kbd className="ml-auto text-[10px] text-[color:var(--muted-foreground)] opacity-0 group-hover:opacity-100">
+                <kbd className="ml-auto text-3xs text-[color:var(--muted-foreground)] opacity-0 group-hover:opacity-100">
                   {`⌥${index + 1}`}
                 </kbd>
               ) : null}
@@ -402,7 +402,7 @@ function SavedViews({ repo }: { repo: string }) {
               }}
               placeholder={t('sidebar.savedViews.namePlaceholder')}
               aria-label={t('sidebar.savedViews.namePlaceholder')}
-              className="h-7 w-full rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-[12px]"
+              className="h-7 w-full rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-xs"
             />
           </form>
         </li>
@@ -412,7 +412,7 @@ function SavedViews({ repo }: { repo: string }) {
             type="button"
             data-testid="sidebar-saved-view-save"
             onClick={() => setNaming(true)}
-            className="flex h-7 w-full items-center gap-1.5 rounded-[var(--radius)] px-2 text-[11px] text-[color:var(--muted-foreground)] hover:bg-[color:var(--sidebar-accent)] hover:text-[color:var(--foreground)]"
+            className="flex h-7 w-full items-center gap-1.5 rounded-[var(--radius)] px-2 text-2xs text-[color:var(--muted-foreground)] hover:bg-[color:var(--sidebar-accent)] hover:text-[color:var(--foreground)]"
           >
             <Plus className="size-3 shrink-0" aria-hidden="true" />
             {t('sidebar.savedViews.save')}
@@ -465,7 +465,7 @@ function RenameField({
         }}
         onBlur={() => finish(value)}
         aria-label={t('sidebar.savedViews.renameLabel')}
-        className="h-7 w-full rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-[12px]"
+        className="h-7 w-full rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-xs"
       />
     </form>
   )

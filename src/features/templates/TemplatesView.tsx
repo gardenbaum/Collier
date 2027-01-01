@@ -45,7 +45,7 @@ export function TemplatesView({ cwd, onOpenIssue }: TemplatesViewProps) {
       aria-busy={formulas.isLoading}
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
     >
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.views.templates.hint')}
       </p>
 
@@ -53,7 +53,7 @@ export function TemplatesView({ cwd, onOpenIssue }: TemplatesViewProps) {
         <p
           role="alert"
           data-testid="templates-error"
-          className="text-[12px] text-[color:var(--danger)]"
+          className="text-xs text-[color:var(--danger)]"
         >
           {formatBdError(formulas.error)}
         </p>
@@ -81,13 +81,13 @@ export function TemplatesView({ cwd, onOpenIssue }: TemplatesViewProps) {
                 }
                 className="flex w-full min-w-0 items-center gap-3 rounded-[var(--radius)] border border-[color:var(--border)] px-3 py-2 text-left hover:bg-[color:var(--sidebar-accent)] aria-pressed:bg-[color:var(--sidebar-accent)]"
               >
-                <span className="shrink-0 font-mono text-[12px]">
+                <span className="shrink-0 font-mono text-xs">
                   {formula.name}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[12px] text-[color:var(--muted-foreground)]">
+                <span className="min-w-0 flex-1 truncate text-xs text-[color:var(--muted-foreground)]">
                   {formula.description}
                 </span>
-                <span className="shrink-0 text-[11px] text-[color:var(--muted-foreground)]">
+                <span className="shrink-0 text-2xs text-[color:var(--muted-foreground)]">
                   {t('beads.views.templates.counts', {
                     steps: formula.steps,
                     vars: formula.vars,
@@ -139,7 +139,7 @@ function FormulaPanel({
       <p
         role="alert"
         data-testid="template-detail-error"
-        className="px-3 py-2 text-[12px] text-[color:var(--danger)]"
+        className="px-3 py-2 text-xs text-[color:var(--danger)]"
       >
         {formatBdError(detail.error)}
       </p>
@@ -151,11 +151,11 @@ function FormulaPanel({
       data-testid="template-detail"
       className="mt-1 flex flex-col gap-3 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
     >
-      <ol className="flex list-decimal flex-col gap-0.5 pl-5 text-[12px]">
+      <ol className="flex list-decimal flex-col gap-0.5 pl-5 text-xs">
         {detail.data.steps.map(step => (
           <li key={step.id} data-testid={`template-step-${step.id}`}>
             <span>{step.title}</span>{' '}
-            <span className="text-[11px] text-[color:var(--muted-foreground)]">
+            <span className="text-2xs text-[color:var(--muted-foreground)]">
               {typeLabel(t, step.issueType)}
               {step.priority != null ? ` · P${step.priority}` : ''}
               {step.dependsOn.length > 0
@@ -168,7 +168,7 @@ function FormulaPanel({
       {kind === 'workflow' ? (
         <PourForm cwd={cwd} detail={detail.data} onOpenIssue={onOpenIssue} />
       ) : (
-        <p className="text-[12px] text-[color:var(--muted-foreground)]">
+        <p className="text-xs text-[color:var(--muted-foreground)]">
           {t('beads.views.templates.notPourable', { kind })}
         </p>
       )}
@@ -231,7 +231,7 @@ function PourForm({
       className="flex flex-col gap-2"
     >
       {detail.vars.map(v => (
-        <label key={v.name} className="flex flex-col gap-0.5 text-[12px]">
+        <label key={v.name} className="flex flex-col gap-0.5 text-xs">
           <span>
             <span className="font-mono">{v.name}</span>
             {v.required ? ' *' : ''}
@@ -267,7 +267,7 @@ function PourForm({
           )}
         </label>
       ))}
-      <label className="flex flex-col gap-0.5 text-[12px]">
+      <label className="flex flex-col gap-0.5 text-xs">
         {t('beads.views.templates.epicTitle')}
         <input
           type="text"
@@ -279,7 +279,7 @@ function PourForm({
           style={inputStyle}
         />
       </label>
-      <label className="flex flex-col gap-0.5 text-[12px]">
+      <label className="flex flex-col gap-0.5 text-xs">
         {t('beads.views.templates.assignee')}
         <input
           type="text"
@@ -306,7 +306,7 @@ function PourForm({
         <p
           role="alert"
           data-testid="template-pour-error"
-          className="text-[12px] text-[color:var(--danger)]"
+          className="text-xs text-[color:var(--danger)]"
         >
           {formatBdError(pour.error)}
         </p>
@@ -348,10 +348,10 @@ function DistillForm({ cwd }: { cwd: string }) {
       onSubmit={submit}
       className="flex flex-col gap-2 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
     >
-      <h2 className="text-[13px] font-semibold">
+      <h2 className="text-ui font-semibold">
         {t('beads.views.templates.distill.title')}
       </h2>
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.views.templates.distill.hint')}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -391,7 +391,7 @@ function DistillForm({ cwd }: { cwd: string }) {
         <p
           role="alert"
           data-testid="template-distill-error"
-          className="text-[12px] text-[color:var(--danger)]"
+          className="text-xs text-[color:var(--danger)]"
         >
           {formatBdError(distill.error)}
         </p>

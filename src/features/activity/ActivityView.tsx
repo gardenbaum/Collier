@@ -95,7 +95,7 @@ function SessionActivity({ cwd, onOpenIssue }: ActivityViewProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[12px] text-[color:var(--muted-foreground)]">
+        <p className="text-xs text-[color:var(--muted-foreground)]">
           {t('beads.views.activity.hint')}
         </p>
         {entries.length > 0 ? (
@@ -167,18 +167,18 @@ function ActivityRow({ entry, summary, time, onOpen }: ActivityRowProps) {
         : PencilLine
   const content = (
     <>
-      <span className="w-14 shrink-0 whitespace-nowrap text-[11px] tabular-nums text-[color:var(--muted-foreground)]">
+      <span className="w-14 shrink-0 whitespace-nowrap text-2xs tabular-nums text-[color:var(--muted-foreground)]">
         {time}
       </span>
       <Icon
         aria-hidden="true"
         className="size-4 shrink-0 text-[color:var(--muted-foreground)]"
       />
-      <span className="shrink-0 font-mono text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="shrink-0 font-mono text-2xs text-[color:var(--muted-foreground)]">
         {entry.issueId}
       </span>
-      <span className="min-w-0 flex-1 truncate text-[13px]">{entry.title}</span>
-      <span className="max-w-[50%] shrink-0 truncate text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="min-w-0 flex-1 truncate text-ui">{entry.title}</span>
+      <span className="max-w-[50%] shrink-0 truncate text-2xs text-[color:var(--muted-foreground)]">
         {summary}
       </span>
     </>

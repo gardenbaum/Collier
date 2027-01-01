@@ -65,7 +65,7 @@ export function IssuesArea({ cwd, onOpenIssue }: IssuesAreaProps) {
             aria-expanded={filtersOpen}
             onClick={() => useIssueLayoutStore.getState().toggleFilters()}
             className={cn(
-              'ml-2 flex items-center gap-1 rounded-[var(--radius)] px-2 py-0.5 text-[12px]',
+              'ml-2 flex items-center gap-1 rounded-[var(--radius)] px-2 py-0.5 text-xs',
               filtersOpen || filterCount > 0
                 ? 'text-[color:var(--foreground)]'
                 : 'text-[color:var(--muted-foreground)]',
@@ -77,7 +77,7 @@ export function IssuesArea({ cwd, onOpenIssue }: IssuesAreaProps) {
             {filterCount > 0 ? (
               <span
                 data-testid="issue-filter-count"
-                className="rounded-full bg-[color:var(--accent)]/20 px-1.5 font-mono text-[10px] text-[color:var(--accent-text)]"
+                className="rounded-full bg-[color:var(--accent)]/20 px-1.5 font-mono text-3xs text-[color:var(--accent-text)]"
               >
                 {filterCount}
               </span>
@@ -90,7 +90,7 @@ export function IssuesArea({ cwd, onOpenIssue }: IssuesAreaProps) {
             data-testid="table-settings-toggle"
             aria-expanded={settingsOpen}
             onClick={() => setSettingsOpen(open => !open)}
-            className="ml-auto flex items-center gap-1 rounded-[var(--radius)] px-2 py-0.5 text-[12px] text-[color:var(--muted-foreground)] hover:bg-[color:var(--sidebar-accent)]"
+            className="ml-auto flex items-center gap-1 rounded-[var(--radius)] px-2 py-0.5 text-xs text-[color:var(--muted-foreground)] hover:bg-[color:var(--sidebar-accent)]"
           >
             <SlidersHorizontal className="size-3.5" aria-hidden="true" />
             {t('beads.table.settings')}

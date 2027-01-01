@@ -80,7 +80,7 @@ export function TitleBarTitle({
   return (
     <div className="flex items-center gap-2 px-3 select-none">
       <Monogram size={18} data-testid="titlebar-monogram" />
-      <span className="text-[12px] font-semibold text-[color:var(--foreground)] tracking-tight">
+      <span className="text-xs font-semibold text-[color:var(--foreground)] tracking-tight">
         {title}
       </span>
     </div>
@@ -91,7 +91,7 @@ export function CommandPaletteHint() {
   const { t } = useTranslation()
   return (
     <kbd
-      className="hidden sm:inline-flex items-center gap-1 px-2 h-6 text-[10px] font-mono text-[color:var(--muted-foreground)] bg-[color:var(--secondary)] rounded-[var(--radius)] border border-[color:var(--border)]"
+      className="hidden sm:inline-flex items-center gap-1 px-2 h-6 text-3xs font-mono text-[color:var(--muted-foreground)] bg-[color:var(--secondary)] rounded-[var(--radius)] border border-[color:var(--border)]"
       title={t('titlebar.openCommandPalette')}
       data-testid="titlebar-cmdk-hint"
     >

@@ -26,7 +26,7 @@ export function TableSettings() {
   return (
     <div
       data-testid="table-settings"
-      className="flex flex-wrap items-start gap-4 border-b border-[color:var(--border)] px-3 py-2 text-[12px]"
+      className="flex flex-wrap items-start gap-4 border-b border-[color:var(--border)] px-3 py-2 text-xs"
     >
       <fieldset className="flex flex-col gap-1">
         <legend className="mb-1 font-medium">{t('beads.table.columns')}</legend>
@@ -111,7 +111,7 @@ export function TableSettings() {
         >
           {t('beads.table.reset')}
         </Button>
-        <p className="max-w-56 text-[11px] text-[color:var(--muted-foreground)]">
+        <p className="max-w-56 text-2xs text-[color:var(--muted-foreground)]">
           {t('beads.table.hint')}
         </p>
       </div>

@@ -62,10 +62,10 @@ export function BeadsServices({ cwd }: { cwd: string }) {
       aria-labelledby="connections-services-title"
       className="flex flex-col gap-3 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
     >
-      <h2 id="connections-services-title" className="text-[13px] font-semibold">
+      <h2 id="connections-services-title" className="text-ui font-semibold">
         {t('beads.services.title')}
       </h2>
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.services.hint')}
       </p>
       {services.error ? (
@@ -76,7 +76,7 @@ export function BeadsServices({ cwd }: { cwd: string }) {
       {services.data && list.length === 0 ? (
         <p
           data-testid="services-empty"
-          className="text-[12px] text-[color:var(--muted-foreground)]"
+          className="text-xs text-[color:var(--muted-foreground)]"
         >
           {t('beads.services.empty')}
         </p>
@@ -127,7 +127,7 @@ function ServiceRow({ cwd, service }: { cwd: string; service: BeadsService }) {
   return (
     <li
       data-testid={`service-${name}`}
-      className="flex flex-col gap-2 py-2 text-[12px]"
+      className="flex flex-col gap-2 py-2 text-xs"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono font-semibold">{name}</span>
@@ -295,7 +295,7 @@ function AddService({ cwd }: { cwd: string }) {
   return (
     <form
       data-testid="service-add"
-      className="flex flex-wrap items-end gap-2 text-[12px]"
+      className="flex flex-wrap items-end gap-2 text-xs"
       onSubmit={event => {
         event.preventDefault()
         void add()
@@ -358,7 +358,7 @@ function SharedIssue({ cwd }: { cwd: string }) {
   return (
     <div
       data-testid="shared-issue"
-      className="flex flex-col gap-2 border-t border-[color:var(--border)] pt-3 text-[12px]"
+      className="flex flex-col gap-2 border-t border-[color:var(--border)] pt-3 text-xs"
     >
       <form
         className="flex items-end gap-2"

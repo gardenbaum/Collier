@@ -12,7 +12,7 @@ import { inputStyle } from '@/lib/form-styles'
 import { idPrefix, useRenameIssue } from '@/hooks/useIssueHygiene'
 
 const smallButton =
-  'shrink-0 rounded-[var(--radius)] border border-[color:var(--border)] px-2 py-0.5 text-[11px] font-sans hover:bg-[color:var(--sidebar-accent)] disabled:opacity-50'
+  'shrink-0 rounded-[var(--radius)] border border-[color:var(--border)] px-2 py-0.5 text-2xs font-sans hover:bg-[color:var(--sidebar-accent)] disabled:opacity-50'
 
 export function IssueRenameId({
   cwd,
@@ -100,14 +100,14 @@ export function IssueRenameId({
       >
         {t('beads.common.cancel')}
       </button>
-      <span className="basis-full font-sans text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="basis-full font-sans text-2xs text-[color:var(--muted-foreground)]">
         {t('beads.rename.hint', { prefix })}
       </span>
       {rename.error ? (
         <span
           role="alert"
           data-testid="issue-rename-error"
-          className="basis-full font-sans text-[11px] text-[color:var(--danger)]"
+          className="basis-full font-sans text-2xs text-[color:var(--danger)]"
         >
           {formatBdError(rename.error)}
         </span>

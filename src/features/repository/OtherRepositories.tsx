@@ -65,9 +65,9 @@ export function OtherRepositories({ cwd }: { cwd: string }) {
     <section
       data-testid="connections-repos"
       aria-labelledby="connections-repos-title"
-      className="flex flex-col gap-3 rounded-[var(--radius)] border border-[color:var(--border)] p-3 text-[12px]"
+      className="flex flex-col gap-3 rounded-[var(--radius)] border border-[color:var(--border)] p-3 text-xs"
     >
-      <h2 id="connections-repos-title" className="text-[13px] font-semibold">
+      <h2 id="connections-repos-title" className="text-ui font-semibold">
         {t('beads.repos.title')}
       </h2>
       <p className="text-[color:var(--muted-foreground)]">

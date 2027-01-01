@@ -70,7 +70,7 @@ const mockT = ((key: string): string => {
     'commands.showLeftSidebar.description': 'Show the sidebar',
     'commands.hideLeftSidebar.label': 'Hide Sidebar',
     'commands.hideLeftSidebar.description': 'Hide the sidebar',
-    'commands.openPreferences.label': 'Open Preferences',
+    'commands.openPreferences.label': 'Open settings',
     'commands.openPreferences.description': 'Open the application preferences',
   }
   return translations[key] || key

@@ -58,7 +58,7 @@ export function ReleaseClaim({ cwd, id, assignee, lease }: ReleaseClaimProps) {
     ? t('beads.views.agents.release.reclaim')
     : t('beads.views.agents.release.release')
   const button =
-    'shrink-0 rounded-[var(--radius)] border border-[color:var(--border)] px-2 py-0.5 text-[11px] hover:bg-[color:var(--sidebar-accent)] disabled:opacity-50'
+    'shrink-0 rounded-[var(--radius)] border border-[color:var(--border)] px-2 py-0.5 text-2xs hover:bg-[color:var(--sidebar-accent)] disabled:opacity-50'
 
   if (!confirming) {
     return (
