@@ -678,7 +678,8 @@ mod tests {
             | BdError::AlreadyLocked { .. }
             | BdError::NotARepo { .. }
             | BdError::WriteUnclear { .. }
-            | BdError::InvalidInput { .. } => {}
+            | BdError::InvalidInput { .. }
+            | BdError::SchemaGated { .. } => {}
         }
     }
 

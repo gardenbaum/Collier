@@ -240,6 +240,11 @@ async fn collect(cmd: &mut Command, timeout_secs: u64, bytes: &mut usize) -> BdR
         } else {
             stderr
         };
+        // bd 1.5's schema gate: a JSON object on stderr, or on stdout
+        // inside the envelope Collier asks for.
+        if let Some(gate) = crate::beads::migrate::gate_from_output(&stderr, &stdout) {
+            return Err(BdError::SchemaGated { gate });
+        }
         return Err(BdError::NonZeroExit {
             code,
             stdout,

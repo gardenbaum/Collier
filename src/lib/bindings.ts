@@ -264,6 +264,13 @@ export const commands = {
 	 */
 	detectBd: (cwd: string, options?: InvokeOptions) => typedError<BdInfo, BdError>(__TAURI_INVOKE("detect_bd", { cwd }, options)),
 	/**
+	 * Back up `.beads` to `<app data>/schema-backups`, migrate, and push
+	 * a remote-backed database (`push`).
+	 */
+	bdMigrateSchema: (cwd: string, force: boolean, push: boolean, options?: InvokeOptions) => typedError<MigrationOutcome, BdError>(__TAURI_INVOKE("bd_migrate_schema", { cwd, force, push }, options)),
+	/** `bd dolt pull`: takes a migration another clone already pushed. */
+	bdMigrateAdopt: (cwd: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_migrate_adopt", { cwd }, options)),
+	/**
 	 * Adds a path to the recent-repositories list and persists preferences.
 	 * 
 	 * Dedup: if `path` is already present, it is moved to the top (most
@@ -1142,7 +1149,12 @@ export type BdError = { type: "NotFound"; id: string } | { type: "SchemaMismatch
  *  Collier refused the input before running bd (or bd answered a
  *  store with a read, see `memories::remembered`).
  */
-{ type: "InvalidInput"; message: string };
+{ type: "InvalidInput"; message: string } | 
+/**
+ *  bd 1.5+ refuses the database until its schema is migrated, or
+ *  a newer bd migrated it (`beads::migrate`).
+ */
+{ type: "SchemaGated"; gate: SchemaGate };
 
 /**
  *  Aggregated facts about a Beads workspace, returned by `detect`.
@@ -1169,6 +1181,11 @@ export type BdInfo = {
 	jsonl_path?: string | null,
 	/**  Detected on-disk store layout. See [`Backend`]. */
 	backend: Backend,
+	/**
+	 *  bd refuses the database until it is migrated, or a newer bd
+	 *  already migrated it (bd 1.5+). `None` when bd opens it.
+	 */
+	schema_gate?: SchemaGate | null,
 };
 
 /**
@@ -1988,6 +2005,16 @@ export type Memory = {
 	content: string,
 };
 
+/**  What [`bd_migrate_schema`] did. */
+export type MigrationOutcome = {
+	/**  Copy of `.beads` taken before the migration. */
+	backup_path: string,
+	/**  The migrated database was pushed to its Dolt remote. */
+	pushed: boolean,
+	/**  Push failed; the migration itself went through. */
+	push_error?: string | null,
+};
+
 export type ParallelGroupRef = {
 	/**  Epic id; '' for issues without a parent. */
 	epic: string,
@@ -2216,6 +2243,26 @@ export type RuleSettings = {
 
 /**  A field the activity feed shows as before → after. */
 export type ScalarField = "status" | "priority" | "assignee" | "title" | "issue_type" | "parent";
+
+/**  Why bd refuses the workspace's database, parsed from its stderr. */
+export type SchemaGate = 
+/**
+ *  The database is older than the installed bd and needs the
+ *  operator's one-way consent (`bd migrate schema`).
+ */
+{ kind: "consent"; current_version: number; required_version: number; 
+/**
+ *  bd called the database remote-backed: migrate on one clone
+ *  and push, or pull a migration another clone pushed.
+ */
+remote_backed: boolean; 
+/**
+ *  Proxied-server workspaces need `--force` and every other
+ *  client stopped.
+ */
+proxied: boolean } | 
+/**  A newer bd migrated the database: the installed bd is too old. */
+{ kind: "ahead"; database_version: number; bd_version: number };
 
 /**
  *  What `bd bootstrap` would do for a workspace without a local

@@ -74,6 +74,7 @@ const BD_ERROR_MESSAGES: Record<BdError['type'], (e: BdErrorFields) => string> =
       i18n.t('errors.bd.schemaMismatch', { message: e.message ?? '' }),
     DoltOnly: e => i18n.t('errors.bd.doltOnly', { message: e.message ?? '' }),
     InvalidInput: e => e.message ?? '',
+    SchemaGated: () => i18n.t('errors.bd.schemaGated'),
     NonZeroExit: e => {
       const output = (e.stderr ?? '').trim() || (e.stdout ?? '').trim()
       const code = e.code ?? '?'

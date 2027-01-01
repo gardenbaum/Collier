@@ -9,25 +9,15 @@
  * watcher events and window focus never re-run it.
  */
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert, X } from 'lucide-react'
-import { commands } from '@/lib/tauri-bindings'
+import { useBdInfo } from '@/hooks/useBdInfo'
 import { compatibilityProblems } from '@/lib/bd-compat'
 
 export function BdCompatibilityBanner({ cwd }: { cwd: string }) {
   const { t } = useTranslation()
   const [dismissed, setDismissed] = useState<string | null>(null)
-  const detect = useQuery({
-    queryKey: ['bd-compat', cwd],
-    queryFn: async () => {
-      const result = await commands.detectBd(cwd)
-      if (result.status === 'ok') return result.data
-      throw result.error
-    },
-    staleTime: Infinity,
-    retry: false,
-  })
+  const detect = useBdInfo(cwd)
 
   if (!detect.data || dismissed === cwd) return null
   const problems = compatibilityProblems(detect.data)

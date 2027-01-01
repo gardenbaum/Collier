@@ -168,11 +168,18 @@ BD_PARITY_WORKSPACE=/tmp/parity-ws bunx vitest run src/lib/issue-filter.bd-parit
 The nightly `bd matrix` workflow (`.github/workflows/bd-matrix.yml`)
 runs it, plus the Rust integration tests in `src-tauri/tests/`
 (`fixture`, `graph`, `blocked`, `cli_contract`), for the oldest
-supported bd (1.3.4), the version PR CI and E2E pin (`BEADS_VERSION`,
-currently 1.4.2) and the latest release. The job summary names the bd
+supported bd (1.3.4), the last 1.4 release (1.4.2), the version PR CI
+and E2E pin (`BEADS_VERSION`, currently 1.5.1) and the latest release. The job summary names the bd
 version and the parity seed; rerun a failure locally with
 `BD_PARITY_SEED=<seed>`. The workflow sets `COLLIER_REQUIRE_BD=1`, so
 a test that would skip for a missing bd or workspace fails instead.
+
+Its job `schema gate` runs `src-tauri/tests/schema_gate.rs` with two
+binaries (`COLLIER_BD_OLD` = 1.4.2, `COLLIER_BD_NEW` = 1.5.1): bd 1.5
+must refuse a 1.4 database with `migrate_consent` until
+`bd migrate schema` runs, and 1.4 must then refuse it with
+`schema_skew`. Both answers parse into the `SchemaGate` that
+`SchemaGateDialog` shows (`beads::migrate`).
 
 `cli_contract.rs` covers the CLI shapes the app parses: list rows, an
 empty list, the blocked set and the table-hash probe. Embedded storage
