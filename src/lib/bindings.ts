@@ -767,6 +767,10 @@ export const commands = {
 	bdAuditLog: (cwd: string, issueId: string | null, limit: number, options?: InvokeOptions) => typedError<AuditLog, BdError>(__TAURI_INVOKE("bd_audit_log", { cwd, issueId, limit }, options)),
 	/** Turn the sidecar on or off (`bd config set audit.enabled`). */
 	bdAuditEnable: (cwd: string, on: boolean, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_audit_enable", { cwd, on }, options)),
+	/** Open formula runs with their progress. */
+	bdMolRuns: (cwd: string, options?: InvokeOptions) => typedError<MolRuns, BdError>(__TAURI_INVOKE("bd_mol_runs", { cwd }, options)),
+	/** The steps of one run. */
+	bdMolSteps: (cwd: string, id: string, options?: InvokeOptions) => typedError<MolStep[], BdError>(__TAURI_INVOKE("bd_mol_steps", { cwd, id }, options)),
 	/** Answer a human-needed issue: comment + close. */
 	bdHumanRespond: (cwd: string, id: string, response: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_human_respond", { cwd, id, response }, options)),
 	/** Dismiss a human-needed issue: close with an optional reason. */
@@ -2087,6 +2091,37 @@ export type MigrationOutcome = {
 	pushed: boolean,
 	/**  Push failed; the migration itself went through. */
 	push_error?: string | null,
+};
+
+/**  One open molecule and its progress. */
+export type MolRun = {
+	id: string,
+	title: string,
+	total: number,
+	completed: number,
+	inProgress: number,
+	currentStepId?: string | null,
+	/**  When the first and the last step closed (RFC 3339), for a rate. */
+	firstClosed?: string | null,
+	lastClosed?: string | null,
+	/**  Every step is done but the root is still open. */
+	stale: boolean,
+};
+
+/**  Open formula runs of a workspace. */
+export type MolRuns = {
+	runs: MolRun[],
+	/**  More open molecules than [`RUN_LIMIT`]. */
+	truncated: boolean,
+};
+
+/**  One step of a run. */
+export type MolStep = {
+	id: string,
+	title: string,
+	/**  `done`, `current`, `ready`, `blocked` or `pending` (bd's words). */
+	state: string,
+	assignee?: string | null,
 };
 
 export type ParallelGroupRef = {

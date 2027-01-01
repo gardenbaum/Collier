@@ -19,6 +19,7 @@ pub mod maintenance;
 pub mod memories;
 pub mod merge_slot;
 pub mod migrate;
+pub mod molecules;
 pub mod mutations;
 pub mod provenance;
 pub mod read_share;

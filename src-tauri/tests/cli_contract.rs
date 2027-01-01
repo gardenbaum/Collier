@@ -8,7 +8,7 @@ use std::process::Command;
 
 use serde_json::Value;
 use tauri_app_lib::beads_export_for_tests::{
-    envelope, merge_slot, ready_blocked, remote_poll, runner, show_history, watch_batch,
+    envelope, merge_slot, molecules, ready_blocked, remote_poll, runner, show_history, watch_batch,
     FULL_LIST_ARGV,
 };
 use tempfile::TempDir;
@@ -224,4 +224,43 @@ async fn merge_slot_round_trip_parses() {
     assert_eq!(held.waiters, vec!["agent-b".to_owned()]);
     bd_json(&dir, &["merge-slot", "release"]).await;
     assert!(check().await.holder.is_none(), "released");
+}
+
+/// Wave C package 4: `bd mol progress`, `current` and `stale` on a
+/// poured formula parse into the runs Collier shows.
+#[tokio::test]
+async fn formula_run_progress_parses() {
+    if common::skip_if_no_bd() {
+        return;
+    }
+    let tmp = TempDir::new().expect("tempdir");
+    let dir = common::run_fixture(&tmp);
+    let formulas = dir.join(".beads/formulas");
+    std::fs::create_dir_all(&formulas).expect("formulas dir");
+    std::fs::write(
+        formulas.join("ship.formula.json"),
+        r#"{"formula":"ship","version":1,"type":"workflow","steps":[
+            {"id":"build","title":"Build"},
+            {"id":"test","title":"Test","needs":["build"]}]}"#,
+    )
+    .expect("formula");
+    let poured = bd_json(&dir, &["mol", "pour", "ship"]).await;
+    let root = poured
+        .get("data")
+        .unwrap_or(&poured)
+        .get("new_epic_id")
+        .and_then(Value::as_str)
+        .expect("new_epic_id")
+        .to_owned();
+    let list =
+        molecules::parse_molecule_list(&bd_json(&dir, &["list", "--type", "molecule"]).await);
+    assert!(list.iter().any(|(id, _)| id == &root), "{list:?}");
+    let progress = bd_json(&dir, &["mol", "progress", &root]).await;
+    let run = molecules::parse_progress(&root, "", &progress, false);
+    assert_eq!((run.total, run.completed), (2, 0), "{run:?}");
+    let steps = molecules::parse_steps(&bd_json(&dir, &["mol", "current", &root]).await);
+    assert_eq!(steps.len(), 2, "{steps:?}");
+    assert!(steps.iter().any(|s| s.state == "ready"), "{steps:?}");
+    let stale = molecules::parse_stale(&bd_json(&dir, &["mol", "stale"]).await);
+    assert!(!stale.contains(&root));
 }
