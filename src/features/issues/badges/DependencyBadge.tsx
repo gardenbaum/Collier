@@ -111,7 +111,7 @@ export function DependencyBadge({
 
 /** In a narrow container the pill shows its number in place of the text. */
 const COMPACT_COUNT =
-  '@max-[22rem]:after:content-[attr(data-count)] @max-[22rem]:after:text-[11px] @max-[22rem]:after:font-medium'
+  '@max-[22rem]:after:content-[attr(data-count)] @max-[22rem]:after:text-2xs @max-[22rem]:after:font-medium'
 
 function iconSize(variant: 'row' | 'header'): number {
   return variant === 'header' ? 12 : 10

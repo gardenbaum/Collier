@@ -206,7 +206,7 @@ export function MainWindowContent() {
             </Button>
           </div>
           <h1
-            className="text-[13px] font-semibold text-[color:var(--foreground)]"
+            className="text-ui font-semibold text-[color:var(--foreground)]"
             data-testid="page-title"
           >
             {t(PAGE_TITLE_KEYS[activeView])}

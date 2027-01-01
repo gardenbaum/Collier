@@ -111,11 +111,11 @@ export function CommandPalette() {
     >
       <div className="flex items-center gap-2 px-3 py-2 border-b border-[color:var(--border)]">
         <Monogram size={18} />
-        <span className="text-[12px] font-semibold text-[color:var(--foreground)]">
+        <span className="text-xs font-semibold text-[color:var(--foreground)]">
           Collier
         </span>
         {/* mr-8 keeps the hint clear of the dialog's close button. */}
-        <span className="ml-auto mr-8 text-[10px] font-mono text-[color:var(--muted-foreground)]">
+        <span className="ml-auto mr-8 text-3xs font-mono text-[color:var(--muted-foreground)]">
           ⌘K
         </span>
       </div>
@@ -137,7 +137,7 @@ export function CommandPalette() {
                 data-issue-id={issue.id}
                 onSelect={() => handleIssueSelect(issue.id)}
               >
-                <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+                <span className="shrink-0 whitespace-nowrap font-mono text-2xs text-muted-foreground">
                   {issue.id}
                 </span>
                 <span className="ml-2 min-w-0 truncate">{issue.title}</span>

@@ -30,7 +30,7 @@ export function GraphToolbar({
   return (
     <div
       data-testid="graph-toolbar"
-      className="flex flex-wrap items-center gap-3 border-b border-[color:var(--border)] px-4 py-1.5 text-[12px]"
+      className="flex flex-wrap items-center gap-3 border-b border-[color:var(--border)] px-4 py-1.5 text-xs"
     >
       <label className="flex items-center gap-1.5">
         <input

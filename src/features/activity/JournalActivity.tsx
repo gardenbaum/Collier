@@ -59,7 +59,7 @@ export function JournalActivity({
       <p
         role="alert"
         data-testid="journal-error"
-        className="text-[12px] text-[color:var(--danger)]"
+        className="text-xs text-[color:var(--danger)]"
       >
         {formatBdError(journal.error)}
       </p>
@@ -71,7 +71,7 @@ export function JournalActivity({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {page.enabled ? (
-        <p className="text-[12px] text-[color:var(--muted-foreground)]">
+        <p className="text-xs text-[color:var(--muted-foreground)]">
           {t('beads.views.activity.journal.hint')}
         </p>
       ) : (
@@ -79,7 +79,7 @@ export function JournalActivity({
           data-testid="journal-off"
           className="flex flex-col gap-2 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
         >
-          <p className="text-[12px]">{t('beads.views.activity.journal.off')}</p>
+          <p className="text-xs">{t('beads.views.activity.journal.off')}</p>
           <div>
             <Button
               size="sm"
@@ -94,7 +94,7 @@ export function JournalActivity({
             <p
               role="alert"
               data-testid="journal-enable-error"
-              className="text-[12px] text-[color:var(--danger)]"
+              className="text-xs text-[color:var(--danger)]"
             >
               {formatBdError(enable.error)}
             </p>
@@ -131,24 +131,24 @@ export function JournalActivity({
               onClick={() => onOpenIssue(row.entry.issueId)}
               className="flex w-full min-w-0 items-center gap-3 rounded-[var(--radius)] border border-[color:var(--border)] px-3 py-2 text-left hover:bg-[color:var(--sidebar-accent)] disabled:hover:bg-transparent"
             >
-              <span className="w-14 shrink-0 whitespace-nowrap text-[11px] tabular-nums text-[color:var(--muted-foreground)]">
+              <span className="w-14 shrink-0 whitespace-nowrap text-2xs tabular-nums text-[color:var(--muted-foreground)]">
                 {new Date(row.entry.at).toLocaleTimeString(i18n.language, {
                   hour: '2-digit',
                   minute: '2-digit',
                 })}
               </span>
-              <span className="shrink-0 font-mono text-[11px] text-[color:var(--muted-foreground)]">
+              <span className="shrink-0 font-mono text-2xs text-[color:var(--muted-foreground)]">
                 {row.entry.issueId}
               </span>
-              <span className="min-w-0 flex-1 truncate text-[13px]">
+              <span className="min-w-0 flex-1 truncate text-ui">
                 {row.entry.title}
               </span>
-              <span className="max-w-[40%] shrink-0 truncate text-[11px] text-[color:var(--muted-foreground)]">
+              <span className="max-w-[40%] shrink-0 truncate text-2xs text-[color:var(--muted-foreground)]">
                 {describe(t, row.entry)}
               </span>
               <span
                 data-testid="journal-actor"
-                className="max-w-[20%] shrink-0 truncate text-[11px] font-medium"
+                className="max-w-[20%] shrink-0 truncate text-2xs font-medium"
               >
                 {row.entry.actor || t('beads.views.activity.journal.noActor')}
               </span>

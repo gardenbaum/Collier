@@ -56,7 +56,7 @@ export function StoreMaintenance({ cwd }: { cwd: string }) {
   return (
     <div
       data-testid="diagnostics-store"
-      className="flex flex-col gap-1 text-[12px]"
+      className="flex flex-col gap-1 text-xs"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span>{t('diagnostics.store.size', { size: mb(sizeMb) })}</span>

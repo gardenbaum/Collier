@@ -49,7 +49,7 @@ export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
     >
       <div className="flex items-center justify-between gap-2">
         {rules !== undefined ? (
-          <p className="text-[12px] text-[color:var(--muted-foreground)]">
+          <p className="text-xs text-[color:var(--muted-foreground)]">
             {t('beads.views.attention.rules', {
               blocked: rules.stale_blocked_days,
               hours: rules.orphan_hours,
@@ -76,7 +76,7 @@ export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
         <p
           role="alert"
           data-testid="attention-error"
-          className="text-[12px] text-[color:var(--danger)]"
+          className="text-xs text-[color:var(--danger)]"
         >
           {t('beads.views.attention.loadFailed', {
             error: formatBdError(error),
@@ -205,12 +205,12 @@ function Row({ testid, kind, icon, id, title, meta, onClick }: RowProps) {
         {icon}
       </span>
       {id !== undefined ? (
-        <span className="shrink-0 font-mono text-[11px] text-[color:var(--muted-foreground)]">
+        <span className="shrink-0 font-mono text-2xs text-[color:var(--muted-foreground)]">
           {id}
         </span>
       ) : null}
-      <span className="min-w-0 flex-1 truncate text-[13px]">{title}</span>
-      <span className="max-w-[40%] shrink-0 truncate text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="min-w-0 flex-1 truncate text-ui">{title}</span>
+      <span className="max-w-[40%] shrink-0 truncate text-2xs text-[color:var(--muted-foreground)]">
         {meta}
       </span>
     </button>

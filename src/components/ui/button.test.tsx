@@ -379,14 +379,15 @@ describe('Button', () => {
     })
 
     describe('sm size', () => {
-      it('applies the sm size classes (h-8 + gap-1.5 + px-3 + has-[>svg]:px-2.5)', () => {
+      it('applies the sm size classes (h-7 + gap-1.5 + px-2.5 + text-ui)', () => {
         render(<Button data-testid="button-size-sm" size="sm" />)
 
         const element = screen.getByTestId('button-size-sm')
-        expect(element).toHaveClass('h-8')
+        expect(element).toHaveClass('h-7')
         expect(element).toHaveClass('gap-1.5')
-        expect(element).toHaveClass('px-3')
-        expect(element).toHaveClass('has-[>svg]:px-2.5')
+        expect(element).toHaveClass('px-2.5')
+        expect(element).toHaveClass('text-ui')
+        expect(element).toHaveClass('has-[>svg]:px-2')
 
         // Non-sm size utilities must NOT be present.
         expect(element).not.toHaveClass('h-9')
@@ -635,7 +636,7 @@ describe('Button', () => {
       // The cva result is a space-separated string containing both
       // the base utilities and the variant + size utilities.
       expect(classes).toContain('bg-[color:var(--destructive)]')
-      expect(classes).toContain('h-8')
+      expect(classes).toContain('h-7')
       expect(classes).toContain('inline-flex')
       expect(classes).toContain('focus-visible:ring-2')
     })

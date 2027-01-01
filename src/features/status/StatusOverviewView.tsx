@@ -96,6 +96,9 @@ const containerStyle: CSSProperties = {
 const gridStyle: CSSProperties = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
+  // Rows as tall as their cards: stretched, five cards filled the
+  // whole view with empty space (wave 2027 B1).
+  alignContent: 'start',
   gap: space[3],
   padding: space[4],
   overflowY: 'auto',

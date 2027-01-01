@@ -94,7 +94,7 @@ export function McpServerSettings() {
           />
         </div>
         {port === null ? (
-          <p role="alert" className="text-[12px] text-[color:var(--danger)]">
+          <p role="alert" className="text-xs text-[color:var(--danger)]">
             {t('preferences.advanced.mcp.badPort')}
           </p>
         ) : null}
@@ -105,7 +105,7 @@ export function McpServerSettings() {
           description={t('preferences.advanced.mcp.connectDescription')}
         >
           <div data-testid="mcp-server-info" className="flex flex-col gap-2">
-            <code className="break-all rounded-[var(--radius)] bg-[color:var(--surface-high)] p-2 text-[11px]">
+            <code className="break-all rounded-[var(--radius)] bg-[color:var(--surface-high)] p-2 text-2xs">
               {command}
             </code>
             <div className="flex flex-wrap gap-2">

@@ -97,7 +97,7 @@ function DiagnosticsContent() {
       {/* First: the store hint above the list leads here. */}
       {repoPath ? <StoreMaintenance key={repoPath} cwd={repoPath} /> : null}
 
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[13px]">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-ui">
         <Metric
           id="calls-minute"
           label={t('diagnostics.callsPerMinute')}
@@ -241,7 +241,7 @@ function DiagnosticsContent() {
       {data && data.commands.length > 0 ? (
         <table
           data-testid="diagnostics-commands"
-          className="w-full text-left text-[12px]"
+          className="w-full text-left text-xs"
         >
           <thead className="text-[color:var(--muted-foreground)]">
             <tr>
@@ -264,7 +264,7 @@ function DiagnosticsContent() {
         </table>
       ) : null}
 
-      <div className="flex flex-col gap-1 text-[12px]">
+      <div className="flex flex-col gap-1 text-xs">
         <div className="flex items-center gap-2">
           <Button
             size="sm"

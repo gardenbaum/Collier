@@ -43,7 +43,7 @@ describe('notificationCommands', () => {
     if (!cmd) throw new Error('notification.test-toast command is missing')
     await cmd.execute(createContext())
     expect(mockSuccess).toHaveBeenLastCalledWith(
-      'Test Toast',
+      'Test toast',
       'This is a test notification'
     )
     await i18n.changeLanguage('de')

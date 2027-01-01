@@ -141,7 +141,7 @@ describe('InlineStatusEdit', () => {
     ])
     expect(Array.from(select.options).map(o => o.textContent)).toEqual([
       'Open',
-      'In Progress',
+      'In progress',
       'Blocked',
       'Deferred',
       'Closed',

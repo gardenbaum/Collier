@@ -22,7 +22,7 @@ export function CachedRowsNotice({ cwd }: { cwd: string }) {
     <div
       role="status"
       data-testid="cached-rows-notice"
-      className="flex shrink-0 items-center gap-2 border-b border-[color:var(--border)] bg-[color:var(--secondary)] px-6 py-1.5 text-[12px] text-[color:var(--muted-foreground)]"
+      className="flex shrink-0 items-center gap-2 border-b border-[color:var(--border)] bg-[color:var(--secondary)] px-6 py-1.5 text-xs text-[color:var(--muted-foreground)]"
     >
       <History className="size-3.5 shrink-0" aria-hidden />
       <p>{t('beads.startCache.notice', { time })}</p>

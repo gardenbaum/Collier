@@ -96,7 +96,7 @@ export function AgentTimeline({
     >
       <div className="flex flex-wrap items-center gap-2">
         <ChartGantt className="size-4 shrink-0" aria-hidden />
-        <h3 id="agent-timeline-title" className="text-[13px] font-semibold">
+        <h3 id="agent-timeline-title" className="text-ui font-semibold">
           {t('beads.views.agents.timeline.title')}
         </h3>
         <div
@@ -120,7 +120,7 @@ export function AgentTimeline({
       {lanes.length === 0 ? (
         <p
           data-testid="agent-timeline-empty"
-          className="text-[12px] text-[color:var(--muted-foreground)]"
+          className="text-xs text-[color:var(--muted-foreground)]"
         >
           {t('beads.views.agents.timeline.empty')}
         </p>
@@ -133,7 +133,7 @@ export function AgentTimeline({
               className="flex items-center gap-2"
             >
               <span
-                className="w-28 shrink-0 truncate text-[12px]"
+                className="w-28 shrink-0 truncate text-xs"
                 title={lane.actor}
               >
                 {lane.actor}
@@ -161,7 +161,7 @@ export function AgentTimeline({
                 ))}
               </div>
               {lane.hidden > 0 ? (
-                <span className="shrink-0 text-[11px] text-[color:var(--muted-foreground)]">
+                <span className="shrink-0 text-2xs text-[color:var(--muted-foreground)]">
                   {t('beads.views.agents.timeline.hidden', {
                     count: lane.hidden,
                   })}
@@ -172,7 +172,7 @@ export function AgentTimeline({
         </ul>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[color:var(--muted-foreground)]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-[color:var(--muted-foreground)]">
         <span className="w-28 shrink-0">
           {formatTime(now - windowMs, i18n.language, windowMs)}
         </span>
@@ -193,7 +193,7 @@ export function AgentTimeline({
       {detailed ? null : (
         <p
           data-testid="agent-timeline-hint"
-          className="text-[11px] text-[color:var(--muted-foreground)]"
+          className="text-2xs text-[color:var(--muted-foreground)]"
         >
           {t('beads.views.agents.timeline.hint')}
         </p>

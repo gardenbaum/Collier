@@ -60,17 +60,17 @@ export function DuplicatesView({ cwd, onOpenIssue }: DuplicatesViewProps) {
   }
 
   const button =
-    'shrink-0 rounded-[var(--radius)] border border-[color:var(--border)] px-2 py-0.5 text-[11px] hover:bg-[color:var(--sidebar-accent)] disabled:opacity-50'
+    'shrink-0 rounded-[var(--radius)] border border-[color:var(--border)] px-2 py-0.5 text-2xs hover:bg-[color:var(--sidebar-accent)] disabled:opacity-50'
   const issueLink = (id: string, title: string) => (
     <button
       type="button"
       onClick={() => onOpenIssue(id)}
       className="flex min-w-0 items-baseline gap-2 text-left hover:underline"
     >
-      <span className="shrink-0 font-mono text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="shrink-0 font-mono text-2xs text-[color:var(--muted-foreground)]">
         {id}
       </span>
-      <span className="truncate text-[13px]">{title}</span>
+      <span className="truncate text-ui">{title}</span>
     </button>
   )
 
@@ -82,7 +82,7 @@ export function DuplicatesView({ cwd, onOpenIssue }: DuplicatesViewProps) {
       <div className="flex items-center gap-2">
         <span
           data-testid="duplicate-similarity"
-          className="shrink-0 font-mono text-[11px] text-[color:var(--muted-foreground)]"
+          className="shrink-0 font-mono text-2xs text-[color:var(--muted-foreground)]"
         >
           {Math.round((pair.similarity ?? 0) * 100)}%
         </span>
@@ -135,10 +135,10 @@ export function DuplicatesView({ cwd, onOpenIssue }: DuplicatesViewProps) {
       className="flex min-h-0 flex-1 flex-col gap-3 p-4"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <p className="flex-1 text-[12px] text-[color:var(--muted-foreground)]">
+        <p className="flex-1 text-xs text-[color:var(--muted-foreground)]">
           {t('beads.views.duplicates.hint')}
         </p>
-        <label className="flex items-center gap-2 text-[12px]">
+        <label className="flex items-center gap-2 text-xs">
           {t('beads.views.duplicates.threshold')}
           <select
             data-testid="duplicates-threshold"
@@ -160,7 +160,7 @@ export function DuplicatesView({ cwd, onOpenIssue }: DuplicatesViewProps) {
         <p
           role="alert"
           data-testid="duplicates-error"
-          className="text-[12px] text-[color:var(--danger)]"
+          className="text-xs text-[color:var(--danger)]"
         >
           {formatBdError(query.error)}
         </p>

@@ -27,7 +27,7 @@ export function BdCompatibilityBanner({ cwd }: { cwd: string }) {
     <div
       role="alert"
       data-testid="bd-compat-banner"
-      className="flex shrink-0 items-start gap-2 border-b border-[color:var(--border)] bg-[color:var(--secondary)] px-6 py-2 text-[12px] text-[color:var(--foreground)]"
+      className="flex shrink-0 items-start gap-2 border-b border-[color:var(--border)] bg-[color:var(--secondary)] px-6 py-2 text-xs text-[color:var(--foreground)]"
     >
       <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
       <div className="flex-1">

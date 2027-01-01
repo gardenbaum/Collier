@@ -51,7 +51,7 @@ export function MergeSlotCard({ cwd }: { cwd: string }) {
       <p
         role="alert"
         data-testid="merge-slot-error"
-        className="text-[12px] text-[color:var(--danger)]"
+        className="text-xs text-[color:var(--danger)]"
       >
         {t('beads.views.agents.mergeSlot.failed', {
           error: formatBdError(slot.error),
@@ -78,19 +78,19 @@ export function MergeSlotCard({ cwd }: { cwd: string }) {
       <div className="flex items-start gap-2">
         <GitMerge className="mt-0.5 size-4 shrink-0" aria-hidden />
         <div className="min-w-0 flex-1">
-          <h3 id="merge-slot-title" className="text-[13px] font-semibold">
+          <h3 id="merge-slot-title" className="text-ui font-semibold">
             {t('beads.views.agents.mergeSlot.title')}
           </h3>
           <p
             data-testid="merge-slot-status"
-            className="text-[12px] text-[color:var(--muted-foreground)]"
+            className="text-xs text-[color:var(--muted-foreground)]"
           >
             {status}
           </p>
           {data.waiters.length > 0 ? (
             <p
               data-testid="merge-slot-waiters"
-              className="text-[12px] text-[color:var(--muted-foreground)]"
+              className="text-xs text-[color:var(--muted-foreground)]"
             >
               {t('beads.views.agents.mergeSlot.waiters', {
                 names: data.waiters.join(', '),
@@ -152,7 +152,7 @@ export function MergeSlotCard({ cwd }: { cwd: string }) {
         </div>
       </div>
       {!data.exists ? (
-        <p className="text-[11px] text-[color:var(--muted-foreground)]">
+        <p className="text-2xs text-[color:var(--muted-foreground)]">
           {t('beads.views.agents.mergeSlot.explain')}
         </p>
       ) : null}

@@ -50,7 +50,7 @@ export function PreferencesDialog() {
                   aria-current={active ? 'page' : undefined}
                   data-testid={`prefs-nav-${n.id}`}
                   className={cn(
-                    'flex h-8 w-full items-center gap-2 rounded-[var(--radius)] px-2 text-start text-[13px] transition-colors',
+                    'flex h-8 w-full items-center gap-2 rounded-[var(--radius)] px-2 text-start text-ui transition-colors',
                     active
                       ? 'bg-[color:var(--accent)]/20 text-[color:var(--accent-text)]'
                       : 'text-[color:var(--muted-foreground)] hover:bg-[color:var(--secondary)] hover:text-[color:var(--foreground)]'
@@ -64,7 +64,7 @@ export function PreferencesDialog() {
           </nav>
           <div className="min-w-0 flex-1 overflow-y-auto">
             <header className="flex h-10 items-center px-4 border-b border-[color:var(--border)]">
-              <h2 className="text-[13px] font-semibold text-[color:var(--foreground)]">
+              <h2 className="text-ui font-semibold text-[color:var(--foreground)]">
                 {t(`preferences.${pane}`)}
               </h2>
             </header>

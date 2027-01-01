@@ -75,7 +75,7 @@ export function MemoriesView({ cwd }: { cwd: string }) {
   }
 
   const smallButton =
-    'shrink-0 rounded-[var(--radius)] border border-[color:var(--border)] px-2 py-0.5 text-[11px] hover:bg-[color:var(--sidebar-accent)] disabled:opacity-50'
+    'shrink-0 rounded-[var(--radius)] border border-[color:var(--border)] px-2 py-0.5 text-2xs hover:bg-[color:var(--sidebar-accent)] disabled:opacity-50'
 
   return (
     <section
@@ -83,7 +83,7 @@ export function MemoriesView({ cwd }: { cwd: string }) {
       aria-busy={query.isLoading}
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
     >
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.views.memories.hint')}
       </p>
 
@@ -128,7 +128,7 @@ export function MemoriesView({ cwd }: { cwd: string }) {
             {t('beads.views.memories.save')}
           </button>
         </div>
-        <p className="text-[11px] text-[color:var(--muted-foreground)]">
+        <p className="text-2xs text-[color:var(--muted-foreground)]">
           {t('beads.views.memories.keyHint')}
         </p>
         {remember.error ? (
@@ -156,7 +156,7 @@ export function MemoriesView({ cwd }: { cwd: string }) {
         <p
           role="alert"
           data-testid="memories-error"
-          className="text-[12px] text-[color:var(--danger)]"
+          className="text-xs text-[color:var(--danger)]"
         >
           {formatBdError(query.error)}
         </p>
@@ -186,10 +186,10 @@ export function MemoriesView({ cwd }: { cwd: string }) {
               className="flex items-start gap-3 rounded-[var(--radius)] border border-[color:var(--border)] px-3 py-2"
             >
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="font-mono text-[11px] text-[color:var(--muted-foreground)]">
+                <span className="font-mono text-2xs text-[color:var(--muted-foreground)]">
                   {memory.key}
                 </span>
-                <span className="text-[13px] whitespace-pre-wrap">
+                <span className="text-ui whitespace-pre-wrap">
                   {memory.content}
                 </span>
               </div>

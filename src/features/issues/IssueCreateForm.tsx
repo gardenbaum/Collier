@@ -49,19 +49,19 @@ export interface IssueCreateFormProps {
 const DEFAULT_PRIORITY: IssuePriority = 2
 
 const inputClass =
-  'w-full h-9 px-3 rounded-[var(--radius)] bg-[color:var(--secondary)] border border-[color:var(--border)] text-[color:var(--foreground)] placeholder:text-[color:var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)] focus:ring-offset-2 focus:ring-offset-[color:var(--background)] text-[13px]'
+  'w-full h-9 px-3 rounded-[var(--radius)] bg-[color:var(--secondary)] border border-[color:var(--border)] text-[color:var(--foreground)] placeholder:text-[color:var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)] focus:ring-offset-2 focus:ring-offset-[color:var(--background)] text-ui'
 const selectClass = `${inputClass} cursor-pointer`
 const textareaClass = `${inputClass} min-h-[88px] py-2 resize-y`
 const priorityButtonClass =
-  'h-8 px-3 rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--secondary)] text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] cursor-pointer font-mono text-[11px] font-semibold tracking-[0.04em] transition-colors'
+  'h-8 px-3 rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--secondary)] text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] cursor-pointer font-mono text-2xs font-semibold tracking-[0.04em] transition-colors'
 const priorityButtonSelectedClass =
-  'h-8 px-3 rounded-[var(--radius)] border border-[color:var(--ring)] bg-[color:var(--accent)]/15 text-[color:var(--foreground)] cursor-pointer font-mono text-[11px] font-semibold tracking-[0.04em]'
+  'h-8 px-3 rounded-[var(--radius)] border border-[color:var(--ring)] bg-[color:var(--accent)]/15 text-[color:var(--foreground)] cursor-pointer font-mono text-2xs font-semibold tracking-[0.04em]'
 const cancelButtonClass =
-  'h-9 px-4 rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--secondary)] text-[color:var(--foreground)] hover:bg-[color:var(--accent)]/10 cursor-pointer font-sans text-[13px]'
+  'h-9 px-4 rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--secondary)] text-[color:var(--foreground)] hover:bg-[color:var(--accent)]/10 cursor-pointer font-sans text-ui'
 const submitButtonClass =
-  'h-9 px-5 rounded-[var(--radius)] bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--accent)] cursor-pointer font-sans text-[13px] font-semibold'
+  'h-9 px-5 rounded-[var(--radius)] bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--accent)] cursor-pointer font-sans text-ui font-semibold'
 const submitButtonDisabledClass =
-  'h-9 px-5 rounded-[var(--radius)] bg-[color:var(--muted-foreground)] text-[color:var(--background)] cursor-not-allowed font-sans text-[13px] font-semibold opacity-50'
+  'h-9 px-5 rounded-[var(--radius)] bg-[color:var(--muted-foreground)] text-[color:var(--background)] cursor-not-allowed font-sans text-ui font-semibold opacity-50'
 
 export function IssueCreateForm({
   cwd,
@@ -393,7 +393,7 @@ function Field({
 }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--muted-foreground)]">
+      <span className="text-2xs font-semibold uppercase tracking-[0.08em] text-[color:var(--muted-foreground)]">
         {label}
         {required ? (
           <span className="font-bold text-[color:var(--foreground)]"> *</span>

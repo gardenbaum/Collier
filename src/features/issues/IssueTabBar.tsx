@@ -67,7 +67,7 @@ function TabButton({
         }
       }}
       className={cn(
-        'group flex h-7 min-w-[56px] flex-[0_1_160px] cursor-default items-center gap-1 rounded-t-[var(--radius)] border border-b-0 pr-1 pl-2 text-[12px] select-none',
+        'group flex h-7 min-w-[56px] flex-[0_1_160px] cursor-default items-center gap-1 rounded-t-[var(--radius)] border border-b-0 pr-1 pl-2 text-xs select-none',
         active
           ? 'border-[color:var(--border)] bg-[color:var(--drawer)] text-[color:var(--foreground)]'
           : 'border-transparent text-[color:var(--muted-foreground)] hover:bg-[color:var(--sidebar-accent)]',
@@ -106,7 +106,7 @@ export function IssueTabConfirm({ cwd }: { cwd: string }) {
     <div
       role="alert"
       data-testid="issue-tab-confirm"
-      className="flex items-center gap-2 border-b border-[color:var(--border)] bg-[color:var(--card)] px-4 py-1.5 text-[12px]"
+      className="flex items-center gap-2 border-b border-[color:var(--border)] bg-[color:var(--card)] px-4 py-1.5 text-xs"
     >
       <span className="min-w-0 flex-1">
         {t('issueTabs.discardQuestion', { id })}

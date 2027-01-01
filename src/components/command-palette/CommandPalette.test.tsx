@@ -179,7 +179,7 @@ describe('CommandPalette', () => {
         // Title + description are inside the dialog content,
         // which Radix portals to document.body, so query the
         // whole document rather than the React render host.
-        expect(document.body.textContent).toContain('Command Palette')
+        expect(document.body.textContent).toContain('Command palette')
         expect(document.body.textContent).toContain(
           'Type a command or search issues…'
         )
@@ -219,7 +219,7 @@ describe('CommandPalette', () => {
         'Preferences'
       )
       expect(
-        screen.getByRole('option', { name: /Open Preferences/ })
+        screen.getByRole('option', { name: /Open settings/ })
       ).toBeVisible()
     })
   })
@@ -231,9 +231,9 @@ describe('CommandPalette', () => {
       expect(screen.getByText('Navigation')).toBeInTheDocument()
       expect(screen.getByText('Settings')).toBeInTheDocument()
       expect(screen.getByText('Other')).toBeInTheDocument()
-      expect(screen.getByText('Search Issues')).toBeInTheDocument()
-      expect(screen.getByText('Open Preferences')).toBeInTheDocument()
-      expect(screen.getByText('Test Toast Notification')).toBeInTheDocument()
+      expect(screen.getByText('Search issues')).toBeInTheDocument()
+      expect(screen.getByText('Open settings')).toBeInTheDocument()
+      expect(screen.getByText('Test toast notification')).toBeInTheDocument()
     })
 
     it('falls back to a capitalised group name when no translation key exists', async () => {
@@ -287,7 +287,7 @@ describe('CommandPalette', () => {
       render(<CommandPalette />)
       openDialog()
       await waitFor(() => {
-        expect(screen.getByText('Test Toast Notification')).toBeInTheDocument()
+        expect(screen.getByText('Test toast notification')).toBeInTheDocument()
       })
       // The header `⌘K` hint is a plain <span> (not a
       // CommandShortcut), so the ONLY way a command-shortcut
@@ -391,7 +391,7 @@ describe('CommandPalette', () => {
       await user.type(input, 'pref')
       expect(input).toHaveValue('pref')
       await user.clear(input)
-      const prefsItem = screen.getByText('Open Preferences')
+      const prefsItem = screen.getByText('Open settings')
       await user.click(prefsItem)
       await waitFor(() =>
         expect(mockExecuteCommand).toHaveBeenCalledWith(
@@ -413,7 +413,7 @@ describe('CommandPalette', () => {
         error: 'something went wrong',
       })
       const user = await renderOpen()
-      await user.click(screen.getByText('Open Preferences'))
+      await user.click(screen.getByText('Open settings'))
       await waitFor(() =>
         expect(mockExecuteCommand).toHaveBeenCalledWith(
           'settings.open',
@@ -433,7 +433,7 @@ describe('CommandPalette', () => {
       mockGetAllCommands.mockReturnValue(fixtureCommands)
       mockExecuteCommand.mockResolvedValue({ success: true })
       const user = await renderOpen()
-      await user.click(screen.getByText('Search Issues'))
+      await user.click(screen.getByText('Search issues'))
       await waitFor(() =>
         expect(mockExecuteCommand).toHaveBeenCalledWith(
           'nav.search',
@@ -447,7 +447,7 @@ describe('CommandPalette', () => {
       mockGetAllCommands.mockReturnValue(fixtureCommands)
       mockExecuteCommand.mockResolvedValue({ success: false })
       const user = await renderOpen()
-      await user.click(screen.getByText('Open Preferences'))
+      await user.click(screen.getByText('Open settings'))
       await waitFor(() =>
         expect(mockExecuteCommand).toHaveBeenCalledWith(
           'settings.open',

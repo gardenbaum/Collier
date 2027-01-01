@@ -56,7 +56,7 @@ export function ProjectsView({ cwd }: { cwd: string }) {
       >
         <div
           role="row"
-          className="grid grid-cols-[minmax(0,1fr)_80px_80px_80px_96px] gap-2 border-b border-[color:var(--border)] px-2 pb-1 text-[11px] uppercase tracking-wide text-[color:var(--muted-foreground)]"
+          className="grid grid-cols-[minmax(0,1fr)_80px_80px_80px_96px] gap-2 border-b border-[color:var(--border)] px-2 pb-1 text-2xs uppercase tracking-wide text-[color:var(--muted-foreground)]"
         >
           <span role="columnheader">{t('projects.columns.project')}</span>
           <span role="columnheader" className="text-right">
@@ -167,7 +167,7 @@ function ProjectRowView({
       role="row"
       data-testid="projects-row"
       data-workspace-path={path}
-      className="grid grid-cols-[minmax(0,1fr)_80px_80px_80px_96px] items-center gap-2 border-b border-[color:var(--border)] px-2 py-2 text-[13px]"
+      className="grid grid-cols-[minmax(0,1fr)_80px_80px_80px_96px] items-center gap-2 border-b border-[color:var(--border)] px-2 py-2 text-ui"
     >
       <span role="cell" className="flex min-w-0 items-center gap-2">
         <span aria-hidden="true" className="w-6 shrink-0 text-center">
@@ -175,7 +175,7 @@ function ProjectRowView({
         </span>
         <span className="min-w-0">
           <span className="block truncate font-medium">{workspace.label}</span>
-          <span className="block truncate font-mono text-[11px] text-[color:var(--muted-foreground)]">
+          <span className="block truncate font-mono text-2xs text-[color:var(--muted-foreground)]">
             {subtitle}
           </span>
         </span>
@@ -185,7 +185,7 @@ function ProjectRowView({
       {cell(counts?.blocked)}
       <span role="cell" className="text-right">
         {active ? (
-          <span className="text-[11px] text-[color:var(--muted-foreground)]">
+          <span className="text-2xs text-[color:var(--muted-foreground)]">
             {t('projects.current')}
           </span>
         ) : (

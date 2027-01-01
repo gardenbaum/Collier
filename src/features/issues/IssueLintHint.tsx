@@ -21,7 +21,7 @@ export function IssueLintHint({ cwd, issue }: { cwd: string; issue: Issue }) {
   return (
     <p
       data-testid="issue-lint-hint"
-      className="rounded-[var(--radius)] border border-[color:var(--border)] px-3 py-2 text-[12px] text-[color:var(--muted-foreground)]"
+      className="rounded-[var(--radius)] border border-[color:var(--border)] px-3 py-2 text-xs text-[color:var(--muted-foreground)]"
     >
       {t('beads.lint.missing', { sections: missing.join(', ') })}
     </p>

@@ -95,7 +95,7 @@ export function AuditActivity({
       <p
         role="alert"
         data-testid="audit-error"
-        className="text-[12px] text-[color:var(--danger)]"
+        className="text-xs text-[color:var(--danger)]"
       >
         {formatBdError(log.error)}
       </p>
@@ -118,7 +118,7 @@ export function AuditActivity({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {page.enabled ? (
-        <p className="text-[12px] text-[color:var(--muted-foreground)]">
+        <p className="text-xs text-[color:var(--muted-foreground)]">
           {t('beads.views.activity.audit.hint')}
         </p>
       ) : (
@@ -126,7 +126,7 @@ export function AuditActivity({
           data-testid="audit-off"
           className="flex flex-col gap-2 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
         >
-          <p className="text-[12px]">{t('beads.views.activity.audit.off')}</p>
+          <p className="text-xs">{t('beads.views.activity.audit.off')}</p>
           <div>
             <Button
               size="sm"
@@ -141,7 +141,7 @@ export function AuditActivity({
             <p
               role="alert"
               data-testid="audit-enable-error"
-              className="text-[12px] text-[color:var(--danger)]"
+              className="text-xs text-[color:var(--danger)]"
             >
               {formatBdError(enable.error)}
             </p>
@@ -184,7 +184,7 @@ export function AuditActivity({
           {page.truncated ? (
             <span
               data-testid="audit-truncated"
-              className="text-[11px] text-[color:var(--muted-foreground)]"
+              className="text-2xs text-[color:var(--muted-foreground)]"
             >
               {t('beads.views.activity.audit.truncated', {
                 count: page.entries.length,
@@ -260,27 +260,27 @@ function AuditRow({
       onClick={() => issueId && onOpenIssue(issueId)}
       className="flex w-full min-w-0 items-center gap-3 rounded-[var(--radius)] border border-[color:var(--border)] px-3 py-2 text-left hover:bg-[color:var(--sidebar-accent)] disabled:hover:bg-transparent"
     >
-      <span className="w-14 shrink-0 whitespace-nowrap text-[11px] tabular-nums text-[color:var(--muted-foreground)]">
+      <span className="w-14 shrink-0 whitespace-nowrap text-2xs tabular-nums text-[color:var(--muted-foreground)]">
         {time}
       </span>
-      <span className="shrink-0 font-mono text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="shrink-0 font-mono text-2xs text-[color:var(--muted-foreground)]">
         {issueId ?? '—'}
       </span>
-      <span className="shrink-0 rounded-full bg-[color:var(--surface-high)] px-2 text-[11px]">
+      <span className="shrink-0 rounded-full bg-[color:var(--surface-high)] px-2 text-2xs">
         {kind}
       </span>
       <span
         className={
           failed
-            ? 'min-w-0 flex-1 truncate text-[13px] text-[color:var(--danger)]'
-            : 'min-w-0 flex-1 truncate text-[13px]'
+            ? 'min-w-0 flex-1 truncate text-ui text-[color:var(--danger)]'
+            : 'min-w-0 flex-1 truncate text-ui'
         }
       >
         {summary}
       </span>
       <span
         data-testid="audit-actor-name"
-        className="max-w-[20%] shrink-0 truncate text-[11px] font-medium"
+        className="max-w-[20%] shrink-0 truncate text-2xs font-medium"
       >
         {entry.actor ?? noActor}
       </span>

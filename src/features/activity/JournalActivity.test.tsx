@@ -63,7 +63,7 @@ describe('Activity — History tab', () => {
     )
     openHistory()
     const update = await screen.findByTestId('journal-item-1')
-    expect(update).toHaveTextContent('changed · In Progress')
+    expect(update).toHaveTextContent('changed · In progress')
     expect(update).toHaveTextContent('Ada')
     expect(screen.getByTestId('journal-item-2')).toHaveTextContent(
       'commented: looks good'

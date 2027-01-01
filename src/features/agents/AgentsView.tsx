@@ -121,7 +121,7 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
             className="flex flex-col gap-1 pt-4"
           >
             <SectionLabel>{t('beads.views.agents.parallel')}</SectionLabel>
-            <p className="text-[12px] text-[color:var(--muted-foreground)]">
+            <p className="text-xs text-[color:var(--muted-foreground)]">
               {t('beads.views.agents.parallelHint')}
             </p>
           </div>
@@ -139,7 +139,7 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
         return (
           <p
             data-testid="agents-parallel-empty"
-            className="text-[12px] text-[color:var(--muted-foreground)]"
+            className="text-xs text-[color:var(--muted-foreground)]"
           >
             {t('beads.views.agents.parallelEmpty')}
           </p>
@@ -169,7 +169,7 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
         )
       case 'nextLabel':
         return (
-          <span className="block px-2 pt-1 text-[11px] text-[color:var(--muted-foreground)]">
+          <span className="block px-2 pt-1 text-2xs text-[color:var(--muted-foreground)]">
             {t('beads.views.agents.next')}
           </span>
         )
@@ -203,7 +203,7 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
       className="flex min-h-0 flex-1 flex-col gap-4 p-4"
     >
       {orphanHours !== undefined ? (
-        <p className="text-[12px] text-[color:var(--muted-foreground)]">
+        <p className="text-xs text-[color:var(--muted-foreground)]">
           {t('beads.views.agents.hint', { hours: orphanHours })}
         </p>
       ) : null}
@@ -220,7 +220,7 @@ export function AgentsView({ cwd, onOpenIssue }: AgentsViewProps) {
         <p
           role="alert"
           data-testid="agents-error"
-          className="text-[12px] text-[color:var(--danger)]"
+          className="text-xs text-[color:var(--danger)]"
         >
           {t('beads.views.agents.loadFailed', { error: formatBdError(error) })}
         </p>
@@ -260,12 +260,12 @@ function AgentHeader({ agent, now }: AgentHeaderProps) {
       className="mt-2 flex flex-col gap-0.5 border-t border-[color:var(--border)] px-2 pt-2"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="min-w-0 truncate text-[13px] font-semibold">{name}</h3>
-        <span className="shrink-0 text-[11px] text-[color:var(--muted-foreground)]">
+        <h3 className="min-w-0 truncate text-ui font-semibold">{name}</h3>
+        <span className="shrink-0 text-2xs text-[color:var(--muted-foreground)]">
           {lastChangeLabel(t, i18n.language, agent.lastChange, now)}
         </span>
       </div>
-      <p className="text-[11px] text-[color:var(--muted-foreground)]">
+      <p className="text-2xs text-[color:var(--muted-foreground)]">
         {t('beads.views.agents.inProgress', {
           count: agent.inProgress.length,
         })}
@@ -305,14 +305,14 @@ function ParallelGroupHeader({ group }: { group: ParallelGroup }) {
   return (
     <div
       data-testid={`agents-parallel-group-${group.epic || 'none'}`}
-      className="flex items-center gap-2 pt-2 text-[12px] font-medium"
+      className="flex items-center gap-2 pt-2 text-xs font-medium"
     >
       <Layers
         aria-hidden="true"
         className="size-3.5 text-[color:var(--muted-foreground)]"
       />
       <span className="min-w-0 truncate">{heading}</span>
-      <span className="text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="text-2xs text-[color:var(--muted-foreground)]">
         {group.issues.length}
       </span>
     </div>
@@ -354,21 +354,21 @@ function IssueLine({
       className="flex w-full min-w-0 items-center gap-2 rounded-[var(--radius)] px-2 py-1 text-left hover:bg-[color:var(--sidebar-accent)]"
     >
       <PriorityBadge priority={issue.priority} />
-      <span className="shrink-0 font-mono text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="shrink-0 font-mono text-2xs text-[color:var(--muted-foreground)]">
         {issue.id}
       </span>
-      <span className="min-w-0 flex-1 truncate text-[13px]">{issue.title}</span>
+      <span className="min-w-0 flex-1 truncate text-ui">{issue.title}</span>
       {lease === 'live' ? (
         <span
           title={t('beads.views.agents.leaseLiveHint')}
-          className="flex shrink-0 items-center gap-1 text-[11px] text-[color:var(--muted-foreground)]"
+          className="flex shrink-0 items-center gap-1 text-2xs text-[color:var(--muted-foreground)]"
         >
           <HeartPulse aria-hidden="true" className="size-3" />
           {t('beads.views.agents.leaseLive')}
         </span>
       ) : null}
       {warning !== undefined ? (
-        <span className="flex shrink-0 items-center gap-1 text-[11px] text-[color:var(--danger)]">
+        <span className="flex shrink-0 items-center gap-1 text-2xs text-[color:var(--danger)]">
           <CircleAlert aria-hidden="true" className="size-3" />
           {warning}
         </span>

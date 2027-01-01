@@ -27,7 +27,7 @@ const AGE_KEYS = ['week', 'month', 'quarter', 'older'] as const
 const CSV_FILTER = [{ name: 'CSV', extensions: ['csv'] }]
 
 const sectionClass = 'flex flex-col gap-2'
-const headingClass = 'text-[13px] font-semibold'
+const headingClass = 'text-ui font-semibold'
 const cellClass = 'px-2 py-1 text-end tabular-nums'
 
 export function ReportsView({
@@ -102,7 +102,7 @@ export function ReportsView({
       </div>
 
       {query.isError ? (
-        <p role="alert" data-testid="reports-error" className="text-[13px]">
+        <p role="alert" data-testid="reports-error" className="text-ui">
           {formatBdError(query.error)}
         </p>
       ) : null}
@@ -152,7 +152,7 @@ function ReportBody({
 
       <section className={sectionClass}>
         <h3 className={headingClass}>{t('beads.views.reports.age.title')}</h3>
-        <table data-testid="reports-age" className="w-fit text-[12px]">
+        <table data-testid="reports-age" className="w-fit text-xs">
           <thead className="text-[color:var(--muted-foreground)]">
             <tr>
               <th className="px-2 py-1 text-start font-normal">
@@ -187,7 +187,7 @@ function ReportBody({
         {report.epics.length === 0 ? (
           <p
             data-testid="reports-epics-empty"
-            className="text-[12px] text-[color:var(--muted-foreground)]"
+            className="text-xs text-[color:var(--muted-foreground)]"
           >
             {t('beads.views.reports.epics.empty')}
           </p>
@@ -199,7 +199,7 @@ function ReportBody({
                 <li key={epic.id} data-testid="reports-epic">
                   <button
                     type="button"
-                    className="grid w-full grid-cols-[minmax(0,1fr)_10rem_5rem] items-center gap-3 rounded px-2 py-1 text-start text-[13px] hover:bg-[color:var(--accent)]"
+                    className="grid w-full grid-cols-[minmax(0,1fr)_10rem_5rem] items-center gap-3 rounded px-2 py-1 text-start text-ui hover:bg-[color:var(--accent)]"
                     onClick={() => onOpenIssue(epic.id)}
                   >
                     <span className="truncate">{epic.title}</span>
@@ -213,7 +213,7 @@ function ReportBody({
                         style={{ width: `${share}%` }}
                       />
                     </span>
-                    <span className="text-end text-[12px] tabular-nums text-[color:var(--muted-foreground)]">
+                    <span className="text-end text-xs tabular-nums text-[color:var(--muted-foreground)]">
                       {epic.closed}/{epic.total}
                     </span>
                   </button>
@@ -230,10 +230,10 @@ function ReportBody({
 function Tile({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-32 flex-col gap-0.5 rounded-[var(--radius)] border border-[color:var(--border)] px-3 py-2">
-      <span className="text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="text-2xs text-[color:var(--muted-foreground)]">
         {label}
       </span>
-      <span className="text-[20px] font-semibold tabular-nums">{value}</span>
+      <span className="text-xl font-semibold tabular-nums">{value}</span>
     </div>
   )
 }
@@ -273,7 +273,7 @@ function Throughput({ report }: { report: Report }) {
           </div>
         ))}
       </div>
-      <table data-testid="reports-weeks" className="w-fit text-[12px]">
+      <table data-testid="reports-weeks" className="w-fit text-xs">
         <thead className="text-[color:var(--muted-foreground)]">
           <tr>
             <th className="px-2 py-1 text-start font-normal">

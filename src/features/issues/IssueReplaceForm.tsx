@@ -110,7 +110,7 @@ export function IssueReplaceForm({
           style={{ ...inputStyle, width: 'auto', flex: 1, minWidth: 120 }}
         />
       </div>
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.replace.hint')}
       </p>
       <div className="flex gap-2">

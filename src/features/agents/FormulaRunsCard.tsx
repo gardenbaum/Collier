@@ -59,7 +59,7 @@ function Steps({
   })
   if (steps.error) {
     return (
-      <p role="alert" className="text-[12px] text-[color:var(--danger)]">
+      <p role="alert" className="text-xs text-[color:var(--danger)]">
         {formatBdError(steps.error)}
       </p>
     )
@@ -76,9 +76,9 @@ function Steps({
             data-testid={`formula-step-${step.id}`}
             data-state={step.state}
             onClick={() => onOpenIssue(step.id)}
-            className="flex w-full min-w-0 items-center gap-2 rounded-[var(--radius)] px-2 py-1 text-left text-[12px] hover:bg-[color:var(--sidebar-accent)]"
+            className="flex w-full min-w-0 items-center gap-2 rounded-[var(--radius)] px-2 py-1 text-left text-xs hover:bg-[color:var(--sidebar-accent)]"
           >
-            <span className="w-20 shrink-0 text-[11px] text-[color:var(--muted-foreground)]">
+            <span className="w-20 shrink-0 text-2xs text-[color:var(--muted-foreground)]">
               {t(`beads.views.agents.runs.state.${step.state}`, {
                 defaultValue: step.state,
               })}
@@ -89,7 +89,7 @@ function Steps({
               {step.title}
             </span>
             {step.assignee ? (
-              <span className="shrink-0 text-[11px] font-medium">
+              <span className="shrink-0 text-2xs font-medium">
                 {step.assignee}
               </span>
             ) : null}
@@ -142,16 +142,16 @@ function RunRow({
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
         >
           <Chevron className="size-3.5 shrink-0" aria-hidden />
-          <span className="min-w-0 truncate text-[13px] font-medium">
+          <span className="min-w-0 truncate text-ui font-medium">
             {run.title}
           </span>
-          <span className="shrink-0 font-mono text-[11px] text-[color:var(--muted-foreground)]">
+          <span className="shrink-0 font-mono text-2xs text-[color:var(--muted-foreground)]">
             {run.id}
           </span>
         </button>
         <span
           data-testid={`formula-run-count-${run.id}`}
-          className="shrink-0 text-[12px] tabular-nums"
+          className="shrink-0 text-xs tabular-nums"
         >
           {t('beads.views.agents.runs.count', {
             done: run.completed,
@@ -184,7 +184,7 @@ function RunRow({
           style={{ inlineSize: `${percent}%` }}
         />
       </div>
-      <p className="text-[11px] text-[color:var(--muted-foreground)]">
+      <p className="text-2xs text-[color:var(--muted-foreground)]">
         {run.stale
           ? t('beads.views.agents.runs.stale')
           : run.inProgress > 0
@@ -226,7 +226,7 @@ export function FormulaRunsCard({
       <p
         role="alert"
         data-testid="formula-runs-error"
-        className="text-[12px] text-[color:var(--danger)]"
+        className="text-xs text-[color:var(--danger)]"
       >
         {t('beads.views.agents.runs.failed', {
           error: formatBdError(runs.error),
@@ -245,11 +245,11 @@ export function FormulaRunsCard({
     >
       <div className="flex items-center gap-2">
         <Workflow className="size-4 shrink-0" aria-hidden />
-        <h3 id="formula-runs-title" className="text-[13px] font-semibold">
+        <h3 id="formula-runs-title" className="text-ui font-semibold">
           {t('beads.views.agents.runs.title')}
         </h3>
         {data.truncated ? (
-          <span className="text-[11px] text-[color:var(--muted-foreground)]">
+          <span className="text-2xs text-[color:var(--muted-foreground)]">
             {t('beads.views.agents.runs.truncated', {
               count: data.runs.length,
             })}

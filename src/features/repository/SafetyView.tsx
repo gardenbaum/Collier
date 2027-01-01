@@ -63,8 +63,8 @@ function Section({
       data-testid={`safety-${id}`}
       className="flex flex-col gap-2 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
     >
-      <h2 className="text-[13px] font-semibold">{title}</h2>
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">{hint}</p>
+      <h2 className="text-ui font-semibold">{title}</h2>
+      <p className="text-xs text-[color:var(--muted-foreground)]">{hint}</p>
       {children}
     </section>
   )
@@ -76,7 +76,7 @@ function ErrorLine({ error, id }: { error: unknown; id: string }) {
     <p
       role="alert"
       data-testid={`safety-${id}-error`}
-      className="text-[12px] text-[color:var(--danger)]"
+      className="text-xs text-[color:var(--danger)]"
     >
       {formatBdError(error)}
     </p>
@@ -124,7 +124,7 @@ function BackupSection({ cwd }: { cwd: string }) {
       hint={t('beads.views.safety.backup.hint')}
     >
       {current ? (
-        <p data-testid="safety-backup-status" className="text-[12px]">
+        <p data-testid="safety-backup-status" className="text-xs">
           {configured && current.destination
             ? t('beads.views.safety.backup.target', {
                 target: displayDestination(current.destination),
@@ -193,7 +193,7 @@ function ExportSection({ cwd }: { cwd: string }) {
       title={t('beads.views.safety.export.title')}
       hint={t('beads.views.safety.export.hint')}
     >
-      <label className="flex items-center gap-2 text-[12px]">
+      <label className="flex items-center gap-2 text-xs">
         <input
           type="checkbox"
           data-testid="safety-export-memories"
@@ -272,7 +272,7 @@ function ImportSection({ cwd }: { cwd: string }) {
     >
       {pending ? (
         <div className="flex flex-col gap-2">
-          <p data-testid="safety-import-preview" className="text-[12px]">
+          <p data-testid="safety-import-preview" className="text-xs">
             {t('beads.views.safety.import.preview', { file: pending.file })}{' '}
             {importSummary(t, pending.preview)}
           </p>
@@ -341,13 +341,13 @@ function HealthSection({ cwd }: { cwd: string }) {
       {report?.limited ? (
         <p
           data-testid="safety-health-limited"
-          className="text-[12px] text-[color:var(--muted-foreground)]"
+          className="text-xs text-[color:var(--muted-foreground)]"
         >
           {t('beads.views.safety.health.limited')}
         </p>
       ) : null}
       {report && report.checks.length === 0 ? (
-        <p data-testid="safety-health-empty" className="text-[12px]">
+        <p data-testid="safety-health-empty" className="text-xs">
           {t('beads.views.safety.health.empty')}
         </p>
       ) : null}
@@ -358,7 +358,7 @@ function HealthSection({ cwd }: { cwd: string }) {
               key={check.name}
               data-testid={`safety-health-${check.name}`}
               data-status={check.status}
-              className="flex flex-wrap items-baseline gap-2 text-[12px]"
+              className="flex flex-wrap items-baseline gap-2 text-xs"
             >
               <span
                 aria-hidden
@@ -369,12 +369,10 @@ function HealthSection({ cwd }: { cwd: string }) {
                 {t(`beads.views.safety.health.status.${check.status}`)}
               </span>
               <span>{check.message}</span>
-              <span className="font-mono text-[11px] text-[color:var(--muted-foreground)]">
+              <span className="font-mono text-2xs text-[color:var(--muted-foreground)]">
                 {check.name}
               </span>
-              {check.fix ? (
-                <code className="text-[11px]">{check.fix}</code>
-              ) : null}
+              {check.fix ? <code className="text-2xs">{check.fix}</code> : null}
             </li>
           ))}
         </ul>
@@ -429,11 +427,11 @@ function CompactSection({ cwd }: { cwd: string }) {
       hint={t('beads.views.safety.compact.hint')}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 text-[12px]">
+        <label className="flex items-center gap-2 text-xs">
           {t('beads.views.safety.compact.keep')}
           <select
             data-testid="safety-compact-days"
-            className="h-7 rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-[12px]"
+            className="h-7 rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-xs"
             value={days}
             onChange={e => {
               setDays(Number(e.target.value))
@@ -471,7 +469,7 @@ function CompactSection({ cwd }: { cwd: string }) {
         </Button>
       </div>
       {shown ? (
-        <p data-testid="safety-compact-plan" className="text-[12px]">
+        <p data-testid="safety-compact-plan" className="text-xs">
           {shown.oldCommits === 0
             ? t('beads.views.safety.compact.nothing', {
                 date: shown.cutoffDate,
@@ -487,35 +485,32 @@ function CompactSection({ cwd }: { cwd: string }) {
       {backup.data && !configured ? (
         <p
           data-testid="safety-compact-needs-backup"
-          className="text-[12px] text-[color:var(--muted-foreground)]"
+          className="text-xs text-[color:var(--muted-foreground)]"
         >
           {t('beads.views.safety.compact.needsBackup')}
         </p>
       ) : null}
       <ErrorLine id="compact" error={preview.error ?? compact.error} />
 
-      <h3 className="mt-2 text-[12px] font-semibold">
+      <h3 className="mt-2 text-xs font-semibold">
         {t('beads.views.safety.compact.candidates.title')}
       </h3>
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.views.safety.compact.candidates.hint')}
       </p>
       {candidates.data && candidates.data.length === 0 ? (
-        <p
-          data-testid="safety-compact-candidates-empty"
-          className="text-[12px]"
-        >
+        <p data-testid="safety-compact-candidates-empty" className="text-xs">
           {t('beads.views.safety.compact.candidates.empty')}
         </p>
       ) : null}
       {candidates.data && candidates.data.length > 0 ? (
         <ul
           data-testid="safety-compact-candidates"
-          className="flex flex-col gap-1 text-[12px]"
+          className="flex flex-col gap-1 text-xs"
         >
           {candidates.data.map(c => (
             <li key={c.id} className="flex flex-wrap items-baseline gap-2">
-              <span className="font-mono text-[11px] text-[color:var(--muted-foreground)]">
+              <span className="font-mono text-2xs text-[color:var(--muted-foreground)]">
                 {c.id}
               </span>
               <span>{c.title}</span>

@@ -156,7 +156,7 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
       aria-label={t('beads.board.label')}
       className="flex min-h-0 flex-1 flex-col gap-3 p-3"
     >
-      <div className="flex items-center gap-2 text-[12px]">
+      <div className="flex items-center gap-2 text-xs">
         <label htmlFor="board-group">{t('beads.board.groupBy')}</label>
         <select
           id="board-group"
@@ -180,7 +180,7 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
 
       <GateQueryNotice gates={gates} />
       {query.isError ? (
-        <p role="alert" data-testid="board-error" className="text-[12px]">
+        <p role="alert" data-testid="board-error" className="text-xs">
           {t('beads.issueList.loadFailed', {
             error: formatBdError(query.error),
           })}
@@ -210,7 +210,7 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
                 style={{ transform: `translateY(${item.start}px)` }}
               >
                 {group !== 'none' ? (
-                  <h3 className="text-[12px] font-semibold">
+                  <h3 className="text-xs font-semibold">
                     {lane.key === ''
                       ? t(`beads.board.lane.none.${group}`)
                       : lane.key}{' '}
@@ -333,7 +333,7 @@ function Column({
         dropping && 'border-[color:var(--accent)] bg-[color:var(--accent)]/10'
       )}
     >
-      <div className="flex items-center gap-1.5 px-1 text-[12px] font-medium">
+      <div className="flex items-center gap-1.5 px-1 text-xs font-medium">
         <StatusPill status={column.status} />
         <span>{statusLabel(t, column.status)}</span>
         <span className="ml-auto tabular-nums text-[color:var(--muted-foreground)]">
@@ -412,17 +412,17 @@ function Card({ issue, onOpenIssue, onStep }: CardProps) {
       onKeyDown={onKeyDown}
       className="flex w-full flex-col gap-1 rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--background)] px-2 py-1.5 text-left hover:bg-[color:var(--sidebar-accent)]"
     >
-      <span className="flex items-center gap-1.5 text-[11px] text-[color:var(--muted-foreground)]">
+      <span className="flex items-center gap-1.5 text-2xs text-[color:var(--muted-foreground)]">
         <TypeIcon type={issue.issue_type} />
         <span className="font-mono">{issue.id}</span>
         <span className="ml-auto">
           <PriorityDot priority={issue.priority} />
         </span>
       </span>
-      <span className="line-clamp-2 text-[13px]">{issue.title}</span>
+      <span className="line-clamp-2 text-ui">{issue.title}</span>
       <ScheduleBadge issue={issue} />
       {issue.assignee ? (
-        <span className="truncate text-[11px] text-[color:var(--muted-foreground)]">
+        <span className="truncate text-2xs text-[color:var(--muted-foreground)]">
           {issue.assignee}
         </span>
       ) : null}

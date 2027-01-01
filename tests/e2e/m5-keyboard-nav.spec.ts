@@ -22,7 +22,7 @@
  *   - Pressing `Escape` clears the cursor.
  *   - Pressing `/` from the list view switches to the search view
  *     AND focuses the search input.
- *   - The command palette's "Search Issues" command does the same.
+ *   - The command palette's "Search issues" command does the same.
  *
  * The DOM contract under test (see src/hooks/use-keyboard-navigation.ts
  * and the view components that opt rows in):

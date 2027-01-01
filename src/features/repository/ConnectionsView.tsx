@@ -58,9 +58,9 @@ const ACTION_KEYS: Record<PlannedAction, string> = {
 }
 
 const selectClass =
-  'h-7 rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-[12px]'
+  'h-7 rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-xs'
 const inputClass =
-  'h-7 min-w-0 flex-1 rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-[12px]'
+  'h-7 min-w-0 flex-1 rounded-[var(--radius)] border border-[color:var(--border)] bg-transparent px-2 text-xs'
 
 function ErrorLine({ error, id }: { error: unknown; id: string }) {
   if (!error) return null
@@ -68,7 +68,7 @@ function ErrorLine({ error, id }: { error: unknown; id: string }) {
     <p
       role="alert"
       data-testid={`connections-${id}-error`}
-      className="text-[12px] text-[color:var(--danger)]"
+      className="text-xs text-[color:var(--danger)]"
     >
       {formatBdError(error)}
     </p>
@@ -93,10 +93,10 @@ export function ConnectionsView({
         data-testid="connections-github"
         className="flex flex-col gap-3 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
       >
-        <h2 className="text-[13px] font-semibold">
+        <h2 className="text-ui font-semibold">
           {t('beads.views.connections.github.title')}
         </h2>
-        <p className="text-[12px] text-[color:var(--muted-foreground)]">
+        <p className="text-xs text-[color:var(--muted-foreground)]">
           {t('beads.views.connections.github.hint')}
         </p>
         <ErrorLine error={status.error} id="status" />
@@ -139,10 +139,10 @@ function OriginLookup({
       data-testid="connections-origin"
       className="flex flex-col gap-2 rounded-[var(--radius)] border border-[color:var(--border)] p-3"
     >
-      <h2 className="text-[13px] font-semibold">
+      <h2 className="text-ui font-semibold">
         {t('beads.views.connections.origin.title')}
       </h2>
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.views.connections.origin.hint')}
       </p>
       <form
@@ -171,7 +171,7 @@ function OriginLookup({
       </form>
       <ErrorLine error={lookup.error} id="origin" />
       {lookup.data && lookup.data.length === 0 ? (
-        <p data-testid="connections-origin-none" className="text-[12px]">
+        <p data-testid="connections-origin-none" className="text-xs">
           {t('beads.views.connections.origin.none')}
         </p>
       ) : null}
@@ -181,7 +181,7 @@ function OriginLookup({
           className="flex flex-col gap-1"
         >
           {lookup.data.map(event => (
-            <li key={event.id} className="flex gap-2 text-[12px]">
+            <li key={event.id} className="flex gap-2 text-xs">
               <button
                 type="button"
                 className="font-mono underline"
@@ -229,10 +229,7 @@ function RepositoryForm({
         })
       }}
     >
-      <label
-        htmlFor="connections-repository"
-        className="text-[12px] font-medium"
-      >
+      <label htmlFor="connections-repository" className="text-xs font-medium">
         {t('beads.views.connections.repository.label')}
       </label>
       <div className="flex gap-2">
@@ -265,9 +262,7 @@ function TokenLine({ source }: { source: TokenSource }) {
       data-testid="connections-token"
       data-source={source}
       className={
-        source === 'missing'
-          ? 'text-[12px] text-[color:var(--danger)]'
-          : 'text-[12px]'
+        source === 'missing' ? 'text-xs text-[color:var(--danger)]' : 'text-xs'
       }
     >
       {t(TOKEN_KEYS[source])}
@@ -325,7 +320,7 @@ function SyncPanel({ cwd }: { cwd: string }) {
 
   return (
     <div data-testid="connections-sync" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
         <label htmlFor="connections-direction">
           {t('beads.views.connections.sync.direction')}
         </label>
@@ -363,7 +358,7 @@ function SyncPanel({ cwd }: { cwd: string }) {
           ))}
         </select>
       </div>
-      <div className="flex items-center gap-2 text-[12px]">
+      <div className="flex items-center gap-2 text-xs">
         <label htmlFor="connections-issues">
           {t('beads.views.connections.sync.issues')}
         </label>
@@ -397,7 +392,7 @@ function SyncPanel({ cwd }: { cwd: string }) {
             : t('beads.views.connections.sync.run')}
         </Button>
       </div>
-      <p className="text-[12px] text-[color:var(--muted-foreground)]">
+      <p className="text-xs text-[color:var(--muted-foreground)]">
         {t('beads.views.connections.sync.previewFirst')}
       </p>
       <ErrorLine error={sync.error} id="sync" />
@@ -420,7 +415,7 @@ function Outcome({ outcome }: { outcome: GithubSyncOutcome }) {
   if (outcome.dryRun) {
     if (outcome.planned.length === 0) {
       return (
-        <p data-testid="connections-plan-empty" className="text-[12px]">
+        <p data-testid="connections-plan-empty" className="text-xs">
           {t('beads.views.connections.plan.empty')}
         </p>
       )
@@ -431,7 +426,7 @@ function Outcome({ outcome }: { outcome: GithubSyncOutcome }) {
           <li
             key={`${change.action}-${index}`}
             data-action={change.action}
-            className="text-[12px]"
+            className="text-xs"
           >
             <span className="font-medium">{t(ACTION_KEYS[change.action])}</span>{' '}
             {change.title}
@@ -441,7 +436,7 @@ function Outcome({ outcome }: { outcome: GithubSyncOutcome }) {
     )
   }
   return (
-    <div data-testid="connections-result" className="text-[12px]">
+    <div data-testid="connections-result" className="text-xs">
       {outcome.pulled ? (
         <p>
           {countsText(

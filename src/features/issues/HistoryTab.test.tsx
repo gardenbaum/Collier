@@ -53,7 +53,7 @@ describe('HistoryTab', () => {
         .getAllByTestId('history-change')
         .find(el => el.getAttribute('data-field') === field)?.textContent
     expect(change('priority')).toContain('P2 → P0')
-    expect(change('status')).toContain('Open → In Progress')
+    expect(change('status')).toContain('Open → In progress')
     expect(change('issue_type')).toContain('Task → Bug')
     expect(change('assignee')).toContain('none → fabian')
     expect(change('title')).toContain('Old → New')

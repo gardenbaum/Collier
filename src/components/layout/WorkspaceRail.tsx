@@ -141,13 +141,13 @@ function RailButton({ workspace, active, onEdit }: RailButtonProps) {
         onEdit()
       }}
       className={cn(
-        'relative flex size-9 shrink-0 items-center justify-center rounded-[var(--radius)] text-[13px] font-semibold',
+        'relative flex size-9 shrink-0 items-center justify-center rounded-[var(--radius)] text-ui font-semibold',
         active
           ? 'bg-[color:var(--accent)]/25 text-[color:var(--accent-text)] ring-1 ring-[color:var(--accent)]'
           : 'bg-[color:var(--sidebar-accent)] text-[color:var(--foreground)] hover:bg-[color:var(--accent)]/15'
       )}
     >
-      <span aria-hidden="true" className={workspace.emoji ? 'text-[18px]' : ''}>
+      <span aria-hidden="true" className={workspace.emoji ? 'text-lg' : ''}>
         {workspace.emoji ?? initials(workspace.entry.name)}
       </span>
       {counts !== null && counts.active > 0 ? (
@@ -195,11 +195,11 @@ function EditWorkspaceDialog({
         <form onSubmit={save} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>{t('workspaceRail.edit.title')}</DialogTitle>
-            <DialogDescription className="break-all font-mono text-[11px]">
+            <DialogDescription className="break-all font-mono text-2xs">
               {path}
             </DialogDescription>
           </DialogHeader>
-          <label className="flex flex-col gap-1 text-[12px]">
+          <label className="flex flex-col gap-1 text-xs">
             {t('workspaceRail.edit.name')}
             <Input
               data-testid="workspace-edit-name"
@@ -208,7 +208,7 @@ function EditWorkspaceDialog({
               onChange={e => setName(e.target.value)}
             />
           </label>
-          <label className="flex flex-col gap-1 text-[12px]">
+          <label className="flex flex-col gap-1 text-xs">
             {t('workspaceRail.edit.emoji')}
             <Input
               data-testid="workspace-edit-emoji"
@@ -218,7 +218,7 @@ function EditWorkspaceDialog({
               onChange={e => setEmoji(e.target.value)}
             />
           </label>
-          <div className="flex items-center gap-2 text-[12px]">
+          <div className="flex items-center gap-2 text-xs">
             <span className="text-[color:var(--muted-foreground)]">
               {t('workspaceRail.edit.order')}
             </span>

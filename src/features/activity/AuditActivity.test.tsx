@@ -61,7 +61,7 @@ describe('Activity — Agent log tab', () => {
     render(<ActivityView cwd="/r" onOpenIssue={onOpenIssue} />)
     openLog()
     const change = await screen.findByTestId('audit-item-int-1')
-    expect(change).toHaveTextContent('status Open → In Progress')
+    expect(change).toHaveTextContent('status Open → In progress')
     expect(screen.getByTestId('audit-item-int-3')).toHaveTextContent(
       'cargo test · exit 101'
     )
