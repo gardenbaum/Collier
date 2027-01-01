@@ -172,19 +172,17 @@ Copy `/locales/en.json` to `/locales/[lang].json` and translate all strings.
 
 ### Step 2: Register in Config
 
-Update `/src/i18n/config.ts`:
+Add a loader to `loaders` in `/src/i18n/config.ts`. Only English is bundled; every other catalog is a dynamic import that i18next's backend loads the first time `changeLanguage` asks for it, so it stays out of the initial bundle:
 
 ```typescript
-import en from '../../locales/en.json'
-import de from '../../locales/de.json'
-import es from '../../locales/es.json' // NEW
-
-const resources = {
-  en: { translation: en },
-  de: { translation: de },
-  es: { translation: es }, // NEW
-}
+const loaders = {
+  en: () => Promise.resolve({ default: en }),
+  de: () => import('../../locales/de.json'),
+  es: () => import('../../locales/es.json'), // NEW
+} as const
 ```
+
+Always `await i18n.changeLanguage(lng)`: the strings of a non-English language exist only after that promise resolves.
 
 ### Step 3: Add the Endonym
 

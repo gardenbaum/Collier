@@ -15,7 +15,7 @@ import type { JournalEntry } from '@/lib/bindings'
 import { formatBdError } from '@/lib/error-format'
 import { statusLabel } from '@/lib/issue-labels'
 import { useEnableJournal, useJournal } from '@/hooks/useJournal'
-import { journalRows } from '@/lib/journal-rows'
+import { dayRows } from '@/lib/journal-rows'
 
 const KNOWN_OPS = new Set([
   'create',
@@ -67,7 +67,7 @@ export function JournalActivity({
   }
   if (!page) return null
 
-  const rows = journalRows(page.entries, i18n.language)
+  const rows = dayRows(page.entries, i18n.language, e => e.at)
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {page.enabled ? (

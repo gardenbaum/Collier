@@ -13,9 +13,10 @@
  * reads bd's events journal instead: earlier sessions too, with the
  * actor (`JournalActivity`). «Since last visit» (wave «Collier
  * verbindet», package 3) diffs the workspace against a bookmark
- * (`SinceActivity`).
+ * (`SinceActivity`). «Agent log» (wave 2027 C3) reads bd's audit
+ * sidecar with the actor of every change and agent call (`AuditActivity`).
  */
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { CirclePlus, History, PencilLine, Trash2 } from 'lucide-react'
@@ -33,17 +34,22 @@ import { JournalActivity } from './JournalActivity'
 import { SinceActivity } from './SinceActivity'
 import { SegmentedButton } from '../../components/beads/SegmentedButton'
 
+// The agent log loads on first use (initial bundle budget).
+const AuditActivity = lazy(() =>
+  import('./AuditActivity').then(m => ({ default: m.AuditActivity }))
+)
+
 export interface ActivityViewProps {
   cwd: string
   onOpenIssue: (id: string) => void
 }
 
-type ActivityTab = 'session' | 'journal' | 'since'
+type ActivityTab = 'session' | 'journal' | 'since' | 'audit'
 
 export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<ActivityTab>('session')
-  const tabs: ActivityTab[] = ['session', 'journal', 'since']
+  const tabs: ActivityTab[] = ['session', 'journal', 'since', 'audit']
 
   return (
     <section
@@ -70,8 +76,12 @@ export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
         <SessionActivity cwd={cwd} onOpenIssue={onOpenIssue} />
       ) : tab === 'journal' ? (
         <JournalActivity cwd={cwd} onOpenIssue={onOpenIssue} />
-      ) : (
+      ) : tab === 'since' ? (
         <SinceActivity key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
+      ) : (
+        <Suspense fallback={null}>
+          <AuditActivity cwd={cwd} onOpenIssue={onOpenIssue} />
+        </Suspense>
       )}
     </section>
   )

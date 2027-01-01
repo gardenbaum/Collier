@@ -763,6 +763,10 @@ export const commands = {
 	bdSwarmList: (cwd: string, options?: InvokeOptions) => typedError<SwarmSummary[], BdError>(__TAURI_INVOKE("bd_swarm_list", { cwd }, options)),
 	/** `bd merge-slot check --json`. */
 	bdMergeSlot: (cwd: string, options?: InvokeOptions) => typedError<MergeSlot, BdError>(__TAURI_INVOKE("bd_merge_slot", { cwd }, options)),
+	/** The audit log of `cwd` (no bd call). */
+	bdAuditLog: (cwd: string, issueId: string | null, limit: number, options?: InvokeOptions) => typedError<AuditLog, BdError>(__TAURI_INVOKE("bd_audit_log", { cwd, issueId, limit }, options)),
+	/** Turn the sidecar on or off (`bd config set audit.enabled`). */
+	bdAuditEnable: (cwd: string, on: boolean, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_audit_enable", { cwd, on }, options)),
 	/** Answer a human-needed issue: comment + close. */
 	bdHumanRespond: (cwd: string, id: string, response: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_human_respond", { cwd, id, response }, options)),
 	/** Dismiss a human-needed issue: close with an optional reason. */
@@ -1067,6 +1071,37 @@ export type AttentionKind =
  *  answer (`bd human`).
  */
 "human" | "overdue" | "blocked" | "orphaned";
+
+/**  One entry of `interactions.jsonl`, reduced to what the view shows. */
+export type AuditEntry = {
+	id: string,
+	/**  `field_change`, `claimed`, `llm_call`, `tool_call`, `label`, … */
+	kind: string,
+	/**  RFC 3339. */
+	createdAt: string,
+	actor?: string | null,
+	issueId?: string | null,
+	/**  `field_change`: which field, and its value before and after. */
+	field?: string | null,
+	oldValue?: string | null,
+	newValue?: string | null,
+	model?: string | null,
+	toolName?: string | null,
+	exitCode?: number | null,
+	error?: string | null,
+	/**  Prompt, response, or label text, cut to [`TEXT_LIMIT`] chars. */
+	text?: string | null,
+};
+
+/**  The log of a workspace. */
+export type AuditLog = {
+	/**  `audit.enabled` is on in `.beads/config.yaml`. */
+	enabled: boolean,
+	/**  Newest first. */
+	entries: AuditEntry[],
+	/**  More lines than `limit` were in the file. */
+	truncated: boolean,
+};
 
 /**
  *  Which on-disk store the workspace uses. `Unknown` means we found

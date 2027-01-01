@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '@/test/test-utils'
 import type { JournalEntry } from '@/lib/bindings'
 import { ActivityView } from './ActivityView'
-import { journalRows } from '@/lib/journal-rows'
+import { dayRows } from '@/lib/journal-rows'
 
 const { cmd } = vi.hoisted(() => ({
   cmd: { bdJournal: vi.fn(), bdJournalEnable: vi.fn() },
@@ -124,15 +124,16 @@ describe('Activity — History tab', () => {
   })
 })
 
-describe('journalRows', () => {
+describe('dayRows', () => {
   it('groups entries by day', () => {
-    const rows = journalRows(
+    const rows = dayRows(
       [
         entry({ seq: 3, at: '2026-12-23T10:00:00Z' }),
         entry({ seq: 2, at: '2026-12-23T09:00:00Z' }),
         entry({ seq: 1, at: '2026-12-20T09:00:00Z' }),
       ],
-      'en'
+      'en',
+      e => e.at
     )
     expect(rows.map(r => r.kind)).toEqual([
       'day',

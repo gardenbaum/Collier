@@ -1,4 +1,5 @@
 pub mod adapter;
+pub mod audit;
 pub mod compact;
 pub mod detect;
 pub mod duplicates;

@@ -354,6 +354,15 @@ priority), also through a sync, by a colleague or while Collier was
 closed (`bd diff`). Click a row to open the issue. The bookmark is kept
 per workspace on this computer.
 
+The **Agent log** tab reads bd's audit log (`bd audit`,
+`.beads/interactions.jsonl`): every status, assignee and priority
+change with who made it, claims, and the model and tool calls agents
+record themselves with `bd audit record`. Filter it by actor or kind;
+a failed tool call is shown in red. Click a row to open the issue.
+The log is off by default; **Turn on agent log** writes
+`audit.enabled: true` to `.beads/config.yaml`. Collier shows the last
+1,000 entries.
+
 The **History** section of an issue shows each change bd stored for it
 (`bd history`): when, by whom, and which fields went from what to
 what. **Restore** next to a field sets it back to the old value with
