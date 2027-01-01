@@ -72,8 +72,14 @@ const GROWTH_WARN_PERCENT = 5
 // issue tabs (and next the split view) are part of the window, not a
 // lazy view, and took the total to 501 KB; the initial payload is at
 // 402 KB of its 425 KB, so start time is still guarded.
+//
+// 1.1.2027 (wave 2027 C8, PR 9): total 540 → 580 KB. The agent
+// cockpit (agent log, formula runs, notifications, MCP settings,
+// timeline) took the total to 542 KB, and the waves A and B that
+// follow add server connections and onboarding. The initial payload
+// is at 393 KB of its 425 KB (de/fr load on demand since C3).
 const INITIAL_PAYLOAD_BUDGET_KB = 425
-const TOTAL_BUNDLE_BUDGET_KB = 540
+const TOTAL_BUNDLE_BUDGET_KB = 580
 const SINGLE_CHUNK_BUDGET_KB = 300
 // Web Worker chunks (`*.worker-<hash>.js`) start only when their
 // feature runs — today the dependency-graph layout worker, which

@@ -329,13 +329,13 @@ Collier faster) rests on two numbers, kept here so a later check can compare.
 and the diff in Rust (55 ms). A faster framework could win at most those
 33 ms.
 
-**Start bundle** (gzipped, `bun run build:analyze`, 26.12.2026, with issue
-tabs and split view):
+**Start bundle** (gzipped, `bun run build:analyze`, 1.1.2027, with the
+agent cockpit of wave 2027; de/fr catalogs load on demand):
 
 | Part                          |   Size | Budget |
 | ----------------------------- | -----: | -----: |
-| Initial payload               | 404 KB | 425 KB |
-| Total                         | 504 KB | 540 KB |
+| Initial payload               | 393 KB | 425 KB |
+| Total                         | 542 KB | 580 KB |
 | Largest lazy chunk (Markdown) |  47 KB | 300 KB |
 
 At v0.2.0 the initial payload was 340 KB. It grew by 64 KB over eight
