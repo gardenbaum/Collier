@@ -87,6 +87,12 @@ async function settle() {
       for (const [pattern, fixed] of swaps) text = text.replace(pattern, fixed)
       if (text !== node.nodeValue) node.nodeValue = text
     }
+    // The list shows an id as prefix and hash in two spans.
+    for (const hash of document.querySelectorAll(
+      '[data-testid="issue-id-text"] > span:last-child'
+    )) {
+      if (hash.firstChild) hash.firstChild.nodeValue = 'ID'
+    }
     for (const el of document.querySelectorAll<HTMLElement>('*')) {
       if (el.scrollTop > 0) el.scrollTop = 0
     }
