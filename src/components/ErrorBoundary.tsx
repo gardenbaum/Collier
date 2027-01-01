@@ -1,6 +1,8 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { saveCrashState } from '@/lib/recovery'
 import { logger } from '@/lib/logger'
+import i18n from '@/i18n/config'
+import { ErrorReportDialog } from '@/components/error-report/ErrorReportDialog'
 
 interface Props {
   children: ReactNode
@@ -10,6 +12,7 @@ interface State {
   hasError: boolean
   error?: Error
   errorInfo?: ErrorInfo
+  reportOpen?: boolean
 }
 
 /**
@@ -76,6 +79,18 @@ export class ErrorBoundary extends Component<Props, State> {
     this.setState({ hasError: false, error: undefined, errorInfo: undefined })
   }
 
+  private crashText(): string {
+    const { error, errorInfo } = this.state
+    if (!error) return ''
+    return [
+      `${error.name}: ${error.message}`,
+      error.stack ?? '',
+      errorInfo?.componentStack ?? '',
+    ]
+      .filter(part => part.trim() !== '')
+      .join('\n\n')
+  }
+
   override render() {
     if (this.state.hasError) {
       return (
@@ -98,11 +113,10 @@ export class ErrorBoundary extends Component<Props, State> {
                 </svg>
               </div>
               <h1 className="text-2xl font-bold text-foreground mb-2">
-                Something went wrong
+                {i18n.t('crash.title')}
               </h1>
               <p className="text-muted-foreground mb-6">
-                The application encountered an unexpected error. Your data has
-                been saved automatically.
+                {i18n.t('crash.description')}
               </p>
             </div>
 
@@ -111,16 +125,29 @@ export class ErrorBoundary extends Component<Props, State> {
                 onClick={this.handleReload}
                 className="w-full px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
               >
-                Reload Application
+                {i18n.t('crash.reload')}
               </button>
 
               <button
                 onClick={this.handleReset}
                 className="w-full px-4 py-2 bg-secondary text-secondary-foreground rounded-md hover:bg-secondary/90 transition-colors"
               >
-                Try Again
+                {i18n.t('crash.tryAgain')}
+              </button>
+
+              <button
+                onClick={() => this.setState({ reportOpen: true })}
+                data-testid="crash-report"
+                className="w-full px-4 py-2 border border-border text-foreground rounded-md hover:bg-secondary transition-colors"
+              >
+                {i18n.t('errorReport.create')}
               </button>
             </div>
+            <ErrorReportDialog
+              open={this.state.reportOpen === true}
+              crash={this.crashText()}
+              onOpenChange={open => this.setState({ reportOpen: open })}
+            />
 
             {import.meta.env.DEV && this.state.error && (
               <details className="mt-6 text-left">

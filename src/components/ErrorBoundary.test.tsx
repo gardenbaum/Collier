@@ -40,6 +40,11 @@ vi.mock('@/lib/logger', () => ({
   logger: mockLogger,
 }))
 
+const { mockBuildReport } = vi.hoisted(() => ({ mockBuildReport: vi.fn() }))
+vi.mock('@/lib/tauri-bindings', () => ({
+  commands: { buildErrorReport: mockBuildReport },
+}))
+
 // A child component that throws when `shouldThrow` is true. Using a
 // class so the throw happens during render (which is what triggers a
 // React error boundary - async throws don't).
@@ -94,10 +99,10 @@ describe('ErrorBoundary', () => {
 
     expect(screen.getByText('Something went wrong')).toBeInTheDocument()
     expect(
-      screen.getByText(/The application encountered an unexpected error/)
+      screen.getByText(/Collier hit an unexpected error/)
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: /Reload Application/i })
+      screen.getByRole('button', { name: /Reload Collier/i })
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: /Try Again/i })
@@ -244,9 +249,7 @@ describe('ErrorBoundary', () => {
         </ErrorBoundary>
       )
 
-      await user.click(
-        screen.getByRole('button', { name: /Reload Application/i })
-      )
+      await user.click(screen.getByRole('button', { name: /Reload Collier/i }))
       expect(reloadSpy).toHaveBeenCalledTimes(1)
     } finally {
       vi.unstubAllGlobals()
@@ -345,5 +348,19 @@ describe('ErrorBoundary', () => {
         )
       })
     ).toBeInTheDocument()
+  })
+
+  it('offers an error report that holds the crash', async () => {
+    mockBuildReport.mockResolvedValue({ status: 'ok', data: 'REPORT' })
+    const user = userEvent.setup()
+    render(
+      <ErrorBoundary>
+        <Bomb shouldThrow={true} message="kaboom" />
+      </ErrorBoundary>
+    )
+    await user.click(screen.getByTestId('crash-report'))
+    expect(await screen.findByTestId('error-report-text')).toHaveValue('REPORT')
+    const input = mockBuildReport.mock.calls[0]?.[0] as { crash: string }
+    expect(input.crash).toContain('Error: kaboom')
   })
 })

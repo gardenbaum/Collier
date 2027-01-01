@@ -17,6 +17,8 @@ vi.mock('@/lib/tauri-bindings', () => ({
     loadPreferences: vi.fn(),
     savePreferences: vi.fn(),
     getCurrentDir: vi.fn(),
+    bdInitProject: vi.fn(),
+    createSampleProject: vi.fn(),
   },
 }))
 
@@ -50,6 +52,8 @@ const mockedLoggerError = vi.mocked(mockLogger.error)
 const mockedLoggerWarn = vi.mocked(mockLogger.warn)
 
 import { RepoSelection } from './RepoSelection'
+import { useUIStore } from '@/store/ui-store'
+import { axeViolations } from '@/test/axe'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -444,4 +448,77 @@ describe('RepoSelection', () => {
   // bodies on L66 and L80 are documented here rather than tested via
   // fragile `vi.spyOn`/fiber-internals hacks.
   // ─────────────────────────────────────────────────────────────────
+
+  describe('welcome actions', () => {
+    const mockedInit = vi.mocked(commands.bdInitProject)
+    const mockedSample = vi.mocked(commands.createSampleProject)
+
+    it('has no axe violations', async () => {
+      render(<RepoSelection onSelect={onSelectMock} />)
+      await screen.findByTestId('use-cwd-button')
+      expect(await axeViolations(document.body)).toEqual([])
+    })
+
+    it('starts a new project in the picked folder and opens it', async () => {
+      openMock.mockResolvedValue('/work/new')
+      mockedInit.mockResolvedValue({ status: 'ok', data: '/work/new' })
+      render(<RepoSelection onSelect={onSelectMock} />)
+      await userEvent.click(await screen.findByTestId('welcome-new-project'))
+      await waitFor(() =>
+        expect(onSelectMock).toHaveBeenCalledWith('/work/new')
+      )
+      expect(mockedInit).toHaveBeenCalledWith('/work/new', null)
+    })
+
+    it('does nothing when the folder picker is cancelled', async () => {
+      openMock.mockResolvedValue(null)
+      render(<RepoSelection onSelect={onSelectMock} />)
+      await userEvent.click(await screen.findByTestId('welcome-new-project'))
+      expect(mockedInit).not.toHaveBeenCalled()
+      expect(onSelectMock).not.toHaveBeenCalled()
+    })
+
+    it('shows why bd init failed', async () => {
+      openMock.mockResolvedValue('/work/x')
+      mockedInit.mockResolvedValue({
+        status: 'error',
+        error: {
+          type: 'InvalidInput',
+          message: '/work/x is already a beads project',
+        },
+      })
+      render(<RepoSelection onSelect={onSelectMock} />)
+      await userEvent.click(await screen.findByTestId('welcome-new-project'))
+      expect(await screen.findByTestId('welcome-error')).toHaveTextContent(
+        'already a beads project'
+      )
+      expect(onSelectMock).not.toHaveBeenCalled()
+    })
+
+    it('opens the sample project and the tour', async () => {
+      useUIStore.setState({ tourOpen: false })
+      mockedSample.mockResolvedValue({
+        status: 'ok',
+        data: '/data/sample-project',
+      })
+      render(<RepoSelection onSelect={onSelectMock} />)
+      await userEvent.click(await screen.findByTestId('welcome-sample'))
+      await waitFor(() =>
+        expect(onSelectMock).toHaveBeenCalledWith('/data/sample-project')
+      )
+      expect(useUIStore.getState().tourOpen).toBe(true)
+    })
+
+    it('shows why the sample project could not be made', async () => {
+      useUIStore.setState({ tourOpen: false })
+      mockedSample.mockResolvedValue({
+        status: 'error',
+        error: { type: 'BdNotInPath' },
+      })
+      render(<RepoSelection onSelect={onSelectMock} />)
+      await userEvent.click(await screen.findByTestId('welcome-sample'))
+      expect(await screen.findByTestId('welcome-error')).toBeInTheDocument()
+      expect(useUIStore.getState().tourOpen).toBe(false)
+    })
+  })
 })

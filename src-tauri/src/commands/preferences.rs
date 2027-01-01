@@ -132,11 +132,135 @@ pub fn default_preferences() -> AppPreferences {
     AppPreferences::default()
 }
 
+/// A settings file to move Collier's settings to another machine or
+/// keep them (wave 2027 B7). Without the recent folders (paths of this
+/// machine) and without the MCP token (a secret).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SettingsFile {
+    collier_settings: u32,
+    preferences: AppPreferences,
+}
+
+const SETTINGS_FILE_VERSION: u32 = 1;
+
+/// The preferences as they go into a settings file.
+fn portable(mut prefs: AppPreferences) -> AppPreferences {
+    prefs.recent_repos.clear();
+    if let Some(mcp) = prefs.mcp_server.as_mut() {
+        mcp.token = None;
+    }
+    prefs
+}
+
+/// The preferences of a settings file (or of a plain copy of
+/// `preferences.json`), merged with what only this machine has.
+fn merge_imported(text: &str, current: &AppPreferences) -> Result<AppPreferences, String> {
+    let mut imported = match serde_json::from_str::<SettingsFile>(text) {
+        Ok(file) => file.preferences,
+        Err(_) => serde_json::from_str::<AppPreferences>(text)
+            .map_err(|e| format!("not a Collier settings file: {e}"))?,
+    };
+    validate_theme(&imported.theme)?;
+    validate_agent_notifications(imported.agent_notifications.as_deref())?;
+    imported.rules = imported.rules.sanitized();
+    imported.recent_repos = current.recent_repos.clone();
+    // The MCP server is a listener on this machine (port, token, on or
+    // off): an import never starts, stops or moves it.
+    imported.mcp_server = current.mcp_server.clone();
+    Ok(imported)
+}
+
+/// Writes the settings to `path` (a JSON file the user picked).
+#[tauri::command]
+pub async fn export_preferences(app: AppHandle, path: String) -> BdResult<()> {
+    let prefs_path = get_preferences_path(&app).map_err(|e| BdError::IoError { message: e })?;
+    let prefs = load_preferences_inner(&prefs_path).map_err(|e| BdError::IoError { message: e })?;
+    let file = SettingsFile {
+        collier_settings: SETTINGS_FILE_VERSION,
+        preferences: portable(prefs),
+    };
+    let json = serde_json::to_string_pretty(&file).map_err(|e| BdError::ParseError {
+        message: format!("serialize settings: {e}"),
+    })?;
+    std::fs::write(&path, json).map_err(|e| BdError::IoError {
+        message: format!("write {path}: {e}"),
+    })
+}
+
+/// Reads a settings file and returns the preferences to save; the
+/// caller saves them, so they take effect like any other change.
+#[tauri::command]
+pub async fn import_preferences(app: AppHandle, path: String) -> BdResult<AppPreferences> {
+    let text = std::fs::read_to_string(&path).map_err(|e| BdError::IoError {
+        message: format!("read {path}: {e}"),
+    })?;
+    let prefs_path = get_preferences_path(&app).map_err(|e| BdError::IoError { message: e })?;
+    let current = load_preferences_inner(&prefs_path).unwrap_or_default();
+    merge_imported(&text, &current).map_err(|message| BdError::ParseError { message })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
     use tempfile::TempDir;
+
+    fn with_token(token: &str) -> AppPreferences {
+        AppPreferences {
+            recent_repos: vec!["/here".into()],
+            mcp_server: Some(crate::types::McpServerSettings {
+                enabled: true,
+                port: 47931,
+                token: Some(token.into()),
+            }),
+            ..AppPreferences::default()
+        }
+    }
+
+    #[test]
+    fn a_settings_file_leaves_out_folders_and_the_token() {
+        let prefs = portable(with_token("secret"));
+        assert!(prefs.recent_repos.is_empty());
+        assert_eq!(prefs.mcp_server.unwrap().token, None);
+    }
+
+    #[test]
+    fn import_keeps_this_machines_folders_and_token() {
+        let mut other = portable(with_token("theirs"));
+        other.theme = "dark".into();
+        if let Some(mcp) = other.mcp_server.as_mut() {
+            mcp.enabled = !mcp.enabled;
+            mcp.port = 5000;
+        }
+        other.language = Some("fr".into());
+        let text = serde_json::to_string(&SettingsFile {
+            collier_settings: 1,
+            preferences: other,
+        })
+        .unwrap();
+        let merged = merge_imported(&text, &with_token("mine")).unwrap();
+        assert_eq!(merged.theme, "dark");
+        assert_eq!(merged.language.as_deref(), Some("fr"));
+        assert_eq!(merged.recent_repos, vec!["/here".to_string()]);
+        assert_eq!(merged.mcp_server, with_token("mine").mcp_server);
+    }
+
+    #[test]
+    fn import_takes_a_plain_preferences_copy_and_refuses_junk() {
+        let current = AppPreferences::default();
+        let merged = merge_imported(
+            r#"{"theme":"light","quick_pane_shortcut":null,"language":null}"#,
+            &current,
+        )
+        .unwrap();
+        assert_eq!(merged.theme, "light");
+        assert!(merge_imported("not json", &current).is_err());
+        assert!(merge_imported(
+            r#"{"theme":"purple","quick_pane_shortcut":null,"language":null}"#,
+            &current
+        )
+        .is_err());
+    }
 
     #[test]
     fn missing_file_loads_defaults() {

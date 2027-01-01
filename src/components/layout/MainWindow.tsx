@@ -12,6 +12,8 @@ import { MainWindowContent } from '@/components/layout/MainWindowContent'
 import { CommandPalette } from '@/components/command-palette/CommandPalette'
 import { PreferencesDialog } from '@/components/preferences/PreferencesDialog'
 import { KeyboardShortcutsDialog } from '@/components/shortcuts/KeyboardShortcutsDialog'
+import { ErrorReportHost } from '@/components/error-report/ErrorReportHost'
+import { WelcomeTour } from '@/components/welcome/WelcomeTour'
 import { AppToaster } from './AppToaster'
 import { useUIStore } from '@/store/ui-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
@@ -71,7 +73,9 @@ export function MainWindow() {
       <CommandPalette />
       <PreferencesDialog />
       <KeyboardShortcutsDialog />
+      <WelcomeTour />
       <DiagnosticsDialog />
+      <ErrorReportHost />
       <AppToaster />
     </div>
   )

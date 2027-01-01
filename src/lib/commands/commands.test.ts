@@ -186,6 +186,25 @@ describe('Simplified Command System', () => {
       expect(result.error).toContain('Test error')
     })
 
+    it('opens the shortcuts overview and the welcome tour', async () => {
+      const setShortcutsOpen = vi.fn()
+      const setTourOpen = vi.fn()
+      mockUIStore.getState.mockReturnValue({
+        sidebarVisible: true,
+        commandPaletteOpen: false,
+        setShortcutsOpen,
+        setTourOpen,
+      } as never)
+      expect(
+        (await executeCommand('show-shortcuts', mockContext)).success
+      ).toBe(true)
+      expect(setShortcutsOpen).toHaveBeenCalledWith(true)
+      expect(
+        (await executeCommand('show-welcome-tour', mockContext)).success
+      ).toBe(true)
+      expect(setTourOpen).toHaveBeenCalledWith(true)
+    })
+
     it('executes open-preferences and forwards the call to the context', async () => {
       const result = await executeCommand('open-preferences', mockContext)
 

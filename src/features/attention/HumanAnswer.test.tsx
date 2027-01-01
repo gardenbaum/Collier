@@ -5,9 +5,14 @@ import { render } from '@/test/test-utils'
 import { HumanAnswer } from './HumanAnswer'
 import { clearHumanDrafts } from './human-drafts'
 
-vi.mock('@/lib/tauri-bindings', () => ({
-  commands: { bdHumanRespond: vi.fn(), bdHumanDismiss: vi.fn() },
+const { mockDismiss, mockToast } = vi.hoisted(() => ({
+  mockDismiss: vi.fn(),
+  mockToast: { success: vi.fn(), error: vi.fn() },
 }))
+vi.mock('@/lib/tauri-bindings', () => ({
+  commands: { bdHumanRespond: vi.fn(), bdHumanDismiss: mockDismiss },
+}))
+vi.mock('sonner', () => ({ toast: mockToast }))
 
 beforeEach(() => clearHumanDrafts())
 
@@ -34,5 +39,20 @@ describe('HumanAnswer drafts', () => {
     render(<HumanAnswer cwd="/r" id="h-1" row={null} />)
     await user.click(screen.getByTestId('human-cancel-h-1'))
     expect(screen.getByTestId('human-respond-h-1')).toBeInTheDocument()
+  })
+
+  it('sends a dismissal with its reason and keeps the form when bd refuses', async () => {
+    mockDismiss.mockResolvedValue({
+      status: 'error',
+      error: { type: 'InvalidInput', message: 'no such question' },
+    })
+    const user = userEvent.setup()
+    render(<HumanAnswer cwd="/r" id="h-2" row={null} />)
+    await user.click(screen.getByTestId('human-dismiss-h-2'))
+    await user.type(screen.getByTestId('human-text-h-2'), 'obsolete')
+    await user.click(screen.getByTestId('human-submit-h-2'))
+    expect(mockDismiss).toHaveBeenCalledWith('/r', 'h-2', 'obsolete')
+    await vi.waitFor(() => expect(mockToast.error).toHaveBeenCalled())
+    expect(screen.getByTestId('human-text-h-2')).toHaveValue('obsolete')
   })
 })

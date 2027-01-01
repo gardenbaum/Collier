@@ -18,7 +18,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
-import { GeneralPane } from './GeneralPane'
+import { GeneralPane as GeneralOnly } from './GeneralPane'
+import { KeyboardPane } from './KeyboardPane'
+import { AgentsPane } from './AgentsPane'
+import { useUIStore } from '@/store/ui-store'
+
+// Wave 2027 B7 split the old General page into General, Keyboard and
+// Agents. The contracts below span all three, so the tests render them
+// side by side.
+function GeneralPane() {
+  return (
+    <>
+      <GeneralOnly />
+      <KeyboardPane />
+      <AgentsPane />
+    </>
+  )
+}
 import type { AppPreferences } from '@/lib/tauri-bindings'
 
 // ponytail: hoist the mock references so the vi.mock factories
@@ -79,6 +95,10 @@ vi.mock('@/lib/tauri-bindings', () => ({
 
 vi.mock('sonner', () => ({
   toast: mockToast,
+}))
+
+vi.mock('./McpServerSettings', () => ({
+  McpServerSettings: () => <div data-testid="mcp-settings-stub" />,
 }))
 
 vi.mock('@/lib/logger', () => ({
@@ -271,6 +291,16 @@ describe('GeneralPane', () => {
     })
   })
 
+  describe('keyboard', () => {
+    it('closes the preferences and opens the shortcut list', async () => {
+      useUIStore.setState({ preferencesOpen: true, shortcutsOpen: false })
+      const { user } = setupLoaded()
+      await user.click(screen.getByTestId('prefs-show-shortcuts'))
+      expect(useUIStore.getState().preferencesOpen).toBe(false)
+      expect(useUIStore.getState().shortcutsOpen).toBe(true)
+    })
+  })
+
   describe('auto-sync', () => {
     it('shows off by default and saves the chosen interval', async () => {
       const { user, saveMutation } = setupLoaded()
@@ -284,6 +314,14 @@ describe('GeneralPane', () => {
           auto_sync_minutes: 15,
         })
       })
+    })
+
+    it('logs a failed save of the interval', async () => {
+      const { user, saveMutation } = setupLoaded()
+      saveMutation.mutateAsync.mockRejectedValueOnce(new Error('disk full'))
+      await user.selectOptions(screen.getByTestId('auto-sync-minutes'), '0')
+      await user.selectOptions(screen.getByTestId('auto-sync-minutes'), '15')
+      await waitFor(() => expect(saveMutation.mutateAsync).toHaveBeenCalled())
     })
 
     it('saves the agent notification mode, background as null', async () => {
@@ -420,6 +458,17 @@ describe('GeneralPane', () => {
           bd_path: '~/bin/bd',
         })
       })
+      await waitFor(() => {
+        expect(mockCommands.bdExecutablePathCmd).toHaveBeenCalledTimes(2)
+      })
+    })
+
+    it('re-resolves the executable even when saving the path fails', async () => {
+      const { user, saveMutation } = setupLoaded()
+      await screen.findByTestId('bd-path-in-use')
+      saveMutation.mutateAsync.mockRejectedValueOnce(new Error('disk full'))
+      await user.type(screen.getByTestId('bd-path-input'), '/opt/bd')
+      await user.click(screen.getByTestId('bd-path-save'))
       await waitFor(() => {
         expect(mockCommands.bdExecutablePathCmd).toHaveBeenCalledTimes(2)
       })

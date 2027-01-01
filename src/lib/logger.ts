@@ -15,6 +15,7 @@
  */
 
 import { commands } from './tauri-bindings'
+import { recordError } from './recent-errors'
 
 type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error'
 
@@ -106,6 +107,9 @@ class Logger {
       timestamp: new Date(),
       context,
     }
+
+    // Kept for an error report (wave 2027 B8), in memory only.
+    if (level === 'error') recordError(message, context)
 
     // Always log to console in development.
     if (this.isDevelopment) {

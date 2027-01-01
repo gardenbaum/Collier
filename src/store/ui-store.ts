@@ -28,6 +28,12 @@ interface UIState {
   diagnosticsOpen: boolean
   /** Whether the keyboard shortcuts overview (`?`) is open. */
   shortcutsOpen: boolean
+  /** Whether the short welcome tour is open (after the sample
+   *  project, or from the palette). */
+  tourOpen: boolean
+  /** The open error report: `null` when closed, else the crash it is
+   *  about (empty when none). */
+  errorReport: { crash?: string } | null
   /** Whether the "New issue" dialog (IssueCreateForm) is open. */
   createIssueOpen: boolean
   /** Parent preselected in the "New issue" dialog (e.g. the epic
@@ -46,6 +52,8 @@ interface UIState {
   setPreferencesOpen: (open: boolean) => void
   setDiagnosticsOpen: (open: boolean) => void
   setShortcutsOpen: (open: boolean) => void
+  setTourOpen: (open: boolean) => void
+  setErrorReport: (report: { crash?: string } | null) => void
   setCreateIssueOpen: (open: boolean, parent?: string | null) => void
   setLastQuickPaneEntry: (text: string) => void
   requestIssueAction: (kind: IssueActionKind, issueId: string) => void
@@ -62,6 +70,8 @@ export const useUIStore = create<UIState>()(
       preferencesOpen: false,
       diagnosticsOpen: false,
       shortcutsOpen: false,
+      tourOpen: false,
+      errorReport: null,
       createIssueOpen: false,
       createIssueParent: null,
       lastQuickPaneEntry: null,
@@ -109,6 +119,11 @@ export const useUIStore = create<UIState>()(
 
       setShortcutsOpen: open =>
         set({ shortcutsOpen: open }, undefined, 'setShortcutsOpen'),
+
+      setTourOpen: open => set({ tourOpen: open }, undefined, 'setTourOpen'),
+
+      setErrorReport: report =>
+        set({ errorReport: report }, undefined, 'setErrorReport'),
 
       setCreateIssueOpen: (open, parent = null) =>
         set(

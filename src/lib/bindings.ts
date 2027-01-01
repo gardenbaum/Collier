@@ -54,6 +54,22 @@ export const commands = {
 	 * Preferences → General).
 	 */
 	defaultPreferences: (options?: InvokeOptions) => __TAURI_INVOKE<AppPreferences>("default_preferences", undefined, options),
+	/** Writes the settings to `path` (a JSON file the user picked). */
+	exportPreferences: (path: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("export_preferences", { path }, options)),
+	/** Build the report text. Nothing leaves the computer. */
+	buildErrorReport: (input: ReportInput, options?: InvokeOptions) => typedError<string, BdError>(__TAURI_INVOKE("build_error_report", { input }, options)),
+	/** Write a report to the file the user picked. */
+	saveErrorReport: (path: string, text: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("save_error_report", { path, text }, options)),
+	/**
+	 * Read and remove the panic file of the last run. `None` when the
+	 * last run ended normally.
+	 */
+	takeLastPanic: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_last_panic", undefined, options),
+	/**
+	 * Reads a settings file and returns the preferences to save; the
+	 * caller saves them, so they take effect like any other change.
+	 */
+	importPreferences: (path: string, options?: InvokeOptions) => typedError<AppPreferences, BdError>(__TAURI_INVOKE("import_preferences", { path }, options)),
 	/**
 	 * Saves user preferences to disk.
 	 * Uses atomic write (temp file + rename) to prevent corruption.
@@ -812,6 +828,13 @@ export const commands = {
 	 */
 	bdRepoRemove: (cwd: string, path: string, options?: InvokeOptions) => typedError<number, BdError>(__TAURI_INVOKE("bd_repo_remove", { cwd, path }, options)),
 	bdRepoSync: (cwd: string, options?: InvokeOptions) => typedError<RepoSyncOutcome, BdError>(__TAURI_INVOKE("bd_repo_sync", { cwd }, options)),
+	/**
+	 * `bd init` in `path` with `prefix` (or one made from the folder's
+	 * name). Returns the folder.
+	 */
+	bdInitProject: (path: string, prefix: string | null, options?: InvokeOptions) => typedError<string, BdError>(__TAURI_INVOKE("bd_init_project", { path, prefix }, options)),
+	/** Creates the sample project once and returns its folder. */
+	createSampleProject: (options?: InvokeOptions) => typedError<string, BdError>(__TAURI_INVOKE("create_sample_project", undefined, options)),
 	/** Open formula runs with their progress. */
 	bdMolRuns: (cwd: string, options?: InvokeOptions) => typedError<MolRuns, BdError>(__TAURI_INVOKE("bd_mol_runs", { cwd }, options)),
 	/** The steps of one run. */
@@ -2450,6 +2473,16 @@ export type Report = {
 	/**  Open epics with children, furthest along first. */
 	epics: EpicProgress[],
 	open: number,
+};
+
+/**  What the frontend adds to a report. */
+export type ReportInput = {
+	/**  The last errors of this session, newest last. */
+	recent_errors: string[],
+	/**  A crash of the interface (message, stack, component stack). */
+	crash?: string | null,
+	/**  The view that was open. */
+	view?: string | null,
 };
 
 export type ReportRequest = {

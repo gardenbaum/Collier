@@ -9,12 +9,13 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         audit, compact, connect, detect, duplicates, facets, gates, github, graph, human, hygiene,
         insights, journal, jsonl, list, maintenance, memories, merge_slot, migrate, molecules,
         mutations, provenance, ready_blocked, reports, repos, runner, safety, search_query,
-        services, show_history, start_cache, states, stats, statuses, summary, swarm, sync,
-        templates, time_travel, watcher, worktree,
+        services, show_history, start_cache, starter, states, stats, statuses, summary, swarm,
+        sync, templates, time_travel, watcher, worktree,
     };
     use crate::commands::{
-        app_metadata, deep_link, diagnostic_log, mcp_server, notifications, preferences,
-        quick_pane, recent_repos, recovery, schema_migration, workspace_list,
+        app_metadata, deep_link, diagnostic_log, error_report, mcp_server, notifications,
+        preferences, quick_pane, recent_repos, recovery, sample_project, schema_migration,
+        workspace_list,
     };
 
     Builder::<tauri::Wry>::new()
@@ -26,6 +27,11 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             diagnostic_log::is_diagnostic_logging_enabled,
             preferences::load_preferences,
             preferences::default_preferences,
+            preferences::export_preferences,
+            error_report::build_error_report,
+            error_report::save_error_report,
+            error_report::take_last_panic,
+            preferences::import_preferences,
             preferences::save_preferences,
             notifications::send_native_notification,
             recovery::save_emergency_data,
@@ -149,6 +155,8 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             repos::bd_repo_add,
             repos::bd_repo_remove,
             repos::bd_repo_sync,
+            starter::bd_init_project,
+            sample_project::create_sample_project,
             molecules::bd_mol_runs,
             molecules::bd_mol_steps,
             human::bd_human_respond,

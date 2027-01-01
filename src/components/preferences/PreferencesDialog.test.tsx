@@ -67,6 +67,18 @@ describe('PreferencesDialog', () => {
     )
   })
 
+  it('offers the Agents and Keyboard pages (wave 2027 B7)', () => {
+    render(<PreferencesDialog />)
+    fireEvent.click(screen.getByTestId('prefs-nav-agents'))
+    expect(screen.getByTestId('prefs-nav-agents')).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(screen.getByTestId('agent-notifications')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('prefs-nav-keyboard'))
+    expect(screen.getByTestId('prefs-show-shortcuts')).toBeInTheDocument()
+  })
+
   it('switches back to General after cycling through Appearance and Advanced', () => {
     render(<PreferencesDialog />)
     fireEvent.click(screen.getByTestId('prefs-nav-appearance'))
