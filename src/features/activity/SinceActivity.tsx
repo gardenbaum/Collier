@@ -21,6 +21,8 @@ import {
   writeSinceBookmark,
   type SinceBookmark,
 } from '@/lib/since-bookmark'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return ''
@@ -69,17 +71,17 @@ export function SinceActivity({
 
   if (query.isError) {
     return (
-      <p role="alert" data-testid="since-error" className="text-ui">
+      <ErrorNotice
+        data-testid="since-error"
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      >
         {formatBdError(query.error)}
-      </p>
+      </ErrorNotice>
     )
   }
   if (!query.data) {
-    return (
-      <p data-testid="since-loading" className="text-ui">
-        {t('beads.issueDetail.loading')}
-      </p>
-    )
+    return <LoadingRows data-testid="since-loading" />
   }
 
   const changes = query.data.changes

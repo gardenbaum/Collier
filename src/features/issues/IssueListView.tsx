@@ -63,6 +63,7 @@ import {
 } from '@/lib/table-columns'
 import { useIssueTableStore } from '@/store/issue-table-store'
 import { useStatusCatalog } from '@/hooks/useStatusCatalog'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
 
 export interface IssueListViewProps {
   /** Repository root passed to `bd list`. */
@@ -323,11 +324,16 @@ export function IssueListView({
             </div>
           ) : null}
           {query.isError ? (
-            <div data-testid="list-error" style={statusStyle}>
+            <ErrorNotice
+              data-testid="list-error"
+              className="m-3"
+              onRetry={() => void query.refetch()}
+              retrying={query.isFetching}
+            >
               {t('beads.issueList.loadFailed', {
                 error: formatBdError(query.error),
               })}
-            </div>
+            </ErrorNotice>
           ) : null}
           {!query.isLoading && !query.isError && total === 0 ? (
             <div data-testid="list-empty" style={statusStyle}>

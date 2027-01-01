@@ -1492,5 +1492,7 @@
   "shortcuts.items.reopenTab": "Reopen the last closed tab",
   "commands.showShortcuts.label": "Keyboard shortcuts",
   "commands.showShortcuts.description": "Show every keyboard shortcut",
-  "menu.keyboardShortcuts": "Keyboard Shortcuts"
+  "menu.keyboardShortcuts": "Keyboard Shortcuts",
+  "common.loading": "Loading…",
+  "common.tryAgain": "Try again"
 }

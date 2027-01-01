@@ -37,6 +37,7 @@ import {
   useExportJsonl,
   useImportJsonl,
 } from '@/hooks/useSafety'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
 
 const JSONL_FILTER = [{ name: 'JSONL', extensions: ['jsonl'] }]
 const COMPACT_DAYS = [30, 90, 180, 365] as const
@@ -73,13 +74,9 @@ function Section({
 function ErrorLine({ error, id }: { error: unknown; id: string }) {
   if (!error) return null
   return (
-    <p
-      role="alert"
-      data-testid={`safety-${id}-error`}
-      className="text-xs text-[color:var(--danger)]"
-    >
+    <ErrorNotice data-testid={`safety-${id}-error`}>
       {formatBdError(error)}
-    </p>
+    </ErrorNotice>
   )
 }
 

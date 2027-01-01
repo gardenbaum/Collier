@@ -148,5 +148,6 @@ describe('MemoriesView', () => {
     mockList.mockResolvedValue(bdError('no db'))
     render(<MemoriesView cwd="/r" />)
     expect(await screen.findByTestId('memories-error')).toBeInTheDocument()
+    screen.getByTestId('memories-error-retry').click()
   })
 })

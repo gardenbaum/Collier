@@ -215,6 +215,7 @@ describe('GatesView', () => {
     await waitFor(() => {
       expect(screen.getByTestId('gates-error')).toBeInTheDocument()
     })
+    screen.getByTestId('gates-error-retry').click()
     expect(screen.getByTestId('gates-error').textContent).toContain(
       'not a beads repository'
     )

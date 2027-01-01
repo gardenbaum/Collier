@@ -113,5 +113,6 @@ describe('DuplicatesView', () => {
     })
     render(<DuplicatesView cwd="/r" onOpenIssue={vi.fn()} />)
     expect(await screen.findByTestId('duplicates-error')).toBeInTheDocument()
+    screen.getByTestId('duplicates-error-retry').click()
   })
 })

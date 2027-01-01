@@ -34,6 +34,7 @@ import {
   useGithubStatus,
   useGithubSync,
 } from '@/hooks/useGithub'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
 
 const DIRECTIONS: readonly GithubDirection[] = [
   'both',
@@ -65,13 +66,9 @@ const inputClass =
 function ErrorLine({ error, id }: { error: unknown; id: string }) {
   if (!error) return null
   return (
-    <p
-      role="alert"
-      data-testid={`connections-${id}-error`}
-      className="text-xs text-[color:var(--danger)]"
-    >
+    <ErrorNotice data-testid={`connections-${id}-error`}>
       {formatBdError(error)}
-    </p>
+    </ErrorNotice>
   )
 }
 

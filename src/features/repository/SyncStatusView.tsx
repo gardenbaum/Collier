@@ -50,6 +50,8 @@ import { EmptyState } from '@/components/atoms'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConnectToServer, ServerConnectionPanel } from './ServerConnection'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 export interface SyncStatusViewProps {
   /** Repository root passed to bd. */
@@ -391,31 +393,19 @@ export function SyncStatusView({ cwd }: SyncStatusViewProps) {
         </Button>
       </div>
       {isLoading ? (
-        <div
-          data-testid="sync-loading"
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          {[0, 1, 2].map(i => (
-            <div
-              key={i}
-              data-testid="sync-skeleton"
-              className="m-2 h-9 rounded-[var(--radius)] bg-[color:var(--surface-high)]"
-            />
-          ))}
-        </div>
+        <LoadingRows data-testid="sync-loading" />
       ) : error || !data ? (
-        <div
+        <ErrorNotice
           data-testid="sync-error"
-          role="alert"
-          className="flex flex-col gap-1 p-4 text-sm"
+          className="m-4"
+          onRetry={() => void refetch()}
+          retrying={isFetching}
         >
-          <span className="font-medium text-[color:var(--danger)]">
-            {t('beads.views.sync.error')}
-          </span>
-          <span className="font-mono text-xs text-[color:var(--muted-foreground)]">
+          <p className="font-medium">{t('beads.views.sync.error')}</p>
+          <p className="mt-0.5 font-mono text-2xs opacity-80">
             {formatError(error)}
-          </span>
-        </div>
+          </p>
+        </ErrorNotice>
       ) : data.storage.mode === 'http' ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <ServerConnectionPanel cwd={cwd} />

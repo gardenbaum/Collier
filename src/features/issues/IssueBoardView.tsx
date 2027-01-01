@@ -46,6 +46,7 @@ import { PriorityDot } from './badges/PriorityDot'
 import { StatusPill } from './badges/StatusPill'
 import { TypeIcon } from './badges/TypeIcon'
 import { ScheduleBadge } from './badges/ScheduleBadge'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
 
 /** Estimated card height in px before a card is measured. */
 const CARD_ESTIMATE_PX = 76
@@ -180,11 +181,15 @@ export function IssueBoardView({ cwd, onOpenIssue }: IssueBoardViewProps) {
 
       <GateQueryNotice gates={gates} />
       {query.isError ? (
-        <p role="alert" data-testid="board-error" className="text-xs">
+        <ErrorNotice
+          data-testid="board-error"
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        >
           {t('beads.issueList.loadFailed', {
             error: formatBdError(query.error),
           })}
-        </p>
+        </ErrorNotice>
       ) : null}
 
       <div

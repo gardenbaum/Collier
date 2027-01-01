@@ -28,6 +28,8 @@ import { useWorkspaceStore } from '@/store/workspace-store'
 import { formatBdError } from '@/lib/error-format'
 import { formatUntouched } from '@/lib/untouched-format'
 import { HumanAnswer } from './HumanAnswer'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 export interface AttentionViewProps {
   cwd: string
@@ -72,16 +74,14 @@ export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
         </Button>
       </div>
 
+      {isLoading ? <LoadingRows data-testid="attention-loading" /> : null}
+
       {error != null ? (
-        <p
-          role="alert"
-          data-testid="attention-error"
-          className="text-xs text-[color:var(--danger)]"
-        >
+        <ErrorNotice data-testid="attention-error">
           {t('beads.views.attention.loadFailed', {
             error: formatBdError(error),
           })}
-        </p>
+        </ErrorNotice>
       ) : null}
 
       {!isLoading && error == null && items.length === 0 ? (

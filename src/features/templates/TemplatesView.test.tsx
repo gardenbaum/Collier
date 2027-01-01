@@ -165,6 +165,7 @@ describe('TemplatesView', () => {
     cmd.bdFormulas.mockResolvedValueOnce(failure)
     const second = render(<TemplatesView cwd="/b" onOpenIssue={vi.fn()} />)
     expect(await screen.findByTestId('templates-error')).toBeInTheDocument()
+    screen.getByTestId('templates-error-retry').click()
     second.unmount()
 
     cmd.bdFormula.mockResolvedValue(failure)

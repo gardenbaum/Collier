@@ -208,7 +208,7 @@ describe('SwarmView', () => {
     render(<SwarmView cwd="/repo" onOpenIssue={() => undefined} />)
 
     expect(screen.getByTestId('swarm-loading')).toBeInTheDocument()
-    expect(screen.getAllByTestId('swarm-skeleton')).toHaveLength(3)
+    expect(screen.getAllByTestId('loading-row')).toHaveLength(3)
     expect(screen.queryByTestId('swarm-empty')).not.toBeInTheDocument()
   })
 
@@ -246,6 +246,7 @@ describe('SwarmView', () => {
     const alert = await screen.findByTestId('swarm-error', undefined, {
       timeout: 3000,
     })
+    screen.getByTestId('swarm-error-retry').click()
     expect(alert.textContent).toContain('Could not list swarms')
     expect(alert.textContent).toContain('no beads database found')
   })

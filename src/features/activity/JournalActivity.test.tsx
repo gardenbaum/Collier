@@ -108,6 +108,7 @@ describe('Activity — History tab', () => {
     const second = render(<ActivityView cwd="/b" onOpenIssue={vi.fn()} />)
     openHistory()
     expect(await screen.findByTestId('journal-error')).toBeInTheDocument()
+    screen.getByTestId('journal-error-retry').click()
     second.unmount()
 
     cmd.bdJournal.mockResolvedValue({

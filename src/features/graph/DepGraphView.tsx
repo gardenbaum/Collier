@@ -56,6 +56,8 @@ import {
   panByDrag,
   zoomAroundPoint,
 } from './depGraphLayout'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 export interface DepGraphViewProps {
   /** Repository root passed to `bdGraph`. */
@@ -76,12 +78,6 @@ const headerStyle: CSSProperties = {
   color: palette.textMuted,
   borderBottom: `1px solid ${palette.borderStrong}`,
   backgroundColor: palette.surface,
-}
-
-const errorStyle: CSSProperties = {
-  fontSize: type.fontSize.sm,
-  color: palette.danger,
-  padding: space[4],
 }
 
 const loadingStyle: CSSProperties = {
@@ -296,9 +292,9 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
   if (failed) {
     return (
       <section data-testid="dep-graph-view" style={viewContainerStyle}>
-        <div style={errorStyle} data-testid="graph-error" role="alert">
+        <ErrorNotice data-testid="graph-error" className="m-4">
           {t('beads.views.graph.layoutFailed')}
-        </div>
+        </ErrorNotice>
       </section>
     )
   }
@@ -309,8 +305,8 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
         style={viewContainerStyle}
         aria-busy="true"
       >
-        <div style={loadingStyle} data-testid="graph-loading">
-          Loading…
+        <div style={loadingStyle}>
+          <LoadingRows data-testid="graph-loading" />
         </div>
       </section>
     )
@@ -318,9 +314,9 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
   if (error) {
     return (
       <section data-testid="dep-graph-view" style={viewContainerStyle}>
-        <div style={errorStyle} data-testid="graph-error" role="alert">
+        <ErrorNotice data-testid="graph-error" className="m-4">
           {formatError(error)}
-        </div>
+        </ErrorNotice>
       </section>
     )
   }

@@ -52,6 +52,8 @@ import {
 import { EmptyState } from '@/components/atoms'
 import { StatusPill } from '@/features/issues/badges/StatusPill'
 import { PriorityDot } from '@/features/issues/badges/PriorityDot'
+import { ErrorNotice } from '@/components/atoms/ErrorNotice'
+import { LoadingRows } from '@/components/atoms/LoadingRows'
 
 export interface GatesViewProps {
   /** Repository root passed to `bd gate list`. */
@@ -161,14 +163,6 @@ const errorStyle: CSSProperties = {
   fontSize: type.fontSize.sm,
   color: palette.danger,
   padding: space[4],
-}
-
-const loadingRowStyle: CSSProperties = {
-  height: 36,
-  backgroundColor: palette.surfaceHigh,
-  opacity: 0.5,
-  margin: space[2],
-  borderRadius: radius.sm,
 }
 
 /** Format an ISO timestamp as a short relative "5m ago" / "2d ago"
@@ -334,7 +328,7 @@ export function GatesView({ cwd, onOpenIssue }: GatesViewProps) {
   // the `include_closed` arg and passes `--all` to `bd gate list`).
   const [includeClosed, setIncludeClosed] = useState(false)
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['beads', 'gates', cwd, includeClosed],
     queryFn: async () => {
       const result = await commands.bdGateList(cwd, includeClosed)
@@ -350,10 +344,8 @@ export function GatesView({ cwd, onOpenIssue }: GatesViewProps) {
         style={viewContainerStyle}
         aria-busy="true"
       >
-        <div data-testid="gates-loading" style={listStyle}>
-          {[0, 1, 2].map(i => (
-            <div key={i} data-testid="gates-skeleton" style={loadingRowStyle} />
-          ))}
+        <div style={listStyle}>
+          <LoadingRows data-testid="gates-loading" />
         </div>
       </section>
     )
@@ -362,9 +354,14 @@ export function GatesView({ cwd, onOpenIssue }: GatesViewProps) {
   if (error) {
     return (
       <section data-testid="gates-view" style={viewContainerStyle}>
-        <div data-testid="gates-error" style={errorStyle} role="alert">
+        <ErrorNotice
+          data-testid="gates-error"
+          className="m-4"
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        >
           {formatError(error)}
-        </div>
+        </ErrorNotice>
       </section>
     )
   }
