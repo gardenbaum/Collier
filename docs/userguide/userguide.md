@@ -246,11 +246,17 @@ workspace and stay on this computer.
 left edge until bd has written it.
 
 **Needs you** collects what waits for you, with a counter in the
-sidebar: open gates, a failed or conflicting sync, overdue issues,
+sidebar: questions from agents, open gates, a failed or conflicting sync, overdue issues,
 issues blocked for 7 days or more, and orphaned claims: work in progress nobody touched
 for 24 hours (change the threshold under Settings → General →
 Agents). A click opens the issue (or the sync view). **All gates**
 there opens the full gate list, which is also in the command palette.
+
+Questions from agents come first: an agent that needs a person labels
+its issue `human` (`bd human`). **Answer** opens a text field; **Send
+and close** adds the answer as a comment and closes the issue, where
+the agent reads it. **Dismiss** closes the question with an optional
+reason. Work that waits for such an answer never counts as orphaned.
 
 **Agents** shows who works on what. An agent is any assignee, human
 or not: one card per assignee with the work in progress, the time of

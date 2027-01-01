@@ -7,6 +7,7 @@ pub mod facets;
 pub mod gates;
 pub mod github;
 pub mod graph;
+pub mod human;
 pub mod hygiene;
 pub mod insights;
 pub mod journal;

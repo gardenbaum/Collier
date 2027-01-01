@@ -1,16 +1,20 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { render } from '@/test/test-utils'
 import { issueRow } from '@/test/issue-rows'
 import { AttentionView } from './AttentionView'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { useSyncStore } from '@/store/sync-store'
 
-const { mockBdList, mockBdGateList, mockInsights } = vi.hoisted(() => ({
-  mockBdList: vi.fn(),
-  mockBdGateList: vi.fn(),
-  mockInsights: vi.fn(),
-}))
+const { mockBdList, mockBdGateList, mockInsights, mockRespond, mockDismiss } =
+  vi.hoisted(() => ({
+    mockBdList: vi.fn(),
+    mockBdGateList: vi.fn(),
+    mockInsights: vi.fn(),
+    mockRespond: vi.fn(),
+    mockDismiss: vi.fn(),
+  }))
 
 // The rules run in Rust (`beads/insights.rs`, tested there).
 // The thresholds come from the preferences Rust holds (`useRules`).
@@ -27,6 +31,8 @@ vi.mock('@/lib/tauri-bindings', () => ({
     bdList: mockBdList,
     bdGateList: mockBdGateList,
     bdAgentInsights: mockInsights,
+    bdHumanRespond: mockRespond,
+    bdHumanDismiss: mockDismiss,
   },
 }))
 
@@ -77,6 +83,46 @@ describe('AttentionView', () => {
     expect(row).toHaveTextContent(/blocked for 30 days/)
     fireEvent.click(row)
     expect(onOpenIssue).toHaveBeenCalledWith('c-9')
+  })
+
+  it('answers and dismisses a question from an agent in place', async () => {
+    const user = userEvent.setup()
+    mockBdList.mockResolvedValue({
+      status: 'ok',
+      data: [
+        issueRow({ id: 'h-1', title: 'Which provider?', status: 'open' }),
+        issueRow({ id: 'h-2', title: 'Old question', status: 'open' }),
+      ],
+    })
+    mockInsights.mockResolvedValue(
+      stale([
+        { id: 'h-1', kind: 'human', hours: 3, days: 0 },
+        { id: 'h-2', kind: 'human', hours: 72, days: 3 },
+      ])
+    )
+    mockRespond.mockResolvedValue({ status: 'ok', data: null })
+    mockDismiss.mockResolvedValue({ status: 'ok', data: null })
+    render(<AttentionView cwd={REPO} onOpenIssue={vi.fn()} />)
+
+    const row = await screen.findByTestId('attention-item-h-1')
+    expect(row).toHaveAttribute('data-kind', 'human')
+    expect(row).toHaveTextContent(/question, waiting 3 hours/)
+    expect(screen.getByTestId('attention-item-h-2')).toHaveTextContent(
+      /waiting 3 days/
+    )
+
+    await user.click(screen.getByTestId('human-respond-h-1'))
+    expect(screen.getByTestId('human-submit-h-1')).toBeDisabled()
+    await user.type(screen.getByTestId('human-text-h-1'), 'Use provider X')
+    await user.click(screen.getByTestId('human-submit-h-1'))
+    expect(mockRespond).toHaveBeenCalledWith(REPO, 'h-1', 'Use provider X')
+    await waitFor(() =>
+      expect(screen.queryByTestId('human-form-h-1')).toBeNull()
+    )
+
+    await user.click(screen.getByTestId('human-dismiss-h-2'))
+    await user.click(screen.getByTestId('human-submit-h-2'))
+    expect(mockDismiss).toHaveBeenCalledWith(REPO, 'h-2', null)
   })
 
   it('lists an overdue issue with its days', async () => {

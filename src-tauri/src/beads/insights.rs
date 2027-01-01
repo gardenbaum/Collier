@@ -50,6 +50,9 @@ pub struct InsightsRequest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum AttentionKind {
+    /// An agent labelled the issue `human`: it waits for a person's
+    /// answer (`bd human`).
+    Human,
     Overdue,
     Blocked,
     Orphaned,
@@ -154,6 +157,12 @@ fn is_work(issue: &Issue) -> bool {
     !matches!(issue.issue_type, IssueType::Epic | IssueType::Gate) && !is_merge_slot(issue)
 }
 
+/// `bd human list`: not closed and labelled `human`.
+pub fn needs_human(issue: &Issue) -> bool {
+    !crate::beads::issue_status_is_closed(&issue.status)
+        && issue.labels.iter().any(|l| l.name == "human")
+}
+
 /// The slot issue of `bd merge-slot` (label `gt:slot`): coordination
 /// state, not work. Its holder shows on the merge slot card instead.
 pub fn is_merge_slot(issue: &Issue) -> bool {
@@ -182,6 +191,7 @@ pub fn evaluate(
     let mut attention_orphaned = Vec::new();
     let mut attention_blocked = Vec::new();
     let mut attention_overdue = Vec::new();
+    let mut attention_human = Vec::new();
     let mut agents: BTreeMap<String, AgentRow> = BTreeMap::new();
     let agent_for = |agents: &mut BTreeMap<String, AgentRow>, name: String| {
         agents
@@ -198,6 +208,15 @@ pub fn evaluate(
     };
 
     for issue in issues.iter().filter(|i| !is_merge_slot(i)) {
+        if needs_human(issue) {
+            let hours = hours_since(issue.created_at, now_ms);
+            attention_human.push(AttentionIssue {
+                id: issue.id.clone(),
+                kind: AttentionKind::Human,
+                hours,
+                days: hours / 24,
+            });
+        }
         if let Some(due) = issue.due_at {
             let closed = crate::beads::issue_status_is_closed(&issue.status);
             let state = crate::beads::rules::due_state(due, closed, now_ms, rules.due_soon_hours);
@@ -221,7 +240,8 @@ pub fn evaluate(
                     LeaseState::Expired => true,
                     LeaseState::Live => false,
                     LeaseState::None => hours >= rules.orphan_hours,
-                };
+                    // Waiting for a person is not abandoned work.
+                } && !needs_human(issue);
                 if orphaned {
                     attention_orphaned.push(AttentionIssue {
                         id: issue.id.clone(),
@@ -323,7 +343,9 @@ pub fn evaluate(
     oldest_first(&mut attention_orphaned);
     oldest_first(&mut attention_blocked);
     oldest_first(&mut attention_overdue);
-    let mut attention = attention_overdue;
+    oldest_first(&mut attention_human);
+    let mut attention = attention_human;
+    attention.append(&mut attention_overdue);
     attention.append(&mut attention_blocked);
     attention.append(&mut attention_orphaned);
 
@@ -415,6 +437,39 @@ mod tests {
             i.assignee = assignee.map(str::to_owned);
             i.updated_at = Some(hours_ago(hours));
         })
+    }
+
+    #[test]
+    fn open_issues_labelled_human_come_first_oldest_first() {
+        let human = |id: &str, status: &str, age: i64| {
+            with(issue(id, status), |i| {
+                i.labels = vec![crate::beads::Label {
+                    name: "human".into(),
+                    color: None,
+                }];
+                i.created_at = hours_ago(age);
+            })
+        };
+        let issues = vec![
+            with(issue("late", "open"), |i| i.due_at = Some(hours_ago(48))),
+            human("young", "open", 2),
+            human("old", "in_progress", 30),
+            human("done", "closed", 90),
+        ];
+        let out = evaluate(&issues, &req(&[]), &rules(24), None);
+        let ids: Vec<_> = out
+            .attention
+            .iter()
+            .map(|a| (a.id.as_str(), a.kind))
+            .collect();
+        assert_eq!(
+            ids,
+            vec![
+                ("old", AttentionKind::Human),
+                ("young", AttentionKind::Human),
+                ("late", AttentionKind::Overdue),
+            ]
+        );
     }
 
     #[test]

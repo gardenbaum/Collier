@@ -16,6 +16,7 @@ import {
   OctagonPause,
   Timer,
   ArrowRight,
+  MessageCircleQuestion,
 } from 'lucide-react'
 import { EmptyState, VirtualRows } from '@/components/atoms'
 import { Button } from '@/components/ui/button'
@@ -26,6 +27,7 @@ import { useRules } from '@/services/preferences'
 import { useWorkspaceStore } from '@/store/workspace-store'
 import { formatBdError } from '@/lib/error-format'
 import { formatUntouched } from '@/lib/untouched-format'
+import { HumanAnswer } from './HumanAnswer'
 
 export interface AttentionViewProps {
   cwd: string
@@ -110,6 +112,22 @@ export function AttentionView({ cwd, onOpenIssue }: AttentionViewProps) {
               meta={item.record.message}
               onClick={() => openView('sync')}
             />
+          ) : item.kind === 'human' ? (
+            <HumanAnswer
+              cwd={cwd}
+              id={item.issue.id}
+              row={
+                <Row
+                  testid={`attention-item-${item.issue.id}`}
+                  kind="human"
+                  icon={kindIcon('human')}
+                  id={item.issue.id}
+                  title={item.issue.title}
+                  meta={itemMeta(t, item)}
+                  onClick={() => onOpenIssue(item.issue.id)}
+                />
+              }
+            />
           ) : (
             <Row
               testid={`attention-item-${item.issue.id}`}
@@ -137,6 +155,14 @@ function itemMeta(t: TFunction, item: IssueItem): string {
   if (item.kind === 'overdue') {
     return overdueText(t, item.days)
   }
+  if (item.kind === 'human') {
+    if (item.hours === 0) return t('beads.views.attention.human.waitingNew')
+    return item.hours < 48
+      ? t('beads.views.attention.human.waitingHours', { count: item.hours })
+      : t('beads.views.attention.human.waitingDays', {
+          count: Math.floor(item.hours / 24),
+        })
+  }
   return formatUntouched(t, item.hours)
 }
 
@@ -149,6 +175,10 @@ function kindIcon(kind: IssueItem['kind']): ReactNode {
   if (kind === 'gate') return <Hourglass className={cls} />
   if (kind === 'blocked') return <OctagonPause className={cls} />
   if (kind === 'overdue') return <CalendarClock className={cls} />
+  if (kind === 'human')
+    return (
+      <MessageCircleQuestion className="size-4 text-[color:var(--primary)]" />
+    )
   return <Timer className={cls} />
 }
 
