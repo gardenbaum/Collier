@@ -1453,5 +1453,9 @@
   "beads.repos.removeWarning": "Ses tickets quittent cet espace de travail ; le dossier les garde.",
   "beads.repos.removeConfirm": "Oui, retirer",
   "beads.repos.removed_one": "{{path}} et {{count}} ticket importé retirés",
-  "beads.repos.removed_other": "{{path}} et {{count}} tickets importés retirés"
+  "beads.repos.removed_other": "{{path}} et {{count}} tickets importés retirés",
+  "errors.bd.serverUnreachable": "Le serveur bd à {{url}} ne répond pas. Vérifiez qu’il tourne et qu’il est joignable.",
+  "errors.bd.serverLogin": "Le serveur bd à {{url}} refuse la connexion. Connectez-vous dans Connexions › Services Beads, ou donnez un jeton à bd avec BEADS_HTTP_TOKEN, puis réessayez.",
+  "beads.connect.unreachableHint": "Collier reprend tout seul dès que le serveur répond à nouveau. Pour travailler entre-temps sur la base propre de ce dossier, déconnectez-vous.",
+  "beads.connect.staleNotice": "Vous voyez ce que Collier a lu en dernier ; les modifications échouent jusqu’à ce que le serveur réponde à nouveau. Collier reprend alors tout seul."
 }

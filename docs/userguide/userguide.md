@@ -148,6 +148,12 @@ can run it:
   `BEADS_HTTP_TOKEN_COMMAND` or `~/.config/beads/credentials`; Collier
   never stores a token). Dolt history, branches, remotes and the
   events journal need a local database and say so while connected.
+  When the server stops answering, a notice above every view says so
+  (or that it refused the login, with where to sign in). You keep
+  seeing what Collier read last, changes fail until the server is
+  back, and the notice goes by itself once it answers again. Claims
+  work as on one machine: an issue someone else is working on asks
+  before you **Take over**.
 
 A database can sync with one or more Dolt remotes: a git repository
 (Dolt keeps its data on `refs/dolt/data`, next to your code), a

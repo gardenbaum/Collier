@@ -27,6 +27,14 @@ refuses to connect a folder that has a local database without it.
   with «not supported by the http backend»; the sync commands return
   early for `Http`, and `error-format.ts` maps that text to
   `errors.bd.notOnServer`.
+- Server gone: after two failed probes in a row the poll sends
+  `beads-server-state` (`{repoPath, reachable: false, error}`), and
+  again with `reachable: true` once a probe succeeds; the wait between
+  probes doubles up to 16 s. `ServerStateNotice` shows bd's reason in
+  words (`explainServerText`: not answering, login refused) above every
+  view, and the Sync view's panel re-reads the connection.
+- Claims work across clients as locally: bd refuses to reassign another
+  actor's live claim (`ClaimHeld`), «Take over» adds `--force`.
 - Credentials: bd sends `BEADS_HTTP_TOKEN`, `BEADS_HTTP_TOKEN_COMMAND`
   or the credentials file. `bd_connection` shows which one
   (`bd auth status`) and whether the server answers.

@@ -1453,5 +1453,9 @@
   "beads.repos.removeWarning": "Its issues leave this workspace; the folder keeps them.",
   "beads.repos.removeConfirm": "Remove it",
   "beads.repos.removed_one": "Removed {{path}} and {{count}} imported issue",
-  "beads.repos.removed_other": "Removed {{path}} and {{count}} imported issues"
+  "beads.repos.removed_other": "Removed {{path}} and {{count}} imported issues",
+  "errors.bd.serverUnreachable": "The bd server at {{url}} does not answer. Check that it is running and that you can reach it.",
+  "errors.bd.serverLogin": "The bd server at {{url}} refused the login. Sign in under Connections › Beads services, or give bd a token with BEADS_HTTP_TOKEN, then try again.",
+  "beads.connect.unreachableHint": "Collier carries on by itself once the server answers again. To work on this folder’s own database in the meantime, disconnect.",
+  "beads.connect.staleNotice": "You see what Collier read last; changes fail until the server answers again. Collier carries on by itself then."
 }

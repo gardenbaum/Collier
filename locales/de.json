@@ -1453,5 +1453,9 @@
   "beads.repos.removeWarning": "Seine Issues verschwinden aus diesem Arbeitsbereich; der Ordner behält sie.",
   "beads.repos.removeConfirm": "Ja, entfernen",
   "beads.repos.removed_one": "{{path}} und {{count}} übernommenes Issue entfernt",
-  "beads.repos.removed_other": "{{path}} und {{count}} übernommene Issues entfernt"
+  "beads.repos.removed_other": "{{path}} und {{count}} übernommene Issues entfernt",
+  "errors.bd.serverUnreachable": "Der bd-Server unter {{url}} antwortet nicht. Prüfe, ob er läuft und erreichbar ist.",
+  "errors.bd.serverLogin": "Der bd-Server unter {{url}} lehnt die Anmeldung ab. Melde dich unter Verbindungen › Beads-Dienste an oder gib bd einen Token über BEADS_HTTP_TOKEN, dann versuche es erneut.",
+  "beads.connect.unreachableHint": "Collier macht von selbst weiter, sobald der Server wieder antwortet. Um inzwischen mit der eigenen Datenbank dieses Ordners zu arbeiten, trenne die Verbindung.",
+  "beads.connect.staleNotice": "Du siehst, was Collier zuletzt gelesen hat; Änderungen scheitern, bis der Server wieder antwortet. Dann macht Collier von selbst weiter."
 }

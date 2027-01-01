@@ -1984,25 +1984,29 @@ mod tests {
         refresher.inner.stopped.store(true, Ordering::SeqCst);
     }
 
-    /// Wave 2027 A1: a `bd connect` workspace has no local database, so
-    /// a write by another client reaches Collier only through the HTTP
-    /// poll. Server workspace on bd's own Dolt server, `bd serve` in
-    /// front of it, a second folder connected to that URL. Ignored by
-    /// default (needs `dolt` and bd ≥ 1.5, ~20 s); see
-    /// docs/developer/testing.md.
-    #[test]
-    #[ignore = "needs dolt and bd >= 1.5 on PATH; see docs/developer/testing.md"]
-    fn http_poll_reports_a_write_from_another_client() {
+    /// A folder running `bd serve` on a free port and a second folder
+    /// connected to it (`bd connect`). `None` when dolt or bd ≥ 1.5 is
+    /// missing.
+    struct Served {
+        _tmp: TempDir,
+        server: PathBuf,
+        client: PathBuf,
+        id: String,
+        _serve: DoltServer,
+    }
+
+    fn bd_in(dir: &Path) -> std::process::Command {
+        let mut cmd = std::process::Command::new("bd");
+        cmd.current_dir(dir).env_remove("BD_SYNC_REMOTE");
+        cmd
+    }
+
+    fn served_pair(prefix: &str) -> Option<Served> {
         use std::process::{Command, Stdio};
         if which::which("dolt").is_err() || which::which("bd").is_err() {
             eprintln!("SKIP: dolt or bd not on PATH");
-            return;
+            return None;
         }
-        let bd_in = |dir: &Path| {
-            let mut cmd = Command::new("bd");
-            cmd.current_dir(dir).env_remove("BD_SYNC_REMOTE");
-            cmd
-        };
         let tmp = TempDir::new().expect("tempdir");
         let server = tmp.path().join("server");
         let client = tmp.path().join("client");
@@ -2018,16 +2022,16 @@ mod tests {
             .is_ok_and(|s| s.success())
         {
             eprintln!("SKIP: this bd has no `bd connect` (needs 1.5)");
-            return;
+            return None;
         }
-        run_ok(bd_in(&server).args(["init", "--server", "-p", "hp", "--quiet"]));
+        run_ok(bd_in(&server).args(["init", "--server", "-p", prefix, "--quiet"]));
         let id = run_ok(bd_in(&server).args(["create", "Served issue", "--silent"]));
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .and_then(|l| l.local_addr())
             .expect("free port")
             .port();
         let addr = format!("127.0.0.1:{port}");
-        let _serve = DoltServer(
+        let serve = DoltServer(
             bd_in(&server)
                 .args(["serve", "--addr", &addr])
                 .stdout(Stdio::null())
@@ -2046,7 +2050,30 @@ mod tests {
             "bd connect must switch to HTTP polling"
         );
 
-        let (refresher, sink) = recording_refresher(&client);
+        Some(Served {
+            _tmp: tmp,
+            server,
+            client,
+            id,
+            _serve: serve,
+        })
+    }
+
+    /// Wave 2027 A1: a `bd connect` workspace has no local database, so
+    /// a write by another client reaches Collier only through the HTTP
+    /// poll. Server workspace on bd's own Dolt server, `bd serve` in
+    /// front of it, a second folder connected to that URL. Ignored by
+    /// default (needs `dolt` and bd ≥ 1.5, ~20 s); see
+    /// docs/developer/testing.md.
+    #[test]
+    #[ignore = "needs dolt and bd >= 1.5 on PATH; see docs/developer/testing.md"]
+    fn http_poll_reports_a_write_from_another_client() {
+        // Keep the whole pair alive: its TempDir and bd serve go with it.
+        let Some(served) = served_pair("hp") else {
+            return;
+        };
+        let (server, client, id) = (&served.server, &served.client, &served.id);
+        let (refresher, sink) = recording_refresher(client);
         refresher.request(ChangeSignal::Touched);
         spawn_http_poll(refresher.clone());
         wait_for_event(&sink, Duration::from_secs(30), |event, p| {
@@ -2056,7 +2083,7 @@ mod tests {
         });
         sink.take();
 
-        let other = run_ok(bd_in(&server).args(["create", "From another client", "--silent"]));
+        let other = run_ok(bd_in(server).args(["create", "From another client", "--silent"]));
         let interval = remote_poll::poll_interval(remote_poll::Activity::Background);
         wait_for_event(&sink, interval + Duration::from_secs(15), |event, p| {
             event == WATCHER_BATCH_EVENT
@@ -2065,6 +2092,52 @@ mod tests {
                     .is_some_and(|rows| rows.iter().any(|r| r["id"] == other.as_str()))
         });
         refresher.inner.stopped.store(true, Ordering::SeqCst);
+    }
+
+    /// Wave 2027 A6: two clients on one bd server. What one client
+    /// claims, the other sees as held (`ClaimHeld`, the «Take over»
+    /// toast), and taking it over with `take_over` goes through.
+    /// Ignored by default like the test above.
+    #[test]
+    #[ignore = "needs dolt and bd >= 1.5 on PATH; see docs/developer/testing.md"]
+    fn http_clients_see_each_others_claims() {
+        // Keep the whole pair alive: its TempDir and bd serve go with it.
+        let Some(served) = served_pair("hc") else {
+            return;
+        };
+        let (server, client, id) = (&served.server, &served.client, &served.id);
+        run_ok(bd_in(server).env("BD_ACTOR", "alice").args([
+            "update",
+            id,
+            "--status",
+            "in_progress",
+            "--assignee",
+            "alice",
+        ]));
+        let lock = crate::beads::lock::WriteLock::new();
+        let cwd = client.to_string_lossy().to_string();
+        let mut input = crate::bindings::types::UpdateInput {
+            assignee: Some("bob".into()),
+            ..Default::default()
+        };
+        let held = tauri::async_runtime::block_on(crate::beads::mutations::update_via_bd(
+            &cwd, id, &input, &lock,
+        ));
+        match held {
+            Err(BdError::ClaimHeld { holder, .. }) => assert_eq!(holder, "alice"),
+            other => panic!("expected ClaimHeld from the server, got {other:?}"),
+        }
+        input.take_over = Some(true);
+        let taken = tauri::async_runtime::block_on(crate::beads::mutations::update_via_bd(
+            &cwd, id, &input, &lock,
+        ))
+        .expect("take over");
+        assert_eq!(taken.assignee.as_deref(), Some("bob"));
+        let seen = run_ok(bd_in(server).args(["show", id, "--json"]));
+        assert!(
+            seen.contains("\"bob\""),
+            "the server keeps the take-over: {seen}"
+        );
     }
 
     /// Writes in an embedded workspace that skip `last-touched`

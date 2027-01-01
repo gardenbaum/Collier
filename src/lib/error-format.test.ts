@@ -61,6 +61,39 @@ describe('formatError', () => {
       ).toContain('connected to a bd server')
     })
 
+    it('says what to do when the bd server does not answer', () => {
+      expect(
+        formatError({
+          type: 'NonZeroExit',
+          code: 1,
+          stdout: '',
+          stderr:
+            'Error: load custom statuses: cannot reach bd serve at http://127.0.0.1:47992: getContext: TCP connection to 127.0.0.1:47992 refused',
+        })
+      ).toBe(
+        'The bd server at http://127.0.0.1:47992 does not answer. Check that it is running and that you can reach it.'
+      )
+    })
+
+    it('says how to sign in when the bd server refuses the login', () => {
+      const message = formatError({
+        type: 'InvalidInput',
+        message:
+          'connecting to http://h:1: getContext: bd serve at http://h:1 answered 401 unauthenticated: missing or invalid bearer token',
+      })
+      expect(message).toContain('http://h:1')
+      expect(message).toContain('Beads services')
+    })
+
+    it('keeps other bd serve texts', () => {
+      expect(
+        formatError({
+          type: 'InvalidInput',
+          message: 'bd serve at http://h:1 is fine',
+        })
+      ).toBe('bd serve at http://h:1 is fine')
+    })
+
     it('returns the type discriminator for unknown variants', () => {
       expect(formatError({ type: 'SomethingNew' })).toBe('SomethingNew')
     })
