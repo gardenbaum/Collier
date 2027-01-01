@@ -32,6 +32,7 @@ import { StoreSizeNotice } from '@/components/diagnostics/StoreSizeNotice'
 import { CachedRowsNotice } from '@/features/bootstrap/CachedRowsNotice'
 import { BdCompatibilityBanner } from '@/features/bootstrap/BdCompatibilityBanner'
 import { SchemaGateDialog } from '@/features/bootstrap/SchemaGateDialog'
+import { AgentNotifier } from '@/features/agents/AgentNotifier'
 import { IssueDetailDrawer } from '@/features/issues/IssueDetailDrawer'
 import { IssueDetailPane } from '@/features/issues/IssueDetailPane'
 import {
@@ -239,6 +240,7 @@ export function MainWindowContent() {
       <IssueTabsRows cwd={repoPath} />
       <BdCompatibilityBanner cwd={repoPath} />
       <SchemaGateDialog cwd={repoPath} />
+      <AgentNotifier cwd={repoPath} />
       <CachedRowsNotice cwd={repoPath} />
       <StoreSizeNotice cwd={repoPath} />
 

@@ -54,6 +54,12 @@ pub struct AppPreferences {
     /// issues, due soon), held in force by `beads::rules`.
     #[serde(default)]
     pub rules: crate::beads::rules::RuleSettings,
+    /// Desktop notifications for agent events (a new question for a
+    /// person, an orphaned claim, a new open gate): `"off"`,
+    /// `"background"` (only while Collier has no focus) or `"always"`.
+    /// `None` means `"background"` (wave 2027 C6).
+    #[serde(default)]
+    pub agent_notifications: Option<String>,
 }
 
 impl Default for AppPreferences {
@@ -66,6 +72,7 @@ impl Default for AppPreferences {
             bd_path: None,
             auto_sync_minutes: None,
             rules: crate::beads::rules::RuleSettings::default(),
+            agent_notifications: None,
         }
     }
 }
@@ -107,9 +114,33 @@ pub fn validate_filename(filename: &str) -> Result<(), String> {
 // Removed in v1.0 — kept unimplemented until v1.1 surfaces a
 // string-input form that needs it (issue create description, etc.).
 /// Validates theme value.
+/// `agent_notifications` is one of `off`, `background`, `always`.
+pub fn validate_agent_notifications(mode: Option<&str>) -> Result<(), String> {
+    match mode {
+        None | Some("off" | "background" | "always") => Ok(()),
+        Some(other) => Err(format!(
+            "Invalid agent notifications: {other} (must be off, background or always)"
+        )),
+    }
+}
+
 pub fn validate_theme(theme: &str) -> Result<(), String> {
     match theme {
         "light" | "dark" | "system" => Ok(()),
         _ => Err("Invalid theme: must be 'light', 'dark', or 'system'".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod agent_notification_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_the_three_modes_and_none() {
+        for mode in [None, Some("off"), Some("background"), Some("always")] {
+            assert!(validate_agent_notifications(mode).is_ok(), "{mode:?}");
+        }
+        assert!(validate_agent_notifications(Some("loud")).is_err());
+        assert_eq!(AppPreferences::default().agent_notifications, None);
     }
 }

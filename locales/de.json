@@ -1350,5 +1350,17 @@
   "beads.views.agents.runs.state.blocked": "blockiert",
   "beads.views.agents.runs.state.pending": "wartet",
   "errors.bd.claimHeld": "An {{id}} arbeitet gerade {{holder}}. Eine neue Zuständigkeit nimmt diese Übernahme weg; tu das nur, wenn die Arbeit dort stehen geblieben ist (abgestürzter Agent, abgelaufene Lease).",
-  "beads.common.takeOver": "Trotzdem übernehmen"
+  "beads.common.takeOver": "Trotzdem übernehmen",
+  "agentNotifications.human": "Ein Agent fragt dich",
+  "agentNotifications.orphaned": "Eine Übernahme ist verwaist",
+  "agentNotifications.gate": "Ein Tor wartet",
+  "agentNotifications.many_one": "{{count}} neuer Punkt braucht dich",
+  "agentNotifications.many_other": "{{count}} neue Punkte brauchen dich",
+  "agentNotifications.more_one": "und {{count}} weiterer",
+  "agentNotifications.more_other": "und {{count}} weitere",
+  "preferences.general.agentNotifications": "Benachrichtigungen von Agenten",
+  "preferences.general.agentNotificationsDescription": "Eine Desktop-Benachrichtigung, wenn ein Agent eine Frage stellt (bd human), eine Übernahme verwaist oder ein Tor aufgeht.",
+  "preferences.general.agentNotifications.off": "Aus",
+  "preferences.general.agentNotifications.background": "Nur wenn Collier im Hintergrund ist",
+  "preferences.general.agentNotifications.always": "Immer"
 }

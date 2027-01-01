@@ -97,6 +97,11 @@ Press **Cmd+,** to open preferences:
 - **Theme**: Light, Dark, or System
 - **Language**: Select your preferred language
 - **Keyboard Shortcuts**: Customize the Quick Pane shortcut
+- **Agent notifications**: a desktop notification when an agent asks a
+  person a question (`bd human`), a claim becomes orphaned, or a gate
+  opens. **Only when Collier is in the background** (the default),
+  **Always**, or **Off**. What was already there when a workspace
+  opened is not announced.
 
 ### Native Menus
 

@@ -1350,5 +1350,17 @@
   "beads.views.agents.runs.state.blocked": "bloquée",
   "beads.views.agents.runs.state.pending": "en attente",
   "errors.bd.claimHeld": "{{holder}} travaille actuellement sur {{id}}. Changer l'assignation lui retire la prise en charge ; ne le faites que si son travail s'est arrêté (agent planté, bail expiré).",
-  "beads.common.takeOver": "Reprendre quand même"
+  "beads.common.takeOver": "Reprendre quand même",
+  "agentNotifications.human": "Un agent vous pose une question",
+  "agentNotifications.orphaned": "Une prise en charge est orpheline",
+  "agentNotifications.gate": "Une porte attend",
+  "agentNotifications.many_one": "{{count}} nouvel élément vous attend",
+  "agentNotifications.many_other": "{{count}} nouveaux éléments vous attendent",
+  "agentNotifications.more_one": "et {{count}} autre",
+  "agentNotifications.more_other": "et {{count}} autres",
+  "preferences.general.agentNotifications": "Notifications des agents",
+  "preferences.general.agentNotificationsDescription": "Une notification de bureau quand un agent pose une question (bd human), qu'une prise en charge devient orpheline ou qu'une porte s'ouvre.",
+  "preferences.general.agentNotifications.off": "Désactivées",
+  "preferences.general.agentNotifications.background": "Seulement quand Collier est en arrière-plan",
+  "preferences.general.agentNotifications.always": "Toujours"
 }

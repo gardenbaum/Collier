@@ -1029,6 +1029,13 @@ export type AppPreferences = {
 	 *  issues, due soon), held in force by `beads::rules`.
 	 */
 	rules?: RuleSettings,
+	/**
+	 *  Desktop notifications for agent events (a new question for a
+	 *  person, an orphaned claim, a new open gate): `"off"`,
+	 *  `"background"` (only while Collier has no focus) or `"always"`.
+	 *  `None` means `"background"` (wave 2027 C6).
+	 */
+	agent_notifications?: string | null,
 };
 
 /**

@@ -286,6 +286,26 @@ describe('GeneralPane', () => {
       })
     })
 
+    it('saves the agent notification mode, background as null', async () => {
+      const { user, saveMutation } = setupLoaded()
+      const select = screen.getByTestId('agent-notifications')
+      expect(select).toHaveValue('background')
+      await user.selectOptions(select, 'always')
+      await waitFor(() => {
+        expect(saveMutation.mutateAsync).toHaveBeenCalledWith({
+          ...stablePreferences,
+          agent_notifications: 'always',
+        })
+      })
+      await user.selectOptions(select, 'background')
+      await waitFor(() => {
+        expect(saveMutation.mutateAsync).toHaveBeenLastCalledWith({
+          ...stablePreferences,
+          agent_notifications: null,
+        })
+      })
+    })
+
     it('saves null when switched off', async () => {
       const { user, saveMutation } = setupLoaded({
         ...stablePreferences,
@@ -528,6 +548,7 @@ describe('GeneralPane', () => {
         bd_path: null,
         auto_sync_minutes: null,
         rules: DEFAULT_RULES,
+        agent_notifications: null,
       })
       // 'preferences.common.resetToDefaultsSuccess' resolves to the
       // 'Reset to defaults' translation in en.json.

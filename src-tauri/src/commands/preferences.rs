@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::beads::types::{BdError, BdResult};
-use crate::types::{validate_theme, AppPreferences};
+use crate::types::{validate_agent_notifications, validate_theme, AppPreferences};
 
 /// Gets the path to the preferences file.
 pub fn get_preferences_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -105,6 +105,8 @@ pub async fn save_preferences(app: AppHandle, mut preferences: AppPreferences) -
     // Store, apply and send the same thresholds (a zero means the default).
     preferences.rules = preferences.rules.sanitized();
     validate_theme(&preferences.theme).map_err(|e| BdError::ParseError { message: e })?;
+    validate_agent_notifications(preferences.agent_notifications.as_deref())
+        .map_err(|e| BdError::ParseError { message: e })?;
     log::debug!("Saving preferences to disk: {preferences:?}");
     let prefs_path = get_preferences_path(&app).map_err(|e| BdError::IoError { message: e })?;
     save_preferences_inner(&prefs_path, &preferences)

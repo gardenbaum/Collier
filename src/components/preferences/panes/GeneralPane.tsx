@@ -12,6 +12,10 @@ import { ShortcutPicker } from '../ShortcutPicker'
 import { SettingsField, SettingsSection } from '../shared/SettingsComponents'
 import { usePreferences, useSavePreferences } from '@/services/preferences'
 import { commands } from '@/lib/tauri-bindings'
+import {
+  normalizeMode,
+  type AgentNotificationMode,
+} from '@/lib/agent-notifications'
 import { logger } from '@/lib/logger'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -154,6 +158,12 @@ function RuleSelect({
 /** Auto-sync intervals offered in minutes; 0 = off. */
 const AUTO_SYNC_CHOICES = [0, 1, 5, 15, 30, 60] as const
 
+const AGENT_NOTIFICATION_MODES: readonly AgentNotificationMode[] = [
+  'off',
+  'background',
+  'always',
+]
+
 export function GeneralPane() {
   const { t } = useTranslation()
   const { data: preferences } = usePreferences()
@@ -194,6 +204,18 @@ export function GeneralPane() {
       })
     } catch (error) {
       logger.error('Failed to save auto-sync interval', { error })
+    }
+  }
+
+  const handleAgentNotificationsChange = async (value: string) => {
+    if (!preferences) return
+    try {
+      await savePreferences.mutateAsync({
+        ...preferences,
+        agent_notifications: value === 'background' ? null : value,
+      })
+    } catch (error) {
+      logger.error('Failed to save agent notifications', { error })
     }
   }
 
@@ -267,6 +289,7 @@ export function GeneralPane() {
         bd_path: null,
         auto_sync_minutes: null,
         rules: defaults.rules,
+        agent_notifications: null,
       })
       await refreshBdExecutablePath()
       toast.success(t('preferences.common.resetToDefaultsSuccess'))
@@ -327,6 +350,27 @@ export function GeneralPane() {
                 {minutes === 0
                   ? t('preferences.general.autoSyncOff')
                   : t('preferences.general.autoSyncEvery', { count: minutes })}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </SettingsField>
+      </SettingsSection>
+
+      <SettingsSection title={t('preferences.general.agentNotifications')}>
+        <SettingsField
+          label={t('preferences.general.agentNotifications')}
+          description={t('preferences.general.agentNotificationsDescription')}
+        >
+          <NativeSelect
+            data-testid="agent-notifications"
+            aria-label={t('preferences.general.agentNotifications')}
+            value={normalizeMode(preferences?.agent_notifications)}
+            disabled={!preferences || savePreferences.isPending}
+            onChange={e => void handleAgentNotificationsChange(e.target.value)}
+          >
+            {AGENT_NOTIFICATION_MODES.map(mode => (
+              <NativeSelectOption key={mode} value={mode}>
+                {t(`preferences.general.agentNotifications.${mode}`)}
               </NativeSelectOption>
             ))}
           </NativeSelect>
