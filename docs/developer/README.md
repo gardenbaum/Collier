@@ -32,6 +32,7 @@ Technical documentation for building and extending this app. These docs describe
 | [MCP server](./mcp-server.md)              | Read-only MCP server for agents             |
 | [Beads servers](./beads-servers.md)        | bd connect, services, qualified ids         |
 | [Design system](./design-system.md)        | Type scale, colours, sections, buttons      |
+| [Accessibility](./accessibility.md)        | WCAG 2.2 AA checks: lint, jsdom, live axe   |
 | [Cross-Platform](./cross-platform.md)      | Platform detection, OS-specific adaptations |
 
 ## Data & Storage

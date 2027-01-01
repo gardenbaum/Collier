@@ -154,7 +154,6 @@
   "beads.views.epic.childrenCount_other": "{{count}} enfants",
   "beads.views.epic.noChildren": "Aucun enfant pour l'instant",
   "beads.views.epic.addChild": "Ajouter un enfant",
-  "beads.views.epic.addChildAria": "Ajouter un ticket enfant à {{title}}",
   "beads.views.epic.childrenGroupLabel": "Enfants de l'épic",
   "beads.views.epic.loadFailed": "Impossible de charger les epics.",
   "beads.views.status.empty.title": "Aucun ticket",
@@ -162,7 +161,6 @@
   "beads.views.status.title": "Aperçu du statut",
   "beads.views.status.total_one": "{{count}} ticket au total",
   "beads.views.status.total_other": "{{count}} tickets au total",
-  "beads.views.status.filterAria": "Afficher les tickets {{label}} ({{count}})",
   "beads.views.status.share": "Part des tickets {{status}}",
   "beads.views.graph.title": "Graphe des dépendances",
   "beads.views.graph.empty.title": "Aucun ticket",
@@ -378,10 +376,6 @@
     "assigneeFilterAria_other": "{{assignee}}, {{count}} tickets, filtre",
     "assigneeFilterAriaActive_one": "{{assignee}}, {{count}} ticket, filtre, actif",
     "assigneeFilterAriaActive_other": "{{assignee}}, {{count}} tickets, filtre, actif",
-    "labelFilterAria_one": "Étiquette {{label}}, {{count}} ticket, filtre",
-    "labelFilterAria_other": "Étiquette {{label}}, {{count}} tickets, filtre",
-    "labelFilterAriaActive_one": "Étiquette {{label}}, {{count}} ticket, filtre, actif",
-    "labelFilterAriaActive_other": "Étiquette {{label}}, {{count}} tickets, filtre, actif",
     "areas": {
       "label": "Zones",
       "work": "Travail",
@@ -403,7 +397,9 @@
       "label": "Favoris"
     },
     "assigneeGroupFold": "Afficher les identités de {{person}} ({{count}})",
-    "assigneeSelf": "{{person}} directement"
+    "assigneeSelf": "{{person}} directement",
+    "labelIssues_one": "ticket",
+    "labelIssues_other": "tickets"
   },
   "titlebar": {
     "default": "Collier",
@@ -1494,5 +1490,7 @@
   "commands.showShortcuts.description": "Afficher tous les raccourcis clavier",
   "menu.keyboardShortcuts": "Raccourcis clavier",
   "common.loading": "Chargement…",
-  "common.tryAgain": "Réessayer"
+  "common.tryAgain": "Réessayer",
+  "beads.views.epic.progressAria": "Avancement de {{title}}",
+  "beads.views.status.filterHint": "afficher ces tickets"
 }

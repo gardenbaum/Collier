@@ -171,12 +171,6 @@ export function Sidebar() {
                           data-active={isActive}
                           data-count={l.count}
                           aria-pressed={isActive}
-                          aria-label={t(
-                            isActive
-                              ? 'sidebar.labelFilterAriaActive'
-                              : 'sidebar.labelFilterAria',
-                            { label: l.label, count: l.count }
-                          )}
                           onClick={() => toggleLabel(l.label)}
                           className={cn(
                             'flex w-full items-center gap-2 h-7 px-2 rounded-[var(--radius)] text-xs',
@@ -192,8 +186,15 @@ export function Sidebar() {
                           <span className="flex-1 text-start truncate">
                             {l.label}
                           </span>
+                          {/* Named by its visible text (WCAG 2.5.3);
+                              aria-pressed says whether it filters. */}
+                          <span className="sr-only">, </span>
                           <span className="text-3xs text-[color:var(--muted-foreground)] font-mono">
                             {l.count}
+                          </span>
+                          <span className="sr-only">
+                            {' '}
+                            {t('sidebar.labelIssues', { count: l.count })}
                           </span>
                         </button>
                       </li>

@@ -68,7 +68,7 @@ const DialogContent = React.forwardRef<
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="ring-offset-[color:var(--background)] focus:ring-[color:var(--ring)] data-[state=open]:bg-[color:var(--accent)] data-[state=open]:text-[color:var(--muted-foreground)] absolute top-4 end-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="ring-offset-[color:var(--background)] focus:ring-[color:var(--ring)] data-[state=open]:bg-[color:var(--accent)] data-[state=open]:text-[color:var(--muted-foreground)] absolute top-3 end-3 inline-flex size-6 items-center justify-center rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">{t('ui.close')}</span>

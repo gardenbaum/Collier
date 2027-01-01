@@ -117,7 +117,6 @@ function RailButton({ workspace, active, onEdit }: RailButtonProps) {
       data-workspace-path={path}
       data-active={active}
       aria-current={active ? 'true' : undefined}
-      aria-label={workspace.label}
       title={title}
       onClick={() => {
         // From «All projects», a rail click goes to that workspace's
@@ -147,6 +146,9 @@ function RailButton({ workspace, active, onEdit }: RailButtonProps) {
           : 'bg-[color:var(--sidebar-accent)] text-[color:var(--foreground)] hover:bg-[color:var(--accent)]/15'
       )}
     >
+      {/* The name comes from this text, not aria-label: the visible
+          initials are no part of the name (WCAG 2.5.3). */}
+      <span className="sr-only">{workspace.label}</span>
       <span aria-hidden="true" className={workspace.emoji ? 'text-lg' : ''}>
         {workspace.emoji ?? initials(workspace.entry.name)}
       </span>

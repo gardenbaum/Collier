@@ -278,7 +278,7 @@ export function EpicTreeRow({
       aria-posinset={epicIndex}
       aria-setsize={epicCount}
       aria-selected={isKeyboardSelected}
-      aria-label={`${t('beads.views.epic.openIssue')}: ${epic.title}`}
+      aria-labelledby={`${epic.id}-title`}
       data-testid="epic-row"
       data-kbd-nav="row"
       data-row-id={epic.id}
@@ -332,13 +332,14 @@ export function EpicTreeRow({
           type="button"
           data-testid="epic-open"
           data-issue-id={epic.id}
-          aria-label={`${t('beads.views.epic.openIssue')}: ${epic.title}`}
           onClick={() => onOpenIssue(epic.id)}
           style={epicTitleButtonStyle}
         >
           <PriorityDot priority={epic.priority} />
           <StatusPill status={epic.status} />
-          <span style={epicTitleStyle}>{epic.title}</span>
+          <span id={`${epic.id}-title`} style={epicTitleStyle}>
+            {epic.title}
+          </span>
           <span style={epicIdStyle}>{epic.id}</span>
         </button>
 
@@ -358,6 +359,9 @@ export function EpicTreeRow({
           <span
             data-testid="epic-progress-bar"
             role="progressbar"
+            aria-label={t('beads.views.epic.progressAria', {
+              title: epic.title,
+            })}
             aria-valuenow={percent}
             aria-valuemin={0}
             aria-valuemax={100}
@@ -374,7 +378,6 @@ export function EpicTreeRow({
           type="button"
           data-testid="epic-add-child"
           data-issue-id={epic.id}
-          aria-label={t('beads.views.epic.addChildAria', { title: epic.title })}
           onClick={() =>
             void executeCommand('create-child-issue', commandContext, {
               parentId: epic.id,
@@ -384,6 +387,7 @@ export function EpicTreeRow({
         >
           <Plus size={12} aria-hidden="true" />
           {t('beads.views.epic.addChild')}
+          <span className="sr-only">: {epic.title}</span>
         </button>
       </div>
 
@@ -443,7 +447,7 @@ function ChildrenList({
             aria-posinset={idx + 1}
             aria-setsize={epicChildren.length}
             aria-selected={isSelected}
-            aria-label={child.title}
+            aria-labelledby={`${child.id}-title`}
             data-testid="epic-child-row"
             data-kbd-nav="row"
             data-row-id={child.id}
@@ -466,7 +470,9 @@ function ChildrenList({
           >
             <StatusPill status={child.status} />
             <PriorityDot priority={child.priority} />
-            <span style={childTitleStyle}>{child.title}</span>
+            <span id={`${child.id}-title`} style={childTitleStyle}>
+              {child.title}
+            </span>
             {/* Status in words too, not only as the dot's colour. */}
             <span data-testid="epic-child-status" style={childStatusStyle}>
               {statusLabel(t, child.status)}

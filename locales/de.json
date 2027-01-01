@@ -154,7 +154,6 @@
   "beads.views.epic.childrenCount_other": "{{count}} Kinder",
   "beads.views.epic.noChildren": "Noch keine Kinder",
   "beads.views.epic.addChild": "Kind anlegen",
-  "beads.views.epic.addChildAria": "Kind-Issue für {{title}} anlegen",
   "beads.views.epic.childrenGroupLabel": "Epic-Kinder",
   "beads.views.epic.loadFailed": "Epics konnten nicht geladen werden.",
   "beads.views.status.empty.title": "Noch keine Issues",
@@ -162,7 +161,6 @@
   "beads.views.status.title": "Statusübersicht",
   "beads.views.status.total_one": "{{count}} Issue insgesamt",
   "beads.views.status.total_other": "{{count}} Issues insgesamt",
-  "beads.views.status.filterAria": "{{label}}-Issues anzeigen ({{count}})",
   "beads.views.status.share": "Anteil der Issues mit Status {{status}}",
   "beads.views.graph.title": "Abhängigkeitsgraph",
   "beads.views.graph.empty.title": "Noch keine Issues",
@@ -378,10 +376,6 @@
     "assigneeFilterAria_other": "{{assignee}}, {{count}} Issues, Filter",
     "assigneeFilterAriaActive_one": "{{assignee}}, {{count}} Issue, Filter, aktiv",
     "assigneeFilterAriaActive_other": "{{assignee}}, {{count}} Issues, Filter, aktiv",
-    "labelFilterAria_one": "Label {{label}}, {{count}} Issue, Filter",
-    "labelFilterAria_other": "Label {{label}}, {{count}} Issues, Filter",
-    "labelFilterAriaActive_one": "Label {{label}}, {{count}} Issue, Filter, aktiv",
-    "labelFilterAriaActive_other": "Label {{label}}, {{count}} Issues, Filter, aktiv",
     "areas": {
       "label": "Bereiche",
       "work": "Arbeit",
@@ -403,7 +397,9 @@
       "label": "Favoriten"
     },
     "assigneeGroupFold": "Identitäten von {{person}} anzeigen ({{count}})",
-    "assigneeSelf": "{{person}} direkt"
+    "assigneeSelf": "{{person}} direkt",
+    "labelIssues_one": "Issue",
+    "labelIssues_other": "Issues"
   },
   "titlebar": {
     "default": "Collier",
@@ -1494,5 +1490,7 @@
   "commands.showShortcuts.description": "Alle Tastaturkürzel anzeigen",
   "menu.keyboardShortcuts": "Tastaturkürzel",
   "common.loading": "Wird geladen …",
-  "common.tryAgain": "Erneut versuchen"
+  "common.tryAgain": "Erneut versuchen",
+  "beads.views.epic.progressAria": "Fortschritt von {{title}}",
+  "beads.views.status.filterHint": "diese Issues anzeigen"
 }

@@ -75,10 +75,12 @@ function TabButton({
       )}
     >
       <span className="min-w-0 truncate">{title}</span>
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={t('issueTabs.close', { id: tab.id })}
+      {/* A mouse affordance only: a button inside role="tab" would be
+          a nested control (WCAG 4.1.2). Keyboard users close a tab with
+          Cmd/Ctrl+W, the tab's name is already announced. */}
+      <span
+        aria-hidden="true"
+        title={t('issueTabs.close', { id: tab.id })}
         data-testid="issue-tab-close"
         onClick={event => {
           event.stopPropagation()
@@ -90,7 +92,7 @@ function TabButton({
         )}
       >
         <X className="size-3" aria-hidden="true" />
-      </button>
+      </span>
     </div>
   )
 }

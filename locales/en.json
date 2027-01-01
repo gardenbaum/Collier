@@ -154,7 +154,6 @@
   "beads.views.epic.childrenCount_other": "{{count}} children",
   "beads.views.epic.noChildren": "No children yet",
   "beads.views.epic.addChild": "Add child",
-  "beads.views.epic.addChildAria": "Add a child issue to {{title}}",
   "beads.views.epic.childrenGroupLabel": "Epic children",
   "beads.views.epic.loadFailed": "Failed to load epics.",
   "beads.views.status.empty.title": "No issues yet",
@@ -162,7 +161,6 @@
   "beads.views.status.title": "Status overview",
   "beads.views.status.total_one": "{{count}} issue total",
   "beads.views.status.total_other": "{{count}} issues total",
-  "beads.views.status.filterAria": "Show {{label}} issues ({{count}})",
   "beads.views.status.share": "Share of {{status}} issues",
   "beads.views.graph.title": "Dependency graph",
   "beads.views.graph.empty.title": "No issues yet",
@@ -378,10 +376,6 @@
     "assigneeFilterAria_other": "{{assignee}}, {{count}} issues, filter",
     "assigneeFilterAriaActive_one": "{{assignee}}, {{count}} issue, filter, active",
     "assigneeFilterAriaActive_other": "{{assignee}}, {{count}} issues, filter, active",
-    "labelFilterAria_one": "{{label}} label, {{count}} issue, filter",
-    "labelFilterAria_other": "{{label}} label, {{count}} issues, filter",
-    "labelFilterAriaActive_one": "{{label}} label, {{count}} issue, filter, active",
-    "labelFilterAriaActive_other": "{{label}} label, {{count}} issues, filter, active",
     "areas": {
       "label": "Areas",
       "work": "Work",
@@ -403,7 +397,9 @@
       "label": "Favorites"
     },
     "assigneeGroupFold": "Show identities of {{person}} ({{count}})",
-    "assigneeSelf": "{{person}} directly"
+    "assigneeSelf": "{{person}} directly",
+    "labelIssues_one": "issue",
+    "labelIssues_other": "issues"
   },
   "titlebar": {
     "default": "Collier",
@@ -1494,5 +1490,7 @@
   "commands.showShortcuts.description": "Show every keyboard shortcut",
   "menu.keyboardShortcuts": "Keyboard Shortcuts",
   "common.loading": "Loading…",
-  "common.tryAgain": "Try again"
+  "common.tryAgain": "Try again",
+  "beads.views.epic.progressAria": "Progress of {{title}}",
+  "beads.views.status.filterHint": "show these issues"
 }

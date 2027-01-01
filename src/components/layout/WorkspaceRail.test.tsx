@@ -89,7 +89,7 @@ describe('WorkspaceRail', () => {
     const items = await screen.findAllByTestId('workspace-rail-item')
     expect(items[0]).toHaveAttribute('data-workspace-path', '/w/my-app')
     expect(items[0]).toHaveTextContent('🚀')
-    expect(items[0]).toHaveAttribute('aria-label', 'App')
+    expect(items[0]).toHaveAccessibleName('App')
   })
 
   it('switches on click and loads no other workspace for its badge', async () => {
