@@ -509,6 +509,14 @@ from it by its qualified ID, for example `//team/sv-12`, read-only and
 without connecting this folder. The list belongs to your user account,
 so it is the same in every workspace.
 
+**Other repositories** (also under **Connections**) shows the issues of
+other beads folders in this workspace too (`bd repo`). **Add folder…**
+picks one, **Sync now** imports its issues with their own prefix. The
+other folder stays as it is. **Remove** asks first, then takes the
+imported issues out of this workspace; the other folder keeps them.
+This needs the folder's own database, so it is not available while the
+folder is connected to a bd server.
+
 The **Origin** section of an issue lists the commits, pull requests and
 branches linked to it (`bd provenance`). Pick what happened (commit,
 landed, used, handed over), paste a commit hash, a PR URL or a branch

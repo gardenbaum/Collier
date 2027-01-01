@@ -1440,5 +1440,18 @@
   "beads.services.sharedLabel": "Open an issue from a service (//NAME/ID)",
   "beads.services.sharedOpen": "Open",
   "beads.services.readOnly": "read-only",
-  "beads.services.assignee": "Assigned to {{name}}"
+  "beads.services.assignee": "Assigned to {{name}}",
+  "beads.repos.title": "Other repositories",
+  "beads.repos.hint": "Show the issues of other beads folders here as well (bd repo). Sync imports their issues, each with its own prefix, into this workspace; the other folders stay as they are.",
+  "beads.repos.empty": "No other repositories yet.",
+  "beads.repos.add": "Add folder…",
+  "beads.repos.added": "Added {{path}}. Sync to bring in its issues.",
+  "beads.repos.sync": "Sync now",
+  "beads.repos.synced_one": "{{count}} issue imported",
+  "beads.repos.synced_other": "{{count}} issues imported",
+  "beads.repos.remove": "Remove",
+  "beads.repos.removeWarning": "Its issues leave this workspace; the folder keeps them.",
+  "beads.repos.removeConfirm": "Remove it",
+  "beads.repos.removed_one": "Removed {{path}} and {{count}} imported issue",
+  "beads.repos.removed_other": "Removed {{path}} and {{count}} imported issues"
 }

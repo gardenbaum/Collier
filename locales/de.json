@@ -1440,5 +1440,18 @@
   "beads.services.sharedLabel": "Issue von einem Dienst öffnen (//NAME/ID)",
   "beads.services.sharedOpen": "Öffnen",
   "beads.services.readOnly": "nur lesen",
-  "beads.services.assignee": "Zugewiesen an {{name}}"
+  "beads.services.assignee": "Zugewiesen an {{name}}",
+  "beads.repos.title": "Weitere Repositories",
+  "beads.repos.hint": "Zeigt die Issues anderer Beads-Ordner ebenfalls hier (bd repo). Synchronisieren übernimmt ihre Issues, jedes mit eigenem Präfix, in diesen Arbeitsbereich; die anderen Ordner bleiben, wie sie sind.",
+  "beads.repos.empty": "Noch keine weiteren Repositories.",
+  "beads.repos.add": "Ordner hinzufügen…",
+  "beads.repos.added": "{{path}} hinzugefügt. Synchronisiere, um seine Issues zu holen.",
+  "beads.repos.sync": "Jetzt synchronisieren",
+  "beads.repos.synced_one": "{{count}} Issue übernommen",
+  "beads.repos.synced_other": "{{count}} Issues übernommen",
+  "beads.repos.remove": "Entfernen",
+  "beads.repos.removeWarning": "Seine Issues verschwinden aus diesem Arbeitsbereich; der Ordner behält sie.",
+  "beads.repos.removeConfirm": "Ja, entfernen",
+  "beads.repos.removed_one": "{{path}} und {{count}} übernommenes Issue entfernt",
+  "beads.repos.removed_other": "{{path}} und {{count}} übernommene Issues entfernt"
 }

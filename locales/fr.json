@@ -1440,5 +1440,18 @@
   "beads.services.sharedLabel": "Ouvrir un ticket d’un service (//NOM/ID)",
   "beads.services.sharedOpen": "Ouvrir",
   "beads.services.readOnly": "lecture seule",
-  "beads.services.assignee": "Assigné à {{name}}"
+  "beads.services.assignee": "Assigné à {{name}}",
+  "beads.repos.title": "Autres dépôts",
+  "beads.repos.hint": "Affiche ici aussi les tickets d’autres dossiers beads (bd repo). La synchronisation importe leurs tickets, chacun avec son préfixe, dans cet espace de travail ; les autres dossiers restent tels quels.",
+  "beads.repos.empty": "Aucun autre dépôt pour l’instant.",
+  "beads.repos.add": "Ajouter un dossier…",
+  "beads.repos.added": "{{path}} ajouté. Synchronisez pour importer ses tickets.",
+  "beads.repos.sync": "Synchroniser",
+  "beads.repos.synced_one": "{{count}} ticket importé",
+  "beads.repos.synced_other": "{{count}} tickets importés",
+  "beads.repos.remove": "Retirer",
+  "beads.repos.removeWarning": "Ses tickets quittent cet espace de travail ; le dossier les garde.",
+  "beads.repos.removeConfirm": "Oui, retirer",
+  "beads.repos.removed_one": "{{path}} et {{count}} ticket importé retirés",
+  "beads.repos.removed_other": "{{path}} et {{count}} tickets importés retirés"
 }

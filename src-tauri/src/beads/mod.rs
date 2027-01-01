@@ -29,6 +29,7 @@ pub mod ready_blocked;
 pub mod ready_model;
 pub mod remote_poll;
 pub mod reports;
+pub mod repos;
 pub mod rules;
 pub mod runner;
 pub mod safety;

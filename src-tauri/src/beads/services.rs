@@ -72,7 +72,8 @@ pub fn parse_qualified(reference: &str) -> Option<(&str, &str)> {
     (valid_name(name) && plain).then_some((name, id))
 }
 
-fn data(output: runner::BdOutput) -> Value {
+/// The `data` payload of a JSON answer (envelope or bare), `Null` for text.
+pub(crate) fn data(output: runner::BdOutput) -> Value {
     match output {
         runner::BdOutput::Json { value } => value.get("data").cloned().unwrap_or(value),
         runner::BdOutput::Text { .. } => Value::Null,
