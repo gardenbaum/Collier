@@ -497,6 +497,18 @@ first and lists what would be created or updated; **Sync now** is
 available only after a preview with the same settings. Synced issues
 show their GitHub issue as a link (`owner/repo#12`) in the detail.
 
+**Beads services** (also under **Connections**, bd 1.5) is your own
+list of shared bd servers (`bd remote`). Give each one a short name and
+its URL, then **Sign in** with the token the server's operator gave
+you: bd keeps it in the system keychain (or in an owner-only file when
+there is no keychain), and Collier passes it on once without keeping a
+copy. **Check** asks the server whether it accepts your login, **Make
+default** picks the service bd uses when nothing else is set. With a
+service in the list, **Open an issue from a service** shows one issue
+from it by its qualified ID, for example `//team/sv-12`, read-only and
+without connecting this folder. The list belongs to your user account,
+so it is the same in every workspace.
+
 The **Origin** section of an issue lists the commits, pull requests and
 branches linked to it (`bd provenance`). Pick what happened (commit,
 landed, used, handed over), paste a commit hash, a PR URL or a branch

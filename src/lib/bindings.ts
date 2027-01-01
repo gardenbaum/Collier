@@ -790,6 +790,18 @@ export const commands = {
 	bdConnect: (cwd: string, url: string, options?: InvokeOptions) => typedError<ConnectResult, BdError>(__TAURI_INVOKE("bd_connect", { cwd, url }, options)),
 	/** `bd disconnect`: the workspace uses its local backend again. */
 	bdDisconnect: (cwd: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_disconnect", { cwd }, options)),
+	bdServices: (cwd: string, options?: InvokeOptions) => typedError<BeadsService[], BdError>(__TAURI_INVOKE("bd_services", { cwd }, options)),
+	bdServiceAdd: (cwd: string, name: string, url: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_service_add", { cwd, name, url }, options)),
+	bdServiceRemove: (cwd: string, name: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_service_remove", { cwd, name }, options)),
+	/** Make `name` the fallback service, or clear it with `None`. */
+	bdServiceDefault: (cwd: string, name: string | null, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_service_default", { cwd, name }, options)),
+	/** `bd remote status NAME --check`: does the service accept the login? */
+	bdServiceCheck: (cwd: string, name: string, options?: InvokeOptions) => typedError<ServiceCheck, BdError>(__TAURI_INVOKE("bd_service_check", { cwd, name }, options)),
+	/** `bd remote login NAME --with-token`, the token on stdin. */
+	bdServiceLogin: (cwd: string, name: string, token: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_service_login", { cwd, name, token }, options)),
+	bdServiceLogout: (cwd: string, name: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_service_logout", { cwd, name }, options)),
+	/** One issue from another service: `bd show //NAME/ID`. */
+	bdShowQualified: (cwd: string, reference: string, options?: InvokeOptions) => typedError<Issue, BdError>(__TAURI_INVOKE("bd_show_qualified", { cwd, reference }, options)),
 	/** Open formula runs with their progress. */
 	bdMolRuns: (cwd: string, options?: InvokeOptions) => typedError<MolRuns, BdError>(__TAURI_INVOKE("bd_mol_runs", { cwd }, options)),
 	/** The steps of one run. */
@@ -1300,6 +1312,15 @@ export type BdInfo = {
  *  commands like `bd --version`.
  */
 export type BdOutput = { type: "json"; value: Value } | { type: "text"; value: string };
+
+export type BeadsService = {
+	name: string,
+	uri: string,
+	/**  `signedIn`, `signedOut`, … as bd reports it. */
+	loginState: string,
+	/**  The fallback service for commands without a connection. */
+	userDefault: boolean,
+};
 
 /**  The rows of a workspace as the cache holds them. */
 export type CachedRows = {
@@ -2465,6 +2486,12 @@ export type ServerConnection = {
 	/**  Whether the server answered a read just now. */
 	reachable: boolean,
 	/**  What went wrong when it did not, in bd's words. */
+	error?: string | null,
+};
+
+/**  Outcome of `bd remote status NAME --check`. */
+export type ServiceCheck = {
+	accepted: boolean,
 	error?: string | null,
 };
 

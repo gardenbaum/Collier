@@ -25,6 +25,7 @@ import type {
   TokenSource,
 } from '@/lib/bindings'
 import { formatBdError } from '@/lib/error-format'
+import { BeadsServices } from './BeadsServices'
 import { useProvenanceByRef, shortRef } from '@/hooks/useProvenance'
 import {
   parseIssueIds,
@@ -114,6 +115,7 @@ export function ConnectionsView({
           </>
         ) : null}
       </section>
+      <BeadsServices cwd={cwd} />
       <OriginLookup cwd={cwd} onOpenIssue={onOpenIssue} />
     </div>
   )

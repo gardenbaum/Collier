@@ -34,6 +34,7 @@ pub mod runner;
 pub mod safety;
 pub mod search_query;
 pub mod serve;
+pub mod services;
 pub mod show_history;
 pub mod start_cache;
 pub mod states;
