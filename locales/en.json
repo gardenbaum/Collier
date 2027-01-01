@@ -1348,5 +1348,7 @@
   "beads.views.agents.runs.state.current": "in progress",
   "beads.views.agents.runs.state.ready": "ready",
   "beads.views.agents.runs.state.blocked": "blocked",
-  "beads.views.agents.runs.state.pending": "waiting"
+  "beads.views.agents.runs.state.pending": "waiting",
+  "errors.bd.claimHeld": "{{id}} is being worked on by {{holder}}. Changing its assignee takes the claim away from them; do it only if their work stopped (crashed agent, expired lease).",
+  "beads.common.takeOver": "Take over"
 }

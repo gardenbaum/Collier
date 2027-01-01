@@ -1348,5 +1348,7 @@
   "beads.views.agents.runs.state.current": "in Arbeit",
   "beads.views.agents.runs.state.ready": "bereit",
   "beads.views.agents.runs.state.blocked": "blockiert",
-  "beads.views.agents.runs.state.pending": "wartet"
+  "beads.views.agents.runs.state.pending": "wartet",
+  "errors.bd.claimHeld": "An {{id}} arbeitet gerade {{holder}}. Eine neue Zuständigkeit nimmt diese Übernahme weg; tu das nur, wenn die Arbeit dort stehen geblieben ist (abgestürzter Agent, abgelaufene Lease).",
+  "beads.common.takeOver": "Trotzdem übernehmen"
 }

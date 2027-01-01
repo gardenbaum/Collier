@@ -1348,5 +1348,7 @@
   "beads.views.agents.runs.state.current": "en cours",
   "beads.views.agents.runs.state.ready": "prête",
   "beads.views.agents.runs.state.blocked": "bloquée",
-  "beads.views.agents.runs.state.pending": "en attente"
+  "beads.views.agents.runs.state.pending": "en attente",
+  "errors.bd.claimHeld": "{{holder}} travaille actuellement sur {{id}}. Changer l'assignation lui retire la prise en charge ; ne le faites que si son travail s'est arrêté (agent planté, bail expiré).",
+  "beads.common.takeOver": "Reprendre quand même"
 }

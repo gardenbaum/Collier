@@ -120,11 +120,35 @@ async fn update_via_bd(
     let arg_refs: Vec<&str> = owned_args.iter().map(String::as_str).collect();
     let mut argv: Vec<&str> = vec!["update", id];
     argv.extend(arg_refs.iter().copied());
-    let output = runner::run_bd_locked(write_lock, &argv, &path).await?;
+    let output = runner::run_bd_locked(write_lock, &argv, &path)
+        .await
+        .map_err(claim_held)?;
     runner::settle_write(
         &path,
         parse_envelope(output).and_then(|value| parse_issue_or_array(value, "bd update")),
     )
+}
+
+/// bd 1.5 refuses to reassign another actor's live claim with
+/// `cannot reassign <id>: held by "<holder>" (in_progress)` on stderr
+/// (and in the envelope on stdout). Named, so the UI can offer to
+/// take the issue over.
+fn claim_held(error: BdError) -> BdError {
+    static PATTERN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"cannot reassign (\S+): held by \\?"([^"\\]+)\\?""#)
+            .expect("claim-held pattern")
+    });
+    if let BdError::NonZeroExit { stdout, stderr, .. } = &error {
+        for text in [stderr, stdout] {
+            if let Some(m) = PATTERN.captures(text) {
+                return BdError::ClaimHeld {
+                    id: m[1].to_owned(),
+                    holder: m[2].to_owned(),
+                };
+            }
+        }
+    }
+    error
 }
 
 /// Run `bd close <id> --json` in `cwd` and return the closed issue.
@@ -865,6 +889,34 @@ mod tests {
         assert!(!has_data, "delete envelope has no 'data' field");
         assert_eq!(envelope["deleted"], "beads-42");
         assert_eq!(envelope["dependencies_removed"], 2);
+    }
+
+    #[test]
+    fn names_a_held_claim() {
+        let stderr = r#"cannot reassign ws-7: held by "agent-ada" (in_progress); coordinate with the holder"#;
+        let held = claim_held(BdError::NonZeroExit {
+            code: 1,
+            stdout: String::new(),
+            stderr: stderr.to_owned(),
+        });
+        assert_eq!(
+            held,
+            BdError::ClaimHeld {
+                id: "ws-7".into(),
+                holder: "agent-ada".into()
+            }
+        );
+        let stdout = r#"{"data":{"failed":[{"error":"cannot reassign ws-8: held by \"bob\" (in_progress)"}]}}"#;
+        assert!(matches!(
+            claim_held(BdError::NonZeroExit { code: 1, stdout: stdout.to_owned(), stderr: String::new() }),
+            BdError::ClaimHeld { holder, .. } if holder == "bob"
+        ));
+        let other = BdError::NonZeroExit {
+            code: 1,
+            stdout: String::new(),
+            stderr: "no such issue".into(),
+        };
+        assert_eq!(claim_held(other.clone()), other);
     }
 
     #[test]

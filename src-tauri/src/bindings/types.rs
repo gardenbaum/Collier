@@ -665,6 +665,11 @@ pub struct UpdateInput {
     /// Empty string clears it (and bd reopens the issue).
     #[serde(default)]
     pub defer: Option<String>,
+    /// `true` passes `--force`, so a new assignee replaces another
+    /// actor's live in-progress claim (bd 1.5 refuses it otherwise,
+    /// see `BdError::ClaimHeld`). Only after the person confirmed.
+    #[serde(default)]
+    pub take_over: Option<bool>,
 }
 
 impl UpdateInput {
@@ -719,6 +724,10 @@ impl UpdateInput {
         push_flag_clearable(&mut args, "--due", self.due.as_ref());
         push_flag_clearable(&mut args, "--defer", self.defer.as_ref());
 
+        if self.take_over == Some(true) && !args.iter().any(|a| a == "--force") {
+            args.push("--force".to_string());
+        }
+
         args
     }
 }
@@ -740,6 +749,23 @@ mod update_input_tests {
             input.to_args().is_empty(),
             "default UpdateInput must produce no CLI args"
         );
+    }
+
+    /// `take_over` adds `--force` once, also next to replaced notes.
+    #[test]
+    fn test_to_args_take_over_forces_once() {
+        let input = UpdateInput {
+            assignee: Some("ada".to_string()),
+            take_over: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(input.to_args(), vec!["--assignee", "ada", "--force"]);
+        let with_notes = UpdateInput {
+            notes: Some("N".to_string()),
+            take_over: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(with_notes.to_args(), vec!["--notes", "N", "--force"]);
     }
 
     /// A single-field edit (title only) emits exactly that one flag.

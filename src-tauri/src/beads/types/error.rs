@@ -60,6 +60,13 @@ pub enum BdError {
     SchemaGated {
         gate: crate::beads::migrate::SchemaGate,
     },
+    /// bd 1.5+ refused to reassign an issue another actor holds as a
+    /// live in-progress claim. Retrying with `take_over` passes
+    /// `--force` (wave 2027 C5).
+    ClaimHeld {
+        id: String,
+        holder: String,
+    },
 }
 
 pub type BdResult<T> = Result<T, BdError>;
