@@ -1,19 +1,18 @@
-/** Rows of the Activity «History» tab: day headers, then entries. */
-import type { JournalEntry } from '@/lib/bindings'
+/** Rows of the Activity «History» and «Agent log» tabs: day headers, then entries. */
 
-export type JournalRow =
-  | { kind: 'day'; label: string; count: number }
-  | { kind: 'entry'; entry: JournalEntry }
+export type DayRow<E> =
+  { kind: 'day'; label: string; count: number } | { kind: 'entry'; entry: E }
 
-/** Day headers followed by their entries, newest first. */
-export function journalRows(
-  entries: readonly JournalEntry[],
-  locale: string
-): JournalRow[] {
-  const rows: JournalRow[] = []
+/** Day headers followed by their entries, in the given (newest first) order. */
+export function dayRows<E>(
+  entries: readonly E[],
+  locale: string,
+  at: (entry: E) => string
+): DayRow<E>[] {
+  const rows: DayRow<E>[] = []
   let header: { kind: 'day'; label: string; count: number } | undefined
   for (const entry of entries) {
-    const label = new Date(entry.at).toLocaleDateString(locale, {
+    const label = new Date(at(entry)).toLocaleDateString(locale, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',

@@ -13,7 +13,8 @@
  * reads bd's events journal instead: earlier sessions too, with the
  * actor (`JournalActivity`). «Since last visit» (wave «Collier
  * verbindet», package 3) diffs the workspace against a bookmark
- * (`SinceActivity`).
+ * (`SinceActivity`). «Agent log» (wave 2027 C3) reads bd's audit
+ * sidecar with the actor of every change and agent call (`AuditActivity`).
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,6 +32,7 @@ import { statusLabel, typeLabel } from '@/lib/issue-labels'
 import { useActivity, useActivityStore } from '@/store/activity-store'
 import { JournalActivity } from './JournalActivity'
 import { SinceActivity } from './SinceActivity'
+import { AuditActivity } from './AuditActivity'
 import { SegmentedButton } from '../../components/beads/SegmentedButton'
 
 export interface ActivityViewProps {
@@ -38,12 +40,12 @@ export interface ActivityViewProps {
   onOpenIssue: (id: string) => void
 }
 
-type ActivityTab = 'session' | 'journal' | 'since'
+type ActivityTab = 'session' | 'journal' | 'since' | 'audit'
 
 export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<ActivityTab>('session')
-  const tabs: ActivityTab[] = ['session', 'journal', 'since']
+  const tabs: ActivityTab[] = ['session', 'journal', 'since', 'audit']
 
   return (
     <section
@@ -70,8 +72,10 @@ export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
         <SessionActivity cwd={cwd} onOpenIssue={onOpenIssue} />
       ) : tab === 'journal' ? (
         <JournalActivity cwd={cwd} onOpenIssue={onOpenIssue} />
-      ) : (
+      ) : tab === 'since' ? (
         <SinceActivity key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
+      ) : (
+        <AuditActivity cwd={cwd} onOpenIssue={onOpenIssue} />
       )}
     </section>
   )
