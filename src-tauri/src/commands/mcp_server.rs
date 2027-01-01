@@ -261,12 +261,16 @@ async fn run_tool(app: &AppHandle, name: &str, args: &Value) -> Result<Value, St
         }
         "collier_attention" | "collier_agents" => {
             // `next` and agents with only ready work come from the
-            // ready set: the snapshot's model of `bd ready`.
+            // ready set, resolved as the Ready view does (snapshot
+            // model where it is trusted, bd otherwise).
             let now = chrono::Utc::now();
-            let ready_ids = crate::beads::ready_model::ready_rows(view.rows(), now)
-                .into_iter()
-                .map(|row| row.id)
-                .collect();
+            let ready_ids =
+                crate::beads::ready_blocked::ready_for(&app.state::<WatcherState>(), &workspace)
+                    .await
+                    .map_err(|e| format!("{e:?}"))?
+                    .into_iter()
+                    .map(|row| row.id)
+                    .collect();
             let request = InsightsRequest {
                 ready_ids,
                 now_ms: now.timestamp_millis() as f64,

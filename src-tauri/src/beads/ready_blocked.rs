@@ -102,7 +102,14 @@ pub async fn bd_ready(
     state: tauri::State<'_, WatcherState>,
     cwd: String,
 ) -> BdResult<Vec<IssueRow>> {
-    let Some(snapshot) = model_rows(&state, &cwd).await else {
+    ready_for(&state, &cwd).await
+}
+
+/// [`bd_ready`] for callers inside Rust (the MCP server): the same
+/// guards, so a case the snapshot model cannot decide goes to bd.
+pub(crate) async fn ready_for(state: &WatcherState, cwd: &str) -> BdResult<Vec<IssueRow>> {
+    let cwd = cwd.to_owned();
+    let Some(snapshot) = model_rows(state, &cwd).await else {
         return ready_via_bd(&cwd).await;
     };
     match trust(&cwd, View::Ready) {
