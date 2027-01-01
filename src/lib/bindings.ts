@@ -805,6 +805,8 @@ export const commands = {
 	bdRepos: (cwd: string, options?: InvokeOptions) => typedError<RepoList, BdError>(__TAURI_INVOKE("bd_repos", { cwd }, options)),
 	bdRepoAdd: (cwd: string, path: string, options?: InvokeOptions) => typedError<null, BdError>(__TAURI_INVOKE("bd_repo_add", { cwd, path }, options)),
 	/**
+	 * Mutations go through the workspace write lock, like every other
+	 * write, so an import cannot race an edit.
 	 * Removes the repository and the issues imported from it; returns how
 	 * many issues left this workspace.
 	 */
@@ -878,6 +880,11 @@ export const commands = {
 	 * `event.payload.repo_path === activeRepoPath`).
 	 */
 	attachWatchRepo: (repoPath: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("attach_watch_repo", { repoPath }, options)),
+	/**
+	 * Tauri command: start the watcher for `repo_path` afresh after its
+	 * backend changed ([`WatcherState::restart`]).
+	 */
+	restartWatchRepo: (repoPath: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("restart_watch_repo", { repoPath }, options)),
 	/**
 	 * Tauri command: send the active watcher's current snapshot again as
 	 * a baseline, without a bd call. The frontend calls it when it sees

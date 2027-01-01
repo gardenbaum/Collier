@@ -124,6 +124,15 @@ pub fn stop(cwd: &Path, owner: &Arc<AtomicBool>) {
     }
 }
 
+/// The workspace switched its backend (`bd connect`/`disconnect`):
+/// whatever served it before no longer answers for it.
+pub fn forget(cwd: &Path) {
+    SERVED
+        .lock()
+        .expect("served map poisoned")
+        .remove(&key(cwd));
+}
+
 /// `served` failed: drop it, unless a newer server replaced it.
 fn drop_failed(cwd: &Path, served: &Arc<Served>) {
     let mut map = SERVED.lock().expect("served map poisoned");

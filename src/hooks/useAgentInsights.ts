@@ -10,7 +10,7 @@
  * no `bd ready`); the attention part is the same either way.
  */
 import { useEffect, useState } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import type { AgentInsights } from '@/lib/bindings'
 import { commands, type IssueRow } from '@/lib/tauri-bindings'
 import { useRules } from '@/services/preferences'
@@ -86,8 +86,11 @@ export function useAgentInsights(
       throw result.error
     },
     enabled: cwd !== null && issues !== undefined && readyIds !== undefined,
-    // Keep the last answer on screen while the next one is computed.
-    placeholderData: keepPreviousData,
+    // Keep the last answer on screen while the next one is computed,
+    // but never another workspace's answer: the notifier would take it
+    // for this workspace's first state.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === cwd ? previous : undefined,
     // One answer per dataset revision; old ones are of no use.
     gcTime: 30_000,
     staleTime: Number.POSITIVE_INFINITY,

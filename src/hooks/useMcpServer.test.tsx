@@ -75,6 +75,28 @@ describe('useMcpServer', () => {
     expect(cmd.mcpServerStart).not.toHaveBeenCalled()
   })
 
+  it('does not start again when the server is turned on later', async () => {
+    cmd.loadPreferences.mockResolvedValueOnce(prefs(null))
+    const { rerender } = render(<Startup />)
+    await waitFor(() => expect(cmd.loadPreferences).toHaveBeenCalled())
+    cmd.loadPreferences.mockResolvedValue(
+      prefs({ enabled: true, port: 47002, token: null })
+    )
+    rerender(<Startup />)
+    expect(cmd.mcpServerStart).not.toHaveBeenCalled()
+  })
+
+  it('reports a closed workspace as none', async () => {
+    useWorkspaceStore.setState({ repoPath: '/ws', activeView: 'list' })
+    render(<Context />)
+    useWorkspaceStore.setState({ repoPath: null, selectedIssueId: null })
+    await waitFor(() =>
+      expect(cmd.mcpSetContext).toHaveBeenLastCalledWith(
+        expect.objectContaining({ workspace: null })
+      )
+    )
+  })
+
   it('reports what the person has open', async () => {
     useWorkspaceStore.setState({
       repoPath: '/ws',

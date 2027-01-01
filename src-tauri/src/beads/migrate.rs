@@ -157,22 +157,97 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Copy `<repo>/.beads` to `<backups>/<repo-name>-<timestamp>`.
-pub fn back_up(repo: &Path, backups: &Path, stamp: &str) -> BdResult<PathBuf> {
-    let source = repo.join(".beads");
-    if !source.is_dir() {
+/// Where the database to back up lives, or why Collier cannot copy it.
+fn backup_sources(repo: &Path) -> BdResult<Vec<(PathBuf, &'static str)>> {
+    use crate::beads::storage::{read_storage, StorageMode};
+    let mut beads = repo.join(".beads");
+    if !beads.is_dir() {
         return Err(BdError::NotARepo {
             path: repo.to_string_lossy().into_owned(),
         });
     }
+    // A worktree keeps only a pointer to the main repository's `.beads`.
+    if let Ok(target) = std::fs::read_to_string(beads.join("redirect")) {
+        let target = target.trim();
+        let resolved = beads.join(target);
+        beads = if Path::new(target).is_absolute() {
+            PathBuf::from(target)
+        } else {
+            resolved
+        };
+        if !beads.is_dir() {
+            return Err(BdError::InvalidInput {
+                message: format!(
+                    "the redirect in .beads points to {}, which does not exist",
+                    beads.display()
+                ),
+            });
+        }
+    }
+    let storage = read_storage(beads.parent().unwrap_or(repo));
+    let local_server = storage
+        .server_host
+        .as_deref()
+        .is_none_or(|h| matches!(h, "127.0.0.1" | "localhost" | "::1"));
+    match storage.mode {
+        StorageMode::Embedded => Ok(vec![(beads, "")]),
+        StorageMode::SharedServer => {
+            let shared = dirs_home()
+                .map(|h| h.join(".beads").join("shared-server"))
+                .filter(|p| p.is_dir())
+                .ok_or_else(|| BdError::InvalidInput {
+                    message: "the shared server's data (~/.beads/shared-server) was not found; \
+                              back it up yourself before migrating"
+                        .into(),
+                })?;
+            Ok(vec![(beads, ""), (shared, "shared-server")])
+        }
+        StorageMode::Server | StorageMode::ProxiedServer
+            if local_server && beads.join("dolt").is_dir() =>
+        {
+            Ok(vec![(beads, "")])
+        }
+        StorageMode::Http => Err(BdError::InvalidInput {
+            message: "this workspace has no local database (bd connect); migrate on the server"
+                .into(),
+        }),
+        _ => Err(BdError::InvalidInput {
+            message: format!(
+                "the database lives on {} and Collier cannot copy it; back it up there \
+                 (for example with dolt backup) and run bd migrate schema yourself",
+                storage.server_host.as_deref().unwrap_or("a Dolt server")
+            ),
+        }),
+    }
+}
+
+fn dirs_home() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
+/// Copy the database (`.beads`, followed through a worktree redirect,
+/// plus the shared server's data where it is used) to
+/// `<backups>/<repo-name>-<timestamp>`. Refuses when the data lives on
+/// another host, so the one-way migration never runs without a copy.
+pub fn back_up(repo: &Path, backups: &Path, stamp: &str) -> BdResult<PathBuf> {
+    let sources = backup_sources(repo)?;
     let name = repo
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "workspace".into());
     let target = backups.join(format!("{name}-{stamp}"));
-    copy_tree(&source, &target).map_err(|e| BdError::IoError {
-        message: format!("backup of .beads failed: {e}"),
-    })?;
+    for (source, sub) in sources {
+        let to = if sub.is_empty() {
+            target.clone()
+        } else {
+            target.join(sub)
+        };
+        copy_tree(&source, &to).map_err(|e| BdError::IoError {
+            message: format!("backup of {} failed: {e}", source.display()),
+        })?;
+    }
     Ok(target)
 }
 
@@ -305,5 +380,41 @@ mod tests {
             b"rows"
         );
         assert!(!target.join("embeddeddolt.gate.lock").exists());
+    }
+    #[test]
+    fn backup_follows_a_worktree_redirect() {
+        let main = tempfile::tempdir().expect("main");
+        std::fs::create_dir_all(main.path().join(".beads/embeddeddolt")).expect("mkdir");
+        std::fs::write(main.path().join(".beads/embeddeddolt/data"), "x").expect("write");
+        let worktree = tempfile::tempdir().expect("worktree");
+        std::fs::create_dir_all(worktree.path().join(".beads")).expect("mkdir");
+        std::fs::write(
+            worktree.path().join(".beads/redirect"),
+            format!("{}\n", main.path().join(".beads").display()),
+        )
+        .expect("write");
+        let backups = tempfile::tempdir().expect("backups");
+        let target = back_up(worktree.path(), backups.path(), "s").expect("backup");
+        assert!(target.join("embeddeddolt/data").is_file());
+    }
+
+    #[test]
+    fn backup_refuses_a_database_on_another_host() {
+        let repo = tempfile::tempdir().expect("repo");
+        std::fs::create_dir_all(repo.path().join(".beads")).expect("mkdir");
+        std::fs::write(
+            repo.path().join(".beads/metadata.json"),
+            r#"{"backend":"dolt","dolt_mode":"server","dolt_server_host":"db.example.com"}"#,
+        )
+        .expect("write");
+        let backups = tempfile::tempdir().expect("backups");
+        let err = back_up(repo.path(), backups.path(), "s").expect_err("refused");
+        assert!(format!("{err:?}").contains("db.example.com"));
+        std::fs::write(
+            repo.path().join(".beads/metadata.json"),
+            r#"{"backend":"http"}"#,
+        )
+        .expect("write");
+        assert!(back_up(repo.path(), backups.path(), "s").is_err());
     }
 }

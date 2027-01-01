@@ -84,24 +84,52 @@ pub async fn bd_repos(cwd: String) -> BdResult<RepoList> {
 }
 
 #[tauri::command]
-pub async fn bd_repo_add(cwd: String, path: String) -> BdResult<()> {
+pub async fn bd_repo_add(
+    cwd: String,
+    path: String,
+    write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+) -> BdResult<()> {
     let path = need_path(&path)?;
-    runner::run_bd(&["repo", "add", path, "--json"], &PathBuf::from(cwd)).await?;
+    runner::run_bd_locked(
+        &write_lock,
+        &["repo", "add", path, "--json"],
+        &PathBuf::from(cwd),
+    )
+    .await?;
     Ok(())
 }
 
+/// Mutations go through the workspace write lock, like every other
+/// write, so an import cannot race an edit.
 /// Removes the repository and the issues imported from it; returns how
 /// many issues left this workspace.
 #[tauri::command]
-pub async fn bd_repo_remove(cwd: String, path: String) -> BdResult<u32> {
+pub async fn bd_repo_remove(
+    cwd: String,
+    path: String,
+    write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+) -> BdResult<u32> {
     let path = need_path(&path)?;
-    let output = runner::run_bd(&["repo", "remove", path, "--json"], &PathBuf::from(cwd)).await?;
+    let output = runner::run_bd_locked(
+        &write_lock,
+        &["repo", "remove", path, "--json"],
+        &PathBuf::from(cwd),
+    )
+    .await?;
     Ok(count(&data(output), "issues_deleted"))
 }
 
 #[tauri::command]
-pub async fn bd_repo_sync(cwd: String) -> BdResult<RepoSyncOutcome> {
-    let output = runner::run_bd(&["repo", "sync", "--json"], &PathBuf::from(cwd)).await?;
+pub async fn bd_repo_sync(
+    cwd: String,
+    write_lock: tauri::State<'_, crate::beads::lock::WriteLock>,
+) -> BdResult<RepoSyncOutcome> {
+    let output = runner::run_bd_locked(
+        &write_lock,
+        &["repo", "sync", "--json"],
+        &PathBuf::from(cwd),
+    )
+    .await?;
     Ok(parse_sync(&data(output)))
 }
 

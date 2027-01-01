@@ -80,7 +80,7 @@ export function ActivityView({ cwd, onOpenIssue }: ActivityViewProps) {
         <SinceActivity key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
       ) : (
         <Suspense fallback={null}>
-          <AuditActivity cwd={cwd} onOpenIssue={onOpenIssue} />
+          <AuditActivity key={cwd} cwd={cwd} onOpenIssue={onOpenIssue} />
         </Suspense>
       )}
     </section>

@@ -70,6 +70,9 @@ describe('ServerStateNotice', () => {
     send({ repoPath: '/w', reachable: false, error: null })
     view.rerender(<ServerStateNotice cwd="/v" />)
     expect(screen.queryByTestId('server-state-notice')).toBeNull()
+    // Back on /w without a new event: the old notice stays gone.
+    view.rerender(<ServerStateNotice cwd="/w" />)
+    expect(screen.queryByTestId('server-state-notice')).toBeNull()
   })
 
   it('survives a missing event bus', async () => {

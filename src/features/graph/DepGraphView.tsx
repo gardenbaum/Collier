@@ -306,7 +306,10 @@ export function DepGraphView({ cwd, onOpenIssue }: DepGraphViewProps) {
         aria-busy="true"
       >
         <div style={loadingStyle}>
-          <LoadingRows data-testid="graph-loading" />
+          {/* Centred in a row flex: the bars have no width of their own. */}
+          <div className="w-full max-w-md px-6">
+            <LoadingRows data-testid="graph-loading" />
+          </div>
         </div>
       </section>
     )

@@ -162,6 +162,7 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             sync::bd_setup_plan,
             sync::bd_setup_run,
             watcher::attach_watch_repo,
+            watcher::restart_watch_repo,
             watcher::watcher_resync,
             watcher::watcher_refresh,
             watcher::watcher_position,

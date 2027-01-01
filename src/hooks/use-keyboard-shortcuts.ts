@@ -45,7 +45,11 @@ export function useKeyboardShortcuts(commandContext: CommandContext) {
         !e.ctrlKey &&
         !e.altKey &&
         !isTextField(e.target) &&
-        !e.defaultPrevented
+        !e.defaultPrevented &&
+        // Not over another modal (the new-issue form, the detail
+        // drawer): its own Escape handler would close it together
+        // with the overview and lose a draft.
+        document.querySelector('[aria-modal="true"]') === null
       ) {
         e.preventDefault()
         useUIStore.getState().setShortcutsOpen(true)

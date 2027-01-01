@@ -26,8 +26,9 @@ const row = (over: Partial<IssueRow>): IssueRow =>
     ...over,
   }) as IssueRow
 
+let nextId = 0
 const journal = (over: Partial<JournalEntry>): JournalEntry => ({
-  seq: 1,
+  seq: (nextId += 1),
   at: iso(1),
   op: 'update',
   issueId: 'ws-1',
@@ -37,7 +38,7 @@ const journal = (over: Partial<JournalEntry>): JournalEntry => ({
 })
 
 const audit = (over: Partial<AuditEntry>): AuditEntry => ({
-  id: 'int-1',
+  id: `int-${(nextId += 1)}`,
   kind: 'field_change',
   createdAt: iso(1),
   actor: 'bob',
@@ -135,6 +136,23 @@ describe('buildTimeline', () => {
       journal: [journal({ op: 'close', at: iso(1) })],
     })
     expect(lanes[0]?.points).toHaveLength(1)
+  })
+
+  it('keeps distinct entries of one source within the same minute', () => {
+    const at = iso(1)
+    const lanes = build({
+      audit: [
+        audit({ id: 'a', kind: 'tool_call', toolName: 'build', createdAt: at }),
+        audit({ id: 'b', kind: 'tool_call', toolName: 'test', createdAt: at }),
+        audit({ id: 'c', kind: 'llm_call', model: 'm', createdAt: at }),
+      ],
+      journal: [journal({ seq: 1, at }), journal({ seq: 2, at })],
+    })
+    const details = lanes.flatMap(l => l.points.map(p => p.detail))
+    expect(details).toEqual(
+      expect.arrayContaining(['build', 'test', 'm', 'Fix login', 'Fix login'])
+    )
+    expect(details).toHaveLength(5)
   })
 
   it('leaves out points outside the window (a little after now counts), without actor or time', () => {

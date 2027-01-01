@@ -217,6 +217,11 @@ describe('BeadsServices', () => {
     expect(screen.getByTestId('shared-issue-card')).toHaveTextContent(
       'Lives on the team server'
     )
+    // Editing the field does not relabel the issue that was loaded.
+    await user.type(field, '1')
+    expect(screen.getByTestId('shared-issue-ref-shown')).toHaveTextContent(
+      /^\/\/team\/sv-800$/
+    )
   })
 
   it('says why a shared issue cannot be opened', async () => {
