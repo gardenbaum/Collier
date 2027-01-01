@@ -1,14 +1,20 @@
-# App User Guide
+# Collier User Guide
 
 ## Getting Started
 
-Welcome! This guide covers the core features available in the app.
+Welcome! This guide covers the features of Collier, a desktop app for
+[Beads](https://github.com/gastownhall/beads) projects. The pictures show
+the sample project from the first start.
 
 The first start shows three ways in:
 
 - **Open a project**: a folder that already has a `.beads` directory. If the app was started inside one, «Open …» below the three choices opens it directly.
 - **Start a new project**: pick a folder; Collier runs `bd init` there (with a prefix made from the folder's name, e.g. `my-app`) and opens it. bd also runs `git init` when the folder is no git repository.
 - **Try the sample project**: twelve example issues with an epic, blockers, work in progress and closed work, kept in the app's data folder on this computer (no remote). A short tour of four cards follows; the command palette reopens it any time («Welcome tour»).
+
+![The welcome screen with three ways in](images/welcome.png)
+
+![The first card of the welcome tour](images/welcome-tour.png)
 
 If bd is not installed, Collier says so first, with the install command and a field for the path to an existing bd.
 
@@ -18,6 +24,8 @@ Press **?** anywhere outside a text field (or pick **Keyboard
 shortcuts** in the command palette or the View menu) for an overview of
 every shortcut, written for your system: ⌘ on a Mac, Ctrl on Windows
 and Linux.
+
+![The keyboard shortcuts overview](images/shortcuts.png)
 
 ### Global Shortcuts
 
@@ -75,6 +83,8 @@ From two letters on, the palette also lists the issues of the open
 workspace whose id or title matches. Enter opens the issue beside the
 list.
 
+![The command palette](images/command-palette.png)
+
 ### Workspaces
 
 Each Beads project folder is a workspace. The name of the open workspace
@@ -108,6 +118,8 @@ Configure the Quick Pane shortcut in **Preferences → Keyboard**.
 ### Preferences
 
 Press **Cmd+,** to open preferences. They have five pages:
+
+![Preferences, General page](images/prefs-general.png)
 
 - **General**: the `bd` executable (empty = detect automatically),
   automatic sync, the settings file and reset to defaults.
@@ -149,6 +161,8 @@ nothing by itself. You see the whole text, can change it and then
 shows as `~`, and the MCP token and passwords in remote addresses are
 hidden. If Collier closed unexpectedly, the next start offers such a
 report once.
+
+![The error report dialog](images/error-report.png)
 
 ### Native Menus
 
@@ -315,6 +329,8 @@ workspace and stay on this computer.
 (priority, status, title, …), its row shows a small spinner at the
 left edge until bd has written it.
 
+![All issues in the sample project](images/view-list.png)
+
 **Needs you** collects what waits for you, with a counter in the
 sidebar: questions from agents, open gates, a failed or conflicting sync, overdue issues,
 issues blocked for 7 days or more, and orphaned claims: work in progress nobody touched
@@ -327,6 +343,8 @@ its issue `human` (`bd human`). **Answer** opens a text field; **Send
 and close** adds the answer as a comment and closes the issue, where
 the agent reads it. **Dismiss** closes the question with an optional
 reason. Work that waits for such an answer never counts as orphaned.
+
+![The Agents view](images/view-agents.png)
 
 **Agents** shows who works on what. An agent is any assignee, human
 or not: one card per assignee with the work in progress, the time of
@@ -409,6 +427,8 @@ list gets narrow (the detail open beside it), columns give way so the
 title stays readable (updated, parent, assignee, type, priority, then
 status), labels hide and the dependency chips show only their numbers.
 Hover a «blocked by» or «blocks» chip to see which issues it means.
+
+![The dependency graph](images/view-graph.png)
 
 **Graph** shows the dependencies. Each card shows the type icon, the
 ID, the status in words and the title; closed issues are faded and
