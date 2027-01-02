@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(unix)]
+use crate::beads::runner::write_test_script as write_script;
 use tempfile::TempDir;
 
 async fn skip_if_no_bd() -> bool {
@@ -29,14 +31,6 @@ async fn resolve_path(env: &LookupEnv, cwd: Option<&Path>) -> Option<PathBuf> {
     resolve(env, cwd, config.as_deref(), &mut Trace::default())
         .await
         .map(|l| l.path)
-}
-
-#[cfg(unix)]
-fn write_script(path: &Path, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-    std::fs::write(path, format!("#!/bin/sh\n{body}\n")).expect("write script");
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
 }
 
 /// Regression: a Finder/Dock launch on macOS only sees launchd's

@@ -37,6 +37,21 @@ describe('explainBdText', () => {
       'The Dolt server is not reachable.',
     ],
     [
+      'Dolt server unreachable at 10.0.0.9:3307: dial tcp 10.0.0.9:3307: connect: no route to host',
+      'There is no network route to the Dolt server at 10.0.0.9:3307.',
+    ],
+    [
+      'Get "https://api.example.com/x": dial tcp 192.0.2.7:443: connect: network is unreachable',
+      'There is no network route to 192.0.2.7:443.',
+    ],
+    [
+      'Get "https://api.example.com/x": context deadline: i/o timeout',
+      'The server at api.example.com does not answer (timed out).',
+    ],
+    ["Error 1049: Unknown database 'app'", 'The database app does not exist'],
+    ['database is locked', 'Another bd process is using the database'],
+    ['write .beads/x: no space left on device', 'The disk is full.'],
+    [
       'Error: no beads database found',
       'This folder has no Beads database yet.',
     ],

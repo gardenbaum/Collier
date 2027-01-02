@@ -223,12 +223,10 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn test_probe_version_reads_version_and_failures() {
-        use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::TempDir::new().expect("tempdir");
         let script = |name: &str, body: &str| {
             let path = tmp.path().join(name);
-            std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write");
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+            crate::beads::runner::write_test_script(&path, body);
             locate::BdLaunch {
                 path,
                 env: Vec::new(),

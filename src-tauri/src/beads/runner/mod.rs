@@ -629,6 +629,24 @@ pub fn settle_write<T>(cwd: &Path, parsed: BdResult<T>) -> BdResult<T> {
     }
 }
 
+/// Write an executable shell script for a test. A child process writes
+/// it: if this process held the file open for writing while another test
+/// forks, starting the script would fail with ETXTBSY ("text file busy").
+#[cfg(all(test, unix))]
+fn write_test_script(path: &Path, body: &str) {
+    let status = std::process::Command::new("/bin/sh")
+        .args([
+            "-c",
+            r#"mkdir -p "$(dirname "$1")" && printf '#!/bin/sh\n%s\n' "$2" > "$1" && chmod 755 "$1""#,
+            "sh",
+        ])
+        .arg(path)
+        .arg(body)
+        .status()
+        .expect("run sh");
+    assert!(status.success(), "could not write {path:?}");
+}
+
 #[cfg(test)]
 mod tests {
     use super::commands::{is_hash_probe, is_read_only_command};

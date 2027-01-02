@@ -570,4 +570,25 @@ describe('bd from a project', () => {
     ).toBeInTheDocument()
     expect(screen.queryByTestId('bd-install')).not.toBeInTheDocument()
   })
+
+  it('closes when bd was installed between check and diagnosis', async () => {
+    mockCheckBdVersionCmd.mockResolvedValue(missing)
+    mockDiagnoseBdCmd.mockResolvedValue({
+      ...nothingFound,
+      found: { path: '/opt/bd', source: 'path', version: '1.5.1' },
+    })
+    const { BdNotInPath } = await importSut()
+    render(<BdNotInPath />)
+    await waitFor(() => expect(mockDiagnoseBdCmd).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('still offers the install commands when the diagnosis fails', async () => {
+    mockCheckBdVersionCmd.mockResolvedValue(missing)
+    mockDiagnoseBdCmd.mockRejectedValue(new Error('ipc'))
+    const { BdNotInPath } = await importSut()
+    render(<BdNotInPath />)
+    expect(await screen.findByText('brew install beads')).toBeInTheDocument()
+    expect(screen.queryByTestId('bd-searched')).not.toBeInTheDocument()
+  })
 })

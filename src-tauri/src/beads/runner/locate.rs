@@ -25,9 +25,10 @@ static BD_PATH_PREFERENCE: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLoc
 /// `BdNotInPath` modal must pick up a `bd` installed after launch.
 static CACHE: tokio::sync::Mutex<Option<Cache>> = tokio::sync::Mutex::const_new(None);
 
-/// How long a folder's mise config lookup, and a launch that only
-/// stands in for the project's own `bd` (mise could not provide it),
-/// are reused. After that a new `mise.toml` or a `mise install` counts.
+/// How long a folder's mise config lookup and a launch for a mise
+/// project are reused. After that a new `mise.toml`, a `mise install` or
+/// a change in any other file mise combines (`mise.local.toml`, a parent
+/// folder's config, an env file) counts.
 const RECHECK_AFTER: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
@@ -43,10 +44,10 @@ struct Cache {
 
 struct CachedLaunch {
     launch: BdLaunch,
-    /// Modification time of the mise config the launch came from: an
-    /// edit may change the version or the environment.
+    /// Modification time of the nearest mise config, so an edit there
+    /// counts at once.
     config_modified: Option<SystemTime>,
-    /// Set when the project's own `bd` could not be used.
+    /// Set for mise projects: see [`RECHECK_AFTER`].
     expires: Option<Instant>,
 }
 
@@ -300,13 +301,13 @@ pub(crate) async fn bd_launch(cwd: Option<&Path>) -> BdResult<BdLaunch> {
     for problem in &trace.problems {
         log::warn!("bd lookup: {problem:?}; using {:?}", launch.path);
     }
-    let stands_in = config.is_some() && !trace.problems.is_empty();
+    let expires = config.is_some().then(|| Instant::now() + RECHECK_AFTER);
     cache.launches.insert(
         config,
         CachedLaunch {
             launch: launch.clone(),
             config_modified,
-            expires: stands_in.then(|| Instant::now() + RECHECK_AFTER),
+            expires,
         },
     );
     Ok(launch)
