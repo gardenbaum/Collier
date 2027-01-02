@@ -241,3 +241,12 @@ const handleChange = async (newValue: string) => {
 | Critical operation     | Structured enum | Explicit + rollback  | Toast + recovery |
 
 See also: [tauri-commands.md](./tauri-commands.md) for Result type patterns, [logging.md](./logging.md) for logging best practices.
+
+## Explaining bd Failures
+
+An error the user can fix says what is wrong and what to do next.
+
+- **bd is missing or does not start**: `runner/locate.rs` records every place it searched and every `BdProblem` on the way; `runner/diagnose.rs` starts the bd it found and classifies what fails. `BdNotInPath` shows one sentence and one fix per problem (`bd-diagnosis.ts`). A new cause is a new `BdProblem` variant; the switch in `problemView` then fails to compile until it has a text.
+- **bd runs but fails**: `formatError` and `formatBdError` ask `src/lib/bd-problems.ts` first, which recognises network, TLS, Dolt login and workspace failures in bd's text. Go reports the same network errors for every server, so name the Dolt server only when bd's text does, and return `null` rather than guess. The raw command panel always shows bd's own text.
+
+Never run a `bd` found inside a project folder (such as `node_modules/.bin`): opening a cloned project must not start a program it brought along. mise configs are fine because mise refuses the ones the user has not trusted.

@@ -1,5 +1,6 @@
 import i18n from '@/i18n/config'
 import type { BdError } from '@/lib/tauri-bindings'
+import { explainBdText } from '@/lib/bd-problems'
 
 /**
  * Extract a human-readable message from a Tauri / bd error union.
@@ -41,6 +42,18 @@ function serverProblem(texts: (string | undefined)[]): string | null {
   return null
 }
 
+/**
+ * What a `BdError` means when its text is a known failure: bd's server,
+ * the network, the Dolt server, a missing workspace. stdout only counts
+ * when there is nothing on stderr: it may hold issue text.
+ */
+function explainError(e: BdErrorFields): string | null {
+  return (
+    serverProblem([e.stderr, e.stdout, e.message]) ??
+    explainBdText(e.stderr?.trim() || e.message || e.stdout || '')
+  )
+}
+
 /** A bd server text (`bd_connection`'s `error`), explained when known. */
 export function explainServerText(text: string): string {
   return serverProblem([text]) ?? text
@@ -49,8 +62,8 @@ export function explainServerText(text: string): string {
 export function formatError(err: unknown, fallback?: string): string {
   if (err && typeof err === 'object' && 'type' in err) {
     const e = err as BdErrorFields & { type: string }
-    const server = serverProblem([e.stderr, e.stdout, e.message])
-    if (server) return server
+    const known = explainError(e)
+    if (known) return known
     // bd 1.5 over `bd connect`: some operations (Dolt history, branches,
     // remotes, the events journal) need a local database.
     if (
@@ -106,7 +119,7 @@ const BD_ERROR_MESSAGES: Record<BdError['type'], (e: BdErrorFields) => string> =
       i18n.t('errors.bd.alreadyLocked', { path: e.repo_path ?? '?' }),
     WriteUnclear: e =>
       i18n.t('errors.bd.writeUnclear', { path: e.repo_path ?? '?' }),
-    BdNotInPath: () => i18n.t('beads.bootstrap.bdNotInPath'),
+    BdNotInPath: () => i18n.t('errors.bd.bdMissing'),
     SchemaMismatch: e =>
       i18n.t('errors.bd.schemaMismatch', { message: e.message ?? '' }),
     DoltOnly: e => i18n.t('errors.bd.doltOnly', { message: e.message ?? '' }),
@@ -143,6 +156,8 @@ const messageByType: Partial<Record<string, (e: BdErrorFields) => string>> =
 export function formatBdError(err: unknown): string {
   if (err && typeof err === 'object' && 'type' in err) {
     const e = err as BdErrorFields & { type: string }
+    const known = explainError(e)
+    if (known) return known
     return messageByType[e.type]?.(e) ?? JSON.stringify(err)
   }
   if (err instanceof Error) return err.message

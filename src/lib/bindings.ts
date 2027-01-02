@@ -126,15 +126,25 @@ export const commands = {
 	 * `#[tauri::command]` wrapper for `check_bd_version`. Returns the
 	 * version as a `"major.minor.patch"` string so the frontend can
 	 * display it directly without reformatting.
+	 * 
+	 * `cwd` is the open project, if any: its mise config may provide the
+	 * `bd`. Runs on every project switch, so it uses the cached lookup; a
+	 * miss is never cached, and the diagnosis that follows a failure looks
+	 * afresh.
 	 */
-	checkBdVersionCmd: (options?: InvokeOptions) => typedError<string, BdError>(__TAURI_INVOKE("check_bd_version_cmd", undefined, options)),
+	checkBdVersionCmd: (cwd: string | null, options?: InvokeOptions) => typedError<string, BdError>(__TAURI_INVOKE("check_bd_version_cmd", { cwd }, options)),
 	/**
-	 * Absolute path of the `bd` binary Collier uses, as resolved by the
-	 * runner (preference, PATH, login shell, well-known locations).
-	 * Shown in the preferences so the user can see what auto-detection
-	 * picked.
+	 * Absolute path of the `bd` binary Collier uses for `cwd` (the open
+	 * project, if any), as resolved by the runner (preference, project
+	 * toolchain, PATH, login shell, well-known locations). Shown in the
+	 * preferences so the user can see what auto-detection picked.
 	 */
-	bdExecutablePathCmd: (options?: InvokeOptions) => typedError<string, BdError>(__TAURI_INVOKE("bd_executable_path_cmd", undefined, options)),
+	bdExecutablePathCmd: (cwd: string | null, options?: InvokeOptions) => typedError<string, BdError>(__TAURI_INVOKE("bd_executable_path_cmd", { cwd }, options)),
+	/**
+	 * Look for `bd` again (nothing cached) for the project in `cwd` and
+	 * say what stands in the way.
+	 */
+	diagnoseBdCmd: (cwd: string | null, options?: InvokeOptions) => __TAURI_INVOKE<BdDiagnosis>("diagnose_bd_cmd", { cwd }, options),
 	/** `#[tauri::command]` wrapper for `check_schema_version`. */
 	checkSchemaVersionCmd: (cwd: string, options?: InvokeOptions) => typedError<number, BdError>(__TAURI_INVOKE("check_schema_version_cmd", { cwd }, options)),
 	/** Current statistics of bd calls and watcher events. */
@@ -1258,6 +1268,15 @@ export type BatchTiming = {
 	sentAt: number,
 };
 
+/**  Everything the UI needs to explain a missing or broken `bd`. */
+export type BdDiagnosis = {
+	found?: BdFound | null,
+	problems: BdProblem[],
+	searched: BdSearchStep[],
+	/**  `macos`, `windows` or `linux`: which install commands to offer. */
+	platform: string,
+};
+
 /**
  *  Snapshot for the diagnostics window. Rates count every call of the
  *  last 60 s;
@@ -1310,6 +1329,14 @@ export type BdError = { type: "NotFound"; id: string } | { type: "SchemaMismatch
  */
 { type: "ClaimHeld"; id: string; holder: string };
 
+/**  The `bd` the lookup found. */
+export type BdFound = {
+	path: string,
+	source: BdSource,
+	/**  `major.minor.patch` when `bd --version` answered. */
+	version?: string | null,
+};
+
 /**
  *  Aggregated facts about a Beads workspace, returned by `detect`.
  *  All fields are populated even on partial failure so the modal can
@@ -1350,6 +1377,74 @@ export type BdInfo = {
  *  commands like `bd --version`.
  */
 export type BdOutput = { type: "json"; value: Value } | { type: "text"; value: string };
+
+/**
+ *  Something that explains why `bd` was not found or why the one that
+ *  was found cannot be used. Each kind has its own sentence and fix in
+ *  the UI (`BdNotInPath`).
+ */
+export type BdProblem = 
+/**
+ *  The open project's folder does not exist (moved, deleted, drive
+ *  not connected), so nothing can run in it.
+ */
+{ kind: "project_missing"; path: string } | 
+/**  `COLLIER_BD_PATH` names no file. */
+{ kind: "override_missing"; path: string } | 
+/**  The `bd_path` preference names no file. */
+{ kind: "preference_missing"; path: string } | 
+/**  The project has a mise config, but mise itself was not found. */
+{ kind: "mise_missing"; config: string } | 
+/**  mise refuses the project's config until the user trusts it. */
+{ kind: "mise_not_trusted"; config: string; detail: string } | 
+/**
+ *  The project's mise config lists beads, but that version is not
+ *  installed yet.
+ */
+{ kind: "mise_tool_not_installed"; config: string; tool: string } | 
+/**  The project has a mise config that does not list beads. */
+{ kind: "mise_no_beads"; config: string } | 
+/**  mise failed for another reason. */
+{ kind: "mise_failed"; config: string; detail: string } | 
+/**  A `bd` file exists but may not be executed. */
+{ kind: "not_executable"; path: string } | 
+/**  A `bd` file exists but is built for another processor or system. */
+{ kind: "wrong_architecture"; path: string } | 
+/**  macOS stopped `bd` (Gatekeeper, quarantine flag). */
+{ kind: "blocked_by_macos"; path: string } | 
+/**  `bd --version` did not start or failed. */
+{ kind: "wont_run"; path: string; detail: string } | 
+/**  `bd --version` printed something that is not a version. */
+{ kind: "version_unreadable"; path: string; output: string };
+
+/**  One place the lookup tried, in order. */
+export type BdSearchStep = {
+	source: BdSource,
+	/**  The path, directory or command tried. */
+	detail: string,
+};
+
+/**  Where a `bd` was found, or a place that was searched. */
+export type BdSource = 
+/**  `COLLIER_BD_PATH`. */
+"override" | 
+/**  The `bd_path` preference. */
+"preference" | 
+/**  `mise which bd` in a project with a mise config. */
+"project_mise" | 
+/**  Collier's own `PATH`. */
+"path" | 
+/**  The user's login shell (`command -v bd`). */
+"login_shell" | 
+/**  mise's global tools (`mise use -g`). */
+"mise" | 
+/**
+ *  The user and system PATH in the Windows registry, which a
+ *  running app does not see change.
+ */
+"windows_registry" | 
+/**  A documented install location. */
+"well_known";
 
 export type BeadsService = {
 	name: string,

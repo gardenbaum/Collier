@@ -295,7 +295,7 @@ describe('SyncStatusView', () => {
     })
     screen.getByTestId('sync-error-retry').click()
     expect(alert.textContent).toContain('Could not read the sync status')
-    expect(alert.textContent).toContain('no beads database found')
+    expect(alert.textContent).toContain('This folder has no Beads database yet')
   })
 
   it('shows skeleton rows while bd runs', () => {

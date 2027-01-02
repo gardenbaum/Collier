@@ -19,19 +19,22 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { AppPreferences } from '@/lib/tauri-bindings'
+import { useWorkspaceStore } from '@/store/workspace-store'
 
 const BD_EXECUTABLE_QUERY_KEY = ['bd-executable-path'] as const
 
 /**
- * Path to `bd` as the runner resolves it right now, or `null` when no
- * install can be found. Shown next to the override so the user sees
- * what auto-detection picked.
+ * Path to `bd` as the runner resolves it right now for the open
+ * project (its mise or `node_modules` toolchain may bring its own), or
+ * `null` when no install can be found. Shown next to the override so
+ * the user sees what auto-detection picked.
  */
 function useBdExecutablePath() {
+  const repoPath = useWorkspaceStore(state => state.repoPath)
   return useQuery({
-    queryKey: BD_EXECUTABLE_QUERY_KEY,
+    queryKey: [...BD_EXECUTABLE_QUERY_KEY, repoPath],
     queryFn: async () => {
-      const result = await commands.bdExecutablePathCmd()
+      const result = await commands.bdExecutablePathCmd(repoPath)
       return result.status === 'ok' ? result.data : null
     },
   })

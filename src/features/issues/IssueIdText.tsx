@@ -1,6 +1,6 @@
 /**
  * An issue ID that fits one line in a narrow cell (UI package 3). Long
- * workspace prefixes (`ch_tosca_mailorder-ugrd.42`) used to wrap onto a
+ * workspace prefixes (`com_example_webshop-ugrd.42`) used to wrap onto a
  * second line or lose their end to the ellipsis, and the end is the
  * part that tells two issues apart. The prefix up to the last `-`
  * shrinks with an ellipsis; the suffix always stays whole. The full ID
@@ -8,7 +8,7 @@
  */
 import type { CSSProperties } from 'react'
 
-/** Splits after the last `-`: `["ch_tosca_mailorder-", "ugrd.42"]`. */
+/** Splits after the last `-`: `["com_example_webshop-", "ugrd.42"]`. */
 function splitIssueId(id: string): [string, string] {
   const dash = id.lastIndexOf('-')
   if (dash <= 0 || dash === id.length - 1) return ['', id]

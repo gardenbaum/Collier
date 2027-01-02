@@ -88,7 +88,9 @@ pub async fn detect(cwd: &Path) -> BdResult<BdInfo> {
     // Probe 1: version. We use the lower-level `check_bd_version` so
     // a missing `bd` binary surfaces as `None` rather than aborting
     // the rest of the detection.
-    let version = crate::beads::runner::check_bd_version().await.ok();
+    let version = crate::beads::runner::check_bd_version_in(Some(cwd))
+        .await
+        .ok();
 
     // Probe 2: schema. Same rationale: a fresh or Dolt-only workspace
     // returns `None` here, not a hard error.

@@ -20,7 +20,9 @@
 export { commands } from './bindings'
 export type {
   AppPreferences,
+  BdDiagnosis,
   BdError,
+  BdProblem,
   IssueRow,
   RuleSettings,
   Value,
