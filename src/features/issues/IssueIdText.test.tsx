@@ -4,12 +4,12 @@ import { IssueIdText } from './IssueIdText'
 
 describe('IssueIdText', () => {
   it('keeps the part after the last dash whole and the full id as tooltip', () => {
-    render(<IssueIdText id="ch_tosca_mailorder-ugrd.42" />)
+    render(<IssueIdText id="com_example_webshop-ugrd.42" />)
     const id = screen.getByTestId('issue-id-text')
-    expect(id).toHaveAttribute('title', 'ch_tosca_mailorder-ugrd.42')
-    expect(id).toHaveTextContent('ch_tosca_mailorder-ugrd.42')
+    expect(id).toHaveAttribute('title', 'com_example_webshop-ugrd.42')
+    expect(id).toHaveTextContent('com_example_webshop-ugrd.42')
     const [prefix, suffix] = [...id.children]
-    expect(prefix).toHaveTextContent('ch_tosca_mailorder-')
+    expect(prefix).toHaveTextContent('com_example_webshop-')
     expect(suffix).toHaveTextContent('ugrd.42')
     expect(prefix).toHaveStyle({ textOverflow: 'ellipsis' })
     expect(suffix).toHaveStyle({ flexShrink: '0' })

@@ -235,7 +235,10 @@ describe('formatBdError', () => {
     [{ type: 'NotARepo', path: '/tmp' }, 'Not a Beads repository: /tmp'],
     [{ type: 'Timeout', seconds: 30 }, 'Operation timed out after 30 s'],
     [{ type: 'AlreadyLocked', repo_path: '/r' }, 'Repository is locked: /r'],
-    [{ type: 'BdNotInPath' }, 'bd CLI not found in PATH'],
+    [
+      { type: 'BdNotInPath' },
+      'bd was not found. Install it, or set its path in Settings › General.',
+    ],
     [{ type: 'SchemaMismatch', message: 'v9' }, 'Schema mismatch: v9'],
     [
       { type: 'DoltOnly', message: 'vc log' },

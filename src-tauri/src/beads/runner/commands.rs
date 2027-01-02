@@ -93,19 +93,26 @@ pub(super) fn is_read_only_command(args: &[&str]) -> bool {
 /// `#[tauri::command]` wrapper for `check_bd_version`. Returns the
 /// version as a `"major.minor.patch"` string so the frontend can
 /// display it directly without reformatting.
+///
+/// `cwd` is the open project, if any: its mise config may provide the
+/// `bd`. Runs on every project switch, so it uses the cached lookup; a
+/// miss is never cached, and the diagnosis that follows a failure looks
+/// afresh.
 #[tauri::command]
-pub async fn check_bd_version_cmd() -> Result<String, BdError> {
-    let (major, minor, patch) = check_bd_version().await?;
+pub async fn check_bd_version_cmd(cwd: Option<String>) -> Result<String, BdError> {
+    let cwd = cwd.filter(|c| !c.trim().is_empty()).map(PathBuf::from);
+    let (major, minor, patch) = check_bd_version_in(cwd.as_deref()).await?;
     Ok(format!("{major}.{minor}.{patch}"))
 }
 
-/// Absolute path of the `bd` binary Collier uses, as resolved by the
-/// runner (preference, PATH, login shell, well-known locations).
-/// Shown in the preferences so the user can see what auto-detection
-/// picked.
+/// Absolute path of the `bd` binary Collier uses for `cwd` (the open
+/// project, if any), as resolved by the runner (preference, project
+/// toolchain, PATH, login shell, well-known locations). Shown in the
+/// preferences so the user can see what auto-detection picked.
 #[tauri::command]
-pub async fn bd_executable_path_cmd() -> Result<String, BdError> {
-    Ok(bd_binary().await?.display().to_string())
+pub async fn bd_executable_path_cmd(cwd: Option<String>) -> Result<String, BdError> {
+    let cwd = cwd.filter(|c| !c.trim().is_empty()).map(PathBuf::from);
+    Ok(bd_launch(cwd.as_deref()).await?.path.display().to_string())
 }
 
 /// `#[tauri::command]` wrapper for `check_schema_version`.

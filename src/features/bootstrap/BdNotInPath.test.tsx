@@ -10,9 +10,11 @@
  * The install command itself is exposed via a copy button.
  */
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { render } from '@/test/test-utils'
+import { useWorkspaceStore } from '@/store/workspace-store'
+import type { BdDiagnosis } from '@/lib/tauri-bindings'
 
 // React 19 + Vitest: silence "act() not configured" warnings.
 ;(
@@ -22,6 +24,7 @@ import { render } from '@/test/test-utils'
 // Hoisted mocks — must be declared before the import of the SUT.
 const {
   mockCheckBdVersionCmd,
+  mockDiagnoseBdCmd,
   mockWriteText,
   mockClose,
   mockLoggerWarn,
@@ -29,6 +32,7 @@ const {
   mockMutateAsync,
 } = vi.hoisted(() => ({
   mockCheckBdVersionCmd: vi.fn(),
+  mockDiagnoseBdCmd: vi.fn(),
   mockWriteText: vi.fn(),
   mockClose: vi.fn(),
   mockLoggerWarn: vi.fn(),
@@ -55,6 +59,7 @@ vi.mock('@/services/preferences', () => ({
 vi.mock('@/lib/tauri-bindings', () => ({
   commands: {
     checkBdVersionCmd: mockCheckBdVersionCmd,
+    diagnoseBdCmd: mockDiagnoseBdCmd,
   },
 }))
 
@@ -81,8 +86,17 @@ vi.mock('@/lib/logger', () => ({
 // Lazy import so the mocks above are wired before the SUT is evaluated.
 const importSut = () => import('./BdNotInPath')
 
+const nothingFound: BdDiagnosis = {
+  found: null,
+  problems: [],
+  searched: [{ source: 'login_shell', detail: '/bin/zsh' }],
+  platform: 'macos',
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
+  useWorkspaceStore.setState({ repoPath: null })
+  mockDiagnoseBdCmd.mockResolvedValue(nothingFound)
   mockWriteText.mockResolvedValue(undefined)
   mockClose.mockResolvedValue(undefined)
   mockMutateAsync.mockResolvedValue(undefined)
@@ -103,11 +117,9 @@ describe('BdNotInPath modal', () => {
     })
 
     // Title and body
-    expect(screen.getByText('bd CLI not found in PATH')).toBeInTheDocument()
-    // The command renders as <code>, not with literal backticks.
-    expect(
-      screen.getByText('brew install beads', { selector: 'code' }).parentElement
-    ).toHaveTextContent('Install with: brew install beads')
+    expect(await screen.findByText('bd not found')).toBeInTheDocument()
+    expect(screen.getByText('brew install beads')).toBeInTheDocument()
+    expect(screen.getByText('Login shell: /bin/zsh')).toBeInTheDocument()
 
     // Action buttons
     expect(screen.getByRole('button', { name: /recheck/i })).toBeInTheDocument()
@@ -128,9 +140,7 @@ describe('BdNotInPath modal', () => {
     })
 
     // The blocking content is absent when bd is present
-    expect(
-      screen.queryByText('bd CLI not found in PATH')
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('bd not found')).not.toBeInTheDocument()
   })
 
   it('recheck button re-invokes the check', async () => {
@@ -184,7 +194,9 @@ describe('BdNotInPath modal', () => {
     render(<BdNotInPath />)
 
     // Use findBy to wait for the post-mount render.
-    const copy = await screen.findByRole('button', { name: /copy/i })
+    const copy = await screen.findByRole('button', {
+      name: 'Copy command: brew install beads',
+    })
 
     await user.click(copy)
 
@@ -215,9 +227,7 @@ describe('BdNotInPath modal', () => {
     await user.click(recheck)
 
     await waitFor(() => {
-      expect(
-        screen.queryByText('bd CLI not found in PATH')
-      ).not.toBeInTheDocument()
+      expect(screen.queryByText('bd not found')).not.toBeInTheDocument()
     })
 
     expect(mockCheckBdVersionCmd).toHaveBeenCalledTimes(2)
@@ -248,9 +258,7 @@ describe('BdNotInPath modal', () => {
       await submitPath(' /opt/tools/bd ')
 
       await waitFor(() => {
-        expect(
-          screen.queryByText('bd CLI not found in PATH')
-        ).not.toBeInTheDocument()
+        expect(screen.queryByText('bd not found')).not.toBeInTheDocument()
       })
       expect(mockMutateAsync).toHaveBeenCalledWith({
         ...preferencesFixture,
@@ -267,7 +275,7 @@ describe('BdNotInPath modal', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'bd could not be started from /wrong/bd'
       )
-      expect(screen.getByText('bd CLI not found in PATH')).toBeInTheDocument()
+      expect(await screen.findByText('bd not found')).toBeInTheDocument()
     })
 
     it('does not recheck when saving the path fails', async () => {
@@ -308,7 +316,7 @@ describe('BdNotInPath modal', () => {
 
     // Modal renders (state falls through to 'missing' via the
     // catch-all branch in interpretCheckResult).
-    expect(screen.getByText('bd CLI not found in PATH')).toBeInTheDocument()
+    expect(await screen.findByText('bd not found')).toBeInTheDocument()
 
     // logger.warn was called with a diagnostic that mentions the
     // unexpected error.
@@ -343,7 +351,7 @@ describe('BdNotInPath modal', () => {
 
     // Modal stays open — a thrown probe is treated as "missing".
     await waitFor(() => {
-      expect(screen.getByText('bd CLI not found in PATH')).toBeInTheDocument()
+      expect(screen.getByText('bd not found')).toBeInTheDocument()
     })
 
     expect(mockCheckBdVersionCmd).toHaveBeenCalledTimes(2)
@@ -368,7 +376,9 @@ describe('BdNotInPath modal', () => {
     const user = userEvent.setup()
     render(<BdNotInPath />)
 
-    const copy = await screen.findByRole('button', { name: /copy/i })
+    const copy = await screen.findByRole('button', {
+      name: 'Copy command: brew install beads',
+    })
 
     await user.click(copy)
 
@@ -377,13 +387,13 @@ describe('BdNotInPath modal', () => {
     // pop an alert over the install instructions).
     await waitFor(() => {
       expect(mockLoggerError).toHaveBeenCalledWith(
-        'Failed to copy install command',
+        'Failed to copy command',
         expect.objectContaining({ err: expect.any(Error) })
       )
     })
 
     // Modal still renders — the copy failure is non-blocking.
-    expect(screen.getByText('bd CLI not found in PATH')).toBeInTheDocument()
+    expect(await screen.findByText('bd not found')).toBeInTheDocument()
   })
 
   it('initial probe rejection shows the modal with logger.error (covers L55-L57)', async () => {
@@ -402,7 +412,7 @@ describe('BdNotInPath modal', () => {
     })
 
     // Modal renders — a thrown probe is treated as "missing".
-    expect(screen.getByText('bd CLI not found in PATH')).toBeInTheDocument()
+    expect(await screen.findByText('bd not found')).toBeInTheDocument()
 
     expect(mockLoggerError).toHaveBeenCalledWith(
       'bd check threw',
@@ -465,5 +475,120 @@ describe('BdNotInPath modal', () => {
     // unmount-then-resolve case either.
     expect(mockLoggerError).not.toHaveBeenCalled()
     expect(mockLoggerWarn).not.toHaveBeenCalled()
+  })
+})
+
+describe('bd from a project', () => {
+  const missing = { status: 'error', error: { type: 'BdNotInPath' } }
+
+  it('lets the start screen go on and checks the chosen project itself', async () => {
+    mockCheckBdVersionCmd.mockImplementation((cwd: string | null) =>
+      Promise.resolve(
+        cwd === '/code/app' ? { status: 'ok', data: '1.5.1' } : missing
+      )
+    )
+    const user = userEvent.setup()
+    const { BdNotInPath } = await importSut()
+    render(<BdNotInPath />)
+    expect(await screen.findByText('bd not found')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Choose project' }))
+    expect(screen.queryByText('bd not found')).not.toBeInTheDocument()
+
+    act(() => useWorkspaceStore.setState({ repoPath: '/code/app' }))
+    await waitFor(() => {
+      expect(mockCheckBdVersionCmd).toHaveBeenLastCalledWith('/code/app')
+    })
+    expect(mockDiagnoseBdCmd).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('bd not found')).not.toBeInTheDocument()
+  })
+
+  it('explains each problem of the project with its command', async () => {
+    useWorkspaceStore.setState({ repoPath: '/code/app' })
+    mockCheckBdVersionCmd.mockResolvedValue(missing)
+    mockDiagnoseBdCmd.mockResolvedValue({
+      ...nothingFound,
+      problems: [
+        {
+          kind: 'mise_tool_not_installed',
+          config: '/code/app/mise.toml',
+          tool: 'github:gastownhall/beads@1.5.1',
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    const { BdNotInPath } = await importSut()
+    render(<BdNotInPath />)
+
+    expect(
+      await screen.findByText(
+        'github:gastownhall/beads@1.5.1 is listed in /code/app/mise.toml, but this version is not installed yet.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByText("mise -C '/code/app' install")).toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Open another project' })
+    )
+    expect(useWorkspaceStore.getState().repoPath).toBeNull()
+    await waitFor(() => {
+      expect(screen.queryByText('bd not found')).not.toBeInTheDocument()
+    })
+  })
+
+  it('says that a bd was found but does not start', async () => {
+    mockCheckBdVersionCmd.mockResolvedValue({
+      status: 'error',
+      error: { type: 'IoError', message: 'Permission denied' },
+    })
+    mockDiagnoseBdCmd.mockResolvedValue({
+      ...nothingFound,
+      found: { path: '/opt/bd', source: 'path', version: null },
+      problems: [{ kind: 'not_executable', path: '/opt/bd' }],
+    })
+    const { BdNotInPath } = await importSut()
+    render(<BdNotInPath />)
+    expect(await screen.findByText('bd does not start')).toBeInTheDocument()
+    expect(screen.getByText("chmod +x '/opt/bd'")).toBeInTheDocument()
+  })
+
+  it('does not ask to install bd when only the project folder is gone', async () => {
+    useWorkspaceStore.setState({ repoPath: '/gone' })
+    mockCheckBdVersionCmd.mockResolvedValue({
+      status: 'error',
+      error: { type: 'NotARepo', path: '/gone' },
+    })
+    mockDiagnoseBdCmd.mockResolvedValue({
+      ...nothingFound,
+      found: { path: '/opt/bd', source: 'path', version: '1.5.1' },
+      problems: [{ kind: 'project_missing', path: '/gone' }],
+    })
+    const { BdNotInPath } = await importSut()
+    render(<BdNotInPath />)
+    expect(
+      await screen.findByText('Project folder not found')
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('bd-install')).not.toBeInTheDocument()
+  })
+
+  it('closes when bd was installed between check and diagnosis', async () => {
+    mockCheckBdVersionCmd.mockResolvedValue(missing)
+    mockDiagnoseBdCmd.mockResolvedValue({
+      ...nothingFound,
+      found: { path: '/opt/bd', source: 'path', version: '1.5.1' },
+    })
+    const { BdNotInPath } = await importSut()
+    render(<BdNotInPath />)
+    await waitFor(() => expect(mockDiagnoseBdCmd).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('still offers the install commands when the diagnosis fails', async () => {
+    mockCheckBdVersionCmd.mockResolvedValue(missing)
+    mockDiagnoseBdCmd.mockRejectedValue(new Error('ipc'))
+    const { BdNotInPath } = await importSut()
+    render(<BdNotInPath />)
+    expect(await screen.findByText('brew install beads')).toBeInTheDocument()
+    expect(screen.queryByTestId('bd-searched')).not.toBeInTheDocument()
   })
 })

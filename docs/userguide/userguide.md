@@ -16,7 +16,11 @@ The first start shows three ways in:
 
 ![The first card of the welcome tour](images/welcome-tour.png)
 
-If bd is not installed, Collier says so first, with the install command and a field for the path to an existing bd.
+### If bd is missing
+
+bd does not have to be installed for the whole computer: when a project's mise config (`mise.toml`, `.tool-versions` and their variants) lists beads, Collier uses that bd for the project, with the environment mise sets up. Otherwise it looks in the PATH, your login shell, mise's global tools and the usual install locations. A path set under **Settings › General** comes before all of these.
+
+If no bd can be used, Collier says why and how to fix it, with commands to copy: for example that mise does not trust the project's config yet (`mise trust`), that the version listed there is not installed (`mise install`), or that the bd it found does not start. Below that are the install commands for your system, a field for the path to an existing bd and the list of places searched. **Recheck** looks again. **Choose project** goes on without a bd for the whole computer, for projects that bring their own.
 
 ## Keyboard Shortcuts
 

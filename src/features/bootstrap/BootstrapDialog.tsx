@@ -98,7 +98,7 @@ export function BootstrapDialog({
           </DialogDescription>
         </DialogHeader>
         {children}
-        <DialogFooter className="gap-3 sm:justify-end">
+        <DialogFooter className="flex-wrap gap-3 sm:justify-end">
           {footer ?? <QuitButton />}
         </DialogFooter>
       </DialogContent>

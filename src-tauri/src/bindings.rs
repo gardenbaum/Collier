@@ -45,6 +45,7 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
             runner::run_bd_command,
             runner::check_bd_version_cmd,
             runner::bd_executable_path_cmd,
+            runner::diagnose_bd_cmd,
             runner::check_schema_version_cmd,
             stats::bd_diagnostics,
             stats::bd_measure_startup,

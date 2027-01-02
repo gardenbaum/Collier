@@ -22,11 +22,28 @@ use tokio::time::timeout;
 use crate::beads::{envelope, BdError, BdResult};
 
 mod commands;
+mod diagnose;
 mod locate;
 
 pub use commands::*;
+pub use diagnose::*;
+#[cfg(test)]
 use locate::bd_binary;
-pub use locate::set_bd_path_preference;
+use locate::{bd_launch, BdLaunch};
+pub use locate::{set_bd_path_preference, BdProblem, BdSearchStep, BdSource};
+
+/// Start a helper or `bd` without a console window: a GUI app on
+/// Windows that spawns a console program otherwise flashes a terminal
+/// window for every call.
+pub(crate) fn hide_console(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = cmd;
+}
 
 /// Hard ceiling on every `bd` invocation. Chosen to be large enough
 /// for cold `bd list` on a large repo, small enough that a hung CLI
@@ -60,14 +77,26 @@ pub enum BdOutput {
 /// — critical for the test suite (a hanging `sleep 999` would keep
 /// the test binary alive past the timeout) and for production
 /// (a stuck `bd` must not outlive the UI call that started it).
-fn build_bd_command(bd: &Path, args: &[&str], cwd: &Path) -> Command {
-    // `bd` is the absolute path from `bd_binary`: the GUI process PATH
-    // is too sparse for a bare `Command::new("bd")`.
+fn build_bd_command(launch: &BdLaunch, args: &[&str], cwd: &Path) -> Command {
+    // `launch.path` is the absolute path from `bd_launch`: the GUI
+    // process PATH is too sparse for a bare `Command::new("bd")`. A
+    // mise project brings its own environment (its `[env]`, the PATH
+    // with its tools), applied first so the canonical values win.
+    let bd = launch.path.as_path();
     let mut cmd = Command::new(bd);
+    let mut inherited_path = std::env::var_os("PATH");
+    for (key, value) in &launch.env {
+        if key.eq_ignore_ascii_case("PATH") {
+            inherited_path = Some(value.into());
+        } else {
+            cmd.env(key, value);
+        }
+    }
+    hide_console(&mut cmd);
     cmd.args(args)
         .current_dir(cwd)
         .env("BD_JSON_ENVELOPE", "1")
-        .env("PATH", child_path(bd, std::env::var_os("PATH")))
+        .env("PATH", child_path(bd, inherited_path))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -83,8 +112,8 @@ fn build_bd_command(bd: &Path, args: &[&str], cwd: &Path) -> Command {
 /// binary, the canonical env, `kill_on_drop`. The caller sets up its
 /// pipes.
 pub async fn long_lived_bd_command(args: &[&str], cwd: &Path) -> BdResult<Command> {
-    let bd = bd_binary().await?;
-    Ok(build_bd_command(&bd, args, cwd))
+    let launch = bd_launch(Some(cwd)).await?;
+    Ok(build_bd_command(&launch, args, cwd))
 }
 
 /// Trimmed stdout of a short helper tool (`git`, `gh`), or `None` when
@@ -95,6 +124,7 @@ pub async fn tool_stdout(tool: PathBuf, args: &[&str], cwd: Option<&Path>) -> Op
         .args(args)
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
+    hide_console(&mut command);
     if let Some(cwd) = cwd {
         command.current_dir(cwd);
     }
@@ -112,7 +142,10 @@ pub async fn tool_stdout(tool: PathBuf, args: &[&str], cwd: Option<&Path>) -> Op
 /// Find another CLI `bd` works with (`dolt`, `git`) on the same PATH
 /// the `bd` child gets, so a GUI launch finds Homebrew installs too.
 pub(crate) async fn find_tool(name: &str) -> Option<PathBuf> {
-    let bd = bd_binary().await.ok()?;
+    let bd = bd_launch(None)
+        .await
+        .map(|l| l.path)
+        .unwrap_or_else(|_| PathBuf::from("bd"));
     let path = child_path(&bd, std::env::var_os("PATH"));
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
     which::which_in(name, Some(path), cwd).ok()
@@ -188,7 +221,15 @@ async fn spawn_and_collect_measured(
 }
 
 async fn collect(cmd: &mut Command, timeout_secs: u64, bytes: &mut usize) -> BdResult<BdOutput> {
+    let cwd = cmd.as_std().get_current_dir().map(Path::to_path_buf);
     let child = cmd.spawn().map_err(|e| {
+        // A missing working directory fails with the same errno as a
+        // missing binary, but installing bd would not help.
+        if let Some(cwd) = cwd.filter(|c| !c.is_dir()) {
+            return BdError::NotARepo {
+                path: cwd.display().to_string(),
+            };
+        }
         // `NotFound` is the OS-level errno when the binary is missing
         // from PATH entirely. Surface this as `BdNotInPath` (a dedicated
         // tuple variant in `BdError`) so the frontend can show the
@@ -333,9 +374,53 @@ async fn run_bd_with_priority(
 /// Spawn exactly one bd process for `args`, never shared (raw
 /// commands, writes).
 async fn run_bd_unshared(args: &[&str], cwd: &Path) -> BdResult<BdOutput> {
-    let bd = bd_binary().await?;
-    let mut cmd = build_bd_command(&bd, args, cwd);
-    timed(args, spawn_and_collect_measured(&mut cmd, BD_TIMEOUT_SECS)).await
+    let launch = bd_launch(Some(cwd)).await?;
+    let mut cmd = build_bd_command(&launch, args, cwd);
+    let result = timed(args, spawn_and_collect_measured(&mut cmd, BD_TIMEOUT_SECS)).await;
+    match result {
+        Err(BdError::NonZeroExit {
+            code,
+            stdout,
+            stderr,
+        }) if stderr.contains(CIRCUIT_OPEN) => {
+            let mut status = build_bd_command(&launch, &["dolt", "status"], cwd);
+            let cause = match spawn_and_collect(&mut status, 15).await {
+                Ok(BdOutput::Text { value }) => unreachable_cause(&value),
+                _ => None,
+            };
+            Err(BdError::NonZeroExit {
+                code,
+                stdout,
+                stderr: match cause {
+                    Some(cause) => format!("{}\n{cause}", stderr.trim_end()),
+                    None => stderr,
+                },
+            })
+        }
+        other => other,
+    }
+}
+
+/// After a few failed connections to a Dolt server, bd stops trying for
+/// some seconds and answers only this, without host or cause.
+const CIRCUIT_OPEN: &str = "circuit breaker is open";
+
+/// The cause `bd dolt status` gives for a server it cannot reach, in
+/// the words bd uses when the connection itself fails.
+fn unreachable_cause(status: &str) -> Option<String> {
+    let field = |name: &str| {
+        status
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(name))
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    };
+    Some(format!(
+        "Dolt server unreachable at {}:{}: {}",
+        field("Host:")?,
+        field("Port:")?,
+        field("Error:")?
+    ))
 }
 
 /// Await a bd call and record its duration and outcome for the
@@ -371,8 +456,8 @@ pub async fn run_bd_network_with_env(
     cwd: &Path,
     env: &[(&str, &str)],
 ) -> BdResult<BdOutput> {
-    let bd = bd_binary().await?;
-    let mut cmd = build_bd_command(&bd, args, cwd);
+    let launch = bd_launch(Some(cwd)).await?;
+    let mut cmd = build_bd_command(&launch, args, cwd);
     for (key, value) in env {
         cmd.env(key, value);
     }
@@ -421,9 +506,18 @@ where
 /// numeric components. Anchored regex: any trailing suffix (build
 /// metadata, distro tag) is ignored.
 pub async fn check_bd_version() -> BdResult<(u32, u32, u32)> {
-    let cwd = std::env::current_dir().map_err(|e| BdError::IoError {
-        message: format!("could not resolve cwd for `bd --version`: {e}"),
-    })?;
+    check_bd_version_in(None).await
+}
+
+/// [`check_bd_version`] with the `bd` the project in `cwd` uses (mise
+/// may bring its own); `None` outside a project.
+pub async fn check_bd_version_in(cwd: Option<&Path>) -> BdResult<(u32, u32, u32)> {
+    let cwd = match cwd {
+        Some(cwd) => cwd.to_path_buf(),
+        None => std::env::current_dir().map_err(|e| BdError::IoError {
+            message: format!("could not resolve cwd for `bd --version`: {e}"),
+        })?,
+    };
     let output = run_bd(&["--version"], &cwd).await?;
     let stdout = match output {
         BdOutput::Text { value } => value,
@@ -533,6 +627,24 @@ pub fn settle_write<T>(cwd: &Path, parsed: BdResult<T>) -> BdResult<T> {
         }
         other => other,
     }
+}
+
+/// Write an executable shell script for a test. A child process writes
+/// it: if this process held the file open for writing while another test
+/// forks, starting the script would fail with ETXTBSY ("text file busy").
+#[cfg(all(test, unix))]
+fn write_test_script(path: &Path, body: &str) {
+    let status = std::process::Command::new("/bin/sh")
+        .args([
+            "-c",
+            r#"mkdir -p "$(dirname "$1")" && printf '#!/bin/sh\n%s\n' "$2" > "$1" && chmod 755 "$1""#,
+            "sh",
+        ])
+        .arg(path)
+        .arg(body)
+        .status()
+        .expect("run sh");
+    assert!(status.success(), "could not write {path:?}");
 }
 
 #[cfg(test)]
@@ -973,11 +1085,80 @@ mod tests {
         assert!(matches!(result, Ok(BdOutput::Text { .. })));
     }
 
+    /// A mise project's environment reaches the child; its PATH is the
+    /// base of the child PATH, and the canonical envelope flag wins.
+    #[test]
+    fn test_build_bd_command_applies_project_env() {
+        let launch = BdLaunch {
+            path: PathBuf::from("/tools/bd"),
+            env: vec![
+                ("BEADS_EXAMPLE".to_owned(), "from-mise".to_owned()),
+                ("BD_JSON_ENVELOPE".to_owned(), "0".to_owned()),
+                ("PATH".to_owned(), "/project/tools/bin".to_owned()),
+            ],
+            source: BdSource::ProjectMise,
+        };
+        let cmd = build_bd_command(&launch, &["list"], Path::new("/tmp"));
+        let envs: Vec<(String, Option<String>)> = cmd
+            .as_std()
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        let get = |key: &str| {
+            envs.iter()
+                .find(|(k, _)| k == key)
+                .and_then(|(_, v)| v.clone())
+        };
+        assert_eq!(get("BEADS_EXAMPLE").as_deref(), Some("from-mise"));
+        assert_eq!(get("BD_JSON_ENVELOPE").as_deref(), Some("1"));
+        let path = get("PATH").expect("PATH set");
+        assert!(path.starts_with("/project/tools/bin"), "got {path}");
+    }
+
+    #[test]
+    fn test_unreachable_cause_reads_dolt_status() {
+        let status = "Dolt server: not reachable (external)\n  Host:     db.example.com\n  Port:     3307\n  Database: app\n  Error:    dial tcp: lookup db.example.com on 192.0.2.1:53: no such host\n";
+        assert_eq!(
+            unreachable_cause(status).as_deref(),
+            Some("Dolt server unreachable at db.example.com:3307: dial tcp: lookup db.example.com on 192.0.2.1:53: no such host")
+        );
+        assert_eq!(
+            unreachable_cause("Dolt server: running\n  Port: 3307"),
+            None
+        );
+    }
+
+    /// A project folder that was moved or deleted is not "bd missing".
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_missing_working_directory_is_not_a_missing_bd() {
+        let tmp = TempDir::new().expect("tempdir");
+        let gone = tmp.path().join("gone");
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", "true"]).current_dir(&gone);
+        assert_eq!(
+            spawn_and_collect(&mut cmd, 5).await,
+            Err(BdError::NotARepo {
+                path: gone.display().to_string()
+            })
+        );
+    }
+
     #[test]
     fn test_build_bd_command_sets_envelope_env() {
         // Snapshot-style: the command we hand to tokio must include
         // `BD_JSON_ENVELOPE=1` (envelope mode) and the caller's args.
-        let cmd = build_bd_command(Path::new("bd"), &["list"], Path::new("/tmp"));
+        let launch = BdLaunch {
+            path: PathBuf::from("bd"),
+            env: Vec::new(),
+            source: BdSource::Path,
+        };
+        let cmd = build_bd_command(&launch, &["list"], Path::new("/tmp"));
         let debug = format!("{cmd:?}");
         assert!(
             debug.contains("BD_JSON_ENVELOPE"),

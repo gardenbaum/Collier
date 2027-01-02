@@ -248,7 +248,7 @@ describe('SwarmView', () => {
     })
     screen.getByTestId('swarm-error-retry').click()
     expect(alert.textContent).toContain('Could not list swarms')
-    expect(alert.textContent).toContain('no beads database found')
+    expect(alert.textContent).toContain('This folder has no Beads database yet')
   })
 
   it('renders the status error inside the panel and keeps the list', async () => {
